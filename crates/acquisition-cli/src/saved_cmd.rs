@@ -18,6 +18,7 @@ use anyhow::Result;
 
 use crate::cli::SavedSetArgs;
 use crate::run::Ctx;
+use crate::store_cmd::widest;
 use crate::terminal::{Terminal, emit, option_words, printed_line, read_input, way_words};
 use acquisition_search::words::plural;
 
@@ -179,13 +180,7 @@ fn list_text(listed: &Offered<SavedSearches>, account: Option<&str>) -> String {
         plural(listed.total, "saved search", "saved searches"),
         listed.revision
     );
-    let width = listed
-        .searches
-        .iter()
-        .filter_map(SavedRow::name)
-        .map(|n| n.chars().count())
-        .max()
-        .unwrap_or(0);
+    let width = widest(0, listed.searches.iter().filter_map(SavedRow::name));
     for row in &listed.searches {
         out.push_str(&match row {
             SavedRow::Read(row) => format!(

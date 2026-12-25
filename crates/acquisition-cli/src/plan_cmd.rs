@@ -90,6 +90,7 @@ use serde_json::Value;
 
 use crate::cli::{PolicyKeepArgs, PolicySetArgs};
 use crate::run::Ctx;
+use crate::store_cmd::widest;
 use crate::terminal::{Terminal, emit, print_json};
 
 use acquisition_search::words::plural;
@@ -1664,11 +1665,7 @@ fn render_decision_quote(quote: &Quote, now: i64) -> String {
         .iter()
         .map(|scope| scope.key.split('@').next().unwrap_or(&scope.key))
         .collect();
-    let width = labels
-        .iter()
-        .map(|label| label.chars().count())
-        .max()
-        .unwrap_or(0);
+    let width = widest(0, &labels);
     let mut out = format!(
         "quote ({}):\n",
         acquisition_store::age::ago(now, Some(quote.observed_at))
@@ -1708,12 +1705,7 @@ fn render_quote(quote: &Quote, now: i64) -> String {
              estimate below is a floor\n"
         ));
     }
-    let width = quote
-        .scopes
-        .iter()
-        .map(|s| s.key.chars().count())
-        .max()
-        .unwrap_or(0);
+    let width = widest(0, quote.scopes.iter().map(|s| &s.key));
     for scope in &quote.scopes {
         out.push_str(&render_scope(scope, width));
     }

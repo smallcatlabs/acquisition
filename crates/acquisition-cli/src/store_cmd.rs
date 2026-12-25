@@ -4,6 +4,7 @@
 use crate::printed::Printed as _;
 
 use acquisition_protocol::realm::Realm;
+use acquisition_search::words::plural;
 use acquisition_store::Store;
 use acquisition_store::age::ago;
 use acquisition_verbs::AccountRow;
@@ -165,6 +166,15 @@ pub(crate) fn clip(s: &str, max: usize) -> String {
     }
 }
 
+/// The widest of a column's cells in characters, `least` where none is
+/// wider.
+pub(crate) fn widest(least: usize, cells: impl IntoIterator<Item = impl AsRef<str>>) -> usize {
+    cells
+        .into_iter()
+        .map(|cell| cell.as_ref().chars().count())
+        .fold(least, usize::max)
+}
+
 /// C53: readable stash fields lead; the exact policy handle is the final
 /// column, matching the character table and never clipped.
 fn render_tabs_table(tabs: &[acquisition_store::TabRow], now: i64) -> String {
@@ -180,18 +190,8 @@ fn render_tabs_table(tabs: &[acquisition_store::TabRow], now: i64) -> String {
             clip(&format!("{indent}{name}"), 40)
         })
         .collect();
-    let name_w = names
-        .iter()
-        .map(|n| n.chars().count())
-        .max()
-        .unwrap_or(4)
-        .max(4);
-    let type_w = tabs
-        .iter()
-        .map(|t| t.r#type.chars().count())
-        .max()
-        .unwrap_or(4)
-        .max(4);
+    let name_w = widest(4, &names);
+    let type_w = widest(4, tabs.iter().map(|t| &t.r#type));
     let mut out = format!(
         "{:<name_w$} {:<type_w$} {:>6}  {:<12} {:<12} id\n",
         "name", "type", "items", "fetched", "parent"
@@ -296,14 +296,7 @@ pub fn tabs(cx: &Ctx, args: TabsArgs, json: bool) -> Result<()> {
         print!("{}", remove_only_said(&listed.rows));
         return Ok(());
     }
-    let width = listed
-        .counts
-        .by_type
-        .iter()
-        .map(|t| t.kind.len())
-        .max()
-        .unwrap_or(4)
-        .max(4);
+    let width = widest(4, listed.counts.by_type.iter().map(|t| &t.kind));
     println!(
         "{:<width$}  {:>5}  {:>7}  {:>6}",
         "type", "tabs", "fetched", "items"
@@ -397,26 +390,9 @@ fn no_characters_text(
     store: &Store,
     offers: &Offers,
 ) -> Result<String> {
-    let (cause, elsewhere) = no_characters(realm, league, store)?;
     let fetch = offers
         .line(|way| matches!(way, Way::Submit { .. }))
         .unwrap_or_default();
-    Ok(format!(
-        "{cause} ({})",
-        match elsewhere {
-            false => format!("run `{fetch}` or cover them in the sync policy"),
-            true => format!("run `{fetch}` again for one made since"),
-        }
-    ))
-}
-
-/// The cause of an empty selection of characters, and whether its realm
-/// holds some elsewhere.
-fn no_characters(
-    realm: Option<Realm>,
-    league: Option<&str>,
-    store: &Store,
-) -> Result<(String, bool)> {
     let place = match (realm, league) {
         (None, None) => store.path().display().to_string(),
         (realm, Some(league)) => {
@@ -429,7 +405,9 @@ fn no_characters(
         None => Vec::new(),
     };
     if elsewhere.is_empty() {
-        return Ok((format!("no characters known in {place}"), false));
+        return Ok(format!(
+            "no characters known in {place} (run `{fetch}` or cover them in the sync policy)"
+        ));
     }
     // each league they are in, in the order first met, with its count
     let mut leagues: Vec<(String, usize)> = Vec::new();
@@ -456,9 +434,8 @@ fn no_characters(
         1 => "the 1 known is".to_string(),
         n => format!("the {n} known are"),
     };
-    Ok((
-        format!("no characters in {place}: {known} in {in_them}"),
-        true,
+    Ok(format!(
+        "no characters in {place}: {known} in {in_them} (run `{fetch}` again for one made since)"
     ))
 }
 
@@ -471,18 +448,8 @@ pub(crate) fn characters_text(
     now: i64,
 ) -> String {
     let rows = &listed.rows;
-    let name_w = rows
-        .iter()
-        .map(|c| c.name.chars().count())
-        .max()
-        .unwrap_or(4)
-        .clamp(4, 32);
-    let league_w = rows
-        .iter()
-        .map(|c| c.league.as_deref().unwrap_or("-").chars().count())
-        .max()
-        .unwrap_or(6)
-        .max(6);
+    let name_w = widest(4, rows.iter().map(|c| &c.name)).min(32);
+    let league_w = widest(6, rows.iter().map(|c| c.league.as_deref().unwrap_or("-")));
     // The answer first (C53), as `tabs` has it: the counts over every
     // character, then the rows
     let mut out = acquisition_search::words::facts::characters_counts_line(&listed.counts);
@@ -531,10 +498,6 @@ pub fn status(cx: &Ctx, json: bool) -> Result<()> {
 /// shown twice counts two, which the word "skills" would misname).
 const SKILL_ENTRIES: &str = "GGG shows a granted skill once in each place it appears, the item's sockets and the character's skills, so one skill can be two entries";
 
-fn counted(n: i64, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
 /// `store status`'s text. Each count beyond the first line says what it
 /// counted, where it came from and what the reader can do next (C146, a
 /// count says what it counts): a bare `withheld`, `unlifted` or `granted`
@@ -571,7 +534,7 @@ pub(crate) fn status_text(
             ),
             Some(n) => format!(
                 "the latest fetch: {}, {}",
-                counted(n as i64, "league", "leagues"),
+                plural(n, "league", "leagues"),
                 latest.fetched_at_age
             ),
         },
@@ -585,15 +548,15 @@ pub(crate) fn status_text(
     if st.withheld_responses > 0 {
         out.push_str(&format!(
             "withheld: {} of tabs or characters the latest list no longer named, carrying {}: kept as evidence, in no search or count; nothing to do unless a list names the place again\n",
-            counted(st.withheld_responses, "fetch", "fetches"),
-            counted(st.withheld_items, "item", "items"),
+            plural(st.withheld_responses as usize, "fetch", "fetches"),
+            plural(st.withheld_items as usize, "item", "items"),
         ));
     }
     if st.unlifted_items > 0 {
         // The drift tripwire: an item array the store does not lift.
         out.push_str(&format!(
             "drift: {} in characters' data under a key this build does not read as items, so no search counts them: GGG added a kind of item list, which a newer acq reads (kept as `_unlifted` in the stored responses)\n",
-            counted(st.unlifted_items, "item-shaped object", "item-shaped objects"),
+            plural(st.unlifted_items as usize, "item-shaped object", "item-shaped objects"),
         ));
     }
     if st.next_fetch_items > 0 {
@@ -602,7 +565,7 @@ pub(crate) fn status_text(
         // newer acq.
         out.push_str(&format!(
             "next fetch: {} in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch{}\n",
-            counted(st.next_fetch_items, "item-shaped object", "item-shaped objects"),
+            plural(st.next_fetch_items as usize, "item-shaped object", "item-shaped objects"),
             fetch
                 .map(|fetch| format!(
                     " (`{fetch}`{})",
@@ -618,13 +581,13 @@ pub(crate) fn status_text(
     if st.granted_skills > 0 {
         out.push_str(&format!(
             "granted: {} that PoE2 characters' items grant ({SKILL_ENTRIES}), kept with their characters and not counted as items (they have no id of their own); nothing to do\n",
-            counted(st.granted_skills, "skill entry", "skill entries"),
+            plural(st.granted_skills as usize, "skill entry", "skill entries"),
         ));
     }
     if st.refused_bodies > 0 {
         out.push_str(&format!(
             "refused: {} the store would not ingest, kept verbatim as evidence{}{}\n",
-            counted(st.refused_bodies, "body", "bodies"),
+            plural(st.refused_bodies as usize, "body", "bodies"),
             st.refused_latest_at_age
                 .as_deref()
                 .map(|age| format!(", the newest {age}"))
@@ -664,7 +627,7 @@ fn status_facts_line(facts: &acquisition_store::coverage::Coverage) -> String {
     }
     format!(
         "facts: {}, {}; {lists}\n",
-        acquisition_search::words::plural(places, "location", "locations"),
+        plural(places, "location", "locations"),
         acquisition_search::words::facts::fetched_words(
             facts.fetched,
             &facts.span,
@@ -719,7 +682,7 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
     }
     // C146: the rows shown of the whole on record, and where they are
     // part of it the document's offer that lists them all
-    let bodies = |n: usize| acquisition_search::words::plural(n, "refused body", "refused bodies");
+    let bodies = |n: usize| plural(n, "refused body", "refused bodies");
     let counted = match offers.line(|way| matches!(way, Way::RefusedBodies { .. })) {
         Some(every) => format!(
             "{} shown of {} on record; `{every}` lists them all",
@@ -744,23 +707,18 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
 
 /// One location's counts as text: nonzero kinds only.
 fn counts(changes: &LocationChanges) -> String {
-    let mut parts = Vec::new();
-    if changes.added > 0 {
-        parts.push(format!("+{} added", changes.added));
-    }
-    if changes.changed > 0 {
-        parts.push(format!("~{} changed", changes.changed));
-    }
-    if changes.moved_in > 0 {
-        parts.push(format!(">{} moved in", changes.moved_in));
-    }
-    if changes.moved_out > 0 {
-        parts.push(format!("<{} moved out", changes.moved_out));
-    }
-    if changes.removed > 0 {
-        parts.push(format!("-{} removed", changes.removed));
-    }
-    parts.join(", ")
+    [
+        ("+", changes.added, "added"),
+        ("~", changes.changed, "changed"),
+        (">", changes.moved_in, "moved in"),
+        ("<", changes.moved_out, "moved out"),
+        ("-", changes.removed, "removed"),
+    ]
+    .into_iter()
+    .filter(|(_, n, _)| *n > 0)
+    .map(|(sign, n, what)| format!("{sign}{n} {what}"))
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 /// `acq store events`: the text default is one line per location with
@@ -877,16 +835,14 @@ pub(crate) fn event_summary_text(
     };
     let summed = counts(&total).replace(" moved in", " moved");
     let mut out = format!(
-        "{}{} event{} at {} location{} in the last {hours} h{}: {summed}\n",
+        "{}{} at {} in the last {hours} h{}: {summed}\n",
         if listed.limit_reached {
             "the newest "
         } else {
             ""
         },
-        listed.events,
-        if listed.events == 1 { "" } else { "s" },
-        listed.locations,
-        if listed.locations == 1 { "" } else { "s" },
+        plural(listed.events, "event", "events"),
+        plural(listed.locations, "location", "locations"),
         if listed.limit_reached {
             format!(" ({MAY_HOLD_MORE})")
         } else {
@@ -894,11 +850,7 @@ pub(crate) fn event_summary_text(
         }
     );
     let rows = &listed.rows;
-    let loc_w = rows
-        .iter()
-        .map(|r| r.location.chars().count())
-        .max()
-        .unwrap_or(0);
+    let loc_w = widest(0, rows.iter().map(|r| &r.location));
     let name_w = rows
         .iter()
         .map(|r| {
@@ -947,10 +899,7 @@ pub fn rebuild(cx: &Ctx, json: bool) -> Result<()> {
 /// from; `--json` prints the job's answer as it came. A payload of
 /// another shape prints whole.
 pub fn leagues_text(payload: &Value) -> String {
-    leagues_text_at(payload, acquisition_store::now())
-}
-
-fn leagues_text_at(payload: &Value, now: i64) -> String {
+    let now = acquisition_store::now();
     // the job's payload carries GGG's body under `body`
     let body = payload.get("body").unwrap_or(payload);
     let Some(leagues) = body.get("leagues").and_then(Value::as_array) else {
@@ -959,13 +908,7 @@ fn leagues_text_at(payload: &Value, now: i64) -> String {
             serde_json::to_string_pretty(payload).unwrap_or_default()
         );
     };
-    let field = |l: &Value, path: &[&str]| -> String {
-        let mut v = l;
-        for key in path {
-            v = &v[*key];
-        }
-        v.as_str().unwrap_or("-").to_string()
-    };
+    let said = |v: &Value| v.as_str().unwrap_or("-").to_string();
     // when each started, in the one vocabulary of ages (without it
     // nothing marks the new league)
     let started = |l: &Value| match l["startAt"]
@@ -979,29 +922,18 @@ fn leagues_text_at(payload: &Value, now: i64) -> String {
         .iter()
         .map(|l| {
             [
-                field(l, &["id"]),
-                field(l, &["realm"]),
-                field(l, &["category", "id"]),
+                said(&l["id"]),
+                said(&l["realm"]),
+                said(&l["category"]["id"]),
                 started(l),
             ]
         })
         .collect();
-    let w = rows
-        .iter()
-        .map(|r| r[0].chars().count())
-        .chain([6])
-        .max()
-        .unwrap_or(6);
-    let c = rows
-        .iter()
-        .map(|r| r[2].chars().count())
-        .chain([8])
-        .max()
-        .unwrap_or(8);
+    let w = widest(6, rows.iter().map(|r| &r[0]));
+    let c = widest(8, rows.iter().map(|r| &r[2]));
     let mut out = format!(
-        "{} {}\n{:<w$}  realm  {:<c$}  started\n",
-        rows.len(),
-        if rows.len() == 1 { "league" } else { "leagues" },
+        "{}\n{:<w$}  realm  {:<c$}  started\n",
+        plural(rows.len(), "league", "leagues"),
         "league",
         "category"
     );
@@ -1041,7 +973,6 @@ pub fn restore(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
 
 /// One file of a backup in words, with what it holds, counted (C146).
 fn held_words(manifest: &acquisition_verbs::backup::Manifest, held: Held) -> String {
-    use acquisition_search::words::plural;
     match held {
         Held::Facts => match &manifest.facts {
             Some(f) => format!(
@@ -1167,14 +1098,14 @@ fn restored_text(r: &Offered<acquisition_verbs::backup::Restored>) -> String {
     let mut out = match put.is_empty() {
         true => format!(
             "put back none of {} from the backup of {} made {}\n",
-            acquisition_search::words::plural(held, "file", "files"),
+            plural(held, "file", "files"),
             m.account.name,
             r.made_at_age
         ),
         false => format!(
             "put back {} of {} from the backup of {} made {}: {}\n",
             put.len(),
-            acquisition_search::words::plural(held, "file", "files"),
+            plural(held, "file", "files"),
             m.account.name,
             r.made_at_age,
             listed(&put)

@@ -68,6 +68,7 @@ use acquisition_store::Store;
 use anyhow::Result;
 
 use crate::run::Ctx;
+use crate::store_cmd::widest;
 use crate::terminal::{AlreadyReported, Terminal, emit, read_input, report_failure};
 
 use acquisition_search::answer::trade_realm;
@@ -788,11 +789,7 @@ pub(crate) fn trade_text(t: &TradeOut) -> Vec<String> {
 /// The path column of a terms or nodes block: five wide, as the paths of
 /// a flat query fit, and wider by the longest path, with a space after it.
 fn path_column<'a>(paths: impl Iterator<Item = &'a str>) -> usize {
-    paths
-        .map(|p| p.chars().count() + 1)
-        .max()
-        .unwrap_or(0)
-        .max(5)
+    (widest(0, paths) + 1).max(5)
 }
 
 fn answer_text(a: &Answer) -> String {
@@ -1104,13 +1101,7 @@ fn answer_tail(a: &Answer, limit_beside_count: Option<usize>) -> String {
 
     if !a.terms.is_empty() {
         line(format!("terms   {}", terms_words(&a.scope)));
-        let width = a
-            .terms
-            .iter()
-            .map(|t| t.term.chars().count())
-            .max()
-            .unwrap_or(0)
-            .min(60);
+        let width = widest(0, a.terms.iter().map(|t| &t.term)).min(60);
         // a path as long as its column would run into its term,
         // `0.3.0pseudo.…`
         let path_width = path_column(a.terms.iter().map(|t| t.path.as_str()));
@@ -1374,18 +1365,8 @@ fn describe_text(d: &Describe, whole_totals: bool) -> String {
         };
         // the name column fits the block's longest name: a computed value's
         // is `pseudo.total_lightning_gem_levels`
-        let name = entries
-            .iter()
-            .map(|e| named(e).chars().count() + 2)
-            .max()
-            .unwrap_or(0)
-            .max(16);
-        let kind = entries
-            .iter()
-            .map(|e| e.kind.chars().count() + 2)
-            .max()
-            .unwrap_or(0)
-            .max(12);
+        let name = (widest(0, entries.iter().map(named)) + 2).max(16);
+        let kind = (widest(0, entries.iter().map(|e| &e.kind)) + 2).max(12);
         for e in entries {
             out.push_str(&format!(
                 "  {:<name$}{:<kind$}{}\n",
@@ -1451,21 +1432,11 @@ fn describe_text(d: &Describe, whole_totals: bool) -> String {
     if let Some(trade) = trade {
         out.push_str(&format!("trade — {}\n", trade_said(trade)));
         // the report an answer carries opens the block, before the rows
-        let width = trade
-            .report
-            .iter()
-            .map(|e| e.name.chars().count() + 2)
-            .max()
-            .unwrap_or(0);
+        let width = widest(0, trade.report.iter().map(|e| &e.name)) + 2;
         for e in &trade.report {
             out.push_str(&format!("  {:<width$}{}\n", e.name, e.what));
         }
-        let key = trade
-            .rows
-            .iter()
-            .map(|r| r.key.chars().count() + 2)
-            .max()
-            .unwrap_or(0);
+        let key = widest(0, trade.rows.iter().map(|r| &r.key)) + 2;
         for r in &trade.rows {
             out.push_str(&format!(
                 "  {:<key$}{:<14}{}\n",
@@ -1486,12 +1457,8 @@ fn describe_text(d: &Describe, whole_totals: bool) -> String {
     }
     if !not_built.is_empty() {
         out.push_str("not built, refused by name\n");
-        let width = not_built
-            .iter()
-            .map(|n| flagged(n.construct).chars().count() + 2)
-            .max()
-            .unwrap_or(0)
-            .max(22);
+        let constructs = not_built.iter().map(|n| flagged(n.construct));
+        let width = (widest(0, constructs) + 2).max(22);
         for n in not_built {
             out.push_str(&format!(
                 "  {:<width$}{:<32}{}\n",
@@ -1633,13 +1600,7 @@ pub(crate) fn shown_text(s: &Shown, account: &str) -> String {
     if let Some(against) = &s.against {
         out.push_str(&format!("against {}\n", query_words(&against.query.text)));
         out.push_str(&format!("        {}\n", outcome_words(against.outcome)));
-        let width = against
-            .nodes
-            .iter()
-            .map(|n| n.node.chars().count())
-            .max()
-            .unwrap_or(0)
-            .min(60);
+        let width = widest(0, against.nodes.iter().map(|n| &n.node)).min(60);
         let path_width = path_column(against.nodes.iter().map(|n| n.path.as_str()));
         for node in &against.nodes {
             out.push_str(&format!(
