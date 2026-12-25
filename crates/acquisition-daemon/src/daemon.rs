@@ -160,6 +160,7 @@ use acquisition_protocol::protocol::{
 use acquisition_protocol::provider::ggg_mode;
 use acquisition_protocol::realm::{Family, Realm};
 
+use crate::auth::{CredentialStore, OsCredentialStore};
 use crate::{auth, mockggg};
 
 mod entry;
@@ -1328,40 +1329,6 @@ impl Builder {
             #[cfg(test)]
             list_rows_built: AtomicUsize::new(0),
         })
-    }
-}
-
-/// Where a refresh token is kept (invariant 5): the OS keyring in a
-/// running daemon. `Any` lets the in-process harness name the test store
-/// its daemons default to.
-/// C144: every call's result reaches its caller and the words the user
-/// reads; restore reads through `load`, so a test can stage a store that
-/// fails at any of the three.
-/// C135: what is saved and loaded is the entry's secret
-/// ([`auth::KeyringEntry`]), a string the store never parses.
-/// C224: every call names the account by its id, the key its entry is
-/// filed under.
-trait CredentialStore: Send + Sync + std::any::Any {
-    fn save(&self, service: &str, secret: &auth::Secret, id: &str) -> Result<(), String>;
-    /// The stored secret; `Ok(None)` when the store works and holds no
-    /// entry under the id.
-    fn load(&self, service: &str, id: &str) -> Result<Option<auth::Secret>, String>;
-    fn clear(&self, service: &str, id: &str) -> Result<(), auth::NotCleared>;
-}
-
-struct OsCredentialStore;
-
-impl CredentialStore for OsCredentialStore {
-    fn save(&self, service: &str, secret: &auth::Secret, id: &str) -> Result<(), String> {
-        auth::keyring_save(service, secret, id)
-    }
-
-    fn load(&self, service: &str, id: &str) -> Result<Option<auth::Secret>, String> {
-        auth::keyring_load(service, id)
-    }
-
-    fn clear(&self, service: &str, id: &str) -> Result<(), auth::NotCleared> {
-        auth::keyring_clear(service, id)
     }
 }
 

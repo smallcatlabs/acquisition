@@ -14,7 +14,7 @@
 //! One test, since the variables are the process's: each step sets what
 //! it reads, and nothing else in this binary reads them.
 
-use acquisition_daemon::auth::{self, NotCleared};
+use acquisition_daemon::auth::{self, CredentialStore as _, NotCleared, OsCredentialStore};
 use acquisition_daemon::rails::RailsConfig;
 use std::path::Path;
 
@@ -46,14 +46,16 @@ fn the_daemons_knobs_read_as_the_environment_sets_them() {
     let off = auth::keyring_disabled().expect("the keyring is off");
     assert!(off.contains("ACQ_NO_KEYRING"), "{off}");
     let service = "acquisition-knobs-test";
-    let saved = auth::keyring_save(service, &auth::Secret::from("rt-knob"), "knob-user");
+    let saved = OsCredentialStore.save(service, &auth::Secret::from("rt-knob"), "knob-user");
     assert_eq!(saved, Err(off.to_string()));
     assert_eq!(
-        auth::keyring_load(service, "knob-user").map(|found| found.is_some()),
+        OsCredentialStore
+            .load(service, "knob-user")
+            .map(|found| found.is_some()),
         Err(off.to_string())
     );
     assert_eq!(
-        auth::keyring_clear(service, "knob-user"),
+        OsCredentialStore.clear(service, "knob-user"),
         Err(NotCleared::Off(off.to_string()))
     );
     knob("ACQ_NO_KEYRING", None);

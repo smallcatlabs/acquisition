@@ -195,7 +195,7 @@ impl TokenError {
 
 /// Holds both tokens as [`Secret`]s, so its `Debug` names neither (C144:
 /// no secret is formatted where a log or a panic could carry it).
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct TokenResponse {
     pub access_token: Secret,
     pub refresh_token: Secret,
@@ -204,17 +204,6 @@ pub struct TokenResponse {
     /// to its wall clock unchecked.
     pub expires_in: u64,
     pub username: String,
-}
-
-impl std::fmt::Debug for TokenResponse {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TokenResponse")
-            .field("access_token", &"<redacted>")
-            .field("refresh_token", &"<redacted>")
-            .field("expires_in", &self.expires_in)
-            .field("username", &self.username)
-            .finish()
-    }
 }
 
 /// C47: the longest access-token lifetime a token response is taken to
@@ -487,7 +476,7 @@ pub fn oauth_error_words(code: &str) -> &'static str {
 /// names the account whose tokens it holds, always, and a read gives it
 /// to that account alone ([`Filed`]). An entry that names another id or
 /// none, a bare token and a secret that is no object restore nothing.
-#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct KeyringEntry {
     /// The id of the account whose tokens these are, the id the entry is
     /// filed under.
@@ -542,20 +531,16 @@ impl KeyringEntry {
     /// the access token with its wall-clock expiry when the session holds
     /// one.
     pub fn new(id: &str, refresh_token: Secret, access: Option<(Secret, SystemTime)>) -> Self {
-        let (access_token, access_expires_at) = match access {
-            Some((token, expires)) => (
-                Some(token),
-                expires
-                    .duration_since(SystemTime::UNIX_EPOCH)
-                    .ok()
-                    .map(|d| d.as_secs()),
-            ),
-            None => (None, None),
-        };
+        let (access_token, access_expires_at) = access
+            .and_then(|(token, expires)| {
+                let since = expires.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+                Some((token, since.as_secs()))
+            })
+            .unzip();
         KeyringEntry {
             account: id.to_string(),
             refresh_token,
-            access_token: access_expires_at.and(access_token),
+            access_token,
             access_expires_at,
         }
     }
@@ -580,11 +565,10 @@ impl KeyringEntry {
     /// first use refreshes. An expiry already past is kept: the daemon's
     /// one expiry check decides at the first use.
     pub fn read(secret: &Secret, id: &str, now: SystemTime) -> Filed {
-        let entry = match serde_json::from_str::<KeyringEntry>(secret.expose()) {
+        let mut entry = match serde_json::from_str::<KeyringEntry>(secret.expose()) {
             Ok(entry) if entry.account == id => entry,
             _ => return Filed::NotOwn,
         };
-        let mut entry = entry;
         let bound = now
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs())
@@ -606,20 +590,6 @@ impl KeyringEntry {
     }
 }
 
-impl std::fmt::Debug for KeyringEntry {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("KeyringEntry")
-            .field("account", &self.account)
-            .field("refresh_token", &"<redacted>")
-            .field(
-                "access_token",
-                &self.access_token.as_ref().map(|_| "<redacted>"),
-            )
-            .field("access_expires_at", &self.access_expires_at)
-            .finish()
-    }
-}
-
 /// Why the keyring is off before any entry is tried, if it is: the
 /// daemon's status starts from this, so a daemon with nothing to restore
 /// never reports a keyring it was told not to use as `ok`.
@@ -634,22 +604,56 @@ fn entry(service: &str, id: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(service, id).map_err(|e| e.to_string())
 }
 
-/// Save `secret` (a [`KeyringEntry`]'s, which this never parses) as the
-/// account `id`'s entry, filed under its id (C224).
-pub fn keyring_save(service: &str, secret: &Secret, id: &str) -> Result<(), String> {
-    entry(service, id)?
-        .set_password(secret.expose())
-        .map_err(|e| e.to_string())
+/// Where a refresh token is kept (invariant 5): the OS keyring in a
+/// running daemon. `Any` lets the in-process harness name the test store
+/// its daemons default to.
+/// C144: every call's result reaches its caller and the words the user
+/// reads; restore reads through `load`, so a test can stage a store that
+/// fails at any of the three.
+/// C135: what is saved and loaded is a [`KeyringEntry`]'s secret, a
+/// string the store never parses.
+/// C224: every call names the account by its id, the key its entry is
+/// filed under.
+pub trait CredentialStore: Send + Sync + std::any::Any {
+    fn save(&self, service: &str, secret: &Secret, id: &str) -> Result<(), String>;
+    /// The stored secret; `Ok(None)` when the store works and holds no
+    /// entry under the id.
+    fn load(&self, service: &str, id: &str) -> Result<Option<Secret>, String>;
+    /// Remove the entry; one already gone is cleared.
+    fn clear(&self, service: &str, id: &str) -> Result<(), NotCleared>;
 }
 
-/// The secret filed under the account `id`, read by
-/// [`KeyringEntry::read`]; Ok(None) means the keyring works but holds no
-/// entry under it.
-pub fn keyring_load(service: &str, id: &str) -> Result<Option<Secret>, String> {
-    match entry(service, id)?.get_password() {
-        Ok(secret) => Ok(Some(Secret(secret))),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(e.to_string()),
+pub struct OsCredentialStore;
+
+impl CredentialStore for OsCredentialStore {
+    fn save(&self, service: &str, secret: &Secret, id: &str) -> Result<(), String> {
+        entry(service, id)?
+            .set_password(secret.expose())
+            .map_err(|e| e.to_string())
+    }
+
+    fn load(&self, service: &str, id: &str) -> Result<Option<Secret>, String> {
+        match entry(service, id)?.get_password() {
+            Ok(secret) => Ok(Some(Secret(secret))),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// With the keyring disabled (`ACQ_NO_KEYRING`) nothing is tried, and
+    /// that is `NotCleared::Off`, never a clear: an entry a run with the
+    /// keyring on saved is still there.
+    fn clear(&self, service: &str, id: &str) -> Result<(), NotCleared> {
+        if let Some(why) = keyring_disabled() {
+            return Err(NotCleared::Off(why.into()));
+        }
+        match entry(service, id)
+            .map_err(NotCleared::Failed)?
+            .delete_credential()
+        {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(NotCleared::Failed(e.to_string())),
+        }
     }
 }
 
@@ -670,23 +674,6 @@ impl std::fmt::Display for NotCleared {
             NotCleared::Off(why) => write!(f, "the keyring is off ({why})"),
             NotCleared::Failed(e) => f.write_str(e),
         }
-    }
-}
-
-/// Remove the entry filed under the account `id`; an entry already gone
-/// is cleared. With the keyring disabled (`ACQ_NO_KEYRING`) nothing is
-/// tried, and that is `NotCleared::Off`, never a clear: an entry a run
-/// with the keyring on saved is still there.
-pub fn keyring_clear(service: &str, id: &str) -> Result<(), NotCleared> {
-    if let Some(why) = keyring_disabled() {
-        return Err(NotCleared::Off(why.into()));
-    }
-    match entry(service, id)
-        .map_err(NotCleared::Failed)?
-        .delete_credential()
-    {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(NotCleared::Failed(e.to_string())),
     }
 }
 
@@ -797,7 +784,7 @@ mod tests {
         let shown = format!("{read:?}");
         assert!(!shown.contains("kept"), "{shown}");
         assert!(
-            shown.contains("refresh_token: \"<redacted>\"") && shown.contains("access_expires_at"),
+            shown.contains("refresh_token: <redacted>") && shown.contains("access_expires_at"),
             "{shown}"
         );
     }
@@ -886,7 +873,7 @@ mod tests {
     }
 
     /// The keyring the daemon saves into is the one it loads from. Every
-    /// call makes a fresh `Entry`, as `keyring_save` and `keyring_load` do,
+    /// call makes a fresh `Entry`, as the store's `save` and `load` do,
     /// so a backend that only remembers within one `Entry` — the crate's
     /// mock store, which a Linux build without the Secret Service features
     /// gets while reporting `keyring: ok` — fails here. Runs only under
@@ -907,14 +894,15 @@ mod tests {
         let service = "acquisition-keyring-check";
         let id = random_token("roundtrip");
         let token = Secret(random_token("rt"));
-        keyring_save(service, &token, &id).expect("save");
+        let store = OsCredentialStore;
+        store.save(service, &token, &id).expect("save");
         assert_eq!(
-            keyring_load(service, &id).expect("load"),
+            store.load(service, &id).expect("load"),
             Some(token),
             "the token saved through one Entry must load through another"
         );
-        keyring_clear(service, &id).expect("clear");
-        assert_eq!(keyring_load(service, &id).expect("load after clear"), None);
+        store.clear(service, &id).expect("clear");
+        assert_eq!(store.load(service, &id).expect("load after clear"), None);
     }
 
     #[tokio::test]
