@@ -71,7 +71,7 @@ exclude_re = [
     # caller of `Limiter::heard` a production path reaches) and each send
     # id is issued once, so no lane is offered a second report from the
     # send whose report it already holds, and the tie is never met.
-    'limiter\.rs:658:27: replace > with >= in Limiter::take$',
+    'limiter\.rs:580:34: replace > with >= in Limiter::heard$',
     # A landing that unjudges more jobs than it could change (C227): the
     # first makes it every waiting job of any account, realm or league,
     # and every matching job of the account whatever its state; the

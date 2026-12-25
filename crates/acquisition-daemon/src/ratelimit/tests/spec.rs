@@ -1440,7 +1440,7 @@ fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where
             serde_json::json!({ "source": "mismatch" }),
             now - Duration::from_secs(1),
         ),
-        Err(PolicyObservationError::PolicyMismatch { .. })
+        Err(PolicyObservationError::PolicyMismatch)
     ));
     limiter.end(send, now, true);
 

@@ -133,20 +133,9 @@ pub fn split_endpoint_key(key: &str) -> (&str, Option<&str>) {
 pub(crate) fn policy_state_key(policy: &Policy, account: Option<&str>) -> String {
     let all_account = !policy.rules.is_empty() && policy.rules.iter().all(|r| r.name == "Account");
     match account {
-        Some(account) if all_account => account_key(&policy.name, account),
+        Some(account) if all_account => endpoint_key(&policy.name, Some(account)),
         _ => policy.name.clone(),
     }
-}
-
-/// The key `account`'s own count on the policy `name` is kept under.
-fn account_key(name: &str, account: &str) -> String {
-    format!("{name}@{account}")
-}
-
-/// The policy name in a state key (`stash-request-limit@<account id>` →
-/// `stash-request-limit`).
-pub(crate) fn policy_name_of(state_key: &str) -> &str {
-    split_endpoint_key(state_key).0
 }
 
 /// C219: a send, by the order the choke point handed it to the transport:
@@ -232,27 +221,17 @@ impl PolicyState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PolicyObservationError {
     Parse(PolicyParseError),
-    PolicyMismatch {
-        established: String,
-        observed: String,
-    },
+    PolicyMismatch,
 }
 
 impl fmt::Display for PolicyObservationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             PolicyObservationError::Parse(error) => write!(f, "{error}"),
-            PolicyObservationError::PolicyMismatch {
-                established,
-                observed,
-            } => {
-                // The names are GGG's text; the words say what happened,
-                // and the journal holds the names.
-                let _ = (established, observed);
-                f.write_str(
-                    "endpoint is established under one policy but the response reported another",
-                )
-            }
+            // The names are GGG's text, which the journal holds.
+            PolicyObservationError::PolicyMismatch => f.write_str(
+                "endpoint is established under one policy but the response reported another",
+            ),
         }
     }
 }
@@ -380,7 +359,7 @@ impl Limiter {
         };
         let own = split_endpoint_key(endpoint)
             .1
-            .map(|account| account_key(lane, account))
+            .map(|account| endpoint_key(lane, Some(account)))
             .filter(|own| self.policies.contains_key(own));
         own.into_iter().chain([lane.clone()]).collect()
     }
@@ -398,7 +377,7 @@ impl Limiter {
     /// with no rule.
     fn parts_of(&self, mut report: Policy, account: Option<&str>) -> Vec<(String, Policy)> {
         let lane = policy_state_key(&report, account);
-        let own = account.map(|account| account_key(&report.name, account));
+        let own = account.map(|account| endpoint_key(&report.name, Some(account)));
         let Some(own) = own.filter(|own| *own != lane) else {
             return vec![(lane, report)];
         };
@@ -440,49 +419,28 @@ impl Limiter {
     /// taken as `endpoint`'s own, which on a policy that mixes scopes
     /// over-waits by another account's. An estimate, not a promise.
     pub fn eta_for(&self, endpoint: &str, ahead: u32, now: Instant) -> Duration {
-        self.simulate(endpoint, ahead as usize, now, |_| {})
+        let etas = self.etas_for(endpoint, ahead as usize + 1, now);
+        etas.last().copied().unwrap_or_default()
     }
 
     /// `eta_for` for every queue position at once: element `k` is
-    /// `eta_for(endpoint, k, now)`, for `k` in `0..count`. The simulation
-    /// for `ahead = k` is the prefix of the one for any larger `ahead`, so
-    /// one pass yields them all (the daemon's `List`).
-    pub fn etas_for(&self, endpoint: &str, count: usize, now: Instant) -> Vec<Duration> {
-        let mut etas = Vec::with_capacity(count);
-        if let Some(last) = count.checked_sub(1) {
-            self.simulate(endpoint, last, now, |eta| etas.push(eta));
-        }
-        etas
-    }
-
-    /// C219's wait run forward, behind `eta_for` and `etas_for`: `each` is
-    /// called with the ETA at every position `0..=ahead`, in order, and
-    /// the last is returned. One rule: on a copy of the lane alone, each
-    /// position starts when admission's own [`Self::wait_for`] says, and
-    /// its send is handed off, answered at once by the report of the count
-    /// it makes ([`PolicyState::report_at`]) and ended there, through the
-    /// events a real send goes through, before the next position reads
+    /// `eta_for(endpoint, k, now)`, for `k` in `0..count` (the daemon's
+    /// `List`). It is C219's wait run forward: on a copy of the lane alone,
+    /// each position starts when admission's own [`Self::wait_for`] says,
+    /// and its send is handed off, answered at once by the report of the
+    /// count it makes (`PolicyState::report_at`) and ended there, through
+    /// the events a real send goes through, before the next position reads
     /// the wait. Every position starts the spacing afresh (C222), report
     /// or none; a lane no report has reached adds no send to its count:
     /// nothing says what its next report counts, so every position reads
     /// its hold.
-    fn simulate(
-        &self,
-        endpoint: &str,
-        ahead: usize,
-        now: Instant,
-        mut each: impl FnMut(Duration),
-    ) -> Duration {
+    pub fn etas_for(&self, endpoint: &str, count: usize, now: Instant) -> Vec<Duration> {
+        let mut etas = Vec::with_capacity(count);
         let mut lane = self.lane_alone(endpoint);
         let mut t = now;
-        let mut eta = Duration::ZERO;
-        for k in 0..=ahead {
+        while etas.len() < count {
             t = t.checked_add(lane.wait_for(endpoint, t)).unwrap_or(t);
-            eta = t.saturating_duration_since(now);
-            each(eta);
-            if k == ahead {
-                break;
-            }
+            etas.push(t.saturating_duration_since(now));
             let parts = lane.counts_of(endpoint).map(|state| state.report_at(t));
             let whole = parts.reduce(|mut whole, part| {
                 whole.rules.extend(part.rules);
@@ -493,15 +451,15 @@ impl Limiter {
                 continue;
             };
             let id = lane.hand_off(endpoint, true, t);
-            let _ = lane.take(id, endpoint, Ok(report), serde_json::Value::Null, t);
+            let _ = lane.heard(id, endpoint, Ok(report), serde_json::Value::Null, t);
             lane.end(id, t, true);
         }
-        eta
+        etas
     }
 
-    /// A copy of what admission reads for `endpoint`: its route's state,
-    /// the counts it is paced by, the sends unanswered and its hold, and
-    /// nothing of any other lane.
+    /// A copy of what [`Self::wait_for`] reads for `endpoint`: its route's
+    /// state, the counts it is paced by and its hold, and nothing of any
+    /// other lane.
     fn lane_alone(&self, endpoint: &str) -> Limiter {
         let state = self.endpoints.get(endpoint).cloned();
         let counts = self.counted_on(endpoint).into_iter();
@@ -514,18 +472,15 @@ impl Limiter {
                 .map(|state| (endpoint.to_string(), state))
                 .into_iter()
                 .collect(),
-            opened: HashSet::new(),
-            excused: HashSet::new(),
             unreached: self
                 .unreached
                 .get(endpoint)
                 .map(|until| (endpoint.to_string(), *until))
                 .into_iter()
                 .collect(),
-            policyless_routes: self.policyless_routes.clone(),
             next_send: self.next_send,
-            unanswered: self.unanswered.clone(),
             last_start: self.last_start,
+            ..Limiter::default()
         }
     }
 
@@ -574,27 +529,17 @@ impl Limiter {
         id
     }
 
-    /// The headers of the send `id` on `endpoint` came at `now`. A usable
-    /// report is taken (C219); an unusable one is the error the send's
-    /// journal line names, and the send stays counted until its end (C220).
+    /// C219: the headers of the send `id` on `endpoint` came at `now`. A
+    /// usable report moves the route to its policy's lane, and each of its
+    /// parts (`Limiter::parts_of`) replaces its count unless that count is
+    /// a newer request's; a report naming another policy than the route's
+    /// is taken there too, and still named as the mismatch it is (#474). An
+    /// unusable one is the error the send's journal line names, and the
+    /// send stays counted until its end (C220). A declared policyless route
+    /// answering with no rate-limit header at all is what it was declared
+    /// to be (C32); a partial or malformed set, or an established policy
+    /// vanishing from a route, is still a failure.
     pub fn heard(
-        &mut self,
-        id: SendId,
-        endpoint: &str,
-        observation: Result<Policy, PolicyParseError>,
-        raw: serde_json::Value,
-        now: Instant,
-    ) -> Result<(), PolicyObservationError> {
-        self.take(id, endpoint, observation, raw, now)
-    }
-
-    /// C219: the report the send `id`'s headers carry. A declared
-    /// policyless route answering with no rate-limit header at all is what
-    /// it was declared to be (C32). A usable report moves the route to its
-    /// policy's lane, and each of its parts ([`Limiter::parts_of`]) replaces
-    /// its count unless that count is a newer request's; a report naming another policy than the route's
-    /// is taken there too, and still named as the mismatch it is (#474).
-    fn take(
         &mut self,
         id: SendId,
         endpoint: &str,
@@ -608,10 +553,6 @@ impl Limiter {
         };
         let policy = match observation {
             Ok(policy) => policy,
-            // A declared-policyless route answering with no rate-limit
-            // header at all (not a partial or malformed set) is what it
-            // was declared to be. An established policy vanishing from a
-            // route is still a protocol failure.
             Err(PolicyParseError::MissingHeader { ref name })
                 if name == "x-rate-limit-policy"
                     && established.is_none()
@@ -626,14 +567,7 @@ impl Limiter {
             }
             Err(error) => return Err(PolicyObservationError::Parse(error)),
         };
-        let mismatch = established
-            .as_deref()
-            .map(policy_name_of)
-            .filter(|name| *name != policy.name)
-            .map(|established| PolicyObservationError::PolicyMismatch {
-                established: established.to_string(),
-                observed: policy.name.clone(),
-            });
+        let mismatch = established.is_some_and(|key| split_endpoint_key(&key).0 != policy.name);
         let account = split_endpoint_key(endpoint).1;
         let lane = policy_state_key(&policy, account);
         self.endpoints
@@ -642,34 +576,30 @@ impl Limiter {
             send.reported = true;
         }
         for (key, policy) in self.parts_of(policy, account) {
-            match self.policies.entry(key) {
-                std::collections::hash_map::Entry::Vacant(lane) => {
-                    lane.insert(PolicyState {
-                        policy,
-                        report: id,
-                        headers_at: now,
-                        pacing_basis: now,
-                        since: Vec::new(),
-                        raw: raw.clone(),
-                    });
+            let since = match self.policies.get(&key) {
+                Some(held) if id > held.report => {
+                    held.since.iter().filter(|s| s.id > id).copied().collect()
                 }
-                std::collections::hash_map::Entry::Occupied(lane) => {
-                    let state = lane.into_mut();
-                    if id > state.report {
-                        state.policy = policy;
-                        state.report = id;
-                        state.headers_at = now;
-                        state.pacing_basis = now;
-                        state.raw = raw.clone();
-                        state.since.retain(|s| s.id > id);
-                    }
-                }
-            }
+                Some(_) => continue,
+                None => Vec::new(),
+            };
+            let state = PolicyState {
+                policy,
+                report: id,
+                headers_at: now,
+                pacing_basis: now,
+                since,
+                raw: raw.clone(),
+            };
+            self.policies.insert(key, state);
         }
         // A part with no rule paces nothing.
         self.policies
             .retain(|_, state| !state.policy.rules.is_empty());
-        mismatch.map_or(Ok(()), Err)
+        if mismatch {
+            return Err(PolicyObservationError::PolicyMismatch);
+        }
+        Ok(())
     }
 
     /// C219: the send `id`'s exchange ended at `now`: its body complete or
@@ -762,26 +692,14 @@ impl Limiter {
     /// same instant — separate reads could straddle a landing response.
     pub fn project(&self, endpoint: &str, ahead: u32, now: Instant) -> ScopeProjection {
         let state = self.endpoint_state(endpoint);
-        let (rules, observed_seconds_ago, eta) = match &state {
-            EndpointState::Policy(_) => {
-                let age = |ps: &PolicyState| now.saturating_duration_since(ps.headers_at);
-                let oldest = self.counts_of(endpoint).map(age).max();
-                (
-                    self.counts_of(endpoint).flat_map(rule_statuses).collect(),
-                    Some(oldest.unwrap_or_default().as_secs()),
-                    Some(self.eta_for(endpoint, ahead, now)),
-                )
-            }
-            EndpointState::Policyless => {
-                (Vec::new(), None, Some(self.eta_for(endpoint, ahead, now)))
-            }
-            EndpointState::Unknown => (Vec::new(), None, None),
-        };
+        let age = |ps: &PolicyState| now.saturating_duration_since(ps.headers_at);
+        let oldest = self.counts_of(endpoint).map(age).max();
         ScopeProjection {
+            rules: self.counts_of(endpoint).flat_map(rule_statuses).collect(),
+            observed_seconds_ago: matches!(state, EndpointState::Policy(_))
+                .then(|| oldest.unwrap_or_default().as_secs()),
+            eta: (state != EndpointState::Unknown).then(|| self.eta_for(endpoint, ahead, now)),
             state,
-            rules,
-            observed_seconds_ago,
-            eta,
         }
     }
 
@@ -790,19 +708,14 @@ impl Limiter {
     /// as [`Limiter::admit`] reads it, else the route itself), and
     /// the endpoint keys the policy maps then, else the route alone.
     pub fn lane(&self, endpoint: &str) -> Lane {
-        let key = self.lane_of(endpoint);
-        let mut routes: Vec<String> = match self.endpoints.get(endpoint) {
-            Some(EndpointState::Policy(_)) => self
-                .endpoints
-                .iter()
-                .filter(|(_, state)| matches!(state, EndpointState::Policy(p) if p == key))
-                .map(|(route, _)| route.clone())
-                .collect(),
-            _ => vec![endpoint.to_string()],
+        let Some(on @ EndpointState::Policy(key)) = self.endpoints.get(endpoint) else {
+            return Lane::alone(endpoint);
         };
+        let routes = self.endpoints.iter().filter(|(_, state)| *state == on);
+        let mut routes: Vec<String> = routes.map(|(route, _)| route.clone()).collect();
         routes.sort();
         Lane {
-            key: key.to_string(),
+            key: key.clone(),
             routes,
         }
     }
@@ -853,7 +766,6 @@ pub struct Lane {
 
 impl Lane {
     /// A route no report has put on a shared lane: a lane of its own.
-    /// `pub` for the daemon's tests alone, until #594 narrows it.
     pub fn alone(route: &str) -> Lane {
         Lane {
             key: route.to_string(),
@@ -937,8 +849,7 @@ pub struct ScopeProjection {
     /// they are of two (C18), older than any "as of now" the caller stamps.
     pub observed_seconds_ago: Option<u64>,
     /// Forward-simulated wait for a request with `ahead` others before
-    /// it; `None` unless `state` is `Policy` (a `Policyless` route is the
-    /// caller's call — the limiter has nothing to say about it).
+    /// it; `None` while `state` is `Unknown`.
     pub eta: Option<Duration>,
 }
 
@@ -953,16 +864,13 @@ fn rule_statuses(ps: &PolicyState) -> Vec<RuleStatus> {
             windows: r
                 .limits
                 .iter()
-                .enumerate()
-                .map(|(i, w)| {
-                    let st = r.state.get(i);
-                    WindowStatus {
-                        hits: st.map(|s| s.hits).unwrap_or(0),
-                        max_hits: w.max_hits,
-                        period_secs: w.period_secs,
-                        restriction_secs: w.restriction_secs,
-                        restricted_secs: st.map(|s| s.restricted_secs).unwrap_or(0),
-                    }
+                .zip(&r.state)
+                .map(|(w, st)| WindowStatus {
+                    hits: st.hits,
+                    max_hits: w.max_hits,
+                    period_secs: w.period_secs,
+                    restriction_secs: w.restriction_secs,
+                    restricted_secs: st.restricted_secs,
                 })
                 .collect(),
         })

@@ -776,7 +776,7 @@ impl Sim {
         // all is unusable, but on a route declared to have no policy (C32).
         let said = match &taken {
             Ok(()) => "taken",
-            Err(PolicyObservationError::PolicyMismatch { .. }) => "a mismatch",
+            Err(PolicyObservationError::PolicyMismatch) => "a mismatch",
             Err(PolicyObservationError::Parse(_)) => "unusable",
         };
         let expected = match (&policy, &before) {
