@@ -1912,7 +1912,7 @@ fn reason(unread: &Unread) -> Reason {
         problem: unread.problem.clone(),
         hint: match &unread.part {
             Part::Class(gap) => gap.hint(),
-            Part::Total(_) => crate::totals::TOTAL_HINT,
+            Part::Total(_) => crate::class::CLASS_HINT,
             Part::Price(gap) => gap.hint(),
             Part::Site(gap) => crate::price::site_hint(*gap),
             Part::Colour => crate::category::COLOUR_HINT,

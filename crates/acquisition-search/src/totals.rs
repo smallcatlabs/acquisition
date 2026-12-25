@@ -258,8 +258,7 @@ pub struct TotalsTable {
     version: u32,
     realms: Vec<String>,
     source: String,
-    /// The arrays no total reads (J29), and the rule that names them.
-    leaves_out: Vec<String>,
+    /// The table's rule of what no total reads (J29).
     leaves_out_rule: Arc<str>,
     totals: Vec<Total>,
     by_name: HashMap<String, usize>,
@@ -364,84 +363,13 @@ impl Row {
     }
 }
 
-/// Why a table text is not a table. Every arm names the offending row so a
-/// reviewer can fix the file, not the loader.
+/// Why a table text is not a table, the offending row named.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TotalsTableError {
-    Parse(String),
-    Version {
-        found: u32,
-        expected: u32,
-    },
-    UnknownRealm(String),
-    NoRealm,
-    NoTotal,
-    BadName(String),
-    DuplicateTotal(String),
-    NoRows {
-        total: String,
-    },
-    /// A row the language or the table's rules refuse, with the message.
-    Row {
-        total: String,
-        template: String,
-        problem: String,
-    },
-    DuplicateRow {
-        total: String,
-        template: String,
-    },
-    /// A reading the table's rules refuse, with the message.
-    Reading {
-        reading: String,
-        problem: String,
-    },
-    /// What the table says no total reads, refused, with the message.
-    LeavesOut(String),
-}
+pub struct TotalsTableError(String);
 
 impl std::fmt::Display for TotalsTableError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            TotalsTableError::Parse(e) => write!(f, "the totals table does not parse: {e}"),
-            TotalsTableError::Version { found, expected } => write!(
-                f,
-                "the totals table is version {found}; this build reads version {expected}"
-            ),
-            TotalsTableError::UnknownRealm(realm) => {
-                write!(f, "the totals table names a realm GGG has not: {realm:?}")
-            }
-            TotalsTableError::NoRealm => write!(f, "the totals table names no realm"),
-            TotalsTableError::NoTotal => write!(f, "the totals table has no total"),
-            TotalsTableError::BadName(name) => write!(
-                f,
-                "the totals table names a total {name:?}, which is no name the language takes: one word of lowercase letters, digits and underscores"
-            ),
-            TotalsTableError::DuplicateTotal(name) => {
-                write!(f, "the totals table names the total {name:?} twice")
-            }
-            TotalsTableError::NoRows { total } => {
-                write!(f, "the totals table's {total:?} has no row")
-            }
-            TotalsTableError::Row {
-                total,
-                template,
-                problem,
-            } => write!(
-                f,
-                "the totals table's {total:?}, row {template:?}: {problem}"
-            ),
-            TotalsTableError::DuplicateRow { total, template } => write!(
-                f,
-                "the totals table's {total:?} names the row {template:?} twice"
-            ),
-            TotalsTableError::Reading { reading, problem } => {
-                write!(f, "the totals table's reading {reading:?}: {problem}")
-            }
-            TotalsTableError::LeavesOut(problem) => {
-                write!(f, "the totals table's `leaves_out`: {problem}")
-            }
-        }
+        f.write_str(&self.0)
     }
 }
 
@@ -454,10 +382,6 @@ static TABLE: LazyLock<Result<TotalsTable, TotalsTableError>> =
 pub fn table() -> Result<&'static TotalsTable, &'static TotalsTableError> {
     TABLE.as_ref()
 }
-
-/// The hint on every total reason: the table, not the store, is what
-/// could change (C93: a hint, never a guarantee).
-pub const TOTAL_HINT: &str = crate::class::CLASS_HINT;
 
 /// Why a total could not be established on an item, this table's part of
 /// C93's closed list of reasons: the kind a count tallies.
@@ -482,23 +406,33 @@ impl TotalsTable {
     /// [`table`]; this is the same path over any text, for the tests
     /// that pin what the loader refuses.
     pub fn parse(text: &str) -> Result<TotalsTable, TotalsTableError> {
-        let file: File =
-            toml::from_str(text).map_err(|e| TotalsTableError::Parse(e.to_string()))?;
+        let no = |why: String| TotalsTableError(why);
+        let file: File = toml::from_str(text)
+            .map_err(|e| no(format!("the totals table does not parse: {e}")))?;
         if file.version != TOTALS_TABLE_VERSION {
-            return Err(TotalsTableError::Version {
-                found: file.version,
-                expected: TOTALS_TABLE_VERSION,
-            });
+            return Err(no(format!(
+                "the totals table is version {}; this build reads version {TOTALS_TABLE_VERSION}",
+                file.version
+            )));
         }
         if file.realms.is_empty() {
-            return Err(TotalsTableError::NoRealm);
+            return Err(no("the totals table names no realm".to_string()));
         }
         if let Some(realm) = file.realms.iter().find(|r| !REALMS.contains(&r.as_str())) {
-            return Err(TotalsTableError::UnknownRealm(realm.clone()));
+            return Err(no(format!(
+                "the totals table names a realm GGG has not: {realm:?}"
+            )));
         }
         if file.totals.is_empty() {
-            return Err(TotalsTableError::NoTotal);
+            return Err(no("the totals table has no total".to_string()));
         }
+        let bad_name = |name: &str| {
+            no(format!(
+                "the totals table names a total {name:?}, which is no name the language takes: one word of lowercase letters, digits and underscores"
+            ))
+        };
+        let twice = |name: &str| no(format!("the totals table names the total {name:?} twice"));
+        let left = |problem: String| no(format!("the totals table's `leaves_out`: {problem}"));
         // J29: the arrays no total reads, each a source of lines the
         // language names, each named by the rule the definitions print
         let mut left_out: Vec<&'static str> = Vec::with_capacity(file.leaves_out.len());
@@ -507,7 +441,7 @@ impl TotalsTable {
                 .strip_suffix("Mods")
                 .and_then(|word| SOURCES.iter().find(|source| **source == word));
             let Some(source) = source else {
-                return Err(TotalsTableError::LeavesOut(format!(
+                return Err(left(format!(
                     "{array:?} is no array of lines the search names: {}",
                     SOURCES
                         .iter()
@@ -517,12 +451,10 @@ impl TotalsTable {
                 )));
             };
             if left_out.contains(source) {
-                return Err(TotalsTableError::LeavesOut(format!(
-                    "{array:?} is named twice"
-                )));
+                return Err(left(format!("{array:?} is named twice")));
             }
             if !file.leaves_out_rule.contains(&format!("`{array}`")) {
-                return Err(TotalsTableError::LeavesOut(format!(
+                return Err(left(format!(
                     "the rule does not name `{array}`: {:?}",
                     file.leaves_out_rule
                 )));
@@ -530,7 +462,7 @@ impl TotalsTable {
             left_out.push(source);
         }
         if left_out.is_empty() != file.leaves_out_rule.trim().is_empty() {
-            return Err(TotalsTableError::LeavesOut(
+            return Err(left(
                 "a rule with no array, or an array with no rule".to_string(),
             ));
         }
@@ -539,21 +471,25 @@ impl TotalsTable {
         let mut by_name: HashMap<String, usize> = HashMap::new();
         for total in file.totals {
             if !is_name(&total.name) {
-                return Err(TotalsTableError::BadName(total.name));
+                return Err(bad_name(&total.name));
             }
             if by_name.contains_key(&total.name) {
-                return Err(TotalsTableError::DuplicateTotal(total.name));
+                return Err(twice(&total.name));
             }
             if total.rows.is_empty() {
-                return Err(TotalsTableError::NoRows { total: total.name });
+                return Err(no(format!(
+                    "the totals table's {:?} has no row",
+                    total.name
+                )));
             }
             let mut rows: Vec<Row> = Vec::with_capacity(total.rows.len());
             let mut named: Vec<RowKey> = Vec::new();
             for row in total.rows {
-                let refuse = |problem: String| TotalsTableError::Row {
-                    total: total.name.clone(),
-                    template: row.template.clone(),
-                    problem,
+                let refuse = |problem: String| {
+                    no(format!(
+                        "the totals table's {:?}, row {:?}: {problem}",
+                        total.name, row.template
+                    ))
                 };
                 let key = (
                     row.template.clone(),
@@ -562,10 +498,10 @@ impl TotalsTable {
                     row.slot.clone(),
                 );
                 if named.contains(&key) {
-                    return Err(TotalsTableError::DuplicateRow {
-                        total: total.name,
-                        template: row.template,
-                    });
+                    return Err(no(format!(
+                        "the totals table's {:?} names the row {:?} twice",
+                        total.name, row.template
+                    )));
                 }
                 named.push(key);
                 if let Some(source) = row.source.as_deref()
@@ -652,17 +588,19 @@ impl TotalsTable {
         }
         let mut readings: Vec<Reading> = Vec::with_capacity(file.readings.len());
         for reading in file.readings {
-            let refuse = |problem: String| TotalsTableError::Reading {
-                reading: reading.name.clone(),
-                problem,
+            let refuse = |problem: String| {
+                no(format!(
+                    "the totals table's reading {:?}: {problem}",
+                    reading.name
+                ))
             };
             if !is_name(&reading.name) {
-                return Err(TotalsTableError::BadName(reading.name));
+                return Err(bad_name(&reading.name));
             }
             if by_name.contains_key(&reading.name)
                 || readings.iter().any(|r| r.name == reading.name)
             {
-                return Err(TotalsTableError::DuplicateTotal(reading.name));
+                return Err(twice(&reading.name));
             }
             let kind = match reading.kind.as_str() {
                 "count" => ReadingKind::Count,
@@ -724,7 +662,6 @@ impl TotalsTable {
             version: file.version,
             realms: file.realms,
             source: file.source,
-            leaves_out: file.leaves_out,
             leaves_out_rule,
             totals,
             by_name,
@@ -737,16 +674,6 @@ impl TotalsTable {
         self.version
     }
 
-    /// The realms the table covers.
-    pub fn realms(&self) -> &[String] {
-        &self.realms
-    }
-
-    /// The table-level source, verbatim.
-    pub fn source(&self) -> &str {
-        &self.source
-    }
-
     /// The totals, in the file's order.
     pub fn totals(&self) -> &[Total] {
         &self.totals
@@ -754,15 +681,8 @@ impl TotalsTable {
 
     /// A total by name, in any case (B1: every name is matched so).
     pub fn get(&self, name: &str) -> Option<&Total> {
-        self.by_name
-            .get(name)
-            .or_else(|| {
-                self.by_name
-                    .iter()
-                    .find(|(n, _)| n.eq_ignore_ascii_case(name))
-                    .map(|(_, at)| at)
-            })
-            .map(|at| &self.totals[*at])
+        let at = self.by_name.get(&name.to_ascii_lowercase())?;
+        Some(&self.totals[*at])
     }
 
     /// The readings, in the file's order.
@@ -772,11 +692,9 @@ impl TotalsTable {
 
     /// A reading by name, in any case, as a total is found.
     pub fn reading(&self, name: &str) -> Option<&Reading> {
-        self.readings.iter().find(|r| r.name == name).or_else(|| {
-            self.readings
-                .iter()
-                .find(|r| r.name.eq_ignore_ascii_case(name))
-        })
+        self.readings
+            .iter()
+            .find(|r| r.name.eq_ignore_ascii_case(name))
     }
 
     /// The totals a reading reads, in its order.
@@ -791,11 +709,6 @@ impl TotalsTable {
             return None;
         }
         Some(self.unavailable.get(realm).unwrap_or(&self.elsewhere))
-    }
-
-    /// The arrays no total reads (J29), by GGG's key.
-    pub fn leaves_out(&self) -> &[String] {
-        &self.leaves_out
     }
 
     /// What `--describe` says of the table as a whole: where it is from,
@@ -871,12 +784,7 @@ impl Total {
         } else {
             "the sum over the item's lines"
         };
-        let site = match (&self.site, &self.text) {
-            (Some(site), Some(text)) => format!("the trade site's {site} (`{text}`): "),
-            (Some(site), None) => format!("the trade site's {site}: "),
-            (None, Some(text)) => format!("`{text}`: "),
-            (None, None) => String::new(),
-        };
+        let site = sited(self.site.as_deref(), self.text.as_deref());
         let limit = match &self.limit {
             Some(limit) => format!("; {limit}"),
             None => String::new(),
@@ -885,14 +793,24 @@ impl Total {
     }
 }
 
-/// `-category=<id>`, as the language writes it: what a row that reads
-/// the item's category asks, printed by the printer.
+/// What the trade site calls a total or a reading, as a definition opens.
+fn sited(site: Option<&str>, text: Option<&str>) -> String {
+    match (site, text) {
+        (Some(site), Some(text)) => format!("the trade site's {site} (`{text}`): "),
+        (Some(site), None) => format!("the trade site's {site}: "),
+        (None, Some(text)) => format!("`{text}`: "),
+        (None, None) => String::new(),
+    }
+}
+
 /// A name the language takes, spelled as it spells one: a segment, in
 /// lowercase, since the parser reads every name in lowercase.
 fn is_name(name: &str) -> bool {
     tree::is_segment(name) && !name.bytes().any(|b| b.is_ascii_uppercase())
 }
 
+/// `-category=<id>`, as the language writes it: what a row that reads
+/// the item's category asks, printed by the printer.
 fn not_category(id: &str) -> String {
     print::print(&Node::Not(Box::new(Node::Test {
         field: category::FIELD.to_string(),
@@ -914,12 +832,7 @@ impl Reading {
     /// The definition, as `--describe` prints it (C101: listed with its
     /// definition).
     pub fn definition(&self) -> String {
-        let site = match (&self.site, &self.text) {
-            (Some(site), Some(text)) => format!("the trade site's {site} (`{text}`): "),
-            (Some(site), None) => format!("the trade site's {site}: "),
-            (None, Some(text)) => format!("`{text}`: "),
-            (None, None) => String::new(),
-        };
+        let site = sited(self.site.as_deref(), self.text.as_deref());
         let of = listed(&self.of);
         match self.kind {
             ReadingKind::Count => format!(
@@ -940,12 +853,16 @@ crate::kept::keep_enum!(TotalGap {
 
 #[cfg(test)]
 mod tests {
-    use super::{ReadingKind, TOTALS_TABLE_VERSION, TotalsTable, TotalsTableError, table};
+    use super::{ReadingKind, TOTALS_TABLE_VERSION, TotalsTable, table};
 
     fn text(totals: &str) -> String {
         format!(
             "version = 6\nrealms = [\"pc\"]\nsource = \"s\"\ngenerated_by = \"t\"\nleaves_out = []\nleaves_out_rule = \"\"\n{totals}"
         )
+    }
+
+    fn refused(text: &str) -> String {
+        TotalsTable::parse(text).unwrap_err().to_string()
     }
 
     const ONE: &str = "[[total]]\nname = \"total_res\"\nrows = [\n  { template = \"#% to Fire Resistance\", slot = \"arg1\", weight = 1 },\n]\n";
@@ -956,7 +873,7 @@ mod tests {
     fn the_shipped_table_loads_and_is_version_6() {
         let t = table().unwrap();
         assert_eq!(t.version(), TOTALS_TABLE_VERSION);
-        assert_eq!(t.realms(), ["pc", "xbox", "sony"]);
+        assert_eq!(t.realms, ["pc", "xbox", "sony"]);
         assert_eq!(t.totals().len(), 82);
         let res = t.get("total_res").unwrap();
         assert_eq!(res.site.as_deref(), Some("pseudo_total_resistance"));
@@ -982,7 +899,6 @@ mod tests {
             ),
             "{regen}"
         );
-        assert_eq!(t.leaves_out(), ["crucibleMods", "utilityMods"]);
         assert!(t.provenance().ends_with(
             "; a total leaves out a crucible node's lines and a flask's own lines: the arrays `crucibleMods` and `utilityMods`, and no other array"
         ));
@@ -1055,49 +971,41 @@ mod tests {
         for (bad, expected) in [
             (
                 text(ONE).replace("version = 6", "version = 1"),
-                TotalsTableError::Version {
-                    found: 1,
-                    expected: TOTALS_TABLE_VERSION,
-                },
+                "the totals table is version 1; this build reads version 6",
             ),
             (
                 text(ONE).replace("[\"pc\"]", "[\"ps4\"]"),
-                TotalsTableError::UnknownRealm("ps4".to_string()),
+                "the totals table names a realm GGG has not: \"ps4\"",
             ),
             (
                 text(ONE).replace("[\"pc\"]", "[]"),
-                TotalsTableError::NoRealm,
+                "the totals table names no realm",
             ),
-            (text(""), TotalsTableError::NoTotal),
+            (text(""), "the totals table has no total"),
             (
                 text(ONE).replace("total_res", "total-res"),
-                TotalsTableError::BadName("total-res".to_string()),
+                "the totals table names a total \"total-res\", which is no name the language takes: one word of lowercase letters, digits and underscores",
             ),
             (
                 text(ONE).replace("total_res", "Total_res"),
-                TotalsTableError::BadName("Total_res".to_string()),
+                "the totals table names a total \"Total_res\", which is no name the language takes: one word of lowercase letters, digits and underscores",
             ),
             (
                 text(&format!("{ONE}{ONE}")),
-                TotalsTableError::DuplicateTotal("total_res".to_string()),
+                "the totals table names the total \"total_res\" twice",
             ),
             (
                 text("[[total]]\nname = \"total_res\"\nrows = []\n"),
-                TotalsTableError::NoRows {
-                    total: "total_res".to_string(),
-                },
+                "the totals table's \"total_res\" has no row",
             ),
             (
                 text(
                     "[[total]]\nname = \"total_res\"\nrows = [\n  { template = \"#% to Fire Resistance\", slot = \"arg1\", weight = 1 },\n  { template = \"#% to Fire Resistance\", slot = \"arg1\", weight = 2 },\n]\n",
                 ),
-                TotalsTableError::DuplicateRow {
-                    total: "total_res".to_string(),
-                    template: "#% to Fire Resistance".to_string(),
-                },
+                "the totals table's \"total_res\" names the row \"#% to Fire Resistance\" twice",
             ),
         ] {
-            assert_eq!(TotalsTable::parse(&bad).unwrap_err(), expected, "{bad}");
+            assert_eq!(refused(&bad), expected, "{bad}");
         }
         // a row the language or the table's rules refuse, with the message
         for (edit, problem) in [
@@ -1115,10 +1023,11 @@ mod tests {
             ("slot = \"arg1\"", "flag = \"corrupted\", slot = \"arg1\""),
         ] {
             let bad = text(&ONE.replace(edit, problem));
-            match TotalsTable::parse(&bad) {
-                Err(TotalsTableError::Row { total, .. }) => assert_eq!(total, "total_res"),
-                other => panic!("{problem}: {other:?}"),
-            }
+            let said = refused(&bad);
+            assert!(
+                said.starts_with("the totals table's \"total_res\", row "),
+                "{problem}: {said}"
+            );
         }
         // a half weight on a displayed number is admitted; on a mean, not
         let half = text(&ONE.replace("weight = 1", "weight = 0.5"));
@@ -1145,10 +1054,7 @@ mod tests {
                 "{problem}"
             );
         }
-        assert!(matches!(
-            TotalsTable::parse("version = 6\nnope = 2"),
-            Err(TotalsTableError::Parse(_))
-        ));
+        assert!(refused("version = 6\nnope = 2").starts_with("the totals table does not parse: "));
         // a row that reads what the item is names an id of the category
         // table, and a definition says so on the row
         let reads = ranged.replace("weight = 1 }", "weight = 1, not_on = \"weapon\" }");
@@ -1175,7 +1081,6 @@ mod tests {
             )
         };
         let t = TotalsTable::parse(&leaves("\"crucibleMods\"", "not `crucibleMods`")).unwrap();
-        assert_eq!(t.leaves_out(), ["crucibleMods"]);
         assert!(
             t.get("total_res")
                 .unwrap()
@@ -1194,12 +1099,11 @@ mod tests {
             ("\"crucibleMods\"", "", "does not name"),
             ("", "not `crucibleMods`", "a rule with no array"),
         ] {
-            match TotalsTable::parse(&leaves(arrays, rule)) {
-                Err(e @ TotalsTableError::LeavesOut(_)) => {
-                    assert!(e.to_string().contains(says), "{arrays} {rule}: {e}")
-                }
-                other => panic!("{arrays} {rule}: {other:?}"),
-            }
+            let said = refused(&leaves(arrays, rule));
+            assert!(
+                said.starts_with("the totals table's `leaves_out`: ") && said.contains(says),
+                "{arrays} {rule}: {said}"
+            );
         }
         let named = leaves("\"crucibleMods\"", "not `crucibleMods`")
             .replace("slot = \"arg1\"", "source = \"crucible\", slot = \"arg1\"");
@@ -1255,44 +1159,36 @@ mod tests {
             ("[\"fire\", \"cold\"]", "[\"fire\", \"fire\"]", "twice"),
         ] {
             let bad = text(&format!("{TWO}{}", READ.replace(edit, problem)));
-            match TotalsTable::parse(&bad) {
-                Err(e @ TotalsTableError::Reading { .. }) => {
-                    assert!(e.to_string().contains("reading \"both\""), "{e}");
-                    assert!(e.to_string().contains(says), "{problem}: {e}");
-                }
-                other => panic!("{problem}: {other:?}"),
-            }
+            let said = refused(&bad);
+            assert!(said.contains("reading \"both\""), "{said}");
+            assert!(said.contains(says), "{problem}: {said}");
         }
         // one namespace: a reading named as a total is, or as a reading is
         for (bad, expected) in [
             (
                 READ.replace("\"both\"", "\"fire\""),
-                TotalsTableError::DuplicateTotal("fire".to_string()),
+                "the totals table names the total \"fire\" twice",
             ),
             (
                 format!("{READ}{READ}"),
-                TotalsTableError::DuplicateTotal("both".to_string()),
+                "the totals table names the total \"both\" twice",
             ),
             (
                 READ.replace("\"both\"", "\"bo-th\""),
-                TotalsTableError::BadName("bo-th".to_string()),
+                "the totals table names a total \"bo-th\", which is no name the language takes: one word of lowercase letters, digits and underscores",
             ),
             (
                 READ.replace("\"both\"", "\"Both\""),
-                TotalsTableError::BadName("Both".to_string()),
+                "the totals table names a total \"Both\", which is no name the language takes: one word of lowercase letters, digits and underscores",
             ),
         ] {
-            assert_eq!(
-                TotalsTable::parse(&text(&format!("{TWO}{bad}"))).unwrap_err(),
-                expected,
-                "{bad}"
-            );
+            assert_eq!(refused(&text(&format!("{TWO}{bad}"))), expected, "{bad}");
         }
         // a field the loader does not know is refused, as a total's is
         let unknown = READ.replace("kind =", "weight = 1\nkind =");
-        assert!(matches!(
-            TotalsTable::parse(&text(&format!("{TWO}{unknown}"))),
-            Err(TotalsTableError::Parse(_))
-        ));
+        assert!(
+            refused(&text(&format!("{TWO}{unknown}")))
+                .starts_with("the totals table does not parse: ")
+        );
     }
 }
