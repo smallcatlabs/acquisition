@@ -26,7 +26,7 @@ bytes: `text_bytes` is the result's text block; `result_bytes` is the whole JSON
 escaped in its envelope (the server sends no structured content; where a server sends it too, the line holds the document twice). A result is printed whole up to SHOWN bytes of text;
 past that its head is printed and the row says `head`. `open` is printed whole: it is what a host shows.
 """
-import argparse, csv, json, os, queue, shutil, subprocess, sys, threading, time
+import argparse, csv, json, os, shutil, subprocess, sys, tempfile, threading, time
 
 # The mock world's definition: beside this door in a world, where `setup` puts it, else the repository's.
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -89,49 +89,35 @@ EXIT_GRACE = 30.0
 
 def server(config=None, timeout=300.0):
     """Start the server as a host would and bring it to the initialized state. One deadline covers the whole
-    exchange, a reader thread feeds its lines, and every way it can fail is one `Transport`."""
+    exchange: past it the server is killed, which ends a blocked read and a blocked write alike, and every way
+    it can fail is one `Transport`. `finish` ends the watch."""
     argv, from_config = host_config(config)
     # the world's own over the configuration's, so no configuration moves the world
     env = {**mock_world.cleared(), **from_config, **mock_world.values(WORLD), "ACQ_NO_SPAWN": "1"}
-    p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
-    lines, errs = queue.Queue(), []
-
-    def pump(stream, sink):
-        for line in stream:
-            sink(line)
-        sink(None)
-
-    threading.Thread(target=pump, args=(p.stdout, lines.put), daemon=True).start()
-    threading.Thread(target=pump, args=(p.stderr, lambda l: errs.append(l) if l is not None else None), daemon=True).start()
+    errs = tempfile.TemporaryFile("w+", errors="replace")
+    p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errs, text=True, env=env)
     deadline = time.monotonic() + timeout
+    p.watch = threading.Timer(timeout, p.kill)
+    p.watch.daemon = True
+    p.watch.start()
+
+    def late():
+        return time.monotonic() >= deadline
 
     def rpc(o):
-        # the write is under the deadline too: a server that stops reading blocks a request larger
-        # than the pipe, so it is sent from a thread the deadline is allowed to abandon
-        payload, failed = json.dumps(o) + "\n", []
-
-        def send():
-            try:
-                p.stdin.write(payload)
-                p.stdin.flush()
-            except (BrokenPipeError, OSError, ValueError) as e:
-                failed.append(e)
-
-        writer = threading.Thread(target=send, daemon=True)
-        writer.start()
-        writer.join(timeout=max(0.0, deadline - time.monotonic()))
-        if writer.is_alive():
-            raise Transport(f"the server did not read its request within {timeout:g} s", p, errs)
-        if failed:
-            raise Transport(f"the server's stdin is gone ({failed[0]})", p, errs)
+        try:
+            p.stdin.write(json.dumps(o) + "\n")
+            p.stdin.flush()
+        except (OSError, ValueError) as e:
+            raise Transport(f"the server did not read its request within {timeout:g} s" if late()
+                            else f"the server's stdin is gone ({e})", p, errs)
         if "id" not in o:
             return None, 0.0
         t0 = time.perf_counter()
-        try:
-            line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
-        except queue.Empty:
+        line = p.stdout.readline()
+        if late() and not line.endswith("\n"):
             raise Transport(f"the server did not answer within {timeout:g} s", p, errs)
-        if line is None:
+        if not line:
             raise Transport("the server closed its stdout before answering", p, errs)
         try:
             json.loads(line)
@@ -147,6 +133,7 @@ def server(config=None, timeout=300.0):
 
 def finish(p):
     """The server exits when its stdin closes; one that has not within EXIT_GRACE is killed, and the row says so."""
+    p.watch.cancel()
     try:
         p.stdin.close()
     except OSError:
@@ -161,7 +148,8 @@ def finish(p):
 
 
 def stderr_tail(errs):
-    text = "".join(errs)
+    errs.seek(0)
+    text = errs.read()
     return f"\n--- stderr\n{text[-2000:]}" if text.strip() else ""
 
 
@@ -235,6 +223,7 @@ def exchange(a, tool, sent, request, read):
             raise Transport(f"the server's answer is not an MCP {request['method']} response "
                             f"({type(e).__name__}: {e}): {line[:300]!r}", p, errs)
     except Transport as e:
+        e.p.watch.cancel()
         e.p.kill()
         e.p.wait()
         text = f"{e}; killed" + stderr_tail(e.errs)
