@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """site-join.py — the site's rows against the listing state, by item id.
 
-The site as the oracle. Two tables in: the trade site's seller-account
-search normalized by `tools/site-listings.py`, and our listing state
-written by the `listing-report` example (`acq price list --json`'s
-`ListingReport`, unredacted, under `runs/`). One classification out,
-under a list of reasons fixed before the join ran — a row fitting none
-is `unexplained`, the interesting kind. Read-only; no store, no network.
+Two tables in: the trade site's seller-account search normalized by
+`tools/site-listings.py`, and our listing state written by the
+`listing-report` example (`acq price list --json`'s `ListingReport`,
+unredacted, under `runs/`). One classification out. Read-only; no store, no
+network.
 
     tools/site-join.py --site <site-listings.json> --report <listing-report.json> [--rows]
     tools/site-join.py --self-test        # the reason precedence over synthetic rows
@@ -32,15 +31,11 @@ row. `differ` — both list it and the claims differ.
   an unfetched substash, or one the store has never seen. Outside the domain.
 - `forum_channel` — the site's row is a forum listing (the seller link
   is a thread): intent we hold, never a fact we observe (C69).
-- `note_trailing_text` — the site read a price out of a note ("Price
-  with Note:") that our parser did not read the same way. The parser
-  reads through a suffix as the site does, so such a row agrees when
-  the amount and word match (`note_price_agrees`) and this reason is
-  left for a suffix the two still read apart.
+- `note_trailing_text` — the site priced a note ("Price with Note:") that
+  our parser reads otherwise; one read alike agrees (`note_price_agrees`).
 - `ratio_tab_name` — the item's public tab is named with a ratio, which
-  lists nothing on the item search (T11): our state still calls the
-  tab public with no statement, so such an item is expected and absent
-  (state-only); one with its own valid note is listed and compared.
+  lists nothing on the item search (T11), while our state calls it public
+  with no statement; an item with its own valid note is compared.
 - `public_flag` — the store's `metadata.public` and the site's listing
   disagree at the tab level: a stash row from a tab the facts hold as
   not public, or a public tab's item the site does not list.
@@ -52,16 +47,15 @@ row. `differ` — both list it and the claims differ.
   and the site lists the item anyway.
 - `kind_differs` — both price it, the prefix differs (exact against
   asking, priced against "No Price Set").
+- `socketed` — the item sits in a socket of another (T13: no position), and
+  the site does not list it on its own.
+- `stackable` — a currency-class stack (`stack_size` present: scrolls, omens,
+  boxes), which the site trades on the bulk exchange, not the item search
+  (T2, T3). Both are read before `unlisted_since`.
 - `unlisted_since` — the store expects a stash row and the site has
   none, with the tab public and other items of the same tab present:
   the index lags, or the item moved.
 - `unexplained` — none of the above.
-
-Two more reasons, each of which `unlisted_since` would otherwise take:
-`socketed` — the item sits in a socket of another (T13: no position),
-and the site does not list it on its own; `stackable` — a currency-class stack (`stack_size` present:
-scrolls, omens, boxes), which the site trades on the bulk exchange, not
-the item search (T2, T3). Both are read before `unlisted_since`.
 
 An exchange row (the bulk-exchange page, `label` `exchange`) is read
 against the same game side: the offer is `lot` of the stack for

@@ -2,30 +2,21 @@
 """The inputs a generator reads that the repository does not hold, and the
 one refusal when any is absent.
 
-A generator that reads what happens to be on disk writes something else
-when an input is missing: category's expected.py, run without the Awakened
-PoE Trade clone, would turn grouping memberships out under J12 and say
-"absent" only in its log. A script that decides for itself what an absence
-means skips a row, composes a stand-in or reads a committed copy instead,
-and a copy of the pin check goes stale. So: a generator names every input it reads
-here, before it reads one, and writes nothing unless all are present — a
-sibling clone at the commit its manifest pins, a raw directory holding what
-its inventory records, any other input a path that exists. Nothing
-degrades; an absence is a refusal naming every absent input.
+A generator names every input it reads here, before it reads one, and writes
+nothing unless all are present: a missing file and a fact that never existed
+look alike in its output. A sibling clone is present at the commit its
+manifest pins, a raw directory when it holds what its inventory records, any
+other input when its path exists. The refusal names every absent input.
 
 C125 (the tables name their export; retired, its rule and reason at
 `game-diff.py`): a generator refuses a clone off its pin, so a pull bumps
 the pin first; the self-test stages a clone at no commit and at another.
 
-A raw directory is held to its inventory as a clone is to its pin: without
-it, the extract run over a restore that lacks a file writes one search fewer
-and says nothing, since a missing file and a search never captured look
-alike. The inventory, committed beside
-the track's data, lists every capture file its writer wrote with its
-sha256 (`sha256sum`'s form: `shasum -a 256 -c` reads it in the directory);
-a file it lists that is absent or other bytes, or a file it does not list,
-is a refusal. Its writer is the splitter (`trade-split.py`, `record`); a
-search the sheet asks that no file holds was never captured.
+An inventory, committed beside the track's data, lists every capture file its
+writer wrote with its sha256 (`sha256sum`'s form: `shasum -a 256 -c` reads it
+in the directory); a file it lists that is absent or other bytes, or a file it
+does not list, is a refusal. Its writer is the splitter (`trade-split.py`,
+`record`); a search the sheet asks that no file holds was never captured.
 
     from sources import require, POE1, COPY
     require(POE1, COPY, ...)             # in main(), before the first read
@@ -33,10 +24,9 @@ search the sheet asks that no file holds was never captured.
     tools/sources.py --self-test         # refusals made here, nothing read
 
 The clones sit beside the main checkout (`ACQ_CLONES` names another
-directory), so a git worktree of it, a second lane's under
-`.claude/worktrees/`, reads the same clones the main checkout does, and its
-gate runs the checks that read them; the raw directories are gitignored and local (each track's
-MANIFEST.md lists what was saved).
+directory), so every git worktree of it reads the same ones. The raw
+directories are gitignored and local (each track's MANIFEST.md lists what was
+saved).
 """
 
 import hashlib
@@ -67,10 +57,8 @@ def _beside_the_checkout():
 CLONES = Path(os.environ.get("ACQ_CLONES") or _beside_the_checkout())
 
 # Each sibling clone at the commit its manifest pins (search/repoe/MANIFEST.md,
-# the clone table; awakened-poe-trade's first row is search/prior-art/MANIFEST.md
-# at 40b55e79). A pull is a
-# new manifest row and a new commit here, then a reviewed regeneration, poe1's
-# in the order tools/game-diff.py prints.
+# the clone table). A pull is a new manifest row and a new commit here, then a
+# reviewed regeneration, poe1's in the order tools/game-diff.py prints.
 PINS = {
     "poe1": "df587d9045f97710d5cbed73b12334b671b58616",
     "PathOfBuilding": "a41fec6c20f822a658ae5df1273e8c69d5969bac",
