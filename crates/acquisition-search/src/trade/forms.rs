@@ -53,15 +53,12 @@ use serde::Deserialize;
 use super::stats::{self, StatTable};
 use crate::template;
 
-/// The table this build ships, verbatim (the reviewed file).
 pub const FORMS_TOML: &str = include_str!("../../reference/trade-forms-v1.toml");
 
 /// The game's forms of each joined text, verbatim (the generated file:
 /// `tools/trade-forms-table.py`).
 pub const GAME_FORMS_TOML: &str = include_str!("../../reference/trade-game-forms-v1.toml");
 
-/// The table version this build expects and every report that read it
-/// cites. A file stamped otherwise is a build defect.
 pub const FORMS_VERSION: u32 = 1;
 
 /// What the translation drops from a site text before it writes it (S72;
@@ -256,7 +253,6 @@ struct Elision {
     start: bool,
 }
 
-/// The parsed, checked table. Read-only; one per build.
 #[derive(Debug)]
 pub struct FormsTable {
     version: u32,
@@ -274,7 +270,6 @@ pub struct FormsTable {
     by_form: HashMap<String, Vec<usize>>,
 }
 
-/// Why a table text is not a table. Every arm names the offending row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormsError {
     Parse(String),
@@ -415,9 +410,8 @@ fn words_at(text: &str, word: &str) -> Vec<usize> {
 }
 
 impl FormsTable {
-    /// Parse and check a table text against the stat table it is of. The
-    /// shipped file goes through [`table`]; this is the same path over any
-    /// text, for the tests that pin what the loader refuses.
+    /// Parse and check a table text against the stat table it is of; also
+    /// for the tests of what the loader refuses.
     pub fn parse(text: &str, game: &str, stats: &StatTable) -> Result<FormsTable, FormsError> {
         let file: File = toml::from_str(text).map_err(|e| FormsError::Parse(e.to_string()))?;
         let game: GameFile = toml::from_str(game).map_err(|e| FormsError::Parse(e.to_string()))?;

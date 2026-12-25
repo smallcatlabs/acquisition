@@ -44,11 +44,8 @@ use serde::{Deserialize, Serialize};
 use crate::corpus::REALMS;
 use crate::derive::{Part, Unread};
 
-/// The table this build ships, verbatim (the reviewed file).
 pub const DEFENCE_TABLE_TOML: &str = include_str!("../reference/defences-v1.toml");
 
-/// The table version this build expects and every basis cites; a file
-/// stamped otherwise is a build defect, not a runtime condition.
 pub const DEFENCE_TABLE_VERSION: u32 = 1;
 
 /// The hint on a reason the table gives: the table, not the store, is
@@ -163,7 +160,6 @@ struct BaseIn {
     ranges: BTreeMap<Defence, (i64, i64)>,
 }
 
-/// The parsed, checked table. Read-only; one per build.
 #[derive(Debug)]
 pub struct DefenceTable {
     version: u32,
@@ -179,7 +175,6 @@ pub struct DefenceTable {
     elsewhere: Unread,
 }
 
-/// Why a table text is not a table, the offending row named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DefenceTableError(String);
 
@@ -305,9 +300,8 @@ impl PercentileGap {
 }
 
 impl DefenceTable {
-    /// Parse and check a table text. The shipped file goes through
-    /// [`table`]; this is the same path over any text, for the tests
-    /// that pin what the loader refuses.
+    /// Parse and check a table text; also for the tests of what the loader
+    /// refuses.
     pub fn parse(text: &str) -> Result<DefenceTable, DefenceTableError> {
         let no = |why: String| DefenceTableError(why);
         let file: File = toml::from_str(text)

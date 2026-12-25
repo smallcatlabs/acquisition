@@ -189,11 +189,8 @@ use crate::{print, template};
 // what holds the cut a total's row is left out of a line by, for the tests
 pub use crate::pseudo::cut_reads_nothing;
 
-/// The table this build ships, verbatim (the reviewed file).
 pub const TOTALS_TABLE_TOML: &str = include_str!("../reference/totals-v6.toml");
 
-/// The table version this build expects and every basis cites; a file
-/// stamped otherwise is a build defect, not a runtime condition.
 pub const TOTALS_TABLE_VERSION: u32 = 6;
 
 #[derive(Deserialize)]
@@ -252,7 +249,6 @@ struct RowIn {
     not_on: Option<String>,
 }
 
-/// The parsed, checked table. Read-only; one per build.
 #[derive(Debug)]
 pub struct TotalsTable {
     version: u32,
@@ -363,7 +359,6 @@ impl Row {
     }
 }
 
-/// Why a table text is not a table, the offending row named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TotalsTableError(String);
 
@@ -402,9 +397,8 @@ impl TotalGap {
 }
 
 impl TotalsTable {
-    /// Parse and check a table text. The shipped file goes through
-    /// [`table`]; this is the same path over any text, for the tests
-    /// that pin what the loader refuses.
+    /// Parse and check a table text; also for the tests of what the loader
+    /// refuses.
     pub fn parse(text: &str) -> Result<TotalsTable, TotalsTableError> {
         let no = |why: String| TotalsTableError(why);
         let file: File = toml::from_str(text)

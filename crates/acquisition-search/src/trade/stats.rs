@@ -30,11 +30,9 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-/// The table this build ships, verbatim (the generated file).
 pub const STAT_TABLE_TOML: &str = include_str!("../../reference/trade-stats-v1.toml");
 
-/// The table version this build expects and every basis that reads it
-/// cites: the capture's date. A file stamped otherwise is a build defect.
+/// The capture's date.
 pub const STAT_TABLE_VERSION: &str = "2026-11-17";
 
 /// The site's hash categories, the six the catalogue lands as a line
@@ -77,7 +75,6 @@ struct Stat {
     texts: Vec<String>,
 }
 
-/// The parsed, checked table. Read-only; one per build.
 #[derive(Debug)]
 pub struct StatTable {
     version: String,
@@ -91,8 +88,6 @@ pub struct StatTable {
     by_text: HashMap<(u8, String), Vec<String>>,
 }
 
-/// Why a table text is not a table. Every arm names the offending row so a
-/// reviewer can fix the file, not the loader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StatTableError {
     Parse(String),
@@ -192,9 +187,8 @@ pub fn table() -> Result<&'static StatTable, &'static StatTableError> {
 }
 
 impl StatTable {
-    /// Parse and check a table text. The shipped file goes through
-    /// [`table`]; this is the same path over any text, for the tests that
-    /// pin what the loader refuses.
+    /// Parse and check a table text; also for the tests of what the loader
+    /// refuses.
     pub fn parse(text: &str) -> Result<StatTable, StatTableError> {
         let file: File = toml::from_str(text).map_err(|e| StatTableError::Parse(e.to_string()))?;
         if file.version != STAT_TABLE_VERSION {

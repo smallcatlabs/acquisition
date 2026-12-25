@@ -109,11 +109,8 @@ use crate::corpus::BodyRef;
 use crate::corpus::REALMS;
 use crate::derive::{Item, Part, Unread};
 
-/// The table this build ships, verbatim (the reviewed file).
 pub const CLASS_TABLE_TOML: &str = include_str!("../reference/classes-v1.toml");
 
-/// The table version this build expects and every basis cites; a file
-/// stamped otherwise is a build defect, not a runtime condition.
 pub const CLASS_TABLE_VERSION: u32 = 1;
 
 /// The hint on every class reason: the table, not the store, is what
@@ -234,7 +231,6 @@ struct Rows {
     bases: Vec<String>,
 }
 
-/// The parsed, checked table. Read-only; one per build.
 #[derive(Debug)]
 pub struct ClassTable {
     version: u32,
@@ -248,8 +244,6 @@ pub struct ClassTable {
     by_base: HashMap<String, Vec<usize>>,
 }
 
-/// Why a table text is not a table. Every arm names the offending row so a
-/// reviewer can fix the file, not the loader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClassTableError {
     Parse(String),
@@ -318,9 +312,8 @@ pub fn names() -> &'static [&'static str] {
 }
 
 impl ClassTable {
-    /// Parse and check a table text. The shipped file goes through
-    /// [`table`]; this is the same path over any text, for the tests
-    /// that pin what the loader refuses.
+    /// Parse and check a table text; also for the tests of what the loader
+    /// refuses.
     pub fn parse(text: &str) -> Result<ClassTable, ClassTableError> {
         let file: File = toml::from_str(text).map_err(|e| ClassTableError::Parse(e.to_string()))?;
         if file.version != CLASS_TABLE_VERSION {

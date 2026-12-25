@@ -23,11 +23,8 @@ use serde::{Deserialize, Serialize};
 
 use acquisition_protocol::realm::Realm;
 
-/// The table this build ships, verbatim (the reviewed file).
 pub const CURRENCY_TABLE_TOML: &str = include_str!("../reference/currency-v1.toml");
 
-/// The table version this build expects; a file stamped otherwise is a
-/// build defect, not a runtime condition.
 pub const CURRENCY_TABLE_VERSION: u32 = 1;
 
 /// One currency: the identity intent cites, the word the game writes, the
@@ -70,7 +67,6 @@ impl Currency {
     }
 }
 
-/// The parsed, checked table. Read-only; one per build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CurrencyTable {
@@ -81,8 +77,6 @@ pub struct CurrencyTable {
     rows: Vec<Currency>,
 }
 
-/// Why a table text is not a table. Every arm names the offending row or
-/// word so a reviewer can fix the file, not the loader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurrencyTableError {
     /// The text is not the TOML shape the loader reads.
@@ -135,9 +129,8 @@ impl std::fmt::Display for CurrencyTableError {
 impl std::error::Error for CurrencyTableError {}
 
 impl CurrencyTable {
-    /// Parse and check a table text. The shipped file goes through
-    /// [`table`]; this is the same path over any text, for the tests
-    /// that pin what the loader refuses.
+    /// Parse and check a table text; also for the tests of what the loader
+    /// refuses.
     pub fn parse(text: &str) -> Result<CurrencyTable, CurrencyTableError> {
         let table: CurrencyTable =
             toml::from_str(text).map_err(|e| CurrencyTableError::Parse(e.to_string()))?;

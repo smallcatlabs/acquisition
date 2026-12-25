@@ -41,11 +41,8 @@ use serde::Deserialize;
 use super::stats;
 use crate::sockets::SOCKET_WORDS;
 
-/// The catalogue this build ships, verbatim (the reviewed file).
 pub const CATALOGUE_TOML: &str = include_str!("../../reference/trade-catalogue-v1.toml");
 
-/// The catalogue version this build expects and every basis that reads it
-/// cites. A file stamped otherwise is a build defect.
 pub const CATALOGUE_VERSION: u32 = 1;
 
 /// The date of the filters capture the catalogue was written from
@@ -213,15 +210,12 @@ impl MaxZero {
     ];
 }
 
-/// The parsed, checked catalogue. Read-only; one per build.
 #[derive(Debug)]
 pub struct Catalogue {
     version: u32,
     rows: Vec<Row>,
 }
 
-/// Why a catalogue text is not a catalogue. Every arm names the offending
-/// row so a reviewer can fix the file, not the loader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogueError {
     Parse(String),
@@ -473,9 +467,8 @@ fn writes(text: &str, field: &str) -> bool {
 }
 
 impl Catalogue {
-    /// Parse and check a catalogue text. The shipped file goes through
-    /// [`catalogue`]; this is the same path over any text, for the tests
-    /// that pin what the loader refuses.
+    /// Parse and check a catalogue text; also for the tests of what the loader
+    /// refuses.
     pub fn parse(text: &str) -> Result<Catalogue, CatalogueError> {
         let file: File = toml::from_str(text).map_err(|e| CatalogueError::Parse(e.to_string()))?;
         if file.version != CATALOGUE_VERSION {

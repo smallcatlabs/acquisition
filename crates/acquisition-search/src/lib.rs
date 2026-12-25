@@ -204,8 +204,9 @@
 //! typed, and the gate refuses a clone moved past the pin (C125). The
 //! loader checks what a reviewer would, the version this build expects
 //! first; a table that fails is a build defect surfaced as the module's
-//! error to whoever asks, never a partial table, and no corpus is loaded
-//! over it. Each module doc names its loader's own checks. The version is
+//! error to whoever asks, which names the offending row, never a partial
+//! table, and no corpus is loaded over it. Each module doc names its
+//! loader's own checks. The version is
 //! cited where the table was read (C98; C106's clause (c)): on the basis
 //! for a table the corpus reads, in a site search's report for the trade
 //! boundary's; and the build a basis names digests every file (`build.rs`),

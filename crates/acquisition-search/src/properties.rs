@@ -78,11 +78,8 @@ use crate::corpus::{BodyRef, LineRef, PropRef};
 use crate::derive::{Part, Unread};
 use crate::exact::{self, Exact, Ratio};
 
-/// The table this build ships, verbatim (the reviewed file).
 pub const PROPERTY_TABLE_TOML: &str = include_str!("../reference/properties-v2.toml");
 
-/// The table version this build expects and every basis cites; a file
-/// stamped otherwise is a build defect, not a runtime condition.
 pub const PROPERTY_TABLE_VERSION: u32 = 2;
 
 /// The arrays a row may read: those the deriver keeps as properties.
@@ -265,7 +262,6 @@ impl Field {
     }
 }
 
-/// The parsed, checked table. Read-only; one per build.
 #[derive(Debug)]
 pub struct PropertyTable {
     version: u32,
@@ -273,8 +269,6 @@ pub struct PropertyTable {
     fields: Vec<Field>,
 }
 
-/// Why a table text is not a table. Every arm names the offending row so a
-/// reviewer can fix the file, not the loader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PropertyTableError {
     Parse(String),
@@ -430,9 +424,8 @@ fn is_name(name: &str) -> bool {
 }
 
 impl PropertyTable {
-    /// Parse and check a table text. The shipped file goes through
-    /// [`table`]; this is the same path over any text, for the tests that
-    /// pin what the loader refuses.
+    /// Parse and check a table text; also for the tests of what the loader
+    /// refuses.
     pub fn parse(text: &str) -> Result<PropertyTable, PropertyTableError> {
         let file: File =
             toml::from_str(text).map_err(|e| PropertyTableError::Parse(e.to_string()))?;

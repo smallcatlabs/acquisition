@@ -139,17 +139,12 @@ use crate::corpus::REALMS;
 use crate::derive::{Item, Part, Unread};
 use crate::tree::{Node, Op, Probe, Value};
 
-/// The category table this build ships, verbatim (the reviewed file).
 pub const CATEGORY_TABLE_TOML: &str = include_str!("../reference/categories-v1.toml");
 
-/// The category table version this build expects and every basis cites.
 pub const CATEGORY_TABLE_VERSION: u32 = 1;
 
-/// The beast colour table this build ships, verbatim.
 pub const COLOUR_TABLE_TOML: &str = include_str!("../reference/beast-colours-v1.toml");
 
-/// The beast colour table version this build expects and every basis
-/// cites.
 pub const COLOUR_TABLE_VERSION: u32 = 1;
 
 /// The hint on the colour's reason (J1): the table, not the store, is what
@@ -347,7 +342,7 @@ struct Id {
     members: Vec<usize>,
 }
 
-/// The two tables, parsed and checked. Read-only; one per build.
+/// The two tables.
 #[derive(Debug)]
 pub struct Tables {
     version: u32,
@@ -378,8 +373,6 @@ pub struct Tables {
     colour_of: HashMap<String, Option<Colour>>,
 }
 
-/// Why a table text is not a table. Every arm names the offending row so
-/// a reviewer can fix the file, not the loader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CategoryTableError {
     Parse(String),
@@ -439,10 +432,8 @@ fn row_error<T>(message: String) -> Result<T, CategoryTableError> {
 }
 
 impl Tables {
-    /// Parse and check the two table texts against the shipped class
-    /// table. The shipped files go through [`tables`]; this is the same
-    /// path over any texts, for the tests that pin what the loader
-    /// refuses.
+    /// Parse and check the two table texts against the shipped class table;
+    /// also for the tests of what the loader refuses.
     pub fn parse(categories: &str, colours: &str) -> Result<Tables, CategoryTableError> {
         let file: File =
             toml::from_str(categories).map_err(|e| CategoryTableError::Parse(e.to_string()))?;
