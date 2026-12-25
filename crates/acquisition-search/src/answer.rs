@@ -3919,9 +3919,9 @@ fn stake(
         }
     }
     let (added, dropped) = parted(conjunct, &reading.node);
-    let route = |n: usize, part: Option<Vec<Node>>| match part {
-        Some(part) => router.count(n, Some(&replaced(root, &reading.path, part))),
-        None => router.count(n, None),
+    let route = |n: usize, part: Option<Vec<Node>>| {
+        let node = part.map(|part| replaced(root, &reading.path, part));
+        router.count(n, node.as_ref())
     };
     Ok(Stake {
         reading: reading.text.clone(),
@@ -4209,6 +4209,11 @@ fn not(node: Node) -> Node {
 fn routes(term: &Term) -> Routes {
     let node = term.node.clone();
     let undecided = Node::Undecided(Probe::Term(Box::new(node.clone())));
+    // failed where the item has it, lacked where it does not
+    let having = |has: Node| {
+        let failed = Node::All(vec![has.clone(), not(node.clone())]);
+        (Some(failed), Some(not(has)), None)
+    };
     let (failed, lacked, together) = match (&term.atom, &term.node) {
         (Atom::Lines(group), _) if group.selects_only => (None, Some(not(node.clone())), None),
         (Atom::Lines(group), _) => {
@@ -4278,14 +4283,7 @@ fn routes(term: &Term) -> Routes {
         ) => (Some(not(node.clone())), None, None),
         // a link group's member is one of the item's link groups: an item
         // with none lacks it
-        (Atom::Links(_), _) => {
-            let has = Node::Has("links".to_string());
-            (
-                Some(Node::All(vec![has.clone(), not(node.clone())])),
-                Some(not(has)),
-                None,
-            )
-        }
+        (Atom::Links(_), _) => having(Node::Has("links".to_string())),
         // a computed value lacked is `-has:` of it: a derived field (T2),
         // a total of nothing (C94) — of the value, never of a number of
         // it: `has:` takes no slot word, and a ranged total asked by one
@@ -4295,12 +4293,7 @@ fn routes(term: &Term) -> Routes {
                 .as_deref()
                 .and_then(|slot| name.strip_suffix(slot)?.strip_suffix('.'))
                 .unwrap_or(name);
-            let has = Node::Has(whole.to_string());
-            (
-                Some(Node::All(vec![has.clone(), not(node.clone())])),
-                Some(not(has)),
-                None,
-            )
+            having(Node::Has(whole.to_string()))
         }
         // a sum of several values (C215) is had where a term is, each as
         // its own route asks it, and lacked where none is; a term that is
@@ -4313,24 +4306,13 @@ fn routes(term: &Term) -> Routes {
                 ..
             },
         ) => match had(terms) {
-            Some(has) => (
-                Some(Node::All(vec![has.clone(), not(node.clone())])),
-                Some(not(has)),
-                None,
-            ),
+            Some(has) => having(has),
             None => (Some(not(node.clone())), None, None),
         },
         (
             Atom::Text { thing, .. } | Atom::Closed { thing, .. } | Atom::Number { thing, .. },
             Node::Test { field, .. },
-        ) if *thing != Thing::Text => {
-            let has = Node::Has(field.clone());
-            (
-                Some(Node::All(vec![has.clone(), not(node.clone())])),
-                Some(not(has)),
-                None,
-            )
-        }
+        ) if *thing != Thing::Text => having(Node::Has(field.clone())),
         _ => (Some(not(node.clone())), None, None),
     };
     Routes {
@@ -4547,17 +4529,14 @@ fn nothing(
             ) if matched == 0 => (field.clone(), None, Some(*thing)),
             // an id is whole, and one that matched nothing says so:
             // no value shares words with it
-            (_, Atom::Id(_)) if matched == 0 => {
+            (_, Atom::Id(id)) if matched == 0 => {
                 return Some(Nothing {
                     path: term.path.clone(),
                     term: print::print(&term.node),
                     of: "id".to_string(),
                     suggestions: Vec::new(),
                     // an id that left is whole, and the term says where
-                    note: match &term.atom {
-                        Atom::Id(id) if corpus.gone.contains_key(id) => None,
-                        _ => Some(ID_WHOLE),
-                    },
+                    note: (!corpus.gone.contains_key(id)).then_some(ID_WHOLE),
                 });
             }
             _ => return None,
@@ -4875,17 +4854,7 @@ fn listed_text(text: &str) -> String {
     if plain {
         return text.to_string();
     }
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
+    print::quoted_text(text)
 }
 
 /// One word of a printed command, quoted for the shell it will be
