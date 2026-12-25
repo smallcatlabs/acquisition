@@ -485,7 +485,11 @@ impl Daemon {
                 // this flight is still the current one, so a stale flight
                 // cannot disable a session that re-authenticated meanwhile. The persisted cause is the
                 // status plus a fixed reason, never the response body.
-                if let Some(error) = refresh.as_ref().err().filter(|e| e.is_rejected_grant()) {
+                if let Some((error, status)) = refresh
+                    .as_ref()
+                    .err()
+                    .and_then(|e| Some((e, e.rejected()?)))
+                {
                     let current = {
                         let s = self.shared.lock().unwrap();
                         s.auth.find(&key).is_some_and(|session| {
@@ -493,10 +497,7 @@ impl Daemon {
                                 && session.refresh_flight.as_ref().is_some_and(|f| f.id == id)
                         })
                     };
-                    let cause = format!(
-                        "refresh token rejected with HTTP {}",
-                        error.status.unwrap_or_default()
-                    );
+                    let cause = format!("refresh token rejected with HTTP {status}");
                     if current && self.rails().mark_refresh_failed(&key, &cause) {
                         self.note_error(&format!(
                             "AUTH: {username}: {cause}; further refreshes disabled until `acq auth` ({error})"
@@ -512,19 +513,19 @@ impl Daemon {
                 // refusal carries the mark that turns a job away (C25): the
                 // job and every waiter on this flight return to waiting.
                 let refresh = refresh.map_err(|e| {
-                    if e.cancelled {
+                    if e.cause == auth::TokenFault::Cancelled {
                         return Refusal {
                             cancelled: true,
                             ..Refusal::new(ErrorKind::Upstream, REFRESH_CALLED_OFF)
                         };
                     }
-                    let kind = if e.is_rejected_grant() {
+                    let kind = if e.rejected().is_some() {
                         ErrorKind::NotLoggedIn
                     } else {
                         ErrorKind::Upstream
                     };
                     Refusal {
-                        halted: e.halted,
+                        halted: e.cause == auth::TokenFault::Halted,
                         failure: Some(e.failure()),
                         ..Refusal::new(kind, format!("token refresh failed: {e}"))
                     }

@@ -117,31 +117,40 @@ impl PartialEq<&str> for Secret {
     }
 }
 
-/// A failed token request, keeping the HTTP status (when one landed) so
-/// the daemon can tell a rejected grant from a network blip (the
-/// dead-token stop, C24),
-/// and the choke point's verdict that Cloudflare answered in GGG's place
-/// (C129), which no status alone can tell.
+/// A failed token request: its cause, which decides what follows, and the
+/// words a person reads.
 #[derive(Debug, Clone)]
 pub struct TokenError {
-    pub status: Option<u16>,
-    /// C129: the answer was a block, Cloudflare's and not GGG's. Its
-    /// status says nothing about the grant, and its answer closed every
-    /// route (C216).
-    pub blocked: bool,
-    /// C129: Cloudflare answered for an origin it could not reach (the
-    /// verdict's `unreachable`): no answer of GGG's own, which no status
-    /// alone can tell from GGG's own 5xx.
-    pub unreachable: bool,
+    pub cause: TokenFault,
+    pub message: String,
+}
+
+/// Why a token request failed, told apart as the daemon acts on it: a
+/// rejected grant from a network blip (the dead-token stop, C24), and an
+/// answer of the provider's from one Cloudflare made in its place (C129),
+/// which no status alone can tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenFault {
     /// C25: the choke point refused the request under a halt (the rails'
     /// ceiling or the exit); nothing was sent.
-    pub halted: bool,
+    Halted,
     /// C25: the request's own check said it was no longer wanted (a
     /// refresh's is its flight owner's job, cancelled) when the choke
     /// point would have admitted it; nothing was sent. Another job waiting
     /// on that refresh is not cancelled by it, and asks again.
-    pub cancelled: bool,
-    pub message: String,
+    Cancelled,
+    /// No answer landed.
+    Transport,
+    /// C129: the answer was a block, Cloudflare's and not GGG's. Its
+    /// status says nothing about the grant, and its answer closed every
+    /// route (C216).
+    Blocked,
+    /// C129: Cloudflare answered for an origin it could not reach (the
+    /// verdict's `unreachable`): no answer of GGG's own.
+    Unreachable,
+    /// The provider's own answer, by its status: a refusal, or a 2xx that
+    /// installed nothing.
+    Answered(u16),
 }
 
 impl std::fmt::Display for TokenError {
@@ -151,52 +160,35 @@ impl std::fmt::Display for TokenError {
 }
 
 impl TokenError {
-    fn transport(message: String) -> TokenError {
-        TokenError {
-            status: None,
-            blocked: false,
-            unreachable: false,
-            halted: false,
-            cancelled: false,
-            message,
+    /// The status of a grant the provider rejected outright: its own 4xx
+    /// other than 429 (C24). 5xx, 429, and transport failures reject none
+    /// (they may be transient); nor does a block, for GGG never saw the
+    /// grant (C129): marking it dead would send the user to `acq auth`,
+    /// whose code exchange goes into the same block.
+    pub fn rejected(&self) -> Option<u16> {
+        match self.cause {
+            TokenFault::Answered(status) if (400..500).contains(&status) && status != 429 => {
+                Some(status)
+            }
+            _ => None,
         }
-    }
-
-    /// A grant the provider rejected outright: 4xx other than 429 that is
-    /// not a block (C24). 5xx, 429, and transport failures are not (they
-    /// may be transient); a block is not, for GGG never saw the grant
-    /// (C129): marking it dead would send the user to `acq auth`, whose
-    /// code exchange goes into the same block.
-    pub fn is_rejected_grant(&self) -> bool {
-        !self.blocked
-            && self
-                .status
-                .is_some_and(|status| (400..500).contains(&status) && status != 429)
     }
 
     /// C165: the failure kind of a job this refresh ends, from its own
     /// answer, decided by the choke point's verdict as a GET's is: a
     /// rejected grant (a 403 among them) is `not_logged_in`, a login the
     /// way on; a block `blocked`, its job never sent again (invariant 3);
-    /// Cloudflare unable to reach GGG `upstream`, whatever its status;
-    /// GGG's 429, never a block's, `rate_limited`; GGG's own 503
-    /// `not_retried`; anything else the provider not answering,
-    /// `upstream`. A halt turns the job away instead (C25), and fails
-    /// nothing.
+    /// GGG's own 429 `rate_limited` and its own 503 `not_retried`;
+    /// anything else the provider not answering, `upstream`. A halt turns
+    /// the job away instead (C25), and fails nothing.
     pub fn failure(&self) -> acquisition_protocol::job::FailureKind {
         use acquisition_protocol::job::FailureKind;
-        if self.is_rejected_grant() {
-            FailureKind::NotLoggedIn
-        } else if self.blocked {
-            FailureKind::Blocked
-        } else if self.unreachable {
-            FailureKind::Upstream
-        } else {
-            match self.status {
-                Some(429) => FailureKind::RateLimited,
-                Some(503) => FailureKind::NotRetried,
-                _ => FailureKind::Upstream,
-            }
+        match self.cause {
+            _ if self.rejected().is_some() => FailureKind::NotLoggedIn,
+            TokenFault::Blocked => FailureKind::Blocked,
+            TokenFault::Answered(429) => FailureKind::RateLimited,
+            TokenFault::Answered(503) => FailureKind::NotRetried,
+            _ => FailureKind::Upstream,
         }
     }
 }
@@ -300,16 +292,13 @@ async fn token_request(
             wanted,
         )
         .await
-        .map_err(|error| match error {
-            SendError::Halted(_) => TokenError {
-                halted: true,
-                ..TokenError::transport(error.to_string())
+        .map_err(|error| TokenError {
+            cause: match error {
+                SendError::Halted(_) => TokenFault::Halted,
+                SendError::Cancelled => TokenFault::Cancelled,
+                _ => TokenFault::Transport,
             },
-            SendError::Cancelled => TokenError {
-                cancelled: true,
-                ..TokenError::transport(error.to_string())
-            },
-            _ => TokenError::transport(error.to_string()),
+            message: error.to_string(),
         })?;
     let status = response.status;
     if response.verdict.is_some_and(|verdict| verdict.block) {
@@ -317,11 +306,7 @@ async fn token_request(
         // not shown, and the block is no rejected grant (C24); the words
         // are the closure's its answer made over every route (C216).
         return Err(TokenError {
-            status: Some(status.as_u16()),
-            blocked: true,
-            unreachable: false,
-            halted: false,
-            cancelled: false,
+            cause: TokenFault::Blocked,
             message: format!(
                 "Cloudflare answered in GGG's place at the token endpoint ({status}); NOT retrying; {}",
                 crate::ladder::block_words(&response.closed)
@@ -338,18 +323,12 @@ async fn token_request(
         // can meet a 400, which marks the grant dead and asks for one
         // login (C24); a login's one-use code may be spent the same way,
         // and the login is repeated. Nothing is installed from this answer.
-        let mut message =
-            format!("Cloudflare could not reach GGG at the token endpoint ({status})");
-        for closure in &response.closed {
-            message.push_str(&format!(" — {closure}"));
-        }
         return Err(TokenError {
-            status: Some(status.as_u16()),
-            blocked: false,
-            unreachable: true,
-            halted: false,
-            cancelled: false,
-            message,
+            cause: TokenFault::Unreachable,
+            message: format!(
+                "Cloudflare could not reach GGG at the token endpoint ({status}){}",
+                crate::ladder::closed_suffix(&response.closed)
+            ),
         });
     }
     if !status.is_success() {
@@ -368,11 +347,7 @@ async fn token_request(
             Err(_) => "a body that could not be read".to_string(),
         };
         return Err(TokenError {
-            status: Some(status.as_u16()),
-            blocked: false,
-            unreachable: false,
-            halted: false,
-            cancelled: false,
+            cause: TokenFault::Answered(status.as_u16()),
             message: format!("token endpoint returned {status} ({rate}): {code}"),
         });
     }
@@ -388,11 +363,7 @@ async fn token_request(
     // token is installed or saved; the sum it would make panicked under
     // `shared` (C134 turns a panic into an abort).
     let refused = |words: String| TokenError {
-        status: Some(status.as_u16()),
-        blocked: false,
-        unreachable: false,
-        halted: false,
-        cancelled: false,
+        cause: TokenFault::Answered(status.as_u16()),
         message: match &response.protocol {
             Some(protocol) => {
                 format!("{words}; and the answer's rate-limit headers were unusable: {protocol}")

@@ -82,7 +82,7 @@ impl Daemon {
                     )
                     .await;
                     let staged = match exchanged {
-                        Err(error) if error.cancelled => Ok(None),
+                        Err(error) if error.cause == auth::TokenFault::Cancelled => Ok(None),
                         exchanged => {
                             exchanged.map(|tokens| daemon.stage_auth_flow(flow_generation, tokens))
                         }
