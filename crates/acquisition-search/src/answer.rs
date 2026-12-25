@@ -2587,13 +2587,7 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
                 let keys: Vec<Option<u64>> = (0..matches.len())
                     .map(|m| held(m).body().header_key(false))
                     .collect();
-                let names = ranked(&keys, |m| {
-                    let body = held(m).body();
-                    Written::of(match (body.name(), body.typeline()) {
-                        (Some(name), Some(typeline)) => format!("{name} {typeline}"),
-                        (name, typeline) => name.or(typeline).unwrap_or("").to_string(),
-                    })
-                });
+                let names = ranked(&keys, |m| Written::of(label(held(m)).unwrap_or_default()));
                 lacking_last(&mut order, &names, desc);
             }
             By::Base => {
@@ -2630,14 +2624,13 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
                         .collect();
                     (place.league().is_none(), parts)
                 });
-                let keys: Vec<(bool, Option<u32>)> = (0..matches.len())
-                    .map(|m| (held(m).place().league().is_none(), places[m]))
+                let no_league: Vec<bool> = (0..matches.len())
+                    .map(|m| held(m).place().league().is_none())
                     .collect();
                 directed(
                     &mut order,
-                    &keys,
-                    |(x, _), (y, _)| x.cmp(y),
-                    |(_, x), (_, y)| x.cmp(y),
+                    |m| no_league[m],
+                    |a, b| places[a].cmp(&places[b]),
                     desc,
                 );
             }
@@ -2653,17 +2646,16 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
                     (0..matches.len()).map(|m| held(m).price().rank()).collect();
                 // the currencies in the table's order either way, an
                 // unpriced and an unread price after them all
-                let currency = |rank: &PriceRank| match rank {
+                let currency = |m: usize| match &prices[m] {
                     PriceRank::Read(price) => (false, price.currency()),
                     PriceRank::Unpriced | PriceRank::Unread => (true, 0),
                 };
                 directed(
                     &mut order,
-                    &prices,
-                    |x, y| currency(x).cmp(&currency(y)),
-                    |x, y| match (x, y) {
+                    currency,
+                    |a, b| match (&prices[a], &prices[b]) {
                         (PriceRank::Read(x), PriceRank::Read(y)) => x.amount_cmp(y),
-                        _ => std::cmp::Ordering::Equal,
+                        _ => Ordering::Equal,
                     },
                     desc,
                 );
@@ -2727,9 +2719,8 @@ fn ordered_plainly(corpus: &Corpus, request: &Request) -> Vec<String> {
                         .collect();
                     directed(
                         &mut order,
-                        &places,
-                        |(x, _), (y, _)| x.cmp(y),
-                        |(_, x), (_, y)| x.cmp(y),
+                        |m| places[m].0,
+                        |a, b| places[a].1.cmp(&places[b].1),
                         *desc,
                     );
                 }
@@ -2804,31 +2795,25 @@ impl Written {
 fn lacking_last<K: Ord>(order: &mut [usize], keys: &[Option<K>], desc: bool) {
     directed(
         order,
-        keys,
-        |x, y| x.is_none().cmp(&y.is_none()),
-        |x, y| match (x, y) {
-            (Some(x), Some(y)) => x.cmp(y),
-            _ => std::cmp::Ordering::Equal,
-        },
+        |m| keys[m].is_none(),
+        |a, b| keys[a].cmp(&keys[b]),
         desc,
     );
 }
 
-/// `order` sorted, stably, by `keys`, each an index's: by `fixed` the
-/// same way either way, then by `by`, turned round where `desc`; ties as
-/// they stood, which is the corpus's order.
-fn directed<K>(
+/// `order` sorted, stably: by `fixed` the same way either way, then by
+/// `by`, turned round where `desc`; ties as they stood, which is the
+/// corpus's order.
+fn directed<F: Ord>(
     order: &mut [usize],
-    keys: &[K],
-    fixed: impl Fn(&K, &K) -> std::cmp::Ordering,
-    by: impl Fn(&K, &K) -> std::cmp::Ordering,
+    fixed: impl Fn(usize) -> F,
+    by: impl Fn(usize, usize) -> Ordering,
     desc: bool,
 ) {
-    order.sort_by(|a, b| {
-        let (x, y) = (&keys[*a], &keys[*b]);
-        fixed(x, y).then_with(|| match desc {
-            true => by(x, y).reverse(),
-            false => by(x, y),
+    order.sort_by(|&a, &b| {
+        fixed(a).cmp(&fixed(b)).then_with(|| match desc {
+            true => by(a, b).reverse(),
+            false => by(a, b),
         })
     });
 }
