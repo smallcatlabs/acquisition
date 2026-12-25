@@ -33,4 +33,4 @@ proptest = "1.11.0"
 [target.'cfg(windows)'.dependencies]
 # `Win32_UI_Shell` is for `GetUserProfileDirectoryW` alone: the real-mode
 # lock's home from the process token, never a variable (C132)
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_Threading", "Win32_UI_Shell"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_Threading", "Win32_UI_Shell"] }
