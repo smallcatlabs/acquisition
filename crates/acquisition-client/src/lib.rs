@@ -14,6 +14,8 @@ pub mod artifact;
 pub mod client;
 mod door;
 pub mod endpoint;
+// The daemon's own file, compiled here too: a shared source, no crate edge.
+#[path = "../../acquisition-daemon/src/frame.rs"]
 pub mod frame;
 #[cfg(test)]
 #[path = "tests/generated.rs"]

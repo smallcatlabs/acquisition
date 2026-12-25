@@ -44,23 +44,10 @@
 //! [`MAX_FRAME_BYTES`]; a longer one is discarded through its newline
 //! and, on the daemon, answered `bad_request` — as is a frame that is
 //! not JSON, not UTF-8, or not a request of this version — and the
-//! connection stays. The frame reader is `frame.rs`, one copy in
-//! `acquisition-client` and one in `acquisition-daemon` (it needs tokio,
-//! which this crate never links). The sequence a
-//! subscriber follows is `acq jobs --watch` (`acquisition-cli/src/jobs_cmd.rs`):
-//! subscribe, then `list` over a request connection, then every event is a
-//! reason to re-read, and after `resync_required` or a disconnect,
-//! subscribe and `list` again.
-//!
-//! ## Errors on the wire
-//!
-//! `Response::Error` carries a closed [`ErrorKind`] beside its message
-//! (C47: stable kinds, structured). The message stays useful on its own —
-//! a kind is what a frontend branches on, never what it prints instead.
-//! Every daemon error is a `Refusal`, which cannot be made without its
-//! kind (`acquisition-daemon/src/daemon.rs`). A new
-//! kind or field is a protocol change: the `error_kinds` fixture and the
-//! exhaustive matches in `tests/wire.rs` refuse it silently landing.
+//! connection stays. The frame reader is `acquisition-daemon`'s
+//! `frame.rs`, which `acquisition-client` compiles too (it needs tokio,
+//! which this crate never links). `acq jobs --watch`
+//! (`acquisition-cli/src/jobs_cmd.rs`) is the reference subscriber.
 
 use std::time::Duration;
 

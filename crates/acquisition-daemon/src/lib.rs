@@ -24,10 +24,6 @@
 //! `ACQ_PROVIDER=mock`, a development build's default, starts it
 //! against the in-process mock instead, where job kinds are fakes and
 //! nothing talks to GGG: the test double and the rehearsal stage.
-//!
-//! `frame.rs`, the bounded reader both sides need, is one copy here and one
-//! in `acquisition-client`, because the protocol crate stays serde-only and
-//! the daemon never links the client.
 
 pub mod artifact;
 pub mod auth;

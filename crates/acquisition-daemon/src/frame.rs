@@ -10,12 +10,10 @@
 //! reader is cancel-safe, so a `select!` may race it ([`FrameReader`]
 //! says why).
 //!
-//! One copy here and one in `acquisition-client/src/frame.rs`, byte for
-//! byte below this paragraph: the reader needs tokio, the protocol crate
-//! is serde-only (C1; `tools/arch-check.sh`'s allowlist refuses a tokio
-//! feature there), and the daemon never links the client. The constant
-//! both copies read is the protocol's, so the bound cannot drift; the
-//! tests below run in both.
+//! This one file is compiled into both crates: `acquisition-client` names
+//! it by `#[path]`, because the reader needs tokio, the protocol crate is
+//! serde-only (C1), and neither side links the other. The tests below run
+//! in both.
 
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 
