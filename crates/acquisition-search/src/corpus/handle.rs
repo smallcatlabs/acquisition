@@ -29,7 +29,6 @@
 //! the window print it, made from the normal form where it is asked for.
 //! Nothing that matches, totals, counts or orders calls it.
 
-use std::borrow::Cow;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -92,7 +91,7 @@ pub struct PropRef<'a> {
 
 /// One socket of an item, as read: GGG's group, its colour, whether the
 /// colour is unread, and a poe2 socket's type (`derive::Socket`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SocketRead<'a> {
     pub group: Option<i64>,
     pub colour: Option<&'a str>,
@@ -179,10 +178,10 @@ impl<'a> BodyRef<'a> {
     /// The item as a document, as `show`, a row, the panel and the window
     /// print it: the printing's door, and no other reader's. Made from
     /// the normal form, with what its place adds to its unread.
-    pub fn document(self) -> Cow<'a, Item> {
+    pub fn document(self) -> Item {
         let mut item = form::item(self.tables, self.body, self.row);
         item.unread.extend(self.tab.cloned());
-        Cow::Owned(item)
+        item
     }
 
     /// What is kept of it (`kept.rs`): its document without what its
@@ -458,7 +457,7 @@ impl<'a> Sockets<'a> {
         match self.of {
             SocketsOf::Form { tables, list } => list
                 .get(at)
-                .and_then(|&w| form::listed(w))
+                .and_then(|&w| form::number(w))
                 .map(|n| SocketRead::of(tables, n)),
             SocketsOf::Plain(sockets) => sockets.get(at).map(SocketRead::plain),
         }
@@ -467,14 +466,7 @@ impl<'a> Sockets<'a> {
     /// Each socket, in order.
     #[inline]
     pub fn iter(self) -> impl ExactSizeIterator<Item = SocketRead<'a>> + Clone + 'a {
-        (0..self.len()).map(move |at| {
-            self.get(at).unwrap_or(SocketRead {
-                group: None,
-                colour: None,
-                colour_unread: false,
-                kind: None,
-            })
-        })
+        (0..self.len()).map(move |at| self.get(at).unwrap_or_default())
     }
 }
 
@@ -538,7 +530,7 @@ impl<'a> ItemRef<'a> {
     /// The item as a document ([`BodyRef::document`]): with what its place
     /// adds to its unread.
     #[inline]
-    pub fn document(self) -> Cow<'a, Item> {
+    pub fn document(self) -> Item {
         self.body().document()
     }
 
@@ -619,7 +611,7 @@ impl<'a> ItemRef<'a> {
     pub(crate) fn held(self) -> Held {
         let joined = self.joined();
         Held {
-            item: self.document().into_owned(),
+            item: self.document(),
             place: self.place().made(),
             class: self.class().clone(),
             category: self.category().clone(),
@@ -808,7 +800,7 @@ impl<'a> PlaceRef<'a> {
 impl<'a> LineRef<'a> {
     #[inline]
     fn of(tables: &'a Tables, slot: &'a NonZeroU32) -> LineRef<'a> {
-        let (seg, rec) = tables.line(LineN::from_run(*slot));
+        let (seg, rec) = tables.line(LineN(*slot));
         LineRef {
             tables,
             seg,
@@ -916,14 +908,14 @@ impl<'a> LineRef<'a> {
     #[inline]
     pub(crate) fn number(self) -> u32 {
         use super::form::Number as _;
-        LineN::from_run(*self.slot).at()
+        LineN(*self.slot).at()
     }
 }
 
 impl<'a> PropRef<'a> {
     #[inline]
     fn of(tables: &'a Tables, slot: &'a NonZeroU32) -> PropRef<'a> {
-        let (_, rec) = tables.property(PropN::from_run(*slot));
+        let (_, rec) = tables.property(PropN(*slot));
         PropRef { tables, rec, slot }
     }
 
@@ -980,7 +972,7 @@ impl Lone {
         let body = making.body(std::slice::from_ref(&kept));
         let tables = making.tables().unwrap_or_default();
         let placement = form::Placement::of(Box::new([]), Column::of(std::iter::once(joined)));
-        let holdings = body
+        let holdings: Vec<Holding> = body
             .map(|body| Holding {
                 body: Arc::new(body),
                 placement: Arc::new(placement),
@@ -990,7 +982,11 @@ impl Lone {
             .into_iter()
             .collect();
         Lone {
-            form: Form::of(tables, holdings),
+            form: Form {
+                of_item: vec![0; holdings.len()].into_boxed_slice(),
+                tables,
+                holdings,
+            },
             table,
         }
     }
@@ -1001,22 +997,14 @@ impl Lone {
     }
 
     /// The item priced at `joined`, its body as it was.
-    pub(crate) fn priced(self, joined: Joined) -> Lone {
-        let Form {
-            tables,
-            mut holdings,
-            ..
-        } = self.form;
-        for holding in &mut holdings {
+    pub(crate) fn priced(mut self, joined: Joined) -> Lone {
+        for holding in &mut self.form.holdings {
             holding.placement = Arc::new(form::Placement::of(
                 Box::new([]),
                 Column::of(std::iter::once(joined.clone())),
             ));
         }
-        Lone {
-            form: Form::of(tables, holdings),
-            table: self.table,
-        }
+        self
     }
 }
 

@@ -72,7 +72,7 @@ fn a_body_comes_back_from_its_block_as_deriving_gave_it() {
     // the bytes are the body's, whatever they are read from: the making
     // a load wrote them from, or the tables a corpus holds
     let tables = making.tables().unwrap();
-    assert_eq!(encode(&tables, body.as_ref()), bytes);
+    assert_eq!(encode(&Making::over(&tables), body.as_ref()), bytes);
     // over no tables, every value is new
     let (fresh, back) = loaded(&Tables::default(), &bytes).unwrap();
     assert_eq!(kept(&fresh, back.as_ref()), items);
@@ -89,7 +89,7 @@ fn a_body_comes_back_from_its_block_as_deriving_gave_it() {
     let (over_some, back) = loaded(&some, &bytes).unwrap();
     assert_eq!(kept(&over_some, back.as_ref()), items);
     // a location of no items is a block of none
-    let none = encode(&Tables::default(), None);
+    let none = encode(&Making::over(&Tables::default()), None);
     let (_, back) = loaded(&Tables::default(), &none).unwrap();
     assert!(back.is_none());
     // and a decoded block is written back as it was read

@@ -2596,7 +2596,7 @@ impl Corpus {
                         }
                     })
                     .collect();
-                corpus.form = form::Form::laid(tables, holdings, of_item);
+                corpus.form = form::Form::of(tables, holdings, of_item);
             },
         );
         corpus.made = placed.map(|placed| {

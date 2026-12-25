@@ -70,7 +70,7 @@ use std::num::NonZeroU32;
 use super::{
     At, Body, CategoryN, ClassN, Fixed, HAS_RARE, HEADER, Holder, ID, LineN, ListN, Making, Number,
     Packed, PropN, ROLES, Rare, SHOWN, SPILLED, SPILLED_WORD, Small, SocketRec, Str, TEMPLATE,
-    TEXT, Values, WORD, hash_of, line_words, number, property_words, word, word_of,
+    TEXT, WORD, hash_of, line_words, number, property_words, word, word_of,
 };
 use crate::category::Category;
 use crate::class::Classed;
@@ -257,8 +257,6 @@ pub(crate) struct Block {
     pub(crate) removed: Vec<(u32, i64)>,
     pub(crate) leagues: Vec<(u32, Option<Str<WORD>>)>,
     pub(crate) rare: Vec<(u32, Rare)>,
-    /// Words lent to a line's or a property's check.
-    scratch: Vec<u32>,
 }
 
 impl Block {
@@ -284,21 +282,19 @@ impl Block {
 
 // ---- the words of a line and of a property ---------------------------------------------------
 
-/// Words being walked: each handed to `each` with what it names, and the
-/// word `each` gives put on `out`. A walk stops at the first word `each`
-/// refuses, and at a word past the end.
-struct Walk<'w, F> {
+/// Words being walked, each handed to `each` with what it names. A walk
+/// stops at the first word `each` refuses, and at a word past the end.
+struct Walk<'w> {
     words: &'w [u32],
     at: usize,
-    out: &'w mut Vec<u32>,
-    each: F,
+    each: &'w mut dyn FnMut(Slot, u32) -> Option<()>,
 }
 
-impl<F: FnMut(Slot, u32) -> Option<u32>> Walk<'_, F> {
+impl Walk<'_> {
     fn take(&mut self, slot: Slot) -> Option<u32> {
         let word = *self.words.get(self.at)?;
         self.at += 1;
-        self.out.push((self.each)(slot, word)?);
+        (self.each)(slot, word)?;
         Some(word)
     }
 
@@ -319,24 +315,22 @@ impl<F: FnMut(Slot, u32) -> Option<u32>> Walk<'_, F> {
         }
         Some(())
     }
-
-    fn done(&self) -> Option<()> {
-        (self.at == self.words.len()).then_some(())
-    }
 }
 
-/// A line's words ([`line_words`]) walked: none where they are no line's.
-fn line_slots(
+/// `words` walked by `slots`, a line's or a property's: none where they
+/// are none of its.
+fn walked(
+    slots: fn(&mut Walk<'_>) -> Option<()>,
     words: &[u32],
-    out: &mut Vec<u32>,
-    each: &mut dyn FnMut(Slot, u32) -> Option<u32>,
+    each: &mut dyn FnMut(Slot, u32) -> Option<()>,
 ) -> Option<()> {
-    let mut walk = Walk {
-        words,
-        at: 0,
-        out,
-        each,
-    };
+    let mut walk = Walk { words, at: 0, each };
+    slots(&mut walk)?;
+    (walk.at == words.len()).then_some(())
+}
+
+/// What each of a line's words ([`line_words`]) names.
+fn line_slots(walk: &mut Walk<'_>) -> Option<()> {
     walk.take(Slot::Str(WORD))?;
     walk.take(Slot::Str(TEMPLATE))?;
     walk.take(Slot::Str(SHOWN))?;
@@ -349,35 +343,24 @@ fn line_slots(
         walk.take(Slot::Raw)?;
         walk.numbers()?;
     }
-    walk.done()
+    Some(())
 }
 
-/// A property's words ([`property_words`]) walked: none where they are
-/// no property's.
-fn property_slots(
-    words: &[u32],
-    out: &mut Vec<u32>,
-    each: &mut dyn FnMut(Slot, u32) -> Option<u32>,
-) -> Option<()> {
-    let mut walk = Walk {
-        words,
-        at: 0,
-        out,
-        each,
-    };
+/// What each of a property's words ([`property_words`]) names.
+fn property_slots(walk: &mut Walk<'_>) -> Option<()> {
     walk.take(Slot::Str(WORD))?;
     walk.take(Slot::Str(SHOWN))?;
     walk.take(Slot::List(ListKind::Shown))?;
     walk.take(Slot::Str(SHOWN))?;
     walk.take(Slot::Bool)?;
-    walk.done()
+    Some(())
 }
 
 // ---- writing --------------------------------------------------------------------------------
 
-/// The block of `body`, its values read from `values`, the tables or the
-/// making it was made over: a location of no items where there is none.
-pub(crate) fn encode(values: &dyn Values, body: Option<&Body>) -> Vec<u8> {
+/// The block of `body`, its values read from `values`, the making it was
+/// made over: a location of no items where there is none.
+pub(crate) fn encode(values: &Making, body: Option<&Body>) -> Vec<u8> {
     let mut block = Block::default();
     if let Some(body) = body {
         Gather {
@@ -407,7 +390,7 @@ struct Seen {
 /// A body's values gathered into a block: each given its local number
 /// the first time the body names it, after what it names.
 struct Gather<'v, 'b> {
-    values: &'v dyn Values,
+    values: &'v Making,
     block: &'b mut Block,
     seen: Seen,
 }
@@ -421,8 +404,8 @@ impl Gather<'_, '_> {
         if let Some(&local) = self.seen.strings[role].get(&at) {
             return local;
         }
-        let (local, place) = self.values.value(at, &|s| s.strings[role]);
-        let text = local.string(role, place);
+        let (local, place) = self.values.local(at, |s| s.strings[role]);
+        let text = std::str::from_utf8(local.string(role, place)).unwrap_or_default();
         let texts = &mut self.block.strings[role];
         texts.push(hash_of(text), text.as_bytes());
         let made = texts.len() as u32;
@@ -448,7 +431,7 @@ impl Gather<'_, '_> {
             return local;
         }
         let values = self.values;
-        let (local, place) = values.value(at, &|s| s.lists);
+        let (local, place) = values.local(at, |s| s.lists);
         let held = local.list(place);
         let mut words = Vec::with_capacity(held.len());
         for (at, &w) in held.iter().enumerate() {
@@ -477,7 +460,7 @@ impl Gather<'_, '_> {
         if let Some(&local) = self.seen.sockets.get(&at) {
             return local;
         }
-        let (local, place) = self.values.value(at, &|s| s.sockets);
+        let (local, place) = self.values.local(at, |s| s.sockets);
         let rec = *local.socket(place);
         let rec = SocketRec {
             colour: self.opt(rec.colour),
@@ -497,7 +480,7 @@ impl Gather<'_, '_> {
         if let Some(&local) = self.seen.unreads.get(&at) {
             return local;
         }
-        let (local, place) = self.values.value(at, &|s| s.unreads);
+        let (local, place) = self.values.local(at, |s| s.unreads);
         let unread = local.unread(place);
         self.block.unreads.push((hash_of(unread), unread.clone()));
         let made = self.block.unreads.len() as u32;
@@ -510,7 +493,7 @@ impl Gather<'_, '_> {
         if let Some(&local) = self.seen.classes.get(&at) {
             return ClassN::of(local - 1);
         }
-        let (local, place) = self.values.value(at, &|s| s.classes);
+        let (local, place) = self.values.local(at, |s| s.classes);
         let class = local.class(place);
         self.block.classes.push((hash_of(class), class.clone()));
         let made = self.block.classes.len() as u32;
@@ -523,7 +506,7 @@ impl Gather<'_, '_> {
         if let Some(&local) = self.seen.categories.get(&at) {
             return CategoryN::of(local - 1);
         }
-        let (local, place) = self.values.value(at, &|s| s.categories);
+        let (local, place) = self.values.local(at, |s| s.categories);
         let category = local.category(place);
         self.block
             .categories
@@ -535,21 +518,22 @@ impl Gather<'_, '_> {
 
     /// The local word of a line or a property, by `run`'s word.
     fn line(&mut self, n: NonZeroU32) -> u32 {
-        let at = LineN::from_run(n).at();
+        let at = LineN(n).at();
         if let Some(&local) = self.seen.lines.get(&at) {
             return local;
         }
         let values = self.values;
-        let (local, place) = values.value(at, &|s| s.lines);
+        let (local, place) = values.local(at, |s| s.lines);
         let mut held = Vec::new();
         line_words(local, local.line(place), &mut held);
         let mut words = Vec::with_capacity(held.len());
-        let walked = line_slots(&held, &mut words, &mut |slot, w| {
-            Some(match slot {
+        let walked = walked(line_slots, &held, &mut |slot, w| {
+            words.push(match slot {
                 Slot::Str(role) => self.string(role, w),
                 Slot::List(kind) => self.list(kind, w),
                 Slot::Bool | Slot::Raw => w,
-            })
+            });
+            Some(())
         });
         debug_assert!(walked.is_some(), "a line's own words walk whole");
         self.block.lines.push(&words);
@@ -559,20 +543,21 @@ impl Gather<'_, '_> {
     }
 
     fn property(&mut self, n: NonZeroU32) -> u32 {
-        let at = PropN::from_run(n).at();
+        let at = PropN(n).at();
         if let Some(&local) = self.seen.properties.get(&at) {
             return local;
         }
         let values = self.values;
-        let (local, place) = values.value(at, &|s| s.properties);
+        let (local, place) = values.local(at, |s| s.properties);
         let held = property_words(local.property(place));
         let mut words = Vec::with_capacity(held.len());
-        let walked = property_slots(&held, &mut words, &mut |slot, w| {
-            Some(match slot {
+        let walked = walked(property_slots, &held, &mut |slot, w| {
+            words.push(match slot {
                 Slot::Str(role) => self.string(role, w),
                 Slot::List(kind) => self.list(kind, w),
                 Slot::Bool | Slot::Raw => w,
-            })
+            });
+            Some(())
         });
         debug_assert!(walked.is_some(), "a property's own words walk whole");
         self.block.properties.push(&words);
@@ -889,16 +874,14 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
     // a word of a table that may be none, and one that must be some
     let may = |len: usize, w: u32| (w as usize <= len).then_some(w);
     let must = |len: usize, w: u32| (w != 0 && w as usize <= len).then_some(w);
+    // here and below, a struct's fields are read as they are written: in
+    // the bytes' order
     for _ in 0..r.count()? {
-        let group = Option::<i64>::kept(&mut r)?;
-        let colour = may(strings[WORD], read_word(&mut r)?)?;
-        let colour_unread = bool::kept(&mut r)?;
-        let kind = may(strings[WORD], read_word(&mut r)?)?;
         block.sockets.push(SocketRec {
-            group,
-            colour: number(colour),
-            colour_unread,
-            kind: number(kind),
+            group: Option::kept(&mut r)?,
+            colour: string_or_none(&strings, read_word(&mut r)?)?,
+            colour_unread: bool::kept(&mut r)?,
+            kind: string_or_none(&strings, read_word(&mut r)?)?,
         });
     }
     let (sockets, unreads) = (block.sockets.len(), block.unreads.len());
@@ -928,15 +911,20 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
     let kinds = &block.kinds;
     let list =
         |kind: ListKind, w: u32| (w == 0 || kinds.get(w as usize - 1) == Some(&kind)).then_some(w);
-    let mut check = |slot: Slot, w: u32| match slot {
-        Slot::Str(role) => must(strings[role], w),
-        Slot::List(kind) => list(kind, w),
-        Slot::Bool => (w <= 1).then_some(w),
-        Slot::Raw => Some(w),
+    let mut check = |slot: Slot, w: u32| {
+        match slot {
+            Slot::Str(role) => must(strings[role], w),
+            Slot::List(kind) => list(kind, w),
+            Slot::Bool => may(1, w),
+            Slot::Raw => Some(w),
+        }
+        .map(drop)
     };
-    type Slots = fn(&[u32], &mut Vec<u32>, &mut dyn FnMut(Slot, u32) -> Option<u32>) -> Option<()>;
     for (table, slots) in [
-        (&mut block.lines, line_slots as Slots),
+        (
+            &mut block.lines,
+            line_slots as fn(&mut Walk<'_>) -> Option<()>,
+        ),
         (&mut block.properties, property_slots),
     ] {
         for _ in 0..r.count()? {
@@ -944,8 +932,7 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
             for _ in 0..r.count()? {
                 table.words.push(read_word(&mut r)?);
             }
-            block.scratch.clear();
-            slots(&table.words[start..], &mut block.scratch, &mut check)?;
+            walked(slots, &table.words[start..], &mut check)?;
             table.ends.push(u32::try_from(table.words.len()).ok()?);
         }
     }
@@ -954,7 +941,7 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
     let str_of = |role: usize, w: u32| must(strings[role], w).map(|w| w - 1);
     let at = At {
         realm: Str::of(str_of(WORD, read_word(&mut r)?)?),
-        league: string_or_none::<WORD>(&strings, read_word(&mut r)?)?,
+        league: string_or_none(&strings, read_word(&mut r)?)?,
         kind: Str::of(str_of(WORD, read_word(&mut r)?)?),
         id: Str::of(str_of(ID, read_word(&mut r)?)?),
     };
@@ -965,7 +952,7 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
     for _ in 0..placed {
         block
             .words
-            .push(string_or_none::<WORD>(&strings, read_word(&mut r)?)?);
+            .push(string_or_none(&strings, read_word(&mut r)?)?);
     }
     let items = r.count()?;
     if items == 0 {
@@ -973,6 +960,7 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
     }
     let place = |byte: u8| (byte == SPILLED_WORD || usize::from(byte) < placed).then_some(byte);
     let listed = |kind: ListKind, w: u32| list(kind, w).map(number::<ListN>);
+    let counted = |r: &mut Reader<'_>| u32::try_from(r.count()?).ok();
     let mut run = 0u32;
     for _ in 0..items {
         let id = match r.byte()? {
@@ -987,67 +975,46 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
             }
             _ => return None,
         };
-        let container = r.byte()?;
-        place(container & !HAS_RARE)?;
-        let rarity = place(r.byte()?)?;
-        let frame = place(r.byte()?)?;
-        let first_seen = read_word(&mut r)?;
-        let last_seen = read_word(&mut r)?;
-        let name = string_or_none::<HEADER>(&strings, read_word(&mut r)?)?;
-        let typeline = string_or_none::<HEADER>(&strings, read_word(&mut r)?)?;
-        let base = string_or_none::<HEADER>(&strings, read_word(&mut r)?)?;
-        let item_level = string_or_none::<SHOWN>(&strings, read_word(&mut r)?)?;
-        let requires = string_or_none::<SHOWN>(&strings, read_word(&mut r)?)?;
-        let monster_level = string_or_none::<SHOWN>(&strings, read_word(&mut r)?)?;
-        let descr = string_or_none::<TEXT>(&strings, read_word(&mut r)?)?;
-        let icon = string_or_none::<TEXT>(&strings, read_word(&mut r)?)?;
-        let small = match r.byte()? {
-            0 => {
-                let mut narrow = [0i32; 4];
-                for n in &mut narrow {
-                    *n = i32::try_from(i64::kept(&mut r)?).ok()?;
-                }
-                Small::Narrow(narrow)
-            }
-            1 => Small::Wide(listed(ListKind::Wide, read_word(&mut r)?)??),
-            _ => return None,
-        };
-        let flags = listed(ListKind::Words, read_word(&mut r)?)?;
-        let texts = listed(ListKind::Texts, read_word(&mut r)?)?;
-        let class = ClassN::of(must(block.classes.len(), read_word(&mut r)?)? - 1);
-        let category = CategoryN::of(must(block.categories.len(), read_word(&mut r)?)? - 1);
-        let [lines_of, properties_of, requirements] =
-            [(); 3].map(|()| r.count().and_then(|n| u32::try_from(n).ok()));
-        let (lines_of, properties_of, requirements) = (lines_of?, properties_of?, requirements?);
-        block.fixed.push(Fixed {
+        let item = Fixed {
             id,
-            container,
-            first_seen,
-            last_seen,
-            name,
-            typeline,
-            base,
-            rarity,
-            frame,
-            item_level,
-            requires,
-            monster_level,
-            descr,
-            icon,
-            small,
-            flags,
-            texts,
-            class,
-            category,
+            container: r.byte().filter(|b| place(b & !HAS_RARE).is_some())?,
+            rarity: place(r.byte()?)?,
+            frame: place(r.byte()?)?,
+            first_seen: read_word(&mut r)?,
+            last_seen: read_word(&mut r)?,
+            name: string_or_none(&strings, read_word(&mut r)?)?,
+            typeline: string_or_none(&strings, read_word(&mut r)?)?,
+            base: string_or_none(&strings, read_word(&mut r)?)?,
+            item_level: string_or_none(&strings, read_word(&mut r)?)?,
+            requires: string_or_none(&strings, read_word(&mut r)?)?,
+            monster_level: string_or_none(&strings, read_word(&mut r)?)?,
+            descr: string_or_none(&strings, read_word(&mut r)?)?,
+            icon: string_or_none(&strings, read_word(&mut r)?)?,
+            small: match r.byte()? {
+                0 => {
+                    let mut narrow = [0i32; 4];
+                    for n in &mut narrow {
+                        *n = i32::try_from(i64::kept(&mut r)?).ok()?;
+                    }
+                    Small::Narrow(narrow)
+                }
+                1 => Small::Wide(listed(ListKind::Wide, read_word(&mut r)?)??),
+                _ => return None,
+            },
+            flags: listed(ListKind::Words, read_word(&mut r)?)?,
+            texts: listed(ListKind::Texts, read_word(&mut r)?)?,
+            class: ClassN::of(must(block.classes.len(), read_word(&mut r)?)? - 1),
+            category: CategoryN::of(must(block.categories.len(), read_word(&mut r)?)? - 1),
             run,
-            lines: lines_of,
-            properties: properties_of,
-            requirements,
-        });
+            lines: counted(&mut r)?,
+            properties: counted(&mut r)?,
+            requirements: counted(&mut r)?,
+        };
         run = run
-            .checked_add(lines_of)?
-            .checked_add(properties_of)?
-            .checked_add(requirements)?;
+            .checked_add(item.lines)?
+            .checked_add(item.properties)?
+            .checked_add(item.requirements)?;
+        block.fixed.push(item);
     }
     if run as usize > r.rest() {
         return None;
@@ -1077,39 +1044,26 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
         let row = rows(&mut r, &mut last)?;
         block
             .leagues
-            .push((row, string_or_none::<WORD>(&strings, read_word(&mut r)?)?));
+            .push((row, string_or_none(&strings, read_word(&mut r)?)?));
     }
     let mut last = None;
     for _ in 0..r.count()? {
         let row = rows(&mut r, &mut last)?;
-        let socketed_in = string_or_none::<ID>(&strings, read_word(&mut r)?)?;
-        let holder = match read_word(&mut r)? {
-            0 => None,
-            n => Some(Holder::of(may(items, n)? - 1)),
-        };
-        let note = string_or_none::<TEXT>(&strings, read_word(&mut r)?)?;
-        let raw_note = string_or_none::<TEXT>(&strings, read_word(&mut r)?)?;
-        let note_unread = match read_word(&mut r)? {
-            0 => false,
-            1 => true,
-            _ => return None,
-        };
-        let ages = listed(ListKind::Ages, read_word(&mut r)?)?;
-        let sockets = listed(ListKind::Sockets, read_word(&mut r)?)?;
-        let unread = listed(ListKind::Unreads, read_word(&mut r)?)?;
-        let spilled = listed(ListKind::Spilled, read_word(&mut r)?)?;
         block.rare.push((
             row,
             Rare {
-                socketed_in,
-                holder,
-                note,
-                raw_note,
-                note_unread,
-                ages,
-                sockets,
-                unread,
-                spilled,
+                socketed_in: string_or_none(&strings, read_word(&mut r)?)?,
+                holder: match read_word(&mut r)? {
+                    0 => None,
+                    n => Some(Holder::of(may(items, n)? - 1)),
+                },
+                note: string_or_none(&strings, read_word(&mut r)?)?,
+                raw_note: string_or_none(&strings, read_word(&mut r)?)?,
+                note_unread: may(1, read_word(&mut r)?)? == 1,
+                ages: listed(ListKind::Ages, read_word(&mut r)?)?,
+                sockets: listed(ListKind::Sockets, read_word(&mut r)?)?,
+                unread: listed(ListKind::Unreads, read_word(&mut r)?)?,
+                spilled: listed(ListKind::Spilled, read_word(&mut r)?)?,
             },
         ));
     }
@@ -1233,23 +1187,25 @@ impl Making {
         }
         for at in 0..block.lines.len() {
             maps.words.clear();
-            line_slots(block.lines.get(at), &mut maps.words, &mut |slot, w| {
-                Some(match slot {
+            walked(line_slots, block.lines.get(at), &mut |slot, w| {
+                maps.words.push(match slot {
                     Slot::Str(role) => mapped(&maps.strings[role], w),
                     Slot::List(_) => mapped(&maps.lists, w),
                     Slot::Bool | Slot::Raw => w,
-                })
+                });
+                Some(())
             });
             maps.lines.push(self.line_of_words(&maps.words).at());
         }
         for at in 0..block.properties.len() {
             maps.words.clear();
-            property_slots(block.properties.get(at), &mut maps.words, &mut |slot, w| {
-                Some(match slot {
+            walked(property_slots, block.properties.get(at), &mut |slot, w| {
+                maps.words.push(match slot {
                     Slot::Str(role) => mapped(&maps.strings[role], w),
                     Slot::List(_) => mapped(&maps.lists, w),
                     Slot::Bool | Slot::Raw => w,
-                })
+                });
+                Some(())
             });
             maps.properties
                 .push(self.property_of_words(&maps.words).at());

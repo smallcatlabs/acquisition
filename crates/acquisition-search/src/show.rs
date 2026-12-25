@@ -164,7 +164,7 @@ impl ShownItem {
     /// id, a corpus by name), and what the site shows a row says, once
     /// (`answer::Row`).
     pub(crate) fn of(held: ItemRef<'_>, categories: &crate::category::Tables) -> ShownItem {
-        let mut item = held.document().into_owned();
+        let mut item = held.document();
         let (class, category, price) = (
             held.class().clone(),
             held.category().clone(),

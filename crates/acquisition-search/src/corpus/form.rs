@@ -102,7 +102,7 @@ macro_rules! numbers {
         $(
             $(#[$doc])*
             #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-            pub(crate) struct $name(NonZeroU32);
+            pub(crate) struct $name(pub(crate) NonZeroU32);
 
             impl Number for $name {
                 #[inline]
@@ -157,7 +157,7 @@ fn word<N: Number>(n: N) -> u32 {
 }
 
 /// A word of a list as the number it holds, none where it is zero.
-fn number<N: Number>(word: u32) -> Option<N> {
+pub(crate) fn number<N: Number>(word: u32) -> Option<N> {
     word.checked_sub(1).map(N::of)
 }
 
@@ -1213,26 +1213,10 @@ pub(crate) struct Form {
 }
 
 impl Form {
-    /// The form of `holdings`, laid in that order from the first item:
-    /// each one's start set where it lies.
-    pub(crate) fn of(tables: Tables, mut holdings: Vec<Holding>) -> Form {
-        let count: usize = holdings.iter().map(|h| h.body.fixed.len()).sum();
-        let mut of_item = Vec::with_capacity(count);
-        for (n, holding) in holdings.iter_mut().enumerate() {
-            holding.start = of_item.len() as u32;
-            of_item.extend(std::iter::repeat_n(n as u32, holding.body.fixed.len()));
-        }
-        Form {
-            tables,
-            holdings,
-            of_item: of_item.into_boxed_slice(),
-        }
-    }
-
-    /// The form of `holdings` whose starts are set and of `of_item`, the
-    /// holding each item lies in, made by the read that laid them
-    /// ([`Form::of`]'s column, made once: `transients.md`, L9).
-    pub(crate) fn laid(tables: Tables, holdings: Vec<Holding>, of_item: Box<[u32]>) -> Form {
+    /// The form of `holdings`, laid in that order from the first item, and
+    /// of `of_item`, the holding each item lies in: both made by the read
+    /// that laid them.
+    pub(crate) fn of(tables: Tables, holdings: Vec<Holding>, of_item: Box<[u32]>) -> Form {
         debug_assert!(holdings.iter().enumerate().all(|(n, h)| {
             h.body.fixed.is_empty() || of_item.get(h.start as usize) == Some(&(n as u32))
         }));
@@ -1319,13 +1303,7 @@ impl<T> Default for Grow<T> {
 }
 
 impl<T> Grow<T> {
-    const EACH: usize = if std::mem::size_of::<T>() == 0 {
-        CHUNK
-    } else if std::mem::size_of::<T>() >= CHUNK {
-        1
-    } else {
-        CHUNK / std::mem::size_of::<T>()
-    };
+    const EACH: usize = CHUNK / std::mem::size_of::<T>();
 
     fn push(&mut self, value: T) {
         match self.chunks.last_mut() {
@@ -1339,11 +1317,6 @@ impl<T> Grow<T> {
         self.len += 1;
     }
 
-    #[inline]
-    fn get(&self, at: usize) -> &T {
-        &self.chunks[at / Self::EACH][at % Self::EACH]
-    }
-
     /// The table whole, made once at its size.
     fn freeze(self) -> Box<[T]> {
         let mut whole = Vec::with_capacity(self.len);
@@ -1351,6 +1324,15 @@ impl<T> Grow<T> {
             whole.extend(chunk);
         }
         whole.into_boxed_slice()
+    }
+}
+
+impl<T> std::ops::Index<usize> for Grow<T> {
+    type Output = T;
+
+    #[inline]
+    fn index(&self, at: usize) -> &T {
+        &self.chunks[at / Self::EACH][at % Self::EACH]
     }
 }
 
@@ -1366,7 +1348,7 @@ struct Runs<T> {
 
 impl<T: Clone> Runs<T> {
     fn push(&mut self, run: &[T]) {
-        let each = (CHUNK / std::mem::size_of::<T>().max(1)).max(run.len());
+        let each = (CHUNK / std::mem::size_of::<T>()).max(run.len());
         let room = self
             .chunks
             .last()
@@ -1384,7 +1366,7 @@ impl<T: Clone> Runs<T> {
 
     #[inline]
     fn get(&self, at: usize) -> &[T] {
-        let (c, start, len) = *self.at.get(at);
+        let (c, start, len) = self.at[at];
         &self.chunks[c as usize][start as usize..(start + len) as usize]
     }
 
@@ -1397,10 +1379,7 @@ impl<T: Clone> Runs<T> {
         let mut whole = Vec::with_capacity(self.total);
         let mut ends = Vec::with_capacity(self.at.len);
         for at in 0..self.at.len {
-            let (c, start, len) = *self.at.get(at);
-            whole.extend_from_slice(
-                &self.chunks[c as usize][start as usize..(start + len) as usize],
-            );
+            whole.extend_from_slice(self.get(at));
             ends.push(whole.len() as u32);
         }
         (whole, ends.into_boxed_slice())
@@ -1466,34 +1445,11 @@ impl Building {
     }
 }
 
-/// Every value a body may name, by its number: a corpus's tables, or a
-/// making's, carried and new. What a kept block is written from
-/// (`block.rs`).
-pub(crate) trait Values {
-    /// The segment a number of the kind `start` reads lies in, and its
-    /// place there.
-    fn value(&self, at: u32, start: &dyn Fn(&Starts) -> u32) -> (&dyn Local, usize);
-}
-
-impl Values for Tables {
-    fn value(&self, at: u32, start: &dyn Fn(&Starts) -> u32) -> (&dyn Local, usize) {
-        let (seg, at) = self.find(at, start);
-        (seg, at)
-    }
-}
-
-impl Values for Making {
-    fn value(&self, at: u32, start: &dyn Fn(&Starts) -> u32) -> (&dyn Local, usize) {
-        self.local(at, start)
-    }
-}
-
 /// A segment's own tables, frozen or being made: what an index compares a
 /// value with.
 pub(crate) trait Local {
-    fn string(&self, role: usize, at: usize) -> &str;
-    /// A string's bytes, as [`Local::string`] reads them.
-    fn string_bytes(&self, role: usize, at: usize) -> &[u8];
+    /// A string's bytes, which are UTF-8.
+    fn string(&self, role: usize, at: usize) -> &[u8];
     fn line(&self, at: usize) -> &LineRec;
     fn row(&self, at: usize) -> &RowRec;
     fn number(&self, at: usize) -> Option<f64>;
@@ -1505,78 +1461,46 @@ pub(crate) trait Local {
     fn unread(&self, at: usize) -> &Unread;
 }
 
-impl Local for Segment {
-    fn string(&self, role: usize, at: usize) -> &str {
-        self.strings[role].get(at)
-    }
-    fn string_bytes(&self, role: usize, at: usize) -> &[u8] {
-        self.strings[role].get(at).as_bytes()
-    }
-    fn line(&self, at: usize) -> &LineRec {
-        &self.lines[at]
-    }
-    fn row(&self, at: usize) -> &RowRec {
-        &self.rows[at]
-    }
-    fn number(&self, at: usize) -> Option<f64> {
-        self.numbers[at]
-    }
-    fn property(&self, at: usize) -> &PropRec {
-        &self.properties[at]
-    }
-    fn list(&self, at: usize) -> &[u32] {
-        self.lists.get(at)
-    }
-    fn socket(&self, at: usize) -> &SocketRec {
-        &self.sockets[at]
-    }
-    fn class(&self, at: usize) -> &Classed {
-        &self.classes[at]
-    }
-    fn category(&self, at: usize) -> &Category {
-        &self.categories[at]
-    }
-    fn unread(&self, at: usize) -> &Unread {
-        &self.unreads[at]
-    }
+macro_rules! local {
+    ($($tables:ty)+) => {
+        $(
+            impl Local for $tables {
+                fn string(&self, role: usize, at: usize) -> &[u8] {
+                    self.strings[role].get(at).as_ref()
+                }
+                fn line(&self, at: usize) -> &LineRec {
+                    &self.lines[at]
+                }
+                fn row(&self, at: usize) -> &RowRec {
+                    &self.rows[at]
+                }
+                fn number(&self, at: usize) -> Option<f64> {
+                    self.numbers[at]
+                }
+                fn property(&self, at: usize) -> &PropRec {
+                    &self.properties[at]
+                }
+                fn list(&self, at: usize) -> &[u32] {
+                    self.lists.get(at)
+                }
+                fn socket(&self, at: usize) -> &SocketRec {
+                    &self.sockets[at]
+                }
+                fn class(&self, at: usize) -> &Classed {
+                    &self.classes[at]
+                }
+                fn category(&self, at: usize) -> &Category {
+                    &self.categories[at]
+                }
+                fn unread(&self, at: usize) -> &Unread {
+                    &self.unreads[at]
+                }
+            }
+        )+
+    };
 }
 
-impl Local for Building {
-    fn string(&self, role: usize, at: usize) -> &str {
-        // each run was a whole `str`
-        std::str::from_utf8(self.strings[role].get(at)).unwrap_or_default()
-    }
-    fn string_bytes(&self, role: usize, at: usize) -> &[u8] {
-        self.strings[role].get(at)
-    }
-    fn line(&self, at: usize) -> &LineRec {
-        self.lines.get(at)
-    }
-    fn row(&self, at: usize) -> &RowRec {
-        self.rows.get(at)
-    }
-    fn number(&self, at: usize) -> Option<f64> {
-        *self.numbers.get(at)
-    }
-    fn property(&self, at: usize) -> &PropRec {
-        self.properties.get(at)
-    }
-    fn list(&self, at: usize) -> &[u32] {
-        self.lists.get(at)
-    }
-    fn socket(&self, at: usize) -> &SocketRec {
-        self.sockets.get(at)
-    }
-    fn class(&self, at: usize) -> &Classed {
-        self.classes.get(at)
-    }
-    fn category(&self, at: usize) -> &Category {
-        self.categories.get(at)
-    }
-    fn unread(&self, at: usize) -> &Unread {
-        self.unreads.get(at)
-    }
-}
+local! { Segment Building }
 
 /// A number as three words: whether it is, then its bits' halves, so
 /// that two are one only where they are bit for bit.
@@ -1850,7 +1774,7 @@ impl Making {
 
     fn string_at(&self, role: usize, at: u32) -> &[u8] {
         let (local, at) = self.local(at, |s| s.strings[role]);
-        local.string_bytes(role, at)
+        local.string(role, at)
     }
 
     /// The number of `text` in the table of the role `R`, entered where
@@ -2145,13 +2069,6 @@ impl Making {
     /// new one. `items` lie as the location's items do; none where there
     /// are none.
     pub(crate) fn body(&mut self, items: &[Kept]) -> Option<Body> {
-        self.body_named(items, true)
-    }
-
-    /// [`Making::body`], what each socketed item is socketed in found
-    /// among the body's own items where `within` says so, and left to the
-    /// whole corpus where it does not.
-    pub(crate) fn body_named(&mut self, items: &[Kept], within: bool) -> Option<Body> {
         let first = &items.first()?.item.facts;
         self.index();
         let at = At {
@@ -2191,7 +2108,7 @@ impl Making {
         }
         // what each socketed item is socketed in, among the body's own:
         // the last of that id, as a location's names are read
-        if within && items.iter().any(|k| k.item.facts.socketed_in.is_some()) {
+        if items.iter().any(|k| k.item.facts.socketed_in.is_some()) {
             let mut by_id: HashMap<&str, u32> = HashMap::with_capacity(items.len());
             for (at, kept) in items.iter().enumerate() {
                 by_id.insert(&kept.item.facts.id, at as u32);
@@ -2284,10 +2201,11 @@ impl Making {
         let texts: Vec<u32> = item
             .texts
             .iter()
-            .flat_map(|(key, value)| [(WORD, key), (TEXT, value)])
-            .map(|(role, text)| match role {
-                WORD => word(self.string::<WORD>(text)),
-                _ => word(self.string::<TEXT>(text)),
+            .flat_map(|(key, value)| {
+                [
+                    word(self.string::<WORD>(key)),
+                    word(self.string::<TEXT>(value)),
+                ]
             })
             .collect();
         let texts = (!texts.is_empty()).then(|| self.list(&texts));
@@ -2315,22 +2233,15 @@ impl Making {
             self.opt(item.frame.as_deref()),
         ];
         let placed = spelled.map(|word| {
-            match words.iter().position(|w| *w == word) {
-                Some(at) => u8::try_from(at).ok().filter(|at| *at != SPILLED_WORD),
-                None if words.len() < usize::from(SPILLED_WORD) => {
-                    words.push(word);
-                    u8::try_from(words.len() - 1).ok()
-                }
-                None => None,
+            let at = words.iter().position(|w| *w == word).unwrap_or(words.len());
+            // a full list places no word more, and its length is the
+            // spilled word
+            if at == words.len() && at < usize::from(SPILLED_WORD) {
+                words.push(word);
             }
-            .unwrap_or(SPILLED_WORD)
+            at as u8
         });
-        let time = |t: i64| {
-            u32::try_from(t)
-                .ok()
-                .filter(|t| *t != SPILLED)
-                .unwrap_or(SPILLED)
-        };
+        let time = |t: i64| u32::try_from(t).unwrap_or(SPILLED);
         let (first, last) = (time(*first_seen), time(*last_seen));
         let spilled =
             (placed.contains(&SPILLED_WORD) || first == SPILLED || last == SPILLED).then(|| {
@@ -2580,27 +2491,6 @@ pub(crate) fn property(tables: &Tables, n: PropN) -> Property {
         text: tables.str(rec.text).to_string(),
         divided: rec.divided,
     }
-}
-
-impl LineN {
-    /// The number a run's word holds.
-    #[inline]
-    pub(crate) fn from_run(word: NonZeroU32) -> LineN {
-        LineN(word)
-    }
-}
-
-impl PropN {
-    /// The number a run's word holds.
-    #[inline]
-    pub(crate) fn from_run(word: NonZeroU32) -> PropN {
-        PropN(word)
-    }
-}
-
-/// A number a list's word holds.
-pub(crate) fn listed<N: Number>(word: u32) -> Option<N> {
-    number(word)
 }
 
 /// What a body holds of an item, as the kept file holds it: the item as
