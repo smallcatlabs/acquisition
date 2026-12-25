@@ -40,40 +40,24 @@ tempfile = "3"
 
 [profile.dev]
 # Debug info stays where the compiler wrote it and is never packed (the
-# owner's ruling, #666). macOS defaults to split-debuginfo = "unpacked",
-# which leaves every codegen unit's object file in target/debug/deps for
-# the debugger to find and never deletes them: one checkout's reached
-# 600k files, 65 GB (note 16 at `decda84e`). "packed" folds them into
-# one .dSYM per executable at link time, which was a third of the build
-# work after a store edit: that edit to every test binary took 28.6 s
-# packed against 22.1 s, six runs a side on one 10-core Mac. "off" packs
-# nothing and keeps nothing. A library's frames keep their lines, read
-# from its rlib; a frame in a program's own crate (the CLI's code, a
-# test file) has no line, and a debugger stops at none there. A panic's
-# own file and line are unchanged.
-# `CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=packed` on one command brings those
-# lines back for a session, at one rebuild of the workspace. Windows
-# takes no notice of the value and writes its PDB.
+# owner's ruling, #666). macOS defaults to "unpacked", which leaves every
+# codegen unit's object file in target/debug/deps and never deletes them,
+# and "packed" folds them into one .dSYM per executable at link time, a
+# cost of every build. "off" keeps nothing: a library's frames keep their
+# lines, read from its rlib, and a frame in a program's own crate (the
+# CLI's code, a test file) has none. A panic's own file and line are
+# unchanged. `CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=packed` on one command
+# brings those lines back for a session, at one rebuild of the workspace.
+# Windows takes no notice of the value and writes its PDB.
 split-debuginfo = "off"
 # The workspace's own crates unoptimised, but for the three below: an
-# edit is rebuilt far more often than the whole suite is run. Against
-# opt-level 1 for all of them, medians of four on one 4-core machine
-# (#591): a daemon test edit to its module's result 40 s to 7.9 s, a
-# store edit to every test binary 81 s to 38 s, a cold build and its
-# test binaries 455 s to 334 s; the whole test run 5 to 15% slower, the
-# same tests passing.
+# edit is rebuilt far more often than the whole suite is run.
 #
-# Incremental on (the owner's ruling): the full gate after one store
-# touch takes 63 s wall against 146 to 168 s with it off.
-# The cost is about 5 GB of `target/debug/incremental` in each checkout
-# that builds, and a stale set left behind by every compiler upgrade and
-# every change of features, profile or flags, which cargo never
-# collects: run `cargo clean` after each compiler upgrade. That cleanup
-# is owed because the sets accumulate: a fresh worktree's build is 15 GB
-# of which 9.3 GB is `incremental`, and one checkout's target reached
-# 124 GB without it. CI builds
-# without it: `Swatinem/rust-cache` sets CARGO_INCREMENTAL=0 in both
-# gate jobs.
+# Incremental on (the owner's ruling). A compiler upgrade, and a change of
+# features, profile or flags, leaves a stale set of gigabytes that cargo
+# never collects: run `cargo clean` after each compiler upgrade. CI builds
+# without it: `Swatinem/rust-cache` sets CARGO_INCREMENTAL=0 in both gate
+# jobs.
 opt-level = 0
 incremental = true
 # No link-time optimisation. Left to its default, a crate that is
@@ -91,11 +75,7 @@ lto = "off"
 # The workspace's own crates at debug level 1 (the owner's ruling): a
 # backtrace keeps its paths and line numbers and a debugger still stops
 # at a line, in every crate a program links (a program's own crate is
-# `split-debuginfo`'s to say, above), but shows no variable and no type. Nothing had read more:
-# the stacks taken of this workspace were backtraces and samples.
-# Against level 2, measured from an empty target dir, run alone: the
-# rebuild of every test binary after one store touch 18 s to 12 s, after
-# one CLI touch 6.5 s to 3.7 s; a fresh target/ 6.8 to 5.0 GB.
+# `split-debuginfo`'s to say, above), but shows no variable and no type.
 # `CARGO_PROFILE_DEV_DEBUG=2` on one command brings the variables back
 # for a debugger session, and leaves an incremental set of its own.
 debug = 1
@@ -113,21 +93,13 @@ opt-level = 1
 opt-level = 1
 [profile.dev.package.acquisition-plan]
 opt-level = 1
-# The CLI is unoptimised with the rest. The stack its command tree
-# takes that way, 553 KB a frame, is the thread's its command runs on
-# (`COMMAND_STACK`, acquisition-cli's `main.rs`), never the optimiser's
-# to shrink. Against level 1 for the CLI, medians of six on one 10-core
-# machine (#663): an edit to one of the CLI's test files 4.2 s to 1.9 s,
-# a store edit to every test binary 26.9 s to 24.9 s; the CLI's tests
-# run in the same time.
+# The CLI is unoptimised with the rest. The stack its command tree takes
+# that way is the thread's its command runs on (`COMMAND_STACK`,
+# acquisition-cli's `main.rs`), never the optimiser's to shrink.
 
-# Dependencies optimised and without debug info, the workspace's own
-# crates as above. Against dependencies unoptimised, measured from an
-# empty target dir, run alone: `cargo test --workspace --all-targets`
-# 247 s to 110 s, since the dependency-heavy tests (the store's SQLite,
-# serde_json over item bodies) otherwise run them unoptimised; a cold
-# build 56 s to 90 s, once; target/ 11.3 to 9.4 GB.
-# A backtrace through a dependency loses its line numbers.
+# Dependencies optimised, since the tests run the store's SQLite and
+# serde_json over item bodies, and without debug info: a backtrace through
+# a dependency loses its line numbers.
 [profile.dev.package."*"]
 opt-level = 2
 debug = false

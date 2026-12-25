@@ -1,32 +1,19 @@
-# cargo-mutants over the rate-limit choke point, the limiter and its
-# step, and the policy parse: invariants 1 and 2 broken by machine, as
-# TESTING-NOTES.md breaks them by hand; and over the code of
-# invariants 3 to 5: the rails (a block's verdict, `rails.rs`), the
-# ladder (a block's closure, persisted, and its one trial, `ladder.rs`),
-# the no-retry rule (`daemon/kinds.rs`), the registered
-# user-agent (`provider.rs`) and the secret and its keyring entry
-# (`auth.rs`). Read by a bare `cargo mutants` at
-# the root and by the weekly workflow (`.github/workflows/weekly.yml`), so
-# both run the same set. A run is hours, never the gate's.
+# cargo-mutants over the code of invariants 1 to 5, as TESTING-NOTES.md
+# breaks it by hand. Read by a bare `cargo mutants` at the root and by the
+# weekly workflow (`.github/workflows/weekly.yml`), so both run the same
+# set. A run is hours, never the gate's.
 #
-# Each mutant is judged by the daemon package's own tests, the lowest crate
-# that holds the choke point (C122, a behaviour pinned once at the
-# lowest crate that holds it); the limiter and the header grammar are the
-# pacing crate's (`crates/acquisition-pacing`), judged by its simulation
-# (`tests/sim/`) beside the tables of the daemon's
-# `ratelimit/tests/spec.rs` (C33, the spec is tables and a simulation).
-# A mutant those tests miss is pinned there as
-# a test, or listed below with its reason or issue; where it lives because
-# nothing reads the code it changes, that code is removed. A mutant that hangs the
-# suite (a step that never starts a send) is reported as a timeout, and counts as
-# caught.
+# A mutant the tests miss is pinned as a test, or listed below with its
+# reason or issue; where it lives because nothing reads the code it
+# changes, that code is removed. One that hangs the suite (a step that
+# never starts a send) is reported as a timeout, and counts as caught.
 #
-# The production transport (C161, its own crate) is examined
-# too, and judged by the daemon's tests beside its own: the daemon's spec
-# holds its real-wiring tests (the seam's table on the wire, the 3xx, the
-# truncated bodies). `test_package`, cargo-mutants 27.1.0's option for
-# testing other packages, runs the three packages' tests for the baseline
-# and for every mutant, whichever crate's file it is in.
+# Each mutant is judged by the three packages' tests, whichever crate's
+# file it is in (`test_package`): the daemon's hold the choke point's, the
+# lowest crate that does (C122), the pacing crate's simulation the
+# limiter's beside the daemon's tables (C33), and the transport's (C161)
+# are also pinned by the daemon's real-wiring tests (the seam's table on
+# the wire, the 3xx, the truncated bodies).
 
 examine_globs = [
     "crates/acquisition-daemon/src/ratelimit.rs",
@@ -46,25 +33,18 @@ test_package = [
 ]
 test_tool = "nextest"
 
-# The mutants the daemon's tests cannot tell apart, each with its reason.
-# A mutant the tests can be made to tell apart is pinned as a test instead
-# (in `ratelimit/tests/spec.rs`, `auth.rs`, `rails.rs`,
-# `daemon/tests/responses.rs` and the knobs binary
-# `tests/environment.rs`; one of the pacing crate's first as a kept seed
-# of `acquisition-pacing/tests/sim/seeds.rs` or a timeline of
-# `acquisition-pacing/tests/timeline.rs`). Each names its line: the same
-# operator elsewhere in the function is caught and must stay tested, so a
-# pattern for the function would hide it. A listed line that moves, or
-# whose code changes where it stands, fails the gate (C200, an excluded
-# mutant's line; `tools/arch-check.sh`, check 16), to be read again by
-# the commit that moved it.
+# The mutants the tests cannot tell apart, each with its reason. Each
+# names its line: the same operator elsewhere in the function is caught
+# and must stay tested, so a pattern for the function would hide it. A
+# listed line that moves, or whose code changes where it stands, fails the
+# gate (C200, an excluded mutant's line; `tools/arch-check.sh`, check 16),
+# to be read again by the commit that moved it.
 #
 # A tie between two Instants is listed only when both arms leave the
 # limiter in the same state at the tie and nothing carries the difference
 # forward. A tie that decides what the limiter keeps or computes from (a
 # hit counted in its window, a deadline chosen) is pinned instead, by a
 # boundary row at the instant the times are equal.
-#
 exclude_re = [
     # A lane's report replaced by a send's equal to the one it holds:
     # each send's headers are heard once (`ChokePoint::observe`, the one
@@ -73,22 +53,16 @@ exclude_re = [
     # send whose report it already holds, and the tie is never met.
     'limiter\.rs:557:34: replace > with >= in Limiter::heard$',
     # A landing that unjudges more jobs than it could change (C227): the
-    # first makes it every waiting job of any account, realm or league,
-    # and every matching job of the account whatever its state; the
-    # second, every waiting job of the account and every waiting stash
-    # job of the realm and league whatever its account. Unjudging a job
-    # that is not a stash job changes nothing, and one that is not
-    # waiting is read by nothing: the pass asks about waiting jobs
-    # alone, and a running job comes back to waiting only by a 429,
-    # which unjudges it anyway. A waiting stash job of another account,
-    # realm or league is asked about again against a stored listing
-    # this landing did not write, so it gets the answer it had, and is
-    # sent the same: what differs is a second ask before its send, and
-    # so when the send starts, which no test pins. Unless its first ask
-    # could not read the store, which ends nothing and lets the job be
-    # sent: a second ask that reads it may end the job unsent where the
-    # code would send it. Only a store fault reaches that, which no test
-    # stages.
+    # first every waiting job of any account, realm or league, the second
+    # every waiting stash job whatever its account. Unjudging a job that is
+    # not a stash job changes nothing, and one that is not waiting is read
+    # by nothing: it comes back to waiting only by a 429, which unjudges it
+    # anyway. A waiting stash job is asked about again against a stored
+    # listing this landing did not write, so it gets the answer it had:
+    # what differs is a second ask, and so when the send starts, which no
+    # test pins. Unless its first ask could not read the store, which lets
+    # the job be sent: a second ask that reads it may end the job unsent.
+    # Only a store fault reaches that, which no test stages.
     'kinds\.rs:434:17: replace && with \|\| in Daemon::unjudge_after$',
     'kinds\.rs:435:17: replace && with \|\| in Daemon::unjudge_after$',
 ]
