@@ -15,7 +15,7 @@ usage (WORLD is the world's root, BIN the directory holding the binaries it runs
   seat.py WORLD BIN debrief [--new]       the same, to WORLD/DEBRIEF.md
   seat.py WORLD BIN teardown              stop the world's daemon, if it has one, and remove the world's store
 
-The world is a mock world made under WORLD (mock_world.py and mock-world.json, which setup puts beside the door), with no daemon
+The world is a mock world made under WORLD (mock_world.py and mock-world.json, which setup puts beside the door with this file), with no daemon
 unless setup said --daemon (ACQ_NO_SPAWN=1 on every command). Nothing here can reach GGG or write the owner's store: `setup --facts` reads the owner's files once, through sqlite's online backup,
 and setup records the world in WORLD/world.json with the sha256 of every file in BIN. Every `run` is a row
 of WORLD/calls.csv and a file under WORLD/calls/. Output is printed whole up to SHOWN bytes; past that its
@@ -131,7 +131,7 @@ def setup(a):
     if a.facts and a.store:
         sys.exit("seat: --facts or --store, not both")
     os.makedirs(STORE)
-    for f in (mock_world.__file__, mock_world.DEFINITION):  # what the door's copy in this world reads
+    for f in (__file__, mock_world.__file__, mock_world.DEFINITION):  # what a door's copy in this world reads
         if os.path.dirname(os.path.abspath(f)) != WORLD:
             shutil.copy(f, WORLD)
     placed = []
@@ -258,21 +258,32 @@ def run(a):
     record(a.t, a.env + a.args, " ".join(a.env + ["acq"] + a.args), code, out, err, t0, a.note or "", "\n" + inputs)
 
 
-def append(name, new, draft):
-    # A part arrives on stdin, or from WORLD/drafts/DRAFT, which the runner's file tool may write:
-    # a harness that parses a heredoc's body as shell refuses some prose (`?` before an open quote).
-    path = os.path.join(WORLD, name)
-    if draft:
-        if "/" in draft or draft.startswith("."):
-            sys.exit(f"seat: --from takes a bare file name, read from {WORLD}/drafts/")
-        text = open(os.path.join(WORLD, "drafts", draft)).read()
-    else:
-        text = sys.stdin.read()
-    with open(path, "w" if new else "a") as f:
+def draft(world, door, name):
+    """WORLD/drafts/NAME, which the runner's file tool may write: a harness that parses a heredoc's body as
+    shell refuses some of what stdin would carry (`?` before an open quote, some JSON)."""
+    if "/" in name or name.startswith("."):
+        sys.exit(f"{door}: --from takes a bare file name, read from {world}/drafts/")
+    with open(os.path.join(world, "drafts", name)) as f:
+        return f.read()
+
+
+def append(world, door, a):
+    """The report or the debrief of either door: a part from stdin, or from a draft."""
+    name = a.cmd.upper() + ".md"
+    path = os.path.join(world, name)
+    text = draft(world, door, a.draft) if a.draft else sys.stdin.read()
+    with open(path, "w" if a.new else "a") as f:
         f.write(text if text.endswith("\n") else text + "\n")
     # what the door did, not a size alone: by a size alone a runner cannot
     # tell an append from nothing
-    print(f"seat: {'started' if new else 'appended to'} {name}, now {os.path.getsize(path)} bytes")
+    print(f"{door}: {'started' if a.new else 'appended to'} {name}, now {os.path.getsize(path)} bytes")
+
+
+def add_parts(sub):
+    for part in ("report", "debrief"):
+        p = sub.add_parser(part)
+        p.add_argument("--new", action="store_true")
+        p.add_argument("--from", dest="draft", help="a file under WORLD/drafts/, by bare name, in place of stdin")
 
 
 def teardown():
@@ -298,12 +309,7 @@ def main():
     l.add_argument("user")
     l.add_argument("--env", action="append", default=[], help="as run's: the daemon this login starts reads ACQ_IDLE_SHUTDOWN")
     l.add_argument("--t", default="login", help="the task the login is for; the login is a numbered call")
-    r = sub.add_parser("report")
-    r.add_argument("--new", action="store_true")
-    r.add_argument("--from", dest="draft", help="a file under WORLD/drafts/, by bare name, in place of stdin")
-    d = sub.add_parser("debrief")
-    d.add_argument("--new", action="store_true")
-    d.add_argument("--from", dest="draft", help="a file under WORLD/drafts/, by bare name, in place of stdin")
+    add_parts(sub)
     r = sub.add_parser("run")
     r.add_argument("--t", required=True)
     r.add_argument("--note")
@@ -319,7 +325,7 @@ def main():
     elif a.cmd == "login":
         login(a.user, a.env, a.t)
     elif a.cmd in ("report", "debrief"):
-        append(a.cmd.upper() + ".md", a.new, a.draft)
+        append(WORLD, "seat", a)
     elif a.cmd == "teardown":
         teardown()
     else:

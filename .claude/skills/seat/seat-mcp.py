@@ -32,6 +32,7 @@ import argparse, csv, json, os, shutil, subprocess, sys, tempfile, threading, ti
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path += [HERE, os.path.join(HERE, "..", "..", "..", "tools")]
 import mock_world  # noqa: E402
+import seat  # noqa: E402  the parts both doors share
 
 # Set by `place`, from the command line.
 WORLD = EXE = CSV = OUT = None
@@ -250,10 +251,9 @@ def open_cmd(a):
 
 def call_cmd(a):
     if a.draft:
-        # a harness that parses a heredoc's body as shell refuses some JSON: the arguments as a file
-        if "/" in a.draft or a.draft.startswith(".") or a.args is not None:
-            sys.exit("seat-mcp: --from takes a bare file name under WORLD/drafts/, in place of the arguments")
-        raw = open(os.path.join(WORLD, "drafts", a.draft)).read()
+        if a.args is not None:
+            sys.exit("seat-mcp: --from names a file in place of the arguments")
+        raw = seat.draft(WORLD, "seat-mcp", a.draft)
     elif a.args is None:
         sys.exit("seat-mcp: no arguments: '<json>', - for stdin, or --from NAME")
     else:
@@ -275,23 +275,6 @@ def call_cmd(a):
     exchange(a, a.tool, sent, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": a.tool, "arguments": args}}, read)
 
 
-def append(name, new, draft):
-    # A part arrives on stdin, or from WORLD/drafts/DRAFT, which the runner's file tool may write:
-    # a harness that parses a heredoc's body as shell refuses some prose (`?` before an open quote).
-    path = os.path.join(WORLD, name)
-    if draft:
-        if "/" in draft or draft.startswith("."):
-            sys.exit(f"seat-mcp: --from takes a bare file name, read from {WORLD}/drafts/")
-        text = open(os.path.join(WORLD, "drafts", draft)).read()
-    else:
-        text = sys.stdin.read()
-    with open(path, "w" if new else "a") as f:
-        f.write(text if text.endswith("\n") else text + "\n")
-    # what the door did, not a size alone: by a size alone a runner cannot
-    # tell an append from nothing
-    print(f"seat-mcp: {'started' if new else 'appended to'} {name}, now {os.path.getsize(path)} bytes")
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("world", help="the world's root, made by seat.py setup")
@@ -310,12 +293,7 @@ def main():
     c.add_argument("tool")
     c.add_argument("args", nargs="?")
     c.add_argument("--from", dest="draft", help="the arguments from a file under WORLD/drafts/, by bare name")
-    r = sub.add_parser("report")
-    r.add_argument("--new", action="store_true")
-    r.add_argument("--from", dest="draft", help="a file under WORLD/drafts/, by bare name, in place of stdin")
-    d = sub.add_parser("debrief")
-    d.add_argument("--new", action="store_true")
-    d.add_argument("--from", dest="draft", help="a file under WORLD/drafts/, by bare name, in place of stdin")
+    seat.add_parts(sub)
     a = ap.parse_args()
     place(a.world, a.bin)
     if a.cmd == "open":
@@ -323,7 +301,7 @@ def main():
     elif a.cmd == "call":
         call_cmd(a)
     else:
-        append(a.cmd.upper() + ".md", a.new, a.draft)
+        seat.append(WORLD, "seat-mcp", a)
 
 
 if __name__ == "__main__":

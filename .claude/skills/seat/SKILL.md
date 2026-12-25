@@ -60,7 +60,8 @@ so it is a skill (P6).
    (or `setup --archive <release archive>`, which unpacks a release's
    binaries into the world's `bin/`). `setup`, run from the repository,
    puts beside the door the mock world's definition it reads
-   (`mock_world.py` and `mock-world.json`).
+   (`mock_world.py` and `mock-world.json`) and `seat.py`, which the MCP
+   door reads too.
    `--facts` copies one facts file of the owner's store, and the intent
    file paired with it, through sqlite's online backup: the owner's
    files are read once and never written (C35). It refuses while a
