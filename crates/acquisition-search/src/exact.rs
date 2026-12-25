@@ -3,62 +3,46 @@
 //!
 //! **A number is read once, where the body is read.** What a game
 //! displays is a short decimal: over the census's store copy (212,233
-//! numbers on 22,721 items, 2026-09-21) none has more than two decimals
-//! or ten whole digits. [`reads`] is the rule — at most ten whole digits
-//! and four decimals — and the deriver asks it of every number of every
-//! line: one it does not read is an unread slot of its line (C93;
-//! `derive::Slot`), which is the one failure path evidence has, at the
-//! grain the evidence was lost. Nothing downstream meets a number
-//! outside the rule, so nothing downstream has a fallback, and no answer
-//! depends on the order that a sum happened to overflow in.
+//! numbers on 22,721 items) none has more than two decimals or ten whole
+//! digits. [`reads`] is the rule — at most ten whole digits and four
+//! decimals — and the deriver asks it of every number of every line: one
+//! it does not read is an unread slot of its line (C93; `derive::Slot`).
+//! Nothing downstream meets a number outside the rule, so nothing
+//! downstream has a fallback.
 //!
 //! **Arithmetic is on whole units.** Added as binary floats, 0.1 + 0.2 +
-//! 0.3 is 0.6000000000000001 one way round and 0.6 the other, and
-//! `sum( … )=0.6` matched one of two items carrying the same lines. A
-//! number within the rule is a whole count of hundred-thousandths — four
+//! 0.3 is 0.6000000000000001 one way round and 0.6 the other. A number
+//! within the rule is a whole count of hundred-thousandths — four
 //! decimals, and one more for the half a ranged pair's mean may end in —
 //! which a float holds exactly; units add as integers, and the total is
 //! written out as the decimal it is and read as a float the way a typed
-//! bound is (dividing a total past 2^53 as a float rounds twice). A
-//! comparison needs none of this. A number in a query is held to its own
-//! rule ([`query_reads`]) by the parser and by the check every tree
-//! passes, so it has at most fifteen significant digits, which a float
-//! tells apart from any other such number and gives back unchanged; a
-//! total and a bound written as the same decimal are the same float.
+//! bound is (dividing a total past 2^53 as a float rounds twice). A number
+//! in a query has at most fifteen significant digits ([`query_reads`]),
+//! which a float gives back unchanged, so a total and a bound written as
+//! the same decimal are the same float.
 //!
-//! **Two rules, one for what is displayed and one for what is typed.** A
-//! game displays at most four decimals ([`reads`]), and the search's own
-//! values carry a fifth: a ranged pair's mean, a percent cut to the units
-//! (`properties.rs`). A number in a query is one of those typed back, so
-//! its rule is the units' own: ten whole digits and five decimals. A
-//! number in a form's box ([`read_box`]) is held to the displayed rule:
-//! a form writes the trade site's query object, whose every number the
-//! translation holds to it, so a box refuses no number the translation
-//! reads; a field with a narrower rule of its own (a weight's four whole
-//! digits) is held to it by the translation.
+//! **Two rules, one for what is displayed and one for what is typed.** The
+//! search's own values carry a fifth decimal: a ranged pair's mean, a
+//! percent cut to the units (`properties.rs`). A number in a query is one
+//! of those typed back, so its rule is the units' own: ten whole digits
+//! and five decimals. A number in a form's box ([`read_box`]) is held to
+//! the displayed rule: a form writes the trade site's query object, whose
+//! every number the translation holds to it.
 //!
 //! **Units are carried, never reconstructed.** A displayed number, or the
-//! mean of a ranged pair, becomes units once ([`Exact::of`]), read off the
-//! decimal the float prints as — exact for a number within the rule, whose
-//! fifteen significant digits a float holds. A total is [`Exact`] from
-//! then on: what an item sums to, what a bucket sums those to, what a sort
-//! orders by; it becomes a float only where a number is compared or
-//! printed. A total's decimal can be longer than a float holds, so a float
-//! made of it does not print it back, and units read from that print are
-//! wrong — a bucket ended `.99313` where the item said `.9931`, and units
-//! read off the float again left nine cancelling totals and `0.0001`
-//! summing to `0.00011`.
+//! mean of a ranged pair, becomes units once ([`Exact::of`]). A total is
+//! [`Exact`] from then on: what an item sums to, what a bucket sums those
+//! to, what a sort orders by; it becomes a float only where a number is
+//! compared or printed. A total's decimal can be longer than a float holds,
+//! so a float made of it does not print it back, and units read from that
+//! print are wrong.
 //!
 //! **A fraction is whole numbers, never a float** ([`Ratio`]). The base
 //! defence percentile (`pseudo.rs`, C101) works back from a displayed
 //! number to the roll behind it — a display divided by an increase and a
 //! quality — and asks whether a product lands on an exact half: as floats
-//! a product at an exact half lands under it, and the run that wrote the
-//! field's expected answers found three items of the owner's copy a float
-//! read wrongly (`search/pseudo-stats/README.md`, "The percentile's
-//! expected answers"). A displayed number becomes a fraction from its
-//! units, once; a product, a quotient and a rounding are of whole
-//! numbers, and one the whole numbers cannot hold is none — unread to
+//! it lands under it. A displayed number becomes a fraction from its units,
+//! once, and a result the whole numbers cannot hold is none — unread to
 //! what asked it, as [`Exact::times`] is, never rounded.
 
 /// The most whole digits and decimals a number may be displayed with.
@@ -190,18 +174,14 @@ pub(crate) fn read_number(literal: &str) -> Option<crate::tree::Number> {
 
 /// A number a person typed in a form's box, read under the displayed rule
 /// (`reads`, [`NUMBER_RULE`]) as the text typed, before any float is
-/// made: digits with a sign or none, and a point and digits or none, are
-/// held to the rule as written, so `84.000000000000001` is refused where
-/// its float would be 84. A box may leave either side of the point empty
-/// (`.5`, `1.`), which is nought there. An exponent form (`1e3`) is the
-/// exception: it is the float it denotes, and that float's text as a JSON
-/// number prints is held to the rule, as a pasted search's number is (the
-/// translation's module doc). None for any other text and any number
-/// outside the rule. It checks the syntax of a number and the displayed
-/// rule's limits, nothing of the field the box is for: a field's own
-/// narrower rule, a weight's four whole digits, is applied by the
-/// translation, which says it in words. The one reader of a form's number
-/// box, the window's (C46).
+/// made, so `84.000000000000001` is refused where its float would be 84. A
+/// box may leave either side of the point empty (`.5`, `1.`), which is
+/// nought there. An exponent form (`1e3`) is the exception: it is the float
+/// it denotes, and that float's text as a JSON number prints is held to the
+/// rule, as a pasted search's number is (the translation's module doc).
+/// None for any other text and any number outside the rule; a field's own
+/// narrower rule is the translation's to apply. The one reader of a form's
+/// number box, the window's (C46).
 pub fn read_box(text: &str) -> Option<crate::tree::Number> {
     if text.contains(['e', 'E']) {
         let float = text.parse::<f64>().ok()?;

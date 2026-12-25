@@ -150,16 +150,10 @@ pub enum SearchError {
     Store(anyhow::Error),
 }
 
-/// One way on from a refusal (`search/LEDGER.md`, H5): what it says,
-/// and — where that is a search — the request it is, for a caller that
-/// sends requests and types nothing. Every reading is in the request's
-/// words (C143, a shared refusal speaks the request's words, never a
-/// frontend's flag): a whole search's says what the search is — `the
-/// same request from its start` — and each surface spells the request
-/// after it or in its place, a terminal as its command
-/// (the CLI's `printed.rs`); a realm's is `realm pc`, a terminal adding its
-/// flag after it ([`Offered::realm`]), and its request the search asked,
-/// in that realm (the search's offers in each surface's terms).
+/// One way on from a refusal: what it says, in the request's words (C143),
+/// never a frontend's flag, and, where it is a search, that request. Each
+/// surface adds its own spelling: a terminal its command, or its flag after
+/// a realm's ([`Offered::realm`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Offered {
     /// What the way on says, in the request's words: each offer's `says`
@@ -278,13 +272,11 @@ impl SearchError {
     }
 
     /// The refusal as the answer to `request`: a realm offered becomes
-    /// the request in that realm, naming the account as the request
-    /// names it, else by the id of the store read, as every request an
-    /// answer holds is: with a second account known a request naming none
-    /// is refused. An offer is a request the build accepts: one that
-    /// [`Request::check`] refuses — a realm a place of the request
-    /// contradicts (C204) — is not offered, and a realm refusal's words
-    /// name the realms offered ([`realm_needed_words`]).
+    /// the request in that realm, naming the account as the request does,
+    /// else by the id of the store read, since with a second account known
+    /// a request naming none is refused (#479). One [`Request::check`]
+    /// refuses (C204) is not offered, and a realm refusal's words name the
+    /// realms offered ([`realm_needed_words`]).
     pub(crate) fn asked_by(mut self, request: &Request) -> SearchError {
         if let SearchError::Scope {
             kind,
@@ -301,8 +293,6 @@ impl SearchError {
                 if let Some((realm, account)) = &offer.realm {
                     let mut asked = request.clone();
                     asked.scope.realm = Some(realm.clone());
-                    // as the request names the account, else by the id of
-                    // the store read, as an answer names it (#479)
                     asked.scope.account.get_or_insert_with(|| account.clone());
                     offer.request = Some(asked);
                 }
