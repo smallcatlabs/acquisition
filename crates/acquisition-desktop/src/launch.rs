@@ -36,31 +36,17 @@ pub const GRACE: Duration = Duration::from_secs(2);
 
 /// Whether a page is there: how many pages have said they are there
 /// (`POST /here`, as the page's script starts) and how many have said they
-/// are leaving (`POST /bye`). A page counts as loaded when the script that
-/// will say it leaves says it is there: a document whose script never ran
-/// (a reload cut short, anything else that reads the URL) is in neither
-/// count, so it cannot hold the count of loads above the leaves for good.
-/// Each page that says it is there leaves once, so the page has gone when
-/// every page that came has left, whatever the order the two reached the
-/// program in: a reload's new page may come before its old page leaves,
-/// or after. A `GET /` counts nothing and restarts the grace, so a
-/// reload's new document holds the window open while its script starts.
-/// The page reports, and the program rules. Only a program that started
-/// its browser reads it; with `--no-window`, or in the default browser, a
-/// leave changes nothing.
+/// are leaving (`POST /bye`), whatever order the two reach the program in.
+/// The page has gone when every page that came has left. A document whose
+/// script never ran is in neither count. A `GET /` counts nothing and
+/// restarts the grace, so a reload's new document holds the window open
+/// while its script starts. Only a program that started its browser reads
+/// this.
 ///
-/// The risk this takes: in a reload the old page leaves once the new
-/// page's navigation has begun, and the new page says it is there only
-/// once its script has run. On a machine stalled past [`GRACE`] between
-/// the two, the program ends under the reload and closes its window; a
-/// person meets a window that closed as they reloaded it, and a relaunch
-/// restores it, nothing having been written. A count of pages fetched and
-/// not yet there, expiring, would close that too, at the price of more
-/// state every later reader must hold. It is not taken: the counting it
-/// replaced failed silently and for good, leaving a hidden browser and a
-/// serving program behind, while this fails loudly and is recovered by a
-/// relaunch, for a stall of over two seconds on a page served from this
-/// machine.
+/// The risk taken: a reload stalled past [`GRACE`] between the old page's
+/// leave and the new page's script closes the window, and a relaunch
+/// restores it, nothing having been written. An expiring count of the
+/// documents fetched would close that too, and is refused for its state.
 #[derive(Clone)]
 pub struct Presence(watch::Sender<Seen>);
 

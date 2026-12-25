@@ -1,57 +1,30 @@
 // The account's name, the login and the refreshes: their lines, their
-// buttons and the page's one timer (`page.rs`, each script owns one thing). Sign in is
-// the program's `acq auth`, whose link the program opens in the
-// person's own browser, never this page. Update is its `acq refresh
-// --apply --to-end` for the league the window stands in, each later
-// round begun by a reading of this page's, and Stop its cancel; the program
-// answers each, and each reading, with all there is to draw: the account the
-// window stands in (`account`), null with none, and then that there is none
-// (`nobody`); the login (`login`), where there is one; the window's own round
-// (`round`) and the refreshes started elsewhere (`others`), documents whose
-// texts are the terminal's sentences; when to read again (`again`); what the
-// last click was refused for (`refused`), until one is accepted or a login
-// succeeds; that a league picked was set up before and stands as it was
-// (`stands`); the account's first run (`first`) while it has one, drawn alone
-// but for these lines; and the basis the store stands at (`basis`). A click on
-// a league of the first run sends it with the revision its button was drawn at,
-// each drawn again where that moved, and stands the window in the league its
-// answer names (`league`).
+// buttons and the page's one timer (`page.rs`, each script owns one
+// thing). Sign in is the program's `acq auth`, whose link the program
+// opens in the person's own browser, never this page. Update is its `acq
+// refresh --apply --to-end` for the league the window stands in, each
+// later round begun by a reading of this page's, and Stop its cancel.
 //
-// It decides nothing: it draws the program's last answer, which takes
-// the place of the one before it whole, and keeps nothing else. The
-// lines of each are its document's texts, every key whose value is a
-// text, in the document's order, so a text it gains is drawn with no
-// change here; the refusal stands under the round's. The bar's button
-// reads Stop while the round is `open` and Update otherwise, and Sign
-// in is offered while no login is `pending`; the bar names the account
-// the window stands in, and with none it names nothing and the panes and
-// every other control are away; each refresh started elsewhere has
-// a button of its own, Stop while it is `open` and Dismiss after. The
-// basis is handed to the asker, which asks again where the store moved
-// past what the page shows. Lines equal to those drawn are left as
-// they stand, so a selection in them stays, and a refresh's button is
-// one node for as long as the program names its job, so a press before
-// an answer and its release after it are one click.
+// It decides nothing: it draws the program's last answer whole and keeps
+// nothing else. The lines are a document's texts, every key whose value is
+// a text, in the document's order, so a text it gains is drawn with no
+// change here. Lines equal to those drawn are left as they stand, so a
+// selection in them stays, and a refresh's button is one node for as long
+// as the program names its job, so a press before an answer and its
+// release after it are one click.
 //
 // It reads as it starts, so a reload draws what the program holds, and
-// again after each answer: when the program says (`again`) while a
-// login waits or a refresh is open, else at the idle pace. What the
-// program did not answer changes nothing drawn. It is said under the
-// round's lines only while a person waits, a button on an answer or
-// the lines on what is open, and an answer takes the words away. A
-// reading that got no answer is made again at the same pace. A click
-// that got none is never sent again: the page reads at once, the
-// buttons waiting, and that reading says what the program recorded:
-// whether the click took, but where the connection fell between the
-// daemon's taking the job and the program's recording it.
+// after each answer: when the program says (`again`), else at the idle
+// pace. A reading that got no answer is made again at the same pace, and
+// is said only while a person waits. A click that got none is never sent
+// again: the page reads at once, the buttons waiting, and that reading
+// says what the program recorded, which misses a job the daemon took as
+// the connection fell.
 //
-// Its asks go through the asker, which alone speaks to the program.
-//
-// Update is clickable, and a click on it is sent, only while what the
-// page shows is what its address holds (`Asker.current`).
-//
-// An answer is drawn only where it was asked after the answer last
-// drawn was asked and no click was made since it was asked.
+// Update is clickable, and a click on it is sent, only while what the page
+// shows is what its address holds (`Asker.current`). An answer is drawn
+// only where it was asked after the answer last drawn was asked and no
+// click was made since it was asked.
 'use strict';
 
 (() => {

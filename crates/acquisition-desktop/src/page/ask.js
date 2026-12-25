@@ -1,51 +1,27 @@
 // The asker: the one script that speaks to the program and writes the
 // address into the URL (`page.rs`, each script owns one thing).
 //
-// It holds the address, the acts not yet sent and the one ask in
-// flight. An act made while an ask is in flight waits, and every act
-// waiting rides the next ask, sent as the answer lands: so no answer
-// arrives out of order, none is discarded, and each is drawn. An act on
-// what a search holds (`on`) names the search the last document drawn
-// shows, as the person made it, and the window does it only where that
-// search is still the one shown; one made before any document is drawn
-// is on nothing and is not sent. An edit of the input the last act
-// waiting edits, on the same search, takes that act's place: edits of
-// one input waiting side by side are one. The drawer leaves an input as
-// typed only for a waiting edit made on the search it draws. A failed
-// ask's acts wait again, before any made since, and ride the next ask
-// the page makes: the next act's, the one a person asks for by the
-// failure's Try again (`again`), which sends what waits as any ask is
-// sent, or the one below. An answer that cannot be drawn
-// stops nothing: its address is held, the failure is said, and what
-// waits is sent as after any answer.
+// One ask is in flight at a time. An act made meanwhile waits and rides
+// the next ask, sent as the answer lands, so no answer arrives out of
+// order and each is drawn. An act on what a search holds (`on`) names the
+// search drawn as the person made it, and the window does it only where
+// that search is still shown; edits of one input of one search waiting
+// side by side are one. A failed ask's acts wait again, before any made
+// since, and ride the next ask: an act's, Try again's (`again`) or the one
+// below.
 //
-// One thing is asked with no act: told the basis the store stands at
-// (`stands`), the page asks again where that is not the basis of the last
-// answer, and compares it with nothing else. An ask in flight is left to
-// land. After an ask that failed the page holds no answer's basis, as
-// before its first, so the ask is made again the next time it is told, and
-// the failure's words go with its answer. A store that cannot be read is
-// told as null, the basis of no answer, so its ask is made and says why.
-// An ask while no account stands is answered with nothing (204): it is a
-// failed ask with no words, the bar saying why, made again as an account
-// stands and its basis is told.
-// Rows are asked for where the view lacks some (`viewed`): as it moves,
-// or, where it moved while an ask was in flight, once that ask's answer
-// is drawn, whose rows are those of the view as it stood when it was sent.
+// One ask is made with no act: told the basis the store stands at
+// (`stands`), the page asks again where that is not the last answer's. A
+// failed ask leaves none, so it is made again the next time the page is
+// told. A store that cannot be read is told as null, the basis of no
+// answer, so its ask is made and says why. An ask while no account stands
+// is answered with nothing (204): a failed ask with no words, the bar
+// saying why.
 //
-// A finder's ask
-// (`find`) goes beside all this and moves no address: the newest ask of
-// one finder is the only one answered, an older one and one let go
-// (`unfind`) being retired, their replies read by nobody. The bar's
-// asks (`update`) go beside them too, and move no address. The page
-// shows what its address holds (`current`) only while no act is in
-// flight or waits, and the last answer was drawn whole: before the
-// first answer, while an act is unanswered (a choice made, a failed
-// ask's acts waiting again) and after an answer that could not be drawn,
-// a control may show what the address does not hold; an ask that carries
-// no act changes no control. Those who watch (`watch`) are
-// told each time this may change. As its script starts, the page says
-// it is there (`here`), and as it leaves, that it leaves (`bye`), and
+// The finders' asks (`find`) and the bar's (`update`) go beside all this
+// and move no address. The newest ask of one finder alone is answered: an
+// older one, and one let go (`unfind`), is retired. The page says that it
+// is there as its script starts (`here`) and that it leaves (`bye`), and
 // decides nothing from either: what they mean is the program's.
 'use strict';
 
@@ -170,13 +146,17 @@ const Asker = (() => {
   }
 
   // the rows the view lacks asked for, where it moved since the last ask
+  // was sent, whose rows are those of the view as it stood then
   function lacking() {
     if (flying || !moved) return;
     moved = false;
     if (!Drawer.shows()) send();
   }
 
-  // whether the page shows what its address holds
+  // whether the page shows what its address holds: not before the first
+  // answer, after one that could not be drawn, or while an act waits or is
+  // in flight, when a control may show what the address does not hold. An
+  // ask that carries no act changes no control
   const current = () => whole && waiting.length === 0 && (flying === null || flying.length === 0);
 
   function changed() {

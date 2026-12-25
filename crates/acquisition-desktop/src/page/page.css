@@ -84,15 +84,11 @@ main { grid-row: 5; }
 #status #failed { color: var(--fault-line); white-space: normal; }
 #status #query { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #again { flex: none; font: inherit; }
-/* The searches' tabs are a pane, as every pane scrolls itself: the
-   strip is never wider than its share of the bar (which puts it on a
-   line of its own where too little is left beside the choices) nor
-   taller than three lines of tabs, and past that it scrolls. A tab is
-   never wider than the strip: its name gives way first, cut short with
-   its whole text the tab's tooltip, so its close stands in view. The
-   control that adds a search stands after the strip, and the bar and
-   the document never scroll. The strip's right padding is room for its
-   scrollbar, which would otherwise lie over the tabs' closes. */
+/* The searches' tabs scroll themselves past their share of the bar or
+   three lines of tabs, so the bar and the document never do. A tab's name
+   is cut short, its whole text the tooltip, before its close goes out of
+   view. The right padding is room for the scrollbar, which would otherwise
+   lie over the tabs' closes. */
 #bar { flex-wrap: wrap; }
 #searches {
   position: relative;
@@ -257,12 +253,9 @@ main {
 #list:focus-visible { box-shadow: inset 0 0 0 2px var(--pick); }
 /* Name, Price, then each value the search compares or a person added,
    then the finder a column is added by. The values' columns are the
-   grid's own, one made for each cell past the price, so the template
-   names no count: `repeat(0, …)` is no CSS, and a template holding it
-   falls away whole where a search compares nothing, which leaves every
-   cell on a line of its own. The finder spans two of them, and an item
-   row ends in an empty item of the same span, so the name's column is as
-   wide in the heads as in the rows. */
+   grid's own, so the template names no count: `repeat(0, …)` is no CSS and
+   would void it. The finder spans two, and an item row ends in an empty
+   item of the same span, so the name is as wide in both. */
 #heads, #body { min-width: calc(33em + var(--rest, 0) * 5em); }
 #heads, .row.item {
   display: grid;

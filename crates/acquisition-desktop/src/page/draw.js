@@ -3,52 +3,26 @@
 // or a property, never as markup. It decides nothing a document does not
 // say: what is drawn is the document's, and how it looks the stylesheet's.
 //
-// An input's text is written only where it differs from the document's
-// and no edit of it made on the search drawn waits (the asker says
-// which, `editing`); focus and selection are never moved. A group
-// of the form has one heading for as long as the page stands, so a
-// heading keeps the focus through the answer to its own click. Its lines
-// are built again only where the document draws others (it opened, or
-// closed), and never while an edit of one of its inputs waits: the group
-// then stands as it is until that edit's answer, so an input a person
-// types in is never replaced under them. A form that makes no query says
-// its refusal under the line of the input it names and dims the rows the
-// page keeps. What a list says of itself is one notice over it, out of
-// what scrolls: the store's own sentence where the document has one, then a
-// drawn list's sentences or the one a refusal carries. The list's rows are
-// held under one key, and an answer that carries another lets go those it
-// does not draw; a row the answer reveals is scrolled into view
-// only where it is out of view, and nothing else moves the list.
-//
 // An answer may come with no act of the person's, as a refresh lands, so
-// what it does not change is not touched (`kept`): a row, the heads,
-// the card, the notice or the leagues drawn from an equal part of a
-// document stay the nodes they were. A press and its release fall on one
-// node, and a selection, a focus or the art in one stays.
+// what it does not change is not touched: a press and its release fall on
+// one node, and a selection, a focus or the art in one stays. What is
+// drawn whole from a part of a document stands while that part is equal
+// (`kept`). What a person types or clicks in (a group's heading, an input,
+// a stat line, a finder, a search's tab) is built once, held by the key or
+// the name the document gives it and never moved. An input's text is
+// written only where it differs and no edit of it waits (the asker says
+// which, `editing`), and a group is not built again while an edit in it
+// waits.
 //
-// The stat section's groups, stats and inputs are each built once and
-// held by the key or the name the document gives them, for as long as a
-// document draws that key or name: an answer removes what it no longer
-// draws, puts what is new at its place and moves nothing that stays, so
-// a box a person types in, a finder's among them, stands through every
-// answer that still draws its line. The one focus
-// the drawer moves: a stat line built after a stat finder's pick takes it
-// in its first input (`expectPick`), since the finder that held it may be
-// gone with the answer.
+// The one focus moved is to the first input of a stat line a pick added
+// (`expectPick`), since the finder that held it may be gone with the
+// answer; and the list is scrolled only to a row the answer reveals that
+// is out of view.
 //
-// The list's heads are drawn again from each document that has a list,
-// each with the control that removes it where a person added it; the
-// finder a column is added by stands after them, built once and never
-// moved, so a box a person types in stands through every answer.
-//
-// The searches' tabs are each built once and held by the search's key,
-// as a stat group is, so a box a search's name is typed in stands
-// through every answer that still draws its tab. What the page holds
-// between documents is one search's, the one a document says is shown:
-// a document for another lets go of the rows, the heads, the card, the
-// status, the stat lines built (their keys are their search's own) and
-// every finder's words and ask in flight (`letGo`), so nothing a
-// refused form keeps on screen is another search's.
+// What the page holds between documents is one search's: a document for
+// another lets go of it all (`letGo`). A form that makes no query says its
+// refusal under the line of the input it names, and dims the rows the page
+// keeps.
 'use strict';
 
 const Drawer = (() => {

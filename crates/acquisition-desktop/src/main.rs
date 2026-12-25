@@ -27,79 +27,33 @@
 //!   login it made ends, the account opened once by that door, which
 //!   makes the files a reader needs; and at a click on a league of a first
 //!   run, which adds it to the sync policy.
-//! - **Sign in is `acq auth`** (C13, a person's act; C232): a login the
-//!   daemon makes and holds (`acquisition_verbs::SignIn`), its link handed
-//!   once to the person's own browser, never to the window's and to none
-//!   under `--no-window`. No answer of the daemon's carries a token, so
-//!   the program holds none (invariant 5), and it sends GGG nothing. A
-//!   login that succeeds stands a window with no account in the one it
-//!   signed in, the address kept; a window that stands in one says who
-//!   signed in and changes nothing. The bar names the account the window
-//!   stands in, so whose items these are is never the login's to say.
+//! - **Sign in is `acq auth`** (C13, a person's act; C232;
+//!   `acquisition_verbs::SignIn`): the link goes to the person's own
+//!   browser, never to the window's and to none under `--no-window`. The
+//!   program holds no token (invariant 5) and sends GGG nothing. A login
+//!   stands a window with no account in the one it signed in, the address
+//!   kept, and changes nothing of a window that stands in one.
 //! - **Update is `acq refresh --apply --to-end`** (C232, a click in the
-//!   window is a command typed at the terminal): the league the window
-//!   stands in refreshed under the account's stored sync policy, round
-//!   after round (`acquisition_verbs::Round`), in the terminal's
-//!   sentences. A round after the first is submitted by a reading, which
-//!   the page asks for, so a window closed starts no other.
+//!   window is a command typed at the terminal; `acquisition_verbs::Round`)
+//!   for the league the window stands in. A round after the first is
+//!   submitted by a reading, which the page asks for, so a window closed
+//!   starts no other; and closing it stops no job already submitted (C27).
 //! - **A new account's first league is picked here**
-//!   (`acquisition_verbs::FirstRun`), while its store holds no tab and no
-//!   fetched character: its leagues and characters are looked up as `acq
-//!   leagues` and `acq characters` do, once a login in this window signs
-//!   in the account it stands in, or at a click; and a click on a league
-//!   is `acq policy keep` and then Update. It is the one write of intent a
-//!   page makes (C168, a page writes intent as the verbs do), at the
-//!   revision the league was offered at; refused, it starts no Update.
-//! - **A refresh started elsewhere is shown** beside the window's own, by
-//!   an agent, a terminal or the window before it was started again, with
-//!   its Stop, and at its end its report until it is dismissed
-//!   (`acquisition_verbs::Refreshes`). The window contacts the daemon at a
-//!   click, to follow an open refresh or a pending login, and to look for
-//!   a refresh as it opens and when the facts move; at no other time, so
-//!   it never keeps a daemon from its idle exit (C3); a first run's
-//!   look-up is followed as a login is. Every contact is through the window's
-//!   door (`Frontend::window`, C233): `acq`'s use door whole, which starts
-//!   `acqd` where none runs, unless the `acqd` beside the program is no longer
-//!   the file it was when the window opened, which is said and reaches none.
-//!   The program holds no connection, and closing the window stops no job
-//!   already submitted (C27).
+//!   (`acquisition_verbs::FirstRun`): a click on a league is `acq policy
+//!   keep` and then Update, the one write of intent a page makes (C168, a
+//!   page writes intent as the verbs do); refused, it starts no Update.
+//! - **A refresh started elsewhere is shown** beside the window's own
+//!   (`acquisition_verbs::Refreshes`, which says when a daemon is
+//!   contacted). Every contact is through the window's door
+//!   (`Frontend::window`, C233), and the program holds no connection.
 //! - **Thirteen routes under the token** (C138, the listener; C207, its one
-//!   guard): `GET /` the page, `GET /assets/<name>` its files, compiled
-//!   in ([`page`]), `POST /ask`, an [`Ask`] in and a
-//!   [`acquisition_window::Document`] out, `POST /find`, a finder's
-//!   words in and its entries out ([`acquisition_window::find`]),
-//!   `POST /here` and `POST /bye`, which the page sends as its script
-//!   starts and as it leaves ([`launch::Presence`]), and the bar's seven:
-//!   `POST /login` (Sign in) and `POST /first` (the first run's look-up),
-//!   whose bodies are not read, `POST /keep`, a league of the first run,
-//!   its realm and the revision it was offered at in, and the refreshes'
-//!   four, each one call of theirs: `POST /update`, the window's
-//!   address in (Update), `GET /update`, one reading, and `POST
-//!   /update/stop` and `POST /update/dismiss`, a refresh's job in (Stop,
-//!   and Dismiss of one started elsewhere that is over). One reading reads
-//!   all of them. Each answers one shape, all that the page draws of them
-//!   ([`answered`]): `account`, the name of the one the window stands in,
-//!   null with none; `login`, a login's document
-//!   (`acquisition_verbs::SignInDocument`), where there is one; the
-//!   refreshes' document (`acquisition_verbs::RefreshesDocument`: `round`,
-//!   `others` and `again`, the seconds to the next reading, the login's
-//!   where that is sooner); `first`, the first run's document
-//!   (`acquisition_verbs::FirstRunDocument`), while it stands; `stands`,
-//!   that the league last picked was set up before, until the next click;
-//!   `refused`, what the last click was refused for, its `kind` and its
-//!   words, `error`, and for a league's click the verbs' refusal whole
-//!   (C168; `acquisition_verbs::refusal::document`), until one is
-//!   accepted or a login succeeds; and `basis`, the one the store stands
-//!   at, the feed line that says only that a basis moved (C16).
-//!   The ask and the find are POSTs for their bodies and write
-//!   nothing. A body that is no ask, no find or no click, or an ask or a
-//!   find that fails, answers `{"kind", "words"}` with a failing
-//!   status; an ask while no account stands is answered 204, with nothing,
-//!   the bar saying why. The window, the facts and the intent stand behind one lock,
-//!   and an ask runs on a blocking thread at `acquisition_store::now()`;
-//!   a find reads none of them and takes no lock. The refresh stands behind
-//!   a lock of its own, which no ask takes, and its answer waits for no
-//!   ask: while one holds the window, the basis is left out.
+//!   guard), each said at its handler: the page and its files ([`page`]),
+//!   the ask, the find, a page's coming and leaving ([`launch::Presence`]),
+//!   and the bar's seven, which all answer one shape ([`answered`]).
+//!   The window, the facts and the intent stand behind one lock, and an ask
+//!   runs on a blocking thread at `acquisition_store::now()`. The bar
+//!   stands behind a lock of its own, which no ask takes, and its answer
+//!   waits for no ask: while one holds the window, the basis is left out.
 //! - **The address is the URL's fragment** (C16, a page's identity is its
 //!   URL): the page sends it unread and writes each answer's back.
 //!   `--league` makes the address the window opens at, by asking the

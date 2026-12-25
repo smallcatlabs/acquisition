@@ -1,24 +1,14 @@
 // The finder: a box a person types words in and the list of what holds
 // them, wherever the drawer builds one (`page.rs`, each script owns one
-// thing). Words typed ask the program
-// through the asker, two letters at least; a newer ask retires an older
-// and so does an emptying, so no late reply fills a list. The list is
-// busy from an ask until it is answered, fails or is retired. An ask that
-// fails is said in the list, in place of the entries for the words before
-// it, until the next is answered or the box is emptied. The first
-// entry is marked, the arrows move the mark, Enter or a click picks the
-// marked entry, and Escape empties the box and its list. An entry the
-// program says cannot be picked is listed with why and picks nothing. A
-// pick empties the finder and gives up the focus, which the line it
-// adds takes as the drawer builds it.
+// thing). Two letters or more ask the program through the asker, and a
+// newer ask or an emptying retires the older, so no late reply fills a
+// list. A failure is said in the list. Which entries hold the words, their
+// order and which can be picked are the program's.
 //
-// A pick is an act on the search drawn, sent through the asker: what it
-// names is in `PICKS`, by the finder's kind (a stat finder's adds a stat
-// line, the value finder's a column), and where the picked entry goes is
-// read off the finder's own element as the drawer built it.
-// Which entries hold the words, their order and which can be picked are
-// the program's. The drawer empties every finder as the page lets go of
-// a search (`empty`): their words were typed under the search before.
+// A pick is an act on the search drawn. It empties the finder and gives up
+// the focus, which the line it adds takes as the drawer builds it. The
+// drawer empties every finder as the page lets go of a search (`empty`):
+// their words were typed under the search before.
 'use strict';
 
 const Finder = (() => {
