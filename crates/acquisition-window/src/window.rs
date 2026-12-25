@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use acquisition_search::SearchError;
-use acquisition_search::answer::{Request, Scope, Total};
+use acquisition_search::answer::{Request, Scope, ScopePlace, Total};
 use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread};
 use acquisition_search::places::{Kind, Reading};
 use acquisition_search::words::{plural, reason_to_a_player};
@@ -18,7 +18,7 @@ use crate::document::{
 };
 use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
 use crate::kept::{Kept, Source};
-use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch, Under};
+use crate::outline::{self, Counted, Listing, Outline, Segment, Stood, Stretch, Under};
 use crate::state::{Act, Ask, At, By, League, Move, Search, SearchAct, State, Wanted};
 use crate::stats;
 
@@ -143,23 +143,6 @@ impl Window {
         now: i64,
         no_league_held: &str,
     ) -> Result<Document, SearchError> {
-        let Window {
-            holder,
-            listing,
-            counted,
-            values,
-            leagues: held,
-        } = self;
-        let mut lists = Lists {
-            at: Reading {
-                store,
-                intent,
-                holder,
-            },
-            listing,
-            counted,
-            values,
-        };
         let mut state = State::read(&ask.address);
         let mut reveal = None;
         // a move's row is revealed while no later act changes the state
@@ -174,7 +157,7 @@ impl Window {
             .then(|| state.clone());
             match act {
                 Act::On { search, act } if *search == state.shown().to_string() => {
-                    if let Some(row) = lists.act(&mut state, act)? {
+                    if let Some(row) = self.act(store, intent, &mut state, act)? {
                         reveal = Some(row);
                     }
                 }
@@ -194,26 +177,14 @@ impl Window {
         // form drawn and what the list says of itself are all made of it
         let folded = state.fold();
         let drawn_form = form(state.search(), &folded);
-        let listed = lists.listed(&state, &folded)?;
+        let listed = self.listed(store, intent, &state, &folded)?;
         // the list's corpus's, else the store's as it stands
         let basis = match &listed {
             Some(listed) => listed.corpus.basis.clone(),
             None => Basis::standing(store, intent)?,
         };
-        let revision = basis.snapshot;
-        let leagues = choices(
-            held.of(Facts { store, revision }, Facts::leagues)?,
-            state.league(),
-        );
-        // what the store says of itself, whatever body stands
-        let notice = leagues.is_empty().then(|| no_league_held.to_string());
-        let body = match (state.league(), &folded.meant, listed) {
-            (None, _, _) => Body::Choose,
-            (Some(_), Err(refusal), _) => Body::Refused(Refused {
-                says: refused_says(&drawn_form, refusal),
-                refusal: refusal.clone(),
-            }),
-            (Some(_), Ok(_), Some(listed)) => {
+        let body = match (listed, &folded.meant) {
+            (Some(listed), _) => {
                 let mut drawn = listed.drawn(ask.rows, reveal, now)?;
                 drawn.says = says(
                     &drawn_form,
@@ -223,8 +194,17 @@ impl Window {
                 );
                 Body::Drawn(Box::new(drawn))
             }
-            (Some(_), Ok(_), None) => Body::Choose,
+            (None, Err(refusal)) if state.league().is_some() => Body::Refused(Refused {
+                says: refused_says(&drawn_form, refusal),
+                refusal: refusal.clone(),
+            }),
+            (None, _) => Body::Choose,
         };
+        let revision = basis.snapshot;
+        let held = self.leagues.of(Facts { store, revision }, Facts::leagues)?;
+        let leagues = choices(held, state.league());
+        // what the store says of itself, whatever body stands
+        let notice = leagues.is_empty().then(|| no_league_held.to_string());
         Ok(Document {
             address: state.address(),
             basis,
@@ -245,29 +225,28 @@ impl Window {
             body,
         })
     }
-}
 
-/// What a window reads a list through: the store's handles and the
-/// holder, and the three slots a list's parts are kept in.
-struct Lists<'w> {
-    at: Reading<'w>,
-    listing: &'w mut Kept<(Basis, League), Listing>,
-    counted: &'w mut Kept<CountedKey, Counted>,
-    values: &'w mut Kept<ValuesKey, Values>,
-}
-
-impl Lists<'_> {
     /// `act` done on the search `state` shows (`Window::ask`'s doc, "An
     /// act"): the row a move lands on, where it is one.
-    fn act(&mut self, state: &mut State, act: &SearchAct) -> Result<Option<usize>, SearchError> {
+    fn act(
+        &mut self,
+        store: &Store,
+        intent: &Annotations,
+        state: &mut State,
+        act: &SearchAct,
+    ) -> Result<Option<usize>, SearchError> {
         let search = state.search_mut();
         match act {
             SearchAct::Edit { input, text } => search.edit(input, text),
             SearchAct::Heading { group } => search.heading(group),
-            SearchAct::Group { kind } => search.add_group(kind),
-            SearchAct::Stat { id, group } => search.add_stat(id, group.as_deref()),
-            SearchAct::Kind { group, kind } => search.set_kind(group, kind),
-            SearchAct::Remove { line } => search.remove(line),
+            SearchAct::Group { kind } => search.change_lines(|lines| lines.add_group(kind)),
+            SearchAct::Stat { id, group } => {
+                search.change_lines(|lines| lines.add_stat(id, group.as_deref()));
+            }
+            SearchAct::Kind { group, kind } => {
+                search.change_lines(|lines| lines.set_kind(group, kind));
+            }
+            SearchAct::Remove { line } => search.change_lines(|lines| lines.remove(line)),
             // the head of the order's own column turns the order as held
             SearchAct::Order { column } => {
                 let realm = state.league().map_or("", |league| &league.realm);
@@ -281,7 +260,7 @@ impl Lists<'_> {
             SearchAct::By(by) => search.lay_out(*by),
             SearchAct::Pick { item } => search.pick_item(Some(item.clone())),
             SearchAct::Toggle { place } => {
-                if let Some(listed) = self.listed(state, &state.fold())?
+                if let Some(listed) = self.listed(store, intent, state, &state.fold())?
                     && let Some(spot) = listed.counted.spot(place)
                 {
                     let (folder, filtered) = (spot.kind == Kind::Folder, listed.meant.filters());
@@ -289,8 +268,8 @@ impl Lists<'_> {
                 }
             }
             SearchAct::Move(by) => {
-                if let Some(listed) = self.listed(state, &state.fold())?
-                    && let Some((row, id)) = listed.moved(&listed.search, *by)?
+                if let Some(listed) = self.listed(store, intent, state, &state.fold())?
+                    && let Some((row, id)) = listed.moved(*by)?
                 {
                     state.search_mut().pick_item(Some(id));
                     return Ok(Some(row));
@@ -308,6 +287,8 @@ impl Lists<'_> {
     /// columns a person added.
     fn listed(
         &mut self,
+        store: &Store,
+        intent: &Annotations,
         state: &State,
         folded: &Folded,
     ) -> Result<Option<Listed<'_>>, SearchError> {
@@ -324,12 +305,14 @@ impl Lists<'_> {
             },
             ..Request::default()
         };
-        let corpus = self
-            .at
-            .holder
-            .corpus(&live, self.at.store, self.at.intent)?;
+        let at = Reading {
+            store,
+            intent,
+            holder: &self.holder,
+        };
+        let corpus = at.holder.corpus(&live, store, intent)?;
         let stood = Stood {
-            at: self.at,
+            at,
             corpus: &corpus,
         };
         let listing = self.listing.of((stood, league), Listing::read)?;
@@ -365,48 +348,41 @@ struct Listed<'k> {
 }
 
 impl Listed<'_> {
-    /// What each stretch of `search`'s list is asked under.
-    fn under<'a>(&'a self, search: &'a Search) -> Under<'a> {
+    /// What each stretch of the list is asked under.
+    fn under(&self) -> Under<'_> {
         Under {
             corpus: &self.corpus,
             meant: &self.meant,
-            order: search.order(),
+            order: self.search.order(),
             values: self.values,
         }
     }
 
-    fn outline(&self, search: &Search) -> Outline {
-        Outline::of(self.counted, search, self.meant.filters())
+    fn outline(&self) -> Outline {
+        Outline::of(self.counted, &self.search, self.meant.filters())
     }
 
     /// The row of the picked item in `outline`, where it lies in the
     /// league shown and in a stretch the outline holds.
-    fn pick_row(&self, search: &Search, outline: &Outline) -> Result<Option<usize>, SearchError> {
-        let Some(held) = self.picked(search) else {
+    fn pick_row(&self, outline: &Outline) -> Result<Option<usize>, SearchError> {
+        let Some(held) = self.picked() else {
             return Ok(None);
         };
         let lies = [Some(held.place().id()), held.place().parent().map(|p| p.id)];
-        for segment in outline.segments() {
-            let Segment::Items(items) = segment else {
-                continue;
-            };
-            if !items
-                .scope
-                .iter()
-                .any(|place| lies.contains(&Some(place.id.as_str())))
+        for (at, items) in outline.items() {
+            let holds = |place: &ScopePlace| lies.contains(&Some(place.id.as_str()));
+            if items.scope.iter().any(holds)
+                && let Some(nth) = outline::nth_of(self.under(), items, &held.id().text())?
             {
-                continue;
-            }
-            if let Some(nth) = outline::nth_of(self.under(search), items, &held.id().text())? {
-                return Ok(outline.row_of(items, nth));
+                return Ok(Some(at + nth));
             }
         }
         Ok(None)
     }
 
     /// The picked item, where it lies in the league shown.
-    fn picked(&self, search: &Search) -> Option<ItemRef<'_>> {
-        search
+    fn picked(&self) -> Option<ItemRef<'_>> {
+        self.search
             .pick()
             .and_then(|id| self.corpus.held(id))
             .filter(|held| {
@@ -417,61 +393,50 @@ impl Listed<'_> {
 
     /// The row `by` lands on from the pick's, and the id of the item
     /// there; none where the list has no item's row.
-    fn moved(&self, search: &Search, by: Move) -> Result<Option<(usize, String)>, SearchError> {
-        let outline = self.outline(search);
-        let ranges: Vec<(std::ops::Range<usize>, &Items)> = item_rows(&outline);
-        if ranges.is_empty() {
-            return Ok(None);
-        }
-        let rows = outline.rows();
-        let from = self.pick_row(search, &outline)?;
+    fn moved(&self, by: Move) -> Result<Option<(usize, String)>, SearchError> {
+        let outline = self.outline();
+        let items = outline.items();
+        let last = outline.rows().saturating_sub(1);
         let (target, down) = match by {
             Move::First => (0, true),
-            Move::Last => (rows - 1, false),
+            Move::Last => (last, false),
             Move::By(step) => {
-                let from = from.map_or(-1, |row| i64::try_from(row).unwrap_or(i64::MAX));
+                let from = self
+                    .pick_row(&outline)?
+                    .map_or(-1, |row| i64::try_from(row).unwrap_or(i64::MAX));
                 let to = from
                     .saturating_add(step)
-                    .clamp(0, i64::try_from(rows - 1).unwrap_or(0));
+                    .clamp(0, i64::try_from(last).unwrap_or(0));
                 (usize::try_from(to).unwrap_or(0), step >= 0)
             }
         };
         let after = || {
-            ranges
-                .iter()
-                .find(|(range, _)| range.end > target)
-                .map(|(range, _)| range.start.max(target))
+            let mut runs = items.iter();
+            let (at, of) = runs.find(|(at, of)| at + of.count > target)?;
+            Some((target.max(*at), at, of))
         };
         let before = || {
-            ranges
-                .iter()
-                .rev()
-                .find(|(range, _)| range.start <= target)
-                .map(|(range, _)| (range.end - 1).min(target))
+            let mut runs = items.iter().rev();
+            let (at, of) = runs.find(|(at, _)| *at <= target)?;
+            Some((target.min(at + of.count - 1), at, of))
         };
-        let Some(row) = (if down {
-            after().or_else(before)
-        } else {
-            before().or_else(after)
+        let Some((row, at, of)) = (match down {
+            true => after().or_else(before),
+            false => before().or_else(after),
         }) else {
             return Ok(None);
         };
-        let Some((range, items)) = ranges.iter().find(|(range, _)| range.contains(&row)) else {
-            return Ok(None);
-        };
-        let nth = row - range.start;
-        let found = outline::rows(self.under(search), items, nth, 1)?;
+        let found = outline::rows(self.under(), of, row - at, 1)?;
         Ok(found.into_iter().next().map(|item| (row, item.id)))
     }
 
     /// The list drawn for `wanted` (`Window::ask`'s doc, "Drawn").
     fn drawn(&self, wanted: Wanted, reveal: Option<usize>, now: i64) -> Result<Drawn, SearchError> {
-        let search = &self.search;
-        let outline = self.outline(search);
+        let outline = self.outline();
         let count = wanted.count.min(Wanted::MOST);
         let (from, reveal) = match wanted.at {
             At::Row(row) => (row, reveal),
-            At::Pick => match self.pick_row(search, &outline)? {
+            At::Pick => match self.pick_row(&outline)? {
                 Some(row) => (row.saturating_sub(count / 2), Some(row)),
                 None => (0, reveal),
             },
@@ -490,7 +455,7 @@ impl Listed<'_> {
                     never_fetched: head.never_fetched,
                 }),
                 Stretch::Items { of, nth, count } => {
-                    let found = outline::rows(self.under(search), of, nth, count)?;
+                    let found = outline::rows(self.under(), of, nth, count)?;
                     for (at, mut item) in found.into_iter().enumerate() {
                         item.shown = self.corpus.shown(&item.id, now)?;
                         drawn.push(Row::Item {
@@ -504,14 +469,14 @@ impl Listed<'_> {
                 }
             }
         }
-        let picked = self.picked(search);
+        let picked = self.picked();
         Ok(Drawn {
             query: self.meant.text().to_string(),
             items: self.counted.items(),
             says: Vec::new(),
             list: List {
-                key: self.key(search, &outline),
-                columns: columns::heads(self.values, search, &self.league.realm),
+                key: self.key(&outline),
+                columns: columns::heads(self.values, &self.search, &self.league.realm),
                 rows: outline.rows(),
                 drawn,
                 reveal,
@@ -524,14 +489,14 @@ impl Listed<'_> {
     /// The list's key (`List::key`): a digest of the basis, the league,
     /// the query, the order, the layout, each head's place and whether it
     /// stands open, and the values the rows carry.
-    fn key(&self, search: &Search, outline: &Outline) -> String {
+    fn key(&self, outline: &Outline) -> String {
         let mut hasher = DefaultHasher::new();
         serde_json::to_string(&self.corpus.basis)
             .unwrap_or_default()
             .hash(&mut hasher);
         (&self.league.realm, &self.league.name, self.meant.text()).hash(&mut hasher);
-        let order = search.order();
-        (order.sort(), order.desc(), search.by() == By::Item).hash(&mut hasher);
+        let order = self.search.order();
+        (order.sort(), order.desc(), self.search.by() == By::Item).hash(&mut hasher);
         self.values.texts().hash(&mut hasher);
         for segment in outline.segments() {
             if let Segment::Head(head) = segment {
@@ -569,19 +534,6 @@ fn lies(place: &acquisition_search::corpus::Place) -> String {
         words.push_str(&format!(", x {}, y {}", cell.x, cell.y));
     }
     words
-}
-
-/// Each run of item rows of `outline`, with the stretch it is of.
-fn item_rows(outline: &Outline) -> Vec<(std::ops::Range<usize>, &Items)> {
-    let mut at = 0;
-    let mut runs = Vec::new();
-    for segment in outline.segments() {
-        if let Segment::Items(items) = segment {
-            runs.push((at..at + items.count, items));
-        }
-        at += segment.rows();
-    }
-    runs
 }
 
 /// The store at a facts revision: the state the leagues it holds are

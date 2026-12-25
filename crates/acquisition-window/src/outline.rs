@@ -474,22 +474,15 @@ impl Outline {
         out
     }
 
-    /// What stands at one row.
-    pub fn at(&self, row: usize) -> Option<Stretch<'_>> {
-        self.stretches(row, 1).into_iter().next().map(|(_, at)| at)
-    }
-
-    /// The row the `nth` item of `items` stands at, where `items` is a
-    /// stretch of this outline.
-    pub fn row_of(&self, items: &Items, nth: usize) -> Option<usize> {
-        let mut at = 0;
-        for segment in &self.segments {
-            if matches!(segment, Segment::Items(of) if of == items) {
-                return (nth < items.count).then_some(at + nth);
-            }
-            at += segment.rows();
-        }
-        None
+    /// Each stretch of items, with the row it begins at.
+    pub fn items(&self) -> Vec<(usize, &Items)> {
+        self.stretches(0, usize::MAX)
+            .into_iter()
+            .filter_map(|(at, part)| match part {
+                Stretch::Items { of, .. } => Some((at, of)),
+                Stretch::Head(_) => None,
+            })
+            .collect()
     }
 }
 
@@ -519,20 +512,8 @@ pub(crate) fn rows(
     nth: usize,
     count: usize,
 ) -> Result<Vec<Row>, SearchError> {
-    if count == 0 {
-        return Ok(Vec::new());
-    }
     match &items.lying {
-        Lying::Anywhere => {
-            let mut asked = request(under, items, Some(count));
-            if let Shape::Rows(rows) = &mut asked.view.shape
-                && nth > 0
-            {
-                rows.after = Some(nth);
-                asked.basis = Some(under.corpus.basis.clone());
-            }
-            Ok(answered(under, &asked)?.rows)
-        }
+        Lying::Anywhere => Ok(answered(under, &request(under, items, nth, count))?.rows),
         Lying::In(place) => Ok(lying_in(under, items, place)?
             .into_iter()
             .skip(nth)
@@ -542,9 +523,9 @@ pub(crate) fn rows(
 }
 
 /// The rows request for `items` `under` a list: its scope, the live
-/// items of the corpus's realm, `limit` rows at most (every row where
-/// none), each carrying the list's values.
-fn request(under: Under<'_>, items: &Items, limit: Option<usize>) -> Request {
+/// items of the corpus's realm, `limit` rows at most from the `after`th
+/// on, each carrying the list's values.
+fn request(under: Under<'_>, items: &Items, after: usize, limit: usize) -> Request {
     Request {
         scope: Scope {
             realm: Some(under.corpus.realm.clone()),
@@ -556,12 +537,15 @@ fn request(under: Under<'_>, items: &Items, limit: Option<usize>) -> Request {
             ..QueryInput::default()
         },
         view: View::from(Shape::Rows(Rows {
-            limit: Some(limit.unwrap_or(usize::MAX)),
+            after: Some(after),
+            limit: Some(limit),
             sort: under.order.sort().map(str::to_string),
             desc: under.order.desc(),
             values: under.values.texts().to_vec(),
             ..Rows::default()
         })),
+        // a place in the rows is one at a basis
+        basis: Some(under.corpus.basis.clone()),
         ..Request::default()
     }
 }
@@ -581,7 +565,7 @@ fn answered(under: Under<'_>, asked: &Request) -> Result<acquisition_search::Ans
 /// Every row of `items`' scope that lies in `place` itself, in order:
 /// a tab's own beside its pages'.
 fn lying_in(under: Under<'_>, items: &Items, place: &ScopePlace) -> Result<Vec<Row>, SearchError> {
-    let asked = request(under, items, None);
+    let asked = request(under, items, 0, usize::MAX);
     Ok(answered(under, &asked)?
         .rows
         .into_iter()
@@ -608,7 +592,7 @@ pub(crate) fn nth_of(
 ) -> Result<Option<usize>, SearchError> {
     match &items.lying {
         Lying::Anywhere => {
-            let asked = request(under, items, None);
+            let asked = request(under, items, 0, usize::MAX);
             Ok(acquisition_search::indices(under.corpus, &asked, &[id])?
                 .into_iter()
                 .next()
@@ -724,7 +708,7 @@ mod tests {
                     Stretch::Items { count, .. } => count,
                 };
             }
-            assert_eq!(outline.at(outline.rows()), None);
+            assert_eq!(outline.stretches(outline.rows(), 1), []);
         }
     }
 
@@ -766,8 +750,7 @@ mod tests {
             panic!("s's items")
         };
         assert_eq!((page.count, &page.lying), (3, &Lying::Anywhere));
-        assert_eq!(all.row_of(page, 2), Some(9));
-        assert_eq!(all.row_of(page, 3), None);
+        assert!(all.items().contains(&(7, page)));
     }
 
     #[test]

@@ -395,44 +395,17 @@ impl Search {
         }
     }
 
-    /// A stat group of `kind` added (`Stats::add_group`).
-    pub(crate) fn add_group(&mut self, kind: &str) {
-        if self.stats.add_group(kind) {
-            self.lines_changed();
+    /// The stat lines changed by `change`, one of [`Stats`]' own. Where
+    /// they are others for it, what follows is what follows an edit: the
+    /// texts keep only what an input still takes, the flips made under
+    /// the filter as it stood go, and the stat section is one a person
+    /// opened from here on, so removing its last stat does not close it.
+    pub(crate) fn change_lines<T>(&mut self, change: impl FnOnce(&mut Stats) -> T) {
+        let before = self.stats.clone();
+        change(&mut self.stats);
+        if self.stats == before {
+            return;
         }
-    }
-
-    /// The stat `id` added to the group whose key is written `group`,
-    /// or with none to a group made to hold it (`Stats::add_stat`).
-    pub(crate) fn add_stat(&mut self, id: &str, group: Option<&str>) {
-        if self.stats.add_stat(id, group) {
-            self.lines_changed();
-        }
-    }
-
-    /// The stat group whose key is written `group` is of `kind`
-    /// (`Stats::set_kind`): the texts its new kind takes no input for
-    /// go.
-    pub(crate) fn set_kind(&mut self, group: &str, kind: &str) {
-        if self.stats.set_kind(group, kind) {
-            self.lines_changed();
-        }
-    }
-
-    /// The stat line whose key is written `line` removed, a group with
-    /// its stats or one stat, and its texts with it (`Stats::remove`).
-    pub(crate) fn remove(&mut self, line: &str) {
-        if self.stats.remove(line) {
-            self.lines_changed();
-        }
-    }
-
-    /// What follows every change of the stat lines, as it follows an
-    /// edit: the texts keep only what an input still takes, the flips
-    /// made under the filter as it stood go, and the stat section is
-    /// one a person opened from here on, so removing its last stat does
-    /// not close it.
-    fn lines_changed(&mut self) {
         let lines = &self.stats;
         self.texts
             .keep(|name| form::input(name).is_some() || lines.takes(name));
@@ -1127,14 +1100,14 @@ mod tests {
         search.heading("req_filters");
         // two stat groups, the first emptied of the last line made, so
         // the count of keys made is more than the highest key held
-        search.add_stat(LIFE, None);
-        search.add_group("weight");
-        search.add_stat(FIRE, Some("3"));
-        search.add_stat(LIFE, Some("3"));
+        search.change_lines(|lines| lines.add_stat(LIFE, None));
+        search.change_lines(|lines| lines.add_group("weight"));
+        search.change_lines(|lines| lines.add_stat(FIRE, Some("3")));
+        search.change_lines(|lines| lines.add_stat(LIFE, Some("3")));
         search.edit("3.min", "100");
         search.edit("4.weight", "2");
         search.edit("2.min", " 70");
-        search.remove("5");
+        search.change_lines(|lines| lines.remove("5"));
         search.toggle("t1", false, true);
         search.toggle("f1", true, false);
         search.lay_out(By::Item);
@@ -1215,7 +1188,7 @@ mod tests {
             held,
             [("2.min", " 70"), ("3.min", "100"), ("4.weight", "2")]
         );
-        search.add_group("not");
+        search.change_lines(|lines| lines.add_group("not"));
         assert_eq!(search.stats().groups()[2].key().to_string(), "6");
         assert_eq!(search.columns().ids(), [LIFE, "misc_filters.ilvl"]);
         assert_eq!(

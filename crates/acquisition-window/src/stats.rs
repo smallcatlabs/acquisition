@@ -35,7 +35,7 @@ use acquisition_search::trade::vocabulary::{self, Entry};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
 
-use crate::form::{Refusal, Takes, Texts, read};
+use crate::form::{Refusal, Takes, Texts, held, read};
 
 /// What the address and a click on its heading name the stat section
 /// by: no group of the form's own has this id (the form's test).
@@ -263,40 +263,22 @@ impl Stats {
     }
 
     /// The group whose key is written `group` is of `kind` from here
-    /// on. Whether anything changed: a key that is no group's, a kind
-    /// that is none of [`KINDS`] and the kind the group has change
-    /// nothing.
-    pub(crate) fn set_kind(&mut self, group: &str, kind: &str) -> bool {
-        let Some(kind) = kind_of(kind) else {
-            return false;
-        };
-        match self
-            .groups
-            .iter_mut()
-            .find(|g| g.key.to_string() == group && g.kind != kind)
-        {
-            Some(group) => {
-                group.kind = kind;
-                true
-            }
-            None => false,
+    /// on. A key that is no group's and a kind that is none of [`KINDS`]
+    /// change nothing.
+    pub(crate) fn set_kind(&mut self, group: &str, kind: &str) {
+        let held = self.groups.iter_mut().find(|g| g.key.to_string() == group);
+        if let (Some(group), Some(kind)) = (held, kind_of(kind)) {
+            group.kind = kind;
         }
     }
 
     /// The line whose key is written `line` removed: a group with its
-    /// stats, or one stat. Whether one was.
-    pub(crate) fn remove(&mut self, line: &str) -> bool {
-        let before = self.lines();
+    /// stats, or one stat.
+    pub(crate) fn remove(&mut self, line: &str) {
         self.groups.retain(|group| group.key.to_string() != line);
         for group in &mut self.groups {
             group.stats.retain(|stat| stat.key.to_string() != line);
         }
-        self.lines() != before
-    }
-
-    /// How many lines are held, groups and stats.
-    fn lines(&self) -> usize {
-        self.groups.iter().map(|g| 1 + g.stats.len()).sum()
     }
 
     /// Whether a line held has an input named `name`: `<key>.<part>`,
@@ -330,23 +312,14 @@ impl Stats {
     pub fn site(&self, texts: &Texts) -> Site {
         let mut slip = None;
         let mut value = |key: Key, parts: &mut dyn Iterator<Item = &'static str>| {
-            let held: Map<String, Json> = parts
+            let values: Map<String, Json> = parts
                 .filter_map(|part| {
                     let name = input_name(key, part);
-                    let text = texts.get(&name).trim();
-                    if text.is_empty() {
-                        return None;
-                    }
-                    match read(&name, &Takes::Number, text) {
-                        Ok(value) => Some((part.to_string(), value)),
-                        Err(slipped) => {
-                            slip.get_or_insert(slipped);
-                            None
-                        }
-                    }
+                    let value = held(&mut slip, read(&name, &Takes::Number, texts.typed(&name)?))?;
+                    Some((part.to_string(), value))
                 })
                 .collect();
-            (!held.is_empty()).then_some(Json::Object(held))
+            (!values.is_empty()).then_some(Json::Object(values))
         };
         let mut site = Site::default();
         for group in &self.groups {
@@ -584,7 +557,10 @@ mod tests {
         assert!(!stats.add_stat(LIFE, None));
         assert_eq!(stats, full);
         // what is held is still changed and removed
-        assert!(stats.set_kind(&last, "count") && stats.remove(&last));
+        stats.set_kind(&last, "count");
+        assert_eq!(stats.groups()[0].kind(), "count");
+        stats.remove(&last);
+        assert!(stats.groups().is_empty());
     }
 
     #[test]
