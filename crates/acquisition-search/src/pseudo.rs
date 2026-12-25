@@ -747,7 +747,7 @@ pub(crate) fn pieces(named: Named, held: ItemRef<'_>) -> Vec<eval::Piece<'_>> {
     }
 }
 
-fn shown_evidence(property: PropRef<'_>) -> Evidence {
+pub(crate) fn shown_evidence(property: PropRef<'_>) -> Evidence {
     Evidence::Shown {
         part: property.array().to_string(),
         text: property.text().to_string(),
