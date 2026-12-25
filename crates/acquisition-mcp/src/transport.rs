@@ -28,6 +28,7 @@
 //! reading stdout stops this reader too, as it stops `rmcp`.
 
 use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::mpsc;
@@ -167,7 +168,7 @@ pub fn classify(line: &[u8]) -> Line {
         "the message nests deeper than the {MAX_DEPTH} levels this server reads, so \
          nothing in it was read: send it with less nesting"
     );
-    let (Ok(id), Ok(method)) = (top_level(line, "id"), top_level(line, "method")) else {
+    let Ok(Envelope { id, method }) = serde_json::from_slice(line) else {
         return Line::Answer(json!({
             "jsonrpc": "2.0",
             "id": null,
@@ -195,103 +196,18 @@ pub fn classify(line: &[u8]) -> Line {
     }))
 }
 
-/// The value of `key` in the top-level object of `line` (`None` when the
-/// object has no such member), read without parsing what the other
-/// members nest: each is skipped by its brackets. `line` is JSON; an
-/// error is a top level that is no object, or a value itself too deep.
-fn top_level(line: &[u8], key: &str) -> Result<Option<Value>, ()> {
-    let mut at = skip_ws(line, 0);
-    if line.get(at) != Some(&b'{') {
-        return Err(());
-    }
-    at = skip_ws(line, at + 1);
-    if line.get(at) == Some(&b'}') {
-        return Ok(None);
-    }
-    loop {
-        at = skip_ws(line, at);
-        let name_end = string_end(line, at).ok_or(())?;
-        let name: String = serde_json::from_slice(&line[at..name_end]).map_err(drop)?;
-        at = skip_ws(line, name_end);
-        if line.get(at) != Some(&b':') {
-            return Err(());
-        }
-        at = skip_ws(line, at + 1);
-        let value_end = value_end(line, at).ok_or(())?;
-        if name == key {
-            return serde_json::from_slice(&line[at..value_end])
-                .map(Some)
-                .map_err(drop);
-        }
-        at = skip_ws(line, value_end);
-        match line.get(at) {
-            Some(b',') => at += 1,
-            Some(b'}') => return Ok(None),
-            _ => return Err(()),
-        }
-    }
+/// What a line past the limit is answered by: its other members are
+/// skipped, which serde_json does at any depth.
+#[derive(Deserialize)]
+struct Envelope {
+    #[serde(default, deserialize_with = "present")]
+    id: Option<Value>,
+    method: Option<Value>,
 }
 
-fn skip_ws(line: &[u8], mut at: usize) -> usize {
-    while line.get(at).is_some_and(u8::is_ascii_whitespace) {
-        at += 1;
-    }
-    at
-}
-
-/// One past the closing quote of the string opening at `at`.
-fn string_end(line: &[u8], at: usize) -> Option<usize> {
-    if line.get(at) != Some(&b'"') {
-        return None;
-    }
-    let mut i = at + 1;
-    loop {
-        match line.get(i)? {
-            b'\\' => i += 2,
-            b'"' => return Some(i + 1),
-            _ => i += 1,
-        }
-    }
-}
-
-/// One past the end of the value starting at `at`: a string, a bracketed
-/// value counted by its brackets (strings inside skipped whole), or a
-/// scalar running to the next delimiter.
-fn value_end(line: &[u8], at: usize) -> Option<usize> {
-    match line.get(at)? {
-        b'"' => string_end(line, at),
-        b'{' | b'[' => {
-            let mut depth = 0usize;
-            let mut i = at;
-            loop {
-                match line.get(i)? {
-                    b'"' => {
-                        i = string_end(line, i)?;
-                        continue;
-                    }
-                    b'{' | b'[' => depth += 1,
-                    b'}' | b']' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            return Some(i + 1);
-                        }
-                    }
-                    _ => {}
-                }
-                i += 1;
-            }
-        }
-        _ => {
-            let mut i = at;
-            while line
-                .get(i)
-                .is_some_and(|b| !matches!(b, b',' | b'}' | b']') && !b.is_ascii_whitespace())
-            {
-                i += 1;
-            }
-            Some(i)
-        }
-    }
+/// A member that is there, `null` too: an id of null is no notification's.
+fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(d).map(Some)
 }
 
 #[cfg(test)]
