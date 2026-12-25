@@ -75,12 +75,6 @@ use crate::state::{Order, Search};
 use crate::stats;
 use crate::window::undecided_says;
 
-/// The key of the name's column: the name's order.
-pub const NAME: &str = NAME_ORDER;
-
-/// The key of the price's column: the price's order.
-pub const PRICE: &str = PRICE_ORDER;
-
 /// The most columns a search holds added: a row carries [`VALUES`], the
 /// order's value among them, so every added value is drawn whatever the
 /// query compares.
@@ -415,44 +409,30 @@ pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
     let order = search.order();
     let added = search.columns();
     let lines = stat_lines(search);
-    let ordered = |key: &str| {
-        (order.sort() == Some(key)).then_some(if order.desc() {
-            Ordered::Desc
-        } else {
-            Ordered::Asc
-        })
-    };
-    // the standing order in the search's words, where it is a word's
-    let said = |key: &str| {
-        order_word(key)
-            .filter(|_| order.sort() == Some(key))
-            .map(|word| word.said(order.desc()).to_string())
+    let head = |name: &str, head: String| {
+        let ordered = order.sort() == Some(name);
+        ColumnHead {
+            name: name.to_string(),
+            head,
+            orders: true,
+            ordered: ordered.then_some(match order.desc() {
+                true => Ordered::Desc,
+                false => Ordered::Asc,
+            }),
+            // the standing order in the search's words, where it is a word's
+            said: order_word(name)
+                .filter(|_| ordered)
+                .map(|word| word.said(order.desc()).to_string()),
+            added: added.reads(name).map(|c| c.id.clone()),
+        }
     };
     let mut heads = vec![
-        ColumnHead {
-            name: NAME.to_string(),
-            head: "Name".to_string(),
-            orders: true,
-            ordered: ordered(NAME),
-            said: said(NAME),
-            added: None,
-        },
-        ColumnHead {
-            name: PRICE.to_string(),
-            head: "Price".to_string(),
-            orders: true,
-            ordered: ordered(PRICE),
-            said: said(PRICE),
-            added: None,
-        },
+        head(NAME_ORDER, "Name".to_string()),
+        head(PRICE_ORDER, "Price".to_string()),
     ];
-    heads.extend(values.texts().iter().map(|value| ColumnHead {
-        name: value.clone(),
-        head: head_of(value, |value| label(realm, value), &lines, added),
-        orders: true,
-        ordered: ordered(value),
-        said: None,
-        added: added.reads(value).map(|c| c.id.clone()),
+    heads.extend(values.texts().iter().map(|value| {
+        let words = head_of(value, |value| label(realm, value), &lines, added);
+        head(value, words)
     }));
     heads
 }
@@ -503,13 +483,13 @@ pub(crate) fn names(name: &Option<String>, typeline: &Option<String>) -> Vec<Str
 
 #[cfg(test)]
 mod tests {
-    use super::{Added, PRICE, head_of, label};
+    use super::{Added, NAME_ORDER, PRICE_ORDER, head_of, label};
     use crate::state::orderable;
 
     #[test]
     fn the_name_and_the_price_each_order_by_its_word() {
-        assert_eq!(orderable(super::NAME).as_deref(), Some(super::NAME));
-        assert_eq!(orderable(PRICE).as_deref(), Some(PRICE));
+        assert_eq!(orderable(NAME_ORDER).as_deref(), Some(NAME_ORDER));
+        assert_eq!(orderable(PRICE_ORDER).as_deref(), Some(PRICE_ORDER));
     }
 
     #[test]

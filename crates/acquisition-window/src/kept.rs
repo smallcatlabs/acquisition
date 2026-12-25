@@ -32,8 +32,6 @@
 //! The one place a partial key can still be written is an impl of
 //! [`Source`]: each is a line, and they stand together below.
 
-use std::sync::Arc;
-
 use acquisition_search::corpus::{Basis, Corpus};
 
 /// What a kept thing may be made from: a value that says what it is
@@ -50,23 +48,6 @@ impl Source for &Corpus {
 
     fn key(&self) -> Basis {
         self.basis.clone()
-    }
-}
-
-impl Source for &Arc<Corpus> {
-    type Key = Basis;
-
-    fn key(&self) -> Basis {
-        self.basis.clone()
-    }
-}
-
-/// A text is its characters.
-impl Source for &str {
-    type Key = String;
-
-    fn key(&self) -> String {
-        (*self).to_string()
     }
 }
 
@@ -176,8 +157,13 @@ mod tests {
 
     #[test]
     fn c206_a_pairs_key_is_both_its_parts_keys() {
-        assert_eq!(("a", "b").key(), ("a".to_string(), "b".to_string()));
-        assert_ne!(("a", "b").key(), ("a", "c").key());
-        assert_ne!(("a", "b", "c").key(), ("a", "b", "d").key());
+        let made = std::cell::Cell::new(0);
+        let of = |text| Counted(text, &made);
+        assert_eq!((of("a"), of("b")).key(), ("a".to_string(), "b".to_string()));
+        assert_ne!((of("a"), of("b")).key(), (of("a"), of("c")).key());
+        assert_ne!(
+            (of("a"), of("b"), of("c")).key(),
+            (of("a"), of("b"), of("d")).key()
+        );
     }
 }

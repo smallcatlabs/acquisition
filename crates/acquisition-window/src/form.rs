@@ -56,7 +56,7 @@ use acquisition_search::sockets::SOCKET_WORDS;
 use acquisition_search::trade::catalogue::{self, FILTERS_JSON};
 use acquisition_search::{ErrorKind, LanguageError, NUMBER_RULE, Node, Number, Op, Value};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value as Json};
+use serde_json::{Map, Value as Json, json};
 
 use crate::stats::Stats;
 
@@ -462,6 +462,11 @@ impl Texts {
         self.texts.get(name).map_or("", String::as_str)
     }
 
+    /// The text the input `name` holds, trimmed: none where it holds none.
+    pub(crate) fn typed(&self, name: &str) -> Option<&str> {
+        self.texts.get(name).map(|text| text.trim())
+    }
+
     /// The input `name` holds `text` from here on, whatever it reads as:
     /// a text is never refused. Whether the form has such an input; one
     /// it has not changes nothing.
@@ -630,7 +635,7 @@ pub struct Refusal {
 pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
     let mut told = BTreeMap::new();
     let mut trees = Vec::new();
-    let mut site = Map::new();
+    let mut site = Json::Null;
     let mut boxed = None;
     let mut slipped: Option<Refusal> = None;
     let mut refused = None;
@@ -641,37 +646,27 @@ pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
         });
     };
     for line in groups().iter().flat_map(|group| &group.lines) {
-        let typed = texts.get(&line.name);
         match &line.asks {
             Asks::Words(fields) => {
-                let words = typed.trim();
-                if words.is_empty() {
+                let Some(words) = texts.typed(&line.name) else {
                     continue;
-                }
-                let mut any: Vec<Node> = fields
-                    .iter()
-                    .map(|field| Node::Test {
-                        field: (*field).to_string(),
-                        op: Op::Contains,
-                        value: Value::Text(words.to_string()),
-                    })
-                    .collect();
-                trees.push(match any.len() {
-                    1 => any.remove(0),
-                    _ => Node::Any(any),
+                };
+                let any = fields.iter().map(|field| Node::Test {
+                    field: (*field).to_string(),
+                    op: Op::Contains,
+                    value: Value::Text(words.to_string()),
                 });
+                trees.push(Node::Any(any.collect()));
             }
             Asks::Flag(term) => {
-                let Some(input) = line.inputs.first().filter(|_| !typed.trim().is_empty()) else {
+                let (Some(input), Some(text)) = (line.inputs.first(), texts.typed(&line.name))
+                else {
                     continue;
                 };
-                let negated = match read(&input.name, &input.takes, typed.trim()) {
-                    Ok(value) => value == NO,
-                    Err(slip) => {
-                        slipped.get_or_insert(slip);
-                        continue;
-                    }
+                let Some(value) = held(&mut slipped, read(&input.name, &input.takes, text)) else {
+                    continue;
                 };
+                let negated = value == NO;
                 match acquisition_search::parse(term) {
                     Ok(tree) if negated => trees.push(Node::Not(Box::new(tree))),
                     Ok(tree) => trees.push(tree),
@@ -679,27 +674,12 @@ pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
                 }
             }
             Asks::Range(value) => {
-                let (mut min, mut max) = (None, None);
-                for input in &line.inputs {
-                    let text = texts.get(&input.name).trim();
-                    if text.is_empty() {
-                        continue;
-                    }
-                    // an own range's inputs are number boxes (`made`)
-                    let read = match read_number(&input.name, text) {
-                        Ok(read) => Some(read),
-                        Err(slip) => {
-                            slipped.get_or_insert(slip);
-                            continue;
-                        }
-                    };
-                    // an own range's inputs are its two keys alone (`made`)
-                    match input.key {
-                        Some(MIN) => min = read,
-                        Some(MAX) => max = read,
-                        _ => {}
-                    }
-                }
+                // an own range's inputs are its two keys (`made`)
+                let mut bound = |key: &str| {
+                    let name = format!("{}.{key}", line.name);
+                    held(&mut slipped, read_number(&name, texts.typed(&name)?))
+                };
+                let (min, max) = (bound(MIN), bound(MAX));
                 match acquisition_search::trade::translate::between(value, min, max) {
                     Ok(None) => {}
                     Ok(Some(between)) => {
@@ -718,7 +698,9 @@ pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
                 }
             }
             Asks::Query => {
-                if typed.trim().is_empty() {
+                // as typed: an error's span counts from the text's first letter
+                let typed = texts.get(&line.name);
+                if typed.is_empty() {
                     continue;
                 }
                 match acquisition_search::parse_query(typed) {
@@ -731,19 +713,16 @@ pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
                     .inputs
                     .iter()
                     .filter_map(|input| {
-                        let text = texts.get(&input.name).trim();
-                        let key = input.key.filter(|_| !text.is_empty())?;
-                        match read(&input.name, &input.takes, text) {
-                            Ok(value) => Some((key.to_string(), value)),
-                            Err(slip) => {
-                                slipped.get_or_insert(slip);
-                                None
-                            }
-                        }
+                        let (key, text) = (input.key?, texts.typed(&input.name)?);
+                        let value = held(&mut slipped, read(&input.name, &input.takes, text))?;
+                        Some((key.to_string(), value))
                     })
                     .collect();
                 if !value.is_empty() {
-                    put(&mut site, path, Json::Object(value));
+                    let at = path
+                        .iter()
+                        .fold(&mut site, |at, step| &mut at[step.as_str()]);
+                    *at = Json::Object(value);
                 }
             }
         }
@@ -753,10 +732,10 @@ pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
         slipped.get_or_insert_with(|| slip.clone());
     }
     if !lines.groups.is_empty() {
-        site.insert(STATS.to_string(), Json::Array(lines.groups.clone()));
+        site[STATS] = Json::Array(lines.groups.clone());
     }
-    if !site.is_empty() {
-        let envelope = Json::Object(Map::from_iter([("query".to_string(), Json::Object(site))]));
+    if !site.is_null() {
+        let envelope = json!({ "query": site });
         match acquisition_search::decode_json(&envelope)
             .and_then(|decoded| acquisition_search::translate_in(&decoded, realm))
         {
@@ -793,6 +772,18 @@ pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
 /// Where the site's query object holds its stat groups.
 const STATS: &str = "stats";
 
+/// What a text reads as; none where it slips, the first slip kept in
+/// `slipped`.
+pub(crate) fn held<T>(slipped: &mut Option<Refusal>, read: Result<T, Refusal>) -> Option<T> {
+    match read {
+        Ok(value) => Some(value),
+        Err(slip) => {
+            slipped.get_or_insert(slip);
+            None
+        }
+    }
+}
+
 /// The text of the input `name`, trimmed by the caller and not empty,
 /// read as what the input `takes`: the one reading of a typed text
 /// (the module doc). A number's box gives the number its text reads as
@@ -804,8 +795,9 @@ const STATS: &str = "stats";
 pub(crate) fn read(name: &str, takes: &Takes, text: &str) -> Result<Json, Refusal> {
     match takes {
         Takes::Text | Takes::Query => Ok(Json::String(text.to_string())),
-        Takes::Number => read_number(name, text).and_then(|read| {
-            json_number(read).ok_or_else(|| slip(name, text, ErrorKind::OperatorMismatch, &rule()))
+        Takes::Number => read_number(name, text).map(|read| match read {
+            Number::Int(whole) => whole.into(),
+            Number::Float(real) => real.into(),
         }),
         Takes::OneOf(choices) => choices
             .iter()
@@ -825,12 +817,8 @@ pub(crate) fn read(name: &str, takes: &Takes, text: &str) -> Result<Json, Refusa
 /// A number box's text read as [`read`] reads it, as the number itself:
 /// what an own range bounds its value by, the number validated.
 fn read_number(name: &str, text: &str) -> Result<Number, Refusal> {
-    number(text).ok_or_else(|| slip(name, text, ErrorKind::OperatorMismatch, &rule()))
-}
-
-/// What a number box takes, in a slip's words.
-fn rule() -> String {
-    format!("a number written as {NUMBER_RULE}")
+    let takes = || format!("a number written as {NUMBER_RULE}");
+    number(text).ok_or_else(|| slip(name, text, ErrorKind::OperatorMismatch, &takes()))
 }
 
 /// The slip of the input `name` holding `text`, which it cannot read as
@@ -844,25 +832,6 @@ fn slip(name: &str, text: &str, kind: ErrorKind, takes: &str) -> Refusal {
             span: None,
             readings: Vec::new(),
         },
-    }
-}
-
-/// `value` put at `path` under `at`, an object made at each step that
-/// has none.
-fn put(at: &mut Map<String, Json>, path: &[String], value: Json) {
-    match path {
-        [] => {}
-        [last] => {
-            at.insert(last.clone(), value);
-        }
-        [step, rest @ ..] => {
-            if let Json::Object(inner) = at
-                .entry(step.clone())
-                .or_insert_with(|| Json::Object(Map::new()))
-            {
-                put(inner, rest, value);
-            }
-        }
     }
 }
 
@@ -911,14 +880,6 @@ pub fn number(text: &str) -> Option<Number> {
         return None;
     }
     acquisition_search::read_box(&text.replace(',', "."))
-}
-
-/// A number as the site's query object holds one.
-fn json_number(number: Number) -> Option<Json> {
-    match number {
-        Number::Int(whole) => Some(whole.into()),
-        Number::Float(real) => serde_json::Number::from_f64(real).map(Json::Number),
-    }
 }
 
 #[cfg(test)]
