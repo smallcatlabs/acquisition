@@ -1,20 +1,13 @@
 //! `acqd` — the Acquisition daemon as its own executable (C1, C82). A
 //! frontend spawns the `acqd` beside it (`acquisition-client`'s locator)
 //! and the live drivers start it directly; nothing else does. It takes no
-//! arguments: its knobs are the environment (`README.md`, "Knobs" —
-//! `ACQ_PROVIDER`, `ACQ_STORE_DIR`, `ACQ_LOG_DIR`, the rails), the one door to
-//! them, so that a flag can never disagree with the environment the
-//! frontend that spawned it read; the socket is derived from the world,
-//! never named (C112).
-//! Nor a `--version`: the daemon's identity is two values
-//! (C84) that nothing needs it to print — the shared-contract revision
-//! is the same constant `acq --version` prints, and the artifact is a
-//! property of this file, which a driver hashes with `shasum` and a
-//! client learns from `hello`; a self-report would be a second door to
-//! the first and could not vouch for the second. It runs in the
-//! foreground until stopped or idle (`daemon::run`); a refusal to start
-//! is written to the daemon log, the only place a lazily spawned
-//! daemon's stderr can reach anyone.
+//! arguments: the environment (`README.md`, "Knobs") is the one door to
+//! its knobs, so that a flag can never disagree with what the frontend
+//! that spawned it read, and the socket is derived from the world (C112).
+//! Nor a `--version`: `hello` gives both of its identities (C84), and a
+//! file's own report could not vouch for the file. A refusal to start is
+//! written to the daemon log, the only place a lazily spawned daemon's
+//! stderr can reach anyone.
 
 use anyhow::Result;
 

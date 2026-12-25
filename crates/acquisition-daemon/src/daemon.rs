@@ -33,18 +33,12 @@
 //!
 //! # Rulings held here
 //!
-//! - **C31** (one daemon, many sessions): the Cloudflare bound is the
-//!   choke point's step (C222: one send in flight per lane, 200 ms
-//!   between any two starts), per process; the real-mode lock that keeps a second real daemon from
-//!   doubling it (C83, C132) is taken in `run` (`start.rs`) before the log
-//!   directory is made, the log rotated or opened, or anything sends,
-//!   whatever the root — a refused contender may append its refusal to an
-//!   existing log afterward. GGG counts `Account` rules per account
-//!   (N37), so two accounts never contend on the policies'
-//!   counters (ground truth's layer 2): what they share is the per-IP
-//!   Cloudflare bound (layer 1) and the `Ip`-scoped token endpoint, which
-//!   is what the one choke point exists for. Every persisted account is
-//!   restored as a live session at start. Limiter and opened-route keying
+//! - **C31** (one daemon, many sessions): every persisted account is
+//!   restored as a live session at start. GGG counts `Account` rules per
+//!   account (N37), so two accounts never contend on the policies'
+//!   counters; what they share is the per-IP Cloudflare bound (C222, per
+//!   process, held to one process by the real-mode lock, C83) and the
+//!   `Ip`-scoped token endpoint. Limiter and opened-route keying
 //!   is a **precondition of the session map, not an optimization**: with
 //!   two live sessions on one policy each response would overwrite shared
 //!   state with a different account's counters, and the next send from
@@ -63,58 +57,21 @@
 //!   limiter never reads the account in its key; scope comes from
 //!   `X-Rate-Limit-Rules`.
 //! - **C50** (the account key is the profile uuid): after token exchange
-//!   the daemon submits a profile job — causal service of the client's
-//!   `acq auth` — and the session is registered, the keyring written, and
-//!   `accounts.json` updated only when the uuid lands. A retry repeats the
-//!   token exchange, paced by the `Ip`-scoped token policy, so a retry
-//!   loop is already bounded. The token response's `username`
-//!   (`name#discriminator`) stays the display name, and what a person
-//!   types at a frontend's door. An index entry without a uuid restores
-//!   no session: one re-auth, no migration. The mock serves deterministic
-//!   per-username uuids.
+//!   the daemon submits a profile job, and the session is registered, the
+//!   keyring written and `accounts.json` updated only when the uuid
+//!   lands. An index entry without a uuid restores no session.
 //! - **C51** (no default account): the index file is
-//!   `store/<provider>/accounts.json` (username, uuid when known, last
-//!   login); a frontend's door matches a name, with or without its
-//!   discriminator, or a uuid there, and sends the account's id.
-//!   GUI/MCP hold their own selection and pass it. One-off (non-persisted)
-//!   sessions are accounts: listed, selectable, marked "not persisted".
-//!   `account` is a protocol field on `Submit`/`JobInfo`, not a params
-//!   entry; fixed at submit (resolved against the live session, refused
-//!   before a job exists otherwise), checked again at the moment a token
-//!   is taken (a mismatch fails the job with no send), and it selects the
-//!   store file — never the session at landing time. Shown in `jobs`,
-//!   `dash`, the daemon log, and the journal (the `route` field is the
-//!   endpoint key, `stash@<account id>`).
-//! - **C210** (an account is its id on the socket): `account` on a
-//!   request and on a job is the account's profile uuid, compared whole;
-//!   the sessions are held by it (`Sessions`), and no request's string is
-//!   matched against a name. A string that is no id the index holds is
-//!   `unknown_account`, and an id with no session `not_logged_in`
-//!   (`resolve_account`, `index_judged`). A login's own profile fetch,
-//!   made before an id exists, names no account (`login.rs`).
-//! - **C211** (what the daemon remembers is filed under the id): the
-//!   endpoint key is built from the job's account (`keyed_route_for`),
-//!   so the limiter's state, a held wait, an opened route and a closed
-//!   route are under `route@<account id>`, and the dead-grant mark's calls take the
-//!   id; a refresh that reports a new username changes the session's
-//!   `username` and the index alone.
-//! - **Per-endpoint HEADs** (N24, N38, N39): the free HEAD is per
-//!   endpoint, not an API property — `HEAD /account/leagues` is counted
-//!   and `HEAD /profile` is 403, so both routes are in `NO_HEAD_ROUTES`
-//!   (`daemon/routes.rs`, C32), excused from a route's opening HEAD
-//!   (C223) and taught by their first GET; pacing was never wrong
-//!   (headers are post-increment and trusted), a HEAD there is just a
-//!   wasted hit.
-//! - **Store and keyring:** under `store/<provider>/`, the facts file the
-//!   account's index entry names (`AccountEntry::facts_path`, C201),
-//!   opened lazily on first record; `tabs`/`items`/`store` take the selector and never
-//!   span accounts. Keyring: one entry per account, filed under its id
-//!   (C224, a keyring entry is filed under its account's id); the index file is how
-//!   the daemon knows which entries to restore (the keyring crate cannot
-//!   enumerate). Restore continues past a dead grant — the terminal-grant
-//!   mark is per session. The `jobs` table lives in the per-daemon
-//!   `daemon.db`, not inside an account file, and carries the account
-//!   column (C6).
+//!   `store/<provider>/accounts.json`. One-off (non-persisted) sessions
+//!   are accounts: listed, selectable, marked "not persisted". A job's
+//!   `account` is fixed at submit, checked again when a token is taken (a
+//!   mismatch fails the job with no send), and selects the store file —
+//!   never the session at landing time.
+//! - **C210** (an account is its id on the socket): `Sessions` is held by
+//!   the profile uuid, and `resolve_account` and `judged` compare a
+//!   request's `account` with it whole.
+//! - **C211** (what the daemon remembers is filed under the id):
+//!   `keyed_route_for` builds the endpoint key from the job's account id,
+//!   and the dead-grant mark's calls take the id.
 //! - **Mock:** the login page accepts any username and policies count per
 //!   username (the access token carries it, `at-<user>-<rand>`), so
 //!   two-account tests can distinguish per-account from shared counting.
@@ -229,15 +186,10 @@ pub(super) type EndAtOnce = Arc<dyn Fn(&str, i32) + Send + Sync>;
 /// C133: the exit's own state, outside every lock, so a cause that
 /// begins the exit (a stop, the idle verdict, a signal) arms its bound
 /// before it can wait on one. The drain's deadline is an instant on the
-/// daemon's `Clock`, set from the `now` the arming cause read, so the
-/// lifecycle's driver reads one clock (C158: a test's parking clock parks
-/// it; the system clock runs it as tokio's). The bound is hard on a plain
-/// OS thread of its own, on the OS's time: a worker blocked on a lock
-/// can block every tokio worker, and then no timer on the runtime runs.
-/// C157: the causes' events reach the lifecycle's driver through the
-/// exit's own channel, made with it, so an event a cause hands before the
-/// driver starts waits for it; a send takes no lock. The receiver is
-/// taken once, by the driver at its start.
+/// daemon's `Clock` (C158); the bound is a plain OS thread's, on the OS's
+/// time, since blocked workers can stop every timer on the runtime.
+/// C157: the causes' events reach the lifecycle's driver through
+/// `ingress`, so one handed over before the driver starts waits for it.
 struct Exit {
     begun: AtomicBool,
     deadline: OnceLock<Instant>,
@@ -471,14 +423,10 @@ struct RefreshFlight {
 }
 
 /// A login whose token exchange succeeded but whose profile fetch has not
-/// landed the uuid yet (C50). Held *outside* the
-/// session map: the previously live session for the same account keeps
-/// serving its jobs untouched. C144 — the staged access token serves the
-/// login's own profile job alone, the one `profile_job` names
-/// (`Daemon::prepare_send`): a client's profile job for the same account
-/// in the window runs on the account's session, or fails `not_logged_in`
-/// when there is none. A login whose profile fetch fails drops this
-/// slot: it fails whole.
+/// landed the uuid yet (C50). Held *outside* the session map: the account's
+/// live session keeps serving its jobs untouched. C144 — the staged access
+/// token serves the login's own profile job alone, the one `profile_job`
+/// names (`Daemon::prepare_send`), never a client's.
 struct Staging {
     /// The flow that staged this; stale flows can neither complete nor
     /// abort it.
@@ -938,14 +886,11 @@ impl Shared {
 /// a connection and committing the idle exit contend on it and on
 /// nothing else: the open count (the low 32 bits), the admissions'
 /// generation (the next 31 bits, wrapping within them, moved by every
-/// admission), and the idle exit's claim (the top bit). A verdict reads
-/// the word once ([`Connections::word`]); the idle commit claims exactly
-/// that word ([`Connections::claim`]), so a connection admitted since,
-/// even one that has closed again, fails the claim, and a connection
-/// admitted after it finds the claim and is refused as stopping
-/// ([`Daemon::refuse_while_stopping`]). The claim is cleared by nothing:
-/// once claimed, the exit begins. Lock-free throughout: `hello` waits on
-/// no lock.
+/// admission), and the idle exit's claim (the top bit, never cleared).
+/// The idle commit claims exactly the word its verdict read, so a
+/// connection admitted since, even one that has closed again, fails the
+/// claim, and one admitted after it is refused as stopping
+/// ([`Daemon::refuse_while_stopping`]).
 #[derive(Default)]
 struct Connections(AtomicU64);
 
@@ -1050,20 +995,15 @@ pub struct Daemon {
     /// C148: the last activity, in nanoseconds after `started` on the
     /// daemon's clock, outside every lock as `connections` is.
     last_activity: AtomicU64,
-    /// C158: the blocking tasks [`Daemon::blocking`] has spawned whose
-    /// completion a runtime task has not yet observed (the count holds
-    /// past the closure's return, through tokio's wake of the task that
-    /// awaits it), outside every lock. Nothing in the daemon reads it;
-    /// a door scenario's park hook does.
+    /// C158: the count [`Daemon::blocking`] keeps, outside every lock.
+    /// Nothing in the daemon reads it; a door scenario's park hook does.
     blocking_in_flight: AtomicUsize,
     /// C158: notified after every publication that changes what
-    /// `AuthStatus` answers (the login flow's start and end, a login's
-    /// session, a logout, the restore, a refresh's install and landing, a
-    /// rename, a bearer's rejection and its failed save), outside the
-    /// `shared` hold that published it. One permit is kept for a waiter
-    /// not yet waiting, which a broadcast would drop. Nothing in the
-    /// daemon reads it; a door scenario's `await_auth` does, a hint
-    /// whose truth is the `AuthStatus` it then reads.
+    /// `AuthStatus` answers, outside the `shared` hold that published it.
+    /// One permit is kept for a waiter not yet waiting, which a broadcast
+    /// would drop. Nothing in the daemon reads it; a door scenario's
+    /// `await_auth` does, a hint whose truth is the `AuthStatus` it then
+    /// reads.
     auth_changed: Notify,
     events: broadcast::Sender<JobInfo>,
     work: Notify,
@@ -1157,21 +1097,12 @@ pub struct Daemon {
     list_rows_built: AtomicUsize,
 }
 
-/// The one constructor of a [`Daemon`] (t5's "construct with a base URL, a
-/// clock and a credential store"): `run` and the test harnesses build
-/// through it, so the struct's literal exists here alone. What every
-/// daemon shares (the locks, the counters, the channels) is made here;
-/// what a caller varies is a field it sets over [`Daemon::builder`]'s
-/// defaults by struct update, each default the in-process
-/// harness's: the rails off on the news' clock, a ladder that keeps its
-/// closures in memory (C216), each saying its news in the daemon's, an
-/// in-memory queue, no
-/// session, the restore landed, no world, the login's browser wait of
-/// [`LOGIN_WITHIN`]; the exit is C133's, its bound and grace the
-/// constants' unless a test sets its own. The choke point
-/// is built from the clock, the rails, the ladder and the provider's base, and
-/// learns what the real one knows about routes. The exit's at-once end
-/// holds the daemon itself, so `run` installs it on the built daemon.
+/// The one constructor of a [`Daemon`]: `run` and the test harnesses
+/// build through it, so the struct's literal exists here alone. What a
+/// caller varies is a field it sets over [`Daemon::builder`]'s defaults by
+/// struct update, each default the in-process harness's. The exit's
+/// at-once end holds the daemon itself, so `run` installs it on the built
+/// daemon.
 #[must_use = "a builder does nothing until it is built"]
 struct Builder {
     provider: Provider,
@@ -1362,25 +1293,16 @@ impl Daemon {
         })
     }
 
-    /// C158 — the daemon's one `spawn_blocking`: `f` on a blocking
-    /// thread, counted in `blocking_in_flight` from before the spawn until
-    /// a runtime task has observed its completion. The count is lowered
-    /// by a task of its own on the runtime, which awaits the blocking
-    /// task's raw handle and lowers it after that await returns: lowered
-    /// on the blocking thread as the closure returned, it would read zero
-    /// before tokio woke the awaiter, and a park in that handoff would
-    /// move time ahead of the continuation. That task runs whether the
-    /// caller awaits the handle returned or drops it (the start's restore
-    /// drops it); the handle returned is that task's, carrying `f`'s
-    /// value or its panic, and no caller aborts it. A door scenario's park
-    /// hook moves virtual time only while this count and the transports'
-    /// holds are zero, since a runtime parked beside a blocking
-    /// thread is not idle: time moved under a landing or the idle
-    /// verdict would change what it reads. `tools/arch-check.sh` (check
-    /// 10) refuses any other `spawn_blocking` in the daemon's sources, so
-    /// a new blocking task cannot silently break the door's determinism.
-    /// C148's `landings` stays its own count, what the idle verdict and
-    /// the drain read; this one only the hook reads.
+    /// C158 — the daemon's one `spawn_blocking` (`tools/arch-check.sh`,
+    /// check 10): `f` on a blocking thread, counted in
+    /// `blocking_in_flight` from before the spawn until a runtime task has
+    /// observed its completion. A task of its own lowers the count after
+    /// it has awaited the blocking task: lowered on the blocking thread as
+    /// the closure returned, it would read zero before tokio woke the
+    /// awaiter, and a door scenario's park hook, which moves virtual time
+    /// only at zero, would move it ahead of the continuation. That task
+    /// runs whether the caller awaits the handle returned, which carries
+    /// `f`'s value or its panic, or drops it.
     fn blocking<T: Send + 'static>(
         self: &Arc<Self>,
         f: impl FnOnce() -> T + Send + 'static,

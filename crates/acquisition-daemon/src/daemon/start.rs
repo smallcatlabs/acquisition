@@ -1,11 +1,5 @@
 //! The daemon's start: the world and its locks, the log, the knobs read at
 //! start, the bound on the diagnostic files, and the accept loop.
-//! C148: the restore is the fifth landing, begun before the accept loop,
-//! so the socket serves while it reads the keyring. C135: the restore
-//! reads each persisted account's keyring entry, the refresh token and,
-//! beside it, the access token and its expiry, so a restored session
-//! sends no token POST until that token has no more life than a send's
-//! deadline ([`refresh::live_token`]).
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -328,27 +322,21 @@ pub async fn run() -> Result<()> {
             )
         })?
         .to_string();
-    // The locks first: nothing in the log directory
-    // is made, rotated or opened until this daemon holds the world, so a
-    // contender that loses cannot rotate the incumbent's live log or
-    // rewrite its marker. A refused contender appends its refusal to
-    // the log as it stands, creating nothing — a lazy-spawned daemon's
-    // stderr goes to null and the log is where the CLI reads a spawn
-    // failure from; with no log there yet, stderr is all there is.
+    // The locks first ([`take_locks`]), so a contender that loses cannot
+    // rotate the incumbent's live log or rewrite its marker. It appends
+    // its refusal to the log as it stands, creating nothing — a
+    // lazy-spawned daemon's stderr goes to null and the log is where the
+    // CLI reads a spawn failure from.
     let locks = match take_locks(&world) {
         Ok(locks) => locks,
         Err(e) => {
-            // Appended to a log that exists; never created (a contender
-            // under another log directory must make no file there either).
             if let Ok(log) = std::fs::OpenOptions::new().append(true).open(&log_path) {
                 write_log_line(&log, None, &format!("STARTUP: {e:#}"));
             }
             return Err(e);
         }
     };
-    // Holding the world: the log directory and its marker, then the
-    // bound — the log is rotated here, before it opens, when the last
-    // lifetime left it over the cap.
+    // Holding the world: the log directory, its marker, the bound.
     if let Some(dir) = log_path.parent() {
         std::fs::create_dir_all(dir)
             .map_err(|e| anyhow::anyhow!("creating the log directory {}: {e}", dir.display()))?;
@@ -386,25 +374,20 @@ pub async fn run() -> Result<()> {
 /// The world lock and, in real mode, the real-mode lock (C83), taken
 /// before the log directory is made, the log rotated or opened, or
 /// anything sends; held for the daemon's lifetime by the caller,
-/// released by the kernel however the process ends. A
-/// second daemon on this root, or a second real-mode daemon for this OS
-/// user whatever its root, refuses here naming the holder; so does a
-/// daemon started on a root a command that writes the store holds, which
-/// the world lock does not tell from a daemon. A lock that could not be
-/// opened or tried is refused for that cause, with no holder named
-/// (`NotTaken`, the lock's one telling of the two).
+/// released by the kernel however the process ends. A second daemon on
+/// this root, a second real-mode daemon for this OS user, or a daemon on
+/// a root a command that writes the store holds refuses here naming the
+/// holder. A lock that could not be opened or tried is refused for that
+/// cause, with no holder named (`NotTaken`).
 ///
-/// C193 (a frontend reads the facts through a type that cannot write
-/// them, and its writes go through one door that refuses where a daemon
-/// could be hurt): after the world lock, the lock named for this build
+/// C193: after the world lock, the lock named for this build
 /// ([`BuildLock`], by the contract revision), which says to a frontend's
 /// writing door that the daemon holding this world would make or migrate
-/// a facts file exactly as the frontend would. It is waited for a bounded
-/// instant, since a frontend's look holds it shared for a moment, and a
-/// daemon that cannot have it starts all the same, saying so in its log:
-/// a frontend then refuses to make or migrate a file beside this daemon,
-/// the side that writes nothing. Holding the world, the daemon removes
-/// the lock files other builds left in it.
+/// a facts file exactly as the frontend would. A frontend's look holds it
+/// shared for a moment, so it is waited for a bounded instant; a daemon
+/// that cannot have it starts all the same, saying so in its log, and a
+/// frontend then makes and migrates no file beside it. Holding the world,
+/// the daemon removes the lock files other builds left in it.
 fn take_locks(world: &World) -> Result<Locks> {
     let world_lock = Lock::acquire(&world.lock_path()).map_err(|e| match e.why {
         // what the lock shows of its holder and no more, as a frontend's
@@ -648,11 +631,8 @@ async fn run_with_log(
         );
     }
 
-    // C148: the restore is a landing, begun before the dispatcher, the
-    // watchdog and the accept loop, and none of them waits for it: the
-    // socket serves while it reads the keyring (a keychain prompt), a
-    // request that needs a session waits for it, and the dispatcher, the
-    // idle verdict and the exit's drain hold for it.
+    // Before the dispatcher and the accept loop, neither of which waits
+    // for it ([`Daemon::begin_restore`]).
     daemon.begin_restore(auth::keyring_disabled());
     tokio::spawn(daemon.clone().dispatcher());
     // C157: the lifecycle's driver, the knob read once at its start; its
@@ -684,12 +664,9 @@ impl Daemon {
 
     /// [`Self::begin_restore`]'s landing. It publishes the sessions, the
     /// last login, the keyring word and the facts binding (C201), never a
-    /// login's flow state: no
-    /// request that could start a flow runs before it lands. Then the
-    /// restore is marked landed, activity is stamped (the idle hour
-    /// counts from here, not from the start a keychain prompt held), the
-    /// dispatcher is woken for the jobs the queue restored, and the log
-    /// gets the restore's lines and the keyring and session summary.
+    /// login's flow state: no request that could start a flow runs before
+    /// it lands. The idle hour counts from here, not from the start a
+    /// keychain prompt held.
     fn land_restore(&self, disabled: Option<&str>) {
         let credentials = self.credentials.lock().unwrap();
         let mut lines = Vec::new();
@@ -810,24 +787,13 @@ impl AcceptErrors {
 
 /// The sessions a start restores: every account the index marks
 /// persisted comes back as a live session from its credential-store entry
-/// (C31), under its id (C210, an account is its id on the socket), and
-/// one unreadable entry never blocks the rest. An entry with no id
-/// restores no session: a session is held by its account's id, and a
-/// login gives the entry one. C224 (a keyring entry is filed under its
-/// account's id): the entry is read under the id alone, and restores
-/// only where it names that id; one that does not (another id, none, a
-/// bare token) restores nothing and is logged, and the account's next
-/// login saves over it. An item an earlier build filed under a username
-/// is never read. C135: the entry is read here alone
-/// ([`auth::KeyringEntry::read`], at `wall` on the daemon's clock), and
-/// the session gets the refresh token and, when the entry holds them,
-/// the access token and its expiry. No expiry is judged here: the one judge
-/// ([`refresh::live_token`]) decides at the first use, so a token that
-/// outlives a send's deadline sends no POST. Every
-/// result of a load reaches the words (C144): an entry the store does
-/// not hold, a load that fails (the keyring status then says so, as
-/// `auth status` reads it), an index that cannot be read, each a log
-/// line.
+/// (C31), under its id (C210), and one unreadable entry never blocks the
+/// rest. C224: the entry is read under the id alone and restores only
+/// where it names that id; one that does not is logged, and the account's
+/// next login saves over it. C135: a session gets the refresh token and,
+/// when the entry holds them, the access token and its expiry, which
+/// [`refresh::live_token`] judges at the first use. Every failed load
+/// reaches the log's words and the keyring status (C144).
 pub(super) fn restore_sessions(
     store: &dyn CredentialStore,
     service: &str,

@@ -128,23 +128,19 @@ impl Daemon {
 
     /// C144 — the one persist of a keyring entry, login's and refresh's
     /// alike: C135, the refresh token with the access token and its expiry
-    /// beside it, written as the entry's secret here and read back in
-    /// `start::restore_sessions` alone. Takes the caller's hold of
-    /// `credentials` (`held.rs`: the value only the lock gives, so a
-    /// persist outside it does not compile) and never runs
-    /// under `shared` (C148), so the keyring and the index land together,
-    /// ordered with logout and forget. C224 (a keyring entry is filed
-    /// under its account's id): the entry is saved under the id it names,
-    /// so a rename at GGG moves nothing in the keyring. The index lists
-    /// the account before its entry is saved ([`Index::list_account`]):
-    /// an index that cannot be read or cannot list it means no save, the
-    /// keyring status and a warning say so, and no credential exists for
-    /// an account the index does not know. A listed account is saved
-    /// though the index cannot be written: its entry is in reach by its
-    /// id. A failed save clears the entry it would have replaced, which
-    /// holds a token the grant rotated away or the previous login's. The
-    /// account index then records the login at `at` under `username`
-    /// (by the account's id, so a rename moves the entry's name alone).
+    /// beside it, read back in `start::restore_sessions` alone. Takes the
+    /// caller's hold of `credentials` (`held.rs`) and never runs under
+    /// `shared` (C148), so the keyring and the index land together,
+    /// ordered with logout and forget. C224: the entry is saved under the
+    /// id it names, so a rename at GGG moves nothing in the keyring. The
+    /// index lists the account before its entry is saved
+    /// ([`Index::list_account`]): an index that cannot list it means no
+    /// save, so no credential lands for an account no verb can find, and
+    /// the session keeps its tokens in memory. A listed account is saved
+    /// though the index cannot be written after: its entry is in reach by
+    /// its id. A failed save clears the entry it would have replaced,
+    /// which holds a token the grant rotated away or the previous login's.
+    /// The index then records the login at `at` under `username`.
     pub(super) fn persist_credentials(
         &self,
         credentials: &held::CredentialsHeld<'_>,
@@ -154,10 +150,6 @@ impl Daemon {
     ) -> Persisted {
         let service = self.provider.keyring_service;
         let id = entry.account.as_str();
-        // The index lists the account before the keyring holds its entry:
-        // an index that cannot list it means no save, so no credential
-        // lands for an account no verb can find. The session keeps its
-        // tokens in memory.
         if let Err(e) = self.index_apply(credentials, |index| index.list_account(id, username, at))
         {
             return Persisted {
@@ -203,12 +195,9 @@ impl Daemon {
     /// A 401 landed on a send that carried `token` (C87): the session
     /// forgets it and the log says so. Reached from the choke point through
     /// `Bearer::rejected`, before the rejecting send ends, so a send its
-    /// lane held reads the cleared session at its next try. The job
-    /// that met the 401 fails as it did; the next send for that account is
-    /// the refresh (`TESTING-NOTES.md`, the C87 scenarios). Returns the
-    /// key of the session whose token was cleared (its account's id,
-    /// C210) and the session's generations then,
-    /// for the job to land the clear in the keyring entry
+    /// lane held reads the cleared session at its next try. Returns the
+    /// key of the session whose token was cleared and its generations
+    /// then, for the job to land the clear in the keyring entry
     /// ([`Self::land_rejection`]), or `None` when no session held it any
     /// more.
     pub(super) fn reject_access_token(
@@ -230,18 +219,10 @@ impl Daemon {
         Some((key, generations))
     }
 
-    /// C135 with C87 — the keyring entry holds what the session holds,
-    /// so a rejected access token leaves the entry as it leaves the
-    /// session, and no restart restores a bearer GGG already rejected.
-    /// The job whose send met the 401 lands it, after the send, as a
-    /// landing (C148: under `credentials`, on a blocking thread, counted
-    /// in `landings` for the exit's drain): the entry is rewritten with
-    /// the refresh token alone through the one persist, only while the
-    /// session's generations are those of the clear (a refresh, a
-    /// re-login or a logout in the gap landed its own entry, or none) and
-    /// only for a session whose keyring holds its entry (`ok`). One more
-    /// keyring write, on a 401 alone, which GGG answers only to a revoked
-    /// token.
+    /// C135 with C87 — a rejected access token leaves the keyring entry as
+    /// it leaves the session, so no restart restores a bearer GGG already
+    /// rejected. The job whose send met the 401 lands it, after the send,
+    /// as a landing (C148): [`Self::persist_rejection`].
     pub(super) async fn land_rejection(
         self: &Arc<Self>,
         account: &str,
@@ -255,20 +236,19 @@ impl Daemon {
             .await;
     }
 
-    /// [`Self::land_rejection`]'s body, on the landing's thread. `account`
-    /// is the session's key (its account's id, C210), the key its keyring
-    /// entry is filed under (C224).
+    /// [`Self::land_rejection`]'s body, on the landing's thread: the entry
+    /// of `account`, the session's key, rewritten with the refresh token
+    /// alone, only while the session's generations are those of the clear
+    /// (a refresh, a re-login or a logout in the gap landed its own entry,
+    /// or none) and only where its keyring holds its entry (`ok`).
     ///
-    /// C135 with C87: the write is a narrowing, saved without the account index.
-    /// The index-first listing of [`Self::persist_credentials`] guards an
-    /// account: no credential lands for one no verb can find. This
-    /// rewrite adds none: it saves under the session's own id, whose
-    /// entry its `ok` keyring already holds, the refresh token the entry
-    /// held and no access token. So an index that cannot be read at the 401
-    /// does not keep the rejected bearer for the next lifetime. A save
-    /// that fails leaves the entry and warns: its refresh token is still
-    /// the live grant, and clearing it would trade one 401 after a
-    /// restart for a login.
+    /// The write is a narrowing, saved without the account index: it adds
+    /// no credential, so the listing [`Self::persist_credentials`] makes
+    /// first guards nothing here, and an index that cannot be read does
+    /// not keep the rejected bearer for the next lifetime. A save that
+    /// fails leaves the entry and warns: its refresh token is still the
+    /// live grant, and clearing it would trade one 401 after a restart for
+    /// a login.
     fn persist_rejection(&self, account: &str, generations: AuthGenerations) {
         let credentials = self.hold_credentials();
         let (entry, username) = {
@@ -357,21 +337,17 @@ impl Daemon {
     /// refresh and `auth check` call this; clients never see tokens.
     /// `force_refresh` skips the cached token so the provider round-trip is
     /// guaranteed — that's what makes `auth check` an actual proof.
-    /// `account` is the job's account (fixed at submit), an id (C210): the
-    /// token handed back is that account's session's, with the username
-    /// the session has then, looked up at the moment the token
-    /// is taken — a logout of A after A's job was submitted fails A's job
-    /// here, before any send ("no session for A"). `None` is the sole
-    /// session (auth verbs), refused when several are live.
+    /// `account` is the job's account, an id (C210), its session looked up
+    /// at the moment the token is taken: a logout after the job's submit
+    /// fails the job here, before any send. `None` is the sole session
+    /// (auth verbs), refused when several are live.
     ///
     /// `party` is the job that asks, or `None` for a caller that is no
     /// job (C25). The flight's owner carries its POST to the choke point
     /// with its own job's cancel check, so a cancel of the owner turns the
-    /// POST away unsent and the flight ends `cancelled`. A refresh is
-    /// shared, and a cancel of one job never cancels it for another: every
-    /// waiter on a called-off flight that still wants the token asks
-    /// again, the first as the owner of a fresh flight. No send is added;
-    /// the one POST the flight would have made is made by the new owner.
+    /// POST away unsent and the flight ends `cancelled`; every waiter that
+    /// still wants the token asks again, the first as the owner of a fresh
+    /// flight, whose POST is the one the called-off flight did not make.
     pub(super) async fn valid_access_token(
         self: &Arc<Self>,
         account: Option<&str>,
@@ -532,22 +508,17 @@ impl Daemon {
         }
     }
 
-    /// The refresh's landing (C144, C148), `account` the session's key
-    /// (its account's id, C210). A refresh that failed only
-    /// closes its flight. One that brought tokens holds `credentials`
-    /// throughout, which orders it with logout, forget and login, and
-    /// takes `shared` twice, never across the I/O: first it checks its
-    /// flight is current, installs the tokens (a new username with them,
-    /// C210: the session stays under its id) and marks
-    /// the session's keyring `saving`, closes its flight and publishes the
-    /// token to the flight's waiters, so a waiter and a bearer read are
-    /// served at the install; then the keyring and the index
-    /// ([`Self::persist_credentials`]); then the keyring mark. The exit's
-    /// drain waits for it as for every landing (`spawn_landing`). A
-    /// caller that finds no valid token in the gap starts a refresh of
-    /// its own, whose landing waits for this one. A logout lands wholly before it (the refresh is
-    /// stale) or wholly after (its not-persisted mark stands). It blocks
-    /// when it brings tokens: the owner runs it on a blocking thread.
+    /// The refresh's landing (C144, C148), `account` the session's key.
+    /// One that brought tokens holds `credentials` throughout, which
+    /// orders it with logout, forget and login, and takes `shared` twice,
+    /// never across the I/O: to install the tokens and publish them to the
+    /// flight's waiters, and, after the keyring and the index
+    /// ([`Self::persist_credentials`]), to write the keyring mark. A
+    /// caller that finds no valid token in the gap starts a refresh of its
+    /// own, whose landing waits for this one; a logout lands wholly before
+    /// it (the refresh is stale) or wholly after (its not-persisted mark
+    /// stands). It blocks when it brings tokens: the owner runs it on a
+    /// blocking thread. A refresh that failed only closes its flight.
     pub(super) fn finish_refresh(
         &self,
         account: &str,

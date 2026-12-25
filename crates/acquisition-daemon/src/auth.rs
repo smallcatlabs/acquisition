@@ -36,18 +36,14 @@ pub fn pkce_pair() -> (Secret, String) {
     (Secret(verifier), challenge)
 }
 
-/// A log safe by construction: a credential the daemon holds — an
-/// access or a refresh token, the keyring's secret that holds them, a
-/// login's code or its PKCE verifier — from where it enters the daemon
-/// (a token response's body, a keyring read, the login's callback, the
-/// PKCE pair) to where it leaves (the bearer header, the token POST's
-/// form, a keyring write). All of those are built in this module, the
-/// only place its text is read (`Secret::expose` is private to it).
-/// It formats as a placeholder under `Debug` and `Display`, and has no
-/// `Serialize`, `Deref` or `AsRef<str>`; so no string the rest of the
-/// daemon builds, for its log or anything else, can hold a token, and
-/// the log's one writer (`news::write_log_line`) needs no rule of its
-/// own about them.
+/// A credential the daemon holds: an access or a refresh token, the
+/// keyring's secret that holds them, a login's code or its PKCE verifier.
+/// Its text is read in this module alone (`Secret::expose` is private to
+/// it), where the bearer header, the token POST's form and a keyring
+/// write are built. It formats as a placeholder under `Debug` and
+/// `Display` and has no `Serialize`, `Deref` or `AsRef<str>`, so no
+/// string the rest of the daemon builds, its log's among them, can hold
+/// a token.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]
 pub struct Secret(String);
@@ -303,15 +299,12 @@ async fn token_request(
         });
     }
     if response.verdict.is_some_and(|verdict| verdict.unreachable) {
-        // C129: Cloudflare could not reach GGG: an ordinary failure, no
-        // answer of GGG's own, that joins the token route's run (C190).
-        // Its page says nothing of GGG's, so it is not shown. GGG never
-        // saw the request on most of Cloudflare's statuses, but on a 520
+        // C129: an ordinary failure that joins the token route's run
+        // (C190); the page is Cloudflare's, so it is not shown. On a 520
         // or a 524 the origin was reached and may have spent the grant: a
         // refresh token rotates on every grant (N33), so the next refresh
-        // can meet a 400, which marks the grant dead and asks for one
-        // login (C24); a login's one-use code may be spent the same way,
-        // and the login is repeated. Nothing is installed from this answer.
+        // can meet a 400 and ask for one login (C24), and a login's
+        // one-use code may be spent the same way.
         return Err(TokenError {
             cause: TokenFault::Unreachable,
             message: format!(
@@ -344,13 +337,10 @@ async fn token_request(
         .body
         .expect("clean 2xx responses have a completed body");
     // C131: a 2xx whose pacing headers were unusable still carries the
-    // grant, and the refresh token it replaces is spent (N33), so the
-    // tokens are installed; the choke point has journaled the send as
-    // the protocol failure it is. Only a whole token response counts:
-    // all four fields, so a portal or Cloudflare page installs nothing.
-    // C47: an `expires_in` past the bound is refused here, before any
-    // token is installed or saved; the sum it would make panicked under
-    // `shared` (C134 turns a panic into an abort).
+    // grant, and the refresh token it replaces is spent (N33), so its
+    // tokens are installed; only a whole token response counts, so a
+    // portal's page installs nothing. C47: an `expires_in` past the bound
+    // is refused before any token is installed.
     let refused = |words: String| TokenError {
         cause: TokenFault::Answered(status.as_u16()),
         message: match &response.protocol {
@@ -418,51 +408,29 @@ pub fn oauth_error_words(code: &str) -> &'static str {
 //
 // Refresh tokens live in the OS keyring (invariant 5): macOS Keychain
 // Services, the Windows Credential Manager, and on Linux the freedesktop
-// Secret Service over D-Bus (GNOME Keyring; KWallet since KDE Frameworks
-// 5.97) — the `keyring` crate's backends, selected by feature in Cargo.toml.
-// A Linux build without the Secret Service features gets the crate's mock
-// store — in-memory, per process — while reporting `keyring: ok`; the
-// round-trip test below is the tripwire. `ACQ_NO_KEYRING=1`
-// degrades to in-memory-only sessions (still never plaintext on disk), and
-// so does a keyring the daemon cannot reach: cron, ssh and headless shells
-// have no macOS keychain and no Linux session bus (README, `ACQ_NO_SPAWN`),
-// and the failure is surfaced as `keyring: unavailable`. The
-// service name comes from the provider, so mock and real sessions can
-// never cross.
+// Secret Service over D-Bus — the `keyring` crate's backends, selected by
+// feature in Cargo.toml. A Linux build without the Secret Service features
+// gets the crate's mock store — in-memory, per process — while reporting
+// `keyring: ok`; the round-trip test below is the tripwire.
+// `ACQ_NO_KEYRING=1` degrades to in-memory-only sessions, and so does a
+// keyring the daemon cannot reach (cron, ssh and headless shells),
+// surfaced as `keyring: unavailable`. The service name comes from the
+// provider, so mock and real sessions never cross.
 //
-// The store is a choice: keyring 3's feature-selected backends, not
-// keyring 4's `keyring-core` with a store crate per platform. That
-// alternative's two reasons do not ship. The macOS protected keychain
-// needs `keychain-access-groups`, a restricted entitlement only a
-// provisioning profile authorizes, which a bare command-line tool cannot
-// carry (Apple DTS) — so the file-based keychain `apple-native` uses is
-// the only macOS store either way. A Flatpak's Secret portal serves a
-// sandbox the release does not have (it ships archives only). Each
-// backend is held by what touched it: macOS by live runs (tokens stored,
-// restored and rotated, `RUN-LEDGER.md`; a signed `acqd`'s prompts),
-// Windows by the round trip against Credential Manager
-// (`.github/workflows/gate-windows.yml`), Linux by the round trip against
-// gnome-keyring (`gate-linux.yml`, and on the Ubuntu VM). Reopened by a
-// sandboxed package (`decisions/daemon.md`, "Not doing").
+// keyring 3, not keyring 4's `keyring-core` with a store crate per
+// platform: the macOS protected keychain needs `keychain-access-groups`, a
+// restricted entitlement a bare command-line tool cannot carry, and a
+// Flatpak's Secret portal serves a sandbox the release, archives only,
+// does not have. `decisions/daemon.md`, "Not doing", says what reopens it.
 //
-// C224 (a keyring entry is filed under its account's id): one keyring
-// entry per account, whose user is the account's profile uuid, so two
-// accounts on one provider never share a secret, whatever names they
-// wear, and a rename at GGG moves none. The account index
-// (`acquisition_store::Index`) is how a daemon knows which entries exist
-// — the keyring cannot enumerate. An item an earlier build filed under a
-// username is never read, moved or deleted.
-//
-// The calls block, and they run on the daemon's runtime threads (a save
-// happens under the auth lock). On Linux the crate bridges its async D-Bus
+// The calls block their thread. On Linux the crate bridges its async D-Bus
 // client with `block_on`: on the tokio flavour that enters a second runtime
 // from inside ours and panics; on async-io it only blocks the thread —
 // hence the `async-io` feature.
 //
 // macOS identifies a trusted app by its code signature, and the linker's
 // ad-hoc signature changes on every rebuild, so a debug `acqd` is asked
-// twice per login (the read at start, the modify on save) until
-// `tools/sign-acqd.sh` gives it a stable identity after the build.
+// twice per login until `tools/sign-acqd.sh` gives it a stable identity.
 /// C135 — what one keyring entry holds: the refresh token, and beside it
 /// the access token and its expiry as unix seconds, so a restored session
 /// sends no token POST until that access token has no more life than a
@@ -485,8 +453,7 @@ pub struct KeyringEntry {
     #[serde(default)]
     pub access_token: Option<Secret>,
     /// Unix seconds. Read back, at most the reader's clock plus
-    /// [`MAX_ACCESS_TOKEN_LIFETIME_SECS`] (C47), so [`Self::expires_at`]
-    /// adds it to the epoch unchecked.
+    /// [`MAX_ACCESS_TOKEN_LIFETIME_SECS`] (C47).
     #[serde(default)]
     pub access_expires_at: Option<u64>,
 }

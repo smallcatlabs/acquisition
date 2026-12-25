@@ -109,19 +109,10 @@ impl Daemon {
         self.provider.is_real() || route != "fetch"
     }
 
-    /// Per-route knowledge about GGG that headers cannot teach, in two
-    /// declarations, both given to the choke point here: the policyless
-    /// route, and in `NO_HEAD_ROUTES` the routes excused from a route's
-    /// opening HEAD (C223):
-    /// - `/profile`: HEAD is answered 403, and GET answers 200 with no
-    ///   `X-Rate-Limit-*` headers at all — excused, declared policyless.
-    /// - `/account/leagues`: HEAD is answered 200 and **counted** as a hit
-    ///   (state `1:10:0` after the HEAD; N24's free HEAD is per endpoint),
-    ///   so a HEAD costs what the GET costs — excused; the GET teaches.
-    ///
-    /// Every other route is opened by a HEAD (uncounted) and observed
-    /// strictly. GGG's word on both is recorded: N38 (`/profile`) and N39
-    /// (`/account/leagues`).
+    /// Gives the choke point both declarations (C32, the module doc):
+    /// `/profile`'s HEAD is answered 403 and its GET carries no rate-limit
+    /// headers (N38); `/account/leagues` counts its HEAD as a hit (N39), so
+    /// the GET teaches.
     pub(super) fn declare_route_knowledge(choke: &ChokePoint) {
         for route in Self::POLICYLESS_ROUTES {
             choke.declare_policyless(route);

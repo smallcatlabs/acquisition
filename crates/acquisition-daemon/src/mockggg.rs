@@ -264,8 +264,8 @@ fn apply_policy(
         .request(counts, now)
 }
 
-/// The mock account's stash tree, shaped like the real API answered on
-/// 2026-08-20: folders carry their children in the *list*; map/unique tabs
+/// The mock account's stash tree, shaped as the real API answers:
+/// folders carry their children in the *list*; map/unique tabs
 /// reveal substash stubs (with `metadata.items` counts and `parent`) only
 /// when fetched; substashes carry the items. `(id, name, type, items,
 /// parent)`; folders and map/unique parents have no items of their own.
@@ -433,7 +433,6 @@ fn mock_children_stubs(parent: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// The stash list: top-level tabs, folders with nested children, no items.
 /// A data path as GGG reads it: the policy it falls under, the realm (pc
 /// by omission — the second segment of `/character/...` or `/stash/...`
 /// is a realm only when it is a legal segment value, so a character
@@ -654,7 +653,6 @@ fn mock_stash(league: &str, id: &str, sub: Option<&str>) -> Option<serde_json::V
     Some(json!({ "stash": v }))
 }
 
-/// Start the provider on an ephemeral port; returns its base URL.
 /// Start the mock on the system clock (the daemon's default provider),
 /// its windows divided by `ACQ_MOCK_WINDOW_DIVISOR`, the one place the
 /// environment is read for them.
