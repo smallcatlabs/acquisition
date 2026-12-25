@@ -275,31 +275,9 @@ pub struct Basis {
 }
 
 /// An epoch as the time it is, to the second, in UTC: what a message
-/// says where the JSON beside it carries the epoch (C53). The civil
-/// date is counted from days since 1970 in the proleptic Gregorian
-/// calendar, 400 years at a time.
+/// says where the JSON beside it carries the epoch (C53).
 pub(crate) fn utc(epoch: i64) -> String {
-    let (days, second) = (epoch.div_euclid(86_400), epoch.rem_euclid(86_400));
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_from_march = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
-    let month = if month_from_march < 10 {
-        month_from_march + 3
-    } else {
-        month_from_march - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
-        second / 3_600,
-        second % 3_600 / 60,
-        second % 60
-    )
+    format!("{} UTC", acquisition_store::age::civil_text(epoch, ' '))
 }
 
 /// One part of a basis as the text says it: its key in the basis's JSON,

@@ -113,6 +113,23 @@ pub fn parse_utc(text: &str) -> Option<i64> {
     Some(days * 86_400 + h * 3600 + min * 60 + s)
 }
 
+/// An epoch as its UTC date and time to the second, `sep` between the two:
+/// [`parse_utc`]'s inverse, Howard Hinnant's civil_from_days.
+pub fn civil_text(epoch: i64, sep: char) -> String {
+    let (days, second) = (epoch.div_euclid(86_400), epoch.rem_euclid(86_400));
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let doe = shifted.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let (h, min, s) = (second / 3_600, second % 3_600 / 60, second % 60);
+    format!("{year:04}-{month:02}-{day:02}{sep}{h:02}:{min:02}:{s:02}")
+}
+
 #[cfg(test)]
 #[path = "../unit/tests/age.rs"]
 mod tests;
