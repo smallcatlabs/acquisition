@@ -582,8 +582,6 @@ pub struct Refused {
     pub endpoint: String,
     pub params: Value,
     pub fetched_at: i64,
-    /// C53: `fetched_at` in words at the answer's time, where the
-    /// answer's maker says it ([`Refused::aged`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetched_at_age: Option<String>,
     pub status: u16,
@@ -780,21 +778,13 @@ pub struct TabRow {
     pub r#type: String,
     pub idx: Option<i64>,
     pub listed_at: Option<i64>,
-    /// C163 (every time a document carries has its words beside it):
-    /// `listed_at` in words at the answer's time, `never` where the tab
-    /// was never listed, where the answer's maker says it
-    /// ([`TabRow::aged`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listed_at_age: Option<String>,
     pub fetched_at: Option<i64>,
-    /// C53: `fetched_at` in words at the answer's time (`6d ago`,
-    /// `never`), where the answer's maker says it ([`TabRow::aged`]);
-    /// absent from a row no maker aged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetched_at_age: Option<String>,
     pub removed_at: Option<i64>,
-    /// C163: `removed_at` in words at the answer's time where the tab
-    /// left, absent where it stands, as an item's removal is said.
+    /// Absent where the tab stands, never `never`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed_at_age: Option<String>,
     /// Live (not removed) items whose location is this tab.
@@ -816,15 +806,11 @@ pub struct CharacterRow {
     pub class: Option<String>,
     pub level: Option<i64>,
     pub listed_at: Option<i64>,
-    /// C53: `listed_at` in words at the answer's time, where the answer's
-    /// maker says it ([`CharacterRow::aged`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listed_at_age: Option<String>,
     /// Set once the full character (equipment + inventory) has been fetched;
     /// a listed-only character has items only if a fetch ever ran.
     pub fetched_at: Option<i64>,
-    /// C53: `fetched_at` in words at the answer's time, where the
-    /// answer's maker says it ([`CharacterRow::aged`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetched_at_age: Option<String>,
     /// Live (not removed) items whose location is this character.
@@ -837,8 +823,6 @@ pub struct CharacterRow {
 }
 
 impl Refused {
-    /// C53: the row with its fetch's age said at `now`, the answer's
-    /// time.
     pub fn aged(mut self, now: i64) -> Refused {
         self.fetched_at_age = Some(age::ago(now, Some(self.fetched_at)));
         self
@@ -846,8 +830,6 @@ impl Refused {
 }
 
 impl EventRow {
-    /// C53: the event with its time's age said at `now`, the answer's
-    /// time.
     pub fn aged(mut self, now: i64) -> EventRow {
         self.at_age = Some(age::ago(now, Some(self.at)));
         self
@@ -855,10 +837,6 @@ impl EventRow {
 }
 
 impl TabRow {
-    /// C53 (an age the text prints stands in words beside its epoch) and
-    /// C163 (every time a document carries has its words beside it): the
-    /// row with its listing's, its fetch's and its removal's ages said at
-    /// `now`, the answer's time.
     pub fn aged(mut self, now: i64) -> TabRow {
         self.listed_at_age = Some(age::ago(now, self.listed_at));
         self.fetched_at_age = Some(age::ago(now, self.fetched_at));
@@ -868,8 +846,6 @@ impl TabRow {
 }
 
 impl CharacterRow {
-    /// C53: the row with its listing's and its fetch's ages said at
-    /// `now`, the answer's time.
     pub fn aged(mut self, now: i64) -> CharacterRow {
         self.listed_at_age = Some(age::ago(now, self.listed_at));
         self.fetched_at_age = Some(age::ago(now, self.fetched_at));
@@ -1073,8 +1049,6 @@ pub(crate) fn league_list_in(conn: &Connection) -> Result<Option<LeagueList>> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EventRow {
     pub at: i64,
-    /// C53: `at` in words at the answer's time, where the answer's maker
-    /// says it ([`EventRow::aged`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_age: Option<String>,
     pub item_id: String,

@@ -464,8 +464,7 @@ pub struct Freshness {
     /// measured every posted item under the name `oldest_seconds`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_stale_seconds: Option<i64>,
-    /// C53: `oldest_stale_seconds` in words, an age at the render's time
-    /// (`1h ago`), as the text says the oldest.
+    /// An age already measured, at the render's time (`1h ago`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_stale_seconds_age: Option<String>,
     /// Posted stash items whose fetch predates the stash listing their
@@ -528,7 +527,7 @@ pub struct ShopRender {
     pub schema: u32,
     pub listing: ReportHeader,
     pub rendered_at: i64,
-    /// C163: `rendered_at` in words at the render's time.
+    /// At the render's time, so `0s ago`.
     #[serde(default)]
     pub rendered_at_age: String,
     pub size: usize,

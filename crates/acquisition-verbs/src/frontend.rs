@@ -197,7 +197,6 @@ pub struct AccountRow {
     /// The last sign-in or token refresh (C146: a login and a refresh's
     /// persist both write it; the name is the contract and stays).
     pub last_login: i64,
-    /// C53: `last_login` in words at the answer's time (`6d ago`).
     pub last_login_age: String,
     /// The account's login is kept in the keyring; false where it lived
     /// in a daemon alone (no keyring, a failed save) or was logged out.

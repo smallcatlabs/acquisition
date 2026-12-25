@@ -670,9 +670,7 @@ pub enum Undo {
 }
 
 impl PriceWrite {
-    /// C163 (every time a document carries has its words beside it): the
-    /// write with each row it carries, `written` and `prior`, saying its
-    /// times at `now`, the answer's time.
+    /// The write with each row it carries, `written` and `prior`, aged.
     pub fn aged(mut self, now: i64) -> PriceWrite {
         self.written = self.written.map(|row| row.aged(now));
         self.prior = self.prior.map(|row| row.aged(now));

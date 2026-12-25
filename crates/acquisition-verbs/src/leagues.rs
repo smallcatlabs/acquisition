@@ -346,8 +346,6 @@ impl<T> At<T> {
 pub struct LeagueListShown {
     /// When the list was fetched; null when it never was.
     pub fetched_at: Option<i64>,
-    /// C53: `fetched_at` in words at the answer's time, `never` when no
-    /// list was fetched.
     pub fetched_at_age: String,
     /// The sync policy's state: `none`, `unreadable` or `set`.
     pub policy: PolicyState,
@@ -393,8 +391,6 @@ pub struct ListedLeague {
     /// When the league started: the entry's `startAt` as GGG gives it,
     /// null where it gives none (C163, a time the document carries).
     pub started_at: Option<i64>,
-    /// C53: `started_at` in words at the answer's time, `never` where
-    /// the entry gives no start.
     pub started_at_age: String,
     /// Whether the sync policy names the league in its realm; false with
     /// no policy or an unreadable one.

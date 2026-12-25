@@ -24,8 +24,6 @@ pub struct PersistedSummary {
     pub waiting: usize,
     pub recorded_running: usize,
     pub written_at: Option<i64>,
-    /// C53: `written_at` in words at the answer's time, `never` for a
-    /// ledger with no rows.
     pub written_at_age: String,
 }
 

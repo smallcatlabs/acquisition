@@ -275,8 +275,6 @@ pub struct ManualSide {
     pub inherited: bool,
     pub revision: i64,
     pub updated_at: i64,
-    /// C53: `updated_at` in words at the answer's time, on the target
-    /// `show` shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at_age: Option<String>,
     pub written_via: String,
@@ -285,7 +283,6 @@ pub struct ManualSide {
 }
 
 impl ManualSide {
-    /// C163: the row's last write in words at `now`, the answer's time.
     pub fn aged(&mut self, now: i64) {
         self.updated_at_age = Some(age::ago(now, Some(self.updated_at)));
     }
@@ -575,8 +572,6 @@ pub struct Basis {
     pub response: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<i64>,
-    /// C53: `at` in words at the answer's time (`never` where none), on
-    /// the target `show` shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_age: Option<String>,
 }
@@ -605,8 +600,7 @@ pub struct Listing {
 }
 
 impl Listing {
-    /// C53 and C163: the hand row's last write and the fact the texts
-    /// came from, in words at `now` (`never` where no fact stands).
+    /// The hand row's last write and the fact the texts came from.
     pub fn aged(&mut self, now: i64) {
         if let Some(manual) = &mut self.manual {
             manual.aged(now);
@@ -783,19 +777,17 @@ pub struct ReportHeader {
     pub realm: Realm,
     pub league: String,
     pub taken_at: i64,
-    /// C53: `taken_at` in words at the answer's time, on a view whose
-    /// text says it (`status`, `show`).
+    /// On a view whose text says it (`status`, `show`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taken_at_age: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stash_listing: Option<ListingBasis>,
-    /// C53: `stash_listing.fetched_at` in words at the answer's time
-    /// (`never` where none), on `status`, whose text says it.
+    /// On `status`, whose text says it: `stash_listing.fetched_at`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stash_listing_fetched_at_age: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub character_listing: Option<ListingBasis>,
-    /// C53: `character_listing.fetched_at`, the same way.
+    /// `character_listing.fetched_at`, the same way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub character_listing_fetched_at_age: Option<String>,
     pub note_parser_version: u32,
@@ -871,7 +863,6 @@ impl Facts {
         }
     }
 
-    /// C53: the span's ages said at `now`, the answer's time.
     pub fn aged(&mut self, now: i64) {
         self.span.aged(now);
     }
@@ -900,15 +891,12 @@ impl ReportHeader {
         .collect()
     }
 
-    /// C53: the snapshot's and the listings' ages in words at `now`, the
-    /// answer's time.
+    /// The snapshot's and the listings' ages.
     pub fn aged(&mut self, now: i64) {
         self.taken_at_age = Some(age::ago(now, Some(self.taken_at)));
         self.listings_aged(now);
     }
 
-    /// C53: the two listings' ages in words at `now`, `never` for a
-    /// listing that does not exist: what a text naming the lists says.
     pub fn listings_aged(&mut self, now: i64) {
         let listing = |l: Option<ListingBasis>| Some(age::ago(now, l.map(|l| l.fetched_at)));
         self.stash_listing_fetched_at_age = listing(self.stash_listing);
@@ -1059,9 +1047,8 @@ pub struct ListView {
 }
 
 impl ListView {
-    /// C53 and C163 (every time a document carries has its words beside
-    /// it): the snapshot's and the listings' ages, and each container's
-    /// and item's listing, said at `now`, the answer's time.
+    /// The snapshot's and the listings' ages, and each container's and
+    /// item's listing.
     pub fn aged(mut self, now: i64) -> ListView {
         self.header.aged(now);
         for listing in self.containers.iter_mut().chain(&mut self.items) {
@@ -1144,11 +1131,8 @@ impl SetCounts {
 }
 
 impl ShowView {
-    /// C53 (an age the text prints stands in words beside its epoch,
-    /// made at the answer's own time) and C163 (every time a document
-    /// carries has its words beside it): the snapshot's and the listings'
-    /// ages, and each listing's — the target's, its container's and both
-    /// item sets' — said at `now`.
+    /// The snapshot's and the listings' ages, and each listing's: the
+    /// target's, its container's and both item sets'.
     pub fn aged(mut self, now: i64) -> ShowView {
         self.header.aged(now);
         self.listing.aged(now);
@@ -1241,9 +1225,8 @@ impl ListingReport {
         status.aged(now)
     }
 
-    /// C53 and C163 (every time a document carries has its words beside
-    /// it): the snapshot's, the listings' and the facts' ages, each
-    /// unmatched row's last write, and each listing's, said at `now`.
+    /// The snapshot's, the listings' and the facts' ages, each unmatched
+    /// row's last write, and each listing's.
     pub fn aged(mut self, now: i64) -> ListingReport {
         self.header.aged(now);
         self.facts.aged(now);

@@ -430,9 +430,6 @@ pub struct Place {
     /// page's, a character's — so a reader can say how old the place is
     /// (C118); none where the store holds no fetch of it.
     pub fetched_at: Option<i64>,
-    /// C53: `fetched_at` in words at the answer's time (`6d ago`,
-    /// `never`), said by the answer that holds the place, absent from a
-    /// place no answer has aged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fetched_at_age: Option<String>,
     /// Whether the tab is public — GGG's `metadata.public` as the listing
@@ -540,8 +537,6 @@ impl Held {
 }
 
 impl Place {
-    /// C53 (an age the text prints stands in words beside its epoch):
-    /// the place with its fetch's age said at `now`, the answer's time.
     pub fn aged(&mut self, now: i64) {
         self.fetched_at_age = Some(age::ago(now, self.fetched_at));
     }

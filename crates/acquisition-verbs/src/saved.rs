@@ -160,10 +160,8 @@ pub struct ReadRow {
     pub scope: SavedScope,
     pub revision: i64,
     pub created_at: i64,
-    /// C163: `created_at` in words at the answer's time.
     pub created_at_age: String,
     pub updated_at: i64,
-    /// C163: `updated_at` in words at the answer's time.
     pub updated_at_age: String,
     /// The channel of the last write (C65).
     pub written_via: String,

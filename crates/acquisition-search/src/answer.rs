@@ -1811,17 +1811,15 @@ pub struct Answer {
     pub zero: Option<Zero>,
     pub terms: Vec<TermOut>,
     pub basis: Basis,
-    /// C163 (every time a document carries has its words beside it):
-    /// `basis.snapshot.at` in words at the answer's time, at the path the
-    /// answer declares for it — the basis is identity (C98) and carries
-    /// no words, nor does the copy a continuation carries whole
-    /// (`view.rows.next.request.basis`), whose time this is.
+    /// `basis.snapshot.at` in words, at the path the answer declares for
+    /// it: the basis is identity (C98) and carries no words, nor does the
+    /// copy a continuation carries whole (`view.rows.next.request.basis`),
+    /// whose time this is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot_at_age: Option<String>,
-    /// C163: `before.counted_at.snapshot.at` in words at the answer's
-    /// time, where a route was read back with the basis it was counted
-    /// at: a `before` stands as the route said it, so its words stand
-    /// here.
+    /// `before.counted_at.snapshot.at` in words, where a route was read
+    /// back with the basis it was counted at: a `before` stands as the
+    /// route said it, so its words stand here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub before_snapshot_at_age: Option<String>,
 }
@@ -2069,7 +2067,6 @@ pub struct StoreGame {
     /// GGG's `metadata.version`, verbatim (`3.30.0b`).
     pub version: String,
     pub fetched_at: i64,
-    /// C163: `fetched_at` in words at the answer's time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fetched_at_age: Option<String>,
 }
@@ -2201,7 +2198,6 @@ pub struct Removed {
     /// `item`, `tab` or `character`.
     pub what: &'static str,
     pub removed_at: i64,
-    /// C53: `removed_at` in words at the answer's time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed_at_age: Option<String>,
     /// Under `live`, the request that finds it under `all`. None under
@@ -2394,8 +2390,6 @@ pub struct Row {
     /// of its place no longer had it, or the place was retired.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed_at: Option<i64>,
-    /// C53: `removed_at` in words at the answer's time, where the item
-    /// left.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed_at_age: Option<String>,
     /// What the trade site's search of a seller's items shows of the item

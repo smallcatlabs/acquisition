@@ -108,9 +108,9 @@ pub struct Shown {
     /// The stored body as text, when asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
-    /// C163: `basis.snapshot.at` in words at the answer's time, at the
-    /// path `show` declares for it: the basis is identity (C98) and
-    /// carries no words ([`crate::answer::snapshot_age`]).
+    /// `basis.snapshot.at` in words, at the path `show` declares for it:
+    /// the basis is identity (C98) and carries no words
+    /// ([`crate::answer::snapshot_age`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot_at_age: Option<String>,
 }

@@ -468,35 +468,26 @@ pub struct PersistedJob {
     pub params: Value,
     pub cancel_requested: bool,
     pub submitted_at: i64,
-    /// C163 (every time a document carries has its words beside it):
-    /// `submitted_at` in words at the answer's time, where the answer's
-    /// maker says it ([`PersistedJob::aged`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub submitted_at_age: Option<String>,
     pub updated_at: i64,
-    /// C53: `updated_at` in words at the answer's time, where the
-    /// answer's maker says it ([`PersistedJob::aged`]): `job_status`
-    /// with no daemon, whose text says when its row was written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at_age: Option<String>,
     /// C165: the job's first start, absent until it runs (and from a row
     /// of schema v1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at: Option<i64>,
-    /// C163: `started_at` in words at the answer's time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at_age: Option<String>,
     /// C165: when it became terminal, absent until it does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finished_at: Option<i64>,
-    /// C163: `finished_at` in words at the answer's time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finished_at_age: Option<String>,
 }
 
 impl PersistedJob {
-    /// C53 and C163: the row with each of its times said at `now`, the
-    /// answer's time; a time absent has no words.
+    /// Each of the row's times aged; a time absent has no words.
     pub fn aged(mut self, now: i64) -> PersistedJob {
         let said = |at: Option<i64>| at.map(|at| crate::age::ago(now, Some(at)));
         self.submitted_at_age = said(Some(self.submitted_at));

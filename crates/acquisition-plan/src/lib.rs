@@ -709,8 +709,6 @@ pub struct LeagueNote {
     #[serde(default, skip_serializing_if = "NotedList::is_leagues")]
     pub list: NotedList,
     pub list_fetched_at: Option<i64>,
-    /// C53: `list_fetched_at` in words at the answer's time (`2d ago`,
-    /// `never`), as the note's text says it.
     pub list_fetched_at_age: String,
 }
 
@@ -797,11 +795,10 @@ pub struct PlanNotes {
     /// character).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_characters_listed: bool,
-    /// C53: beside `no_characters_listed`, when the realm's character
-    /// listing that names none was fetched, measured before the plan's
-    /// `generated_at` as the plan's wrapper measures it (`3m before
-    /// generated_at`; S7: one key name, one clock); the epoch is the
-    /// plan's `basis.character_listing.fetched_at`.
+    /// Beside `no_characters_listed`, when the realm's character listing
+    /// that names none was fetched, measured before the plan's
+    /// `generated_at` (`3m before generated_at`); the epoch is the plan's
+    /// `basis.character_listing.fetched_at`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub character_listing_fetched_at_age: Option<String>,
 }
@@ -1735,8 +1732,6 @@ pub struct Spent {
 }
 
 impl Spent {
-    /// C53: a fetch that spent the request said as an age at `now`, the
-    /// answer's time, as the apply's text says the latest.
     pub fn aged(mut self, now: i64) -> Spent {
         if let SpentBy::Fetched {
             fetched_at,

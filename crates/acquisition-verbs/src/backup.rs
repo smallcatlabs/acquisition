@@ -154,7 +154,6 @@ pub struct SavedHeld {
 pub struct BackupMade {
     /// The directory the backup made.
     pub dir: String,
-    /// When it was made, in words at the answer's time (C53).
     pub made_at_age: String,
     pub manifest: Manifest,
 }
@@ -193,7 +192,6 @@ pub struct Standing {
 pub struct Restored {
     /// The backup's directory.
     pub dir: String,
-    /// When the backup was made, in words at the answer's time (C53).
     pub made_at_age: String,
     /// The files put back, in the manifest's order.
     pub restored: Vec<PutBack>,

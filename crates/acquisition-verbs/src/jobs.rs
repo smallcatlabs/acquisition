@@ -711,8 +711,7 @@ impl Listed {
 pub struct PersistedJobs {
     pub jobs: Vec<PersistedJob>,
     pub written_at: Option<i64>,
-    /// C53: `written_at` in words at the answer's time (`3m ago`, `never`
-    /// for a ledger with no rows): how old this picture is.
+    /// How old this picture is.
     pub written_at_age: String,
     /// Every open row the ledger holds.
     pub total: usize,

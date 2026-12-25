@@ -128,7 +128,6 @@ pub struct EventSummary {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct NewestOnRecord {
     pub at: Option<i64>,
-    /// C163: `at` in words at the answer's time.
     pub at_age: String,
 }
 
@@ -200,13 +199,10 @@ pub struct LocationChanges {
     pub moved_out: usize,
     pub removed: usize,
     pub first: i64,
-    /// C163: `first` in words at the answer's time, on a location a
-    /// summary lists.
+    /// On a location a summary lists, as `last_age` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_age: Option<String>,
     pub last: i64,
-    /// C53: `last` in words at the answer's time, on a location a
-    /// summary lists.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_age: Option<String>,
 }

@@ -745,8 +745,6 @@ pub fn spent_phrase(spent: &[Spent], now: i64) -> String {
     parts.join(", ")
 }
 
-/// C53: the spent requests' fetches said as ages at `now`, the
-/// answer's time.
 fn aged(spent: Vec<Spent>, now: i64) -> Vec<Spent> {
     spent.into_iter().map(|s| s.aged(now)).collect()
 }

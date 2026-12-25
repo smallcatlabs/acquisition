@@ -1,12 +1,14 @@
 //! C53 (ages are text, epochs are JSON, and an age the text prints stands
-//! in words beside its epoch in the JSON): the one vocabulary every age
-//! is said in, on every surface, held once beside [`crate::now`].
+//! in words beside its epoch in the JSON) and C163 (every time a document
+//! carries has its words beside it): the one vocabulary every age is said
+//! in, on every surface, held once beside [`crate::now`].
 //!
 //! The words ([`SAID`]) stand in a document under a sibling key named for
 //! their epoch, its own name and `_age` (`fetched_at_age` beside
 //! `fetched_at`), and are made at the answer's own time: the epoch is the
 //! fact a program keeps, the words what the answer says of it when it was
-//! made.
+//! made. The key is absent until the answer's maker calls the row's
+//! `aged` with that time.
 
 /// What an age's words are, said once for every surface that glosses a
 /// document's keys (C146: the MCP's `describe` entry `ages`).
