@@ -471,17 +471,11 @@ impl Index {
     /// and `old_1.db` as one file), and then one made from the uuid. A pure function of the index: an
     /// account that has a file is never given another.
     pub fn facts_for(&self, uuid: &str, username: &str) -> String {
-        if let Some(e) = self.by_id(uuid) {
-            return e.facts_name();
-        }
+        // no id is on both lists, so the forgotten one is asked first
         if let Some(f) = self.forgotten.iter().find(|f| f.uuid == uuid) {
             return f.facts_file.clone();
         }
-        if let Some(e) = self
-            .entries
-            .iter()
-            .find(|e| e.uuid.is_none() && e.username == username)
-        {
+        if let Some(e) = self.find(uuid, username) {
             return e.facts_name();
         }
         let given = facts_name_of(username);
@@ -515,51 +509,30 @@ impl Index {
         // C201: the file the account has, read before the entry moves.
         let file = self.facts_for(uuid, username);
         self.forgotten.retain(|f| f.uuid != uuid);
-        // A rename would otherwise leave two entries for one uuid, which no
-        // selector could tell apart.
-        if let Some(e) = self
-            .entries
-            .iter_mut()
-            .find(|e| e.uuid.as_deref() == Some(uuid))
-        {
-            e.username = username.to_string();
-            e.last_login = at;
-            e.persisted = persisted;
-            e.keep_facts(file);
-            // A uuid-less entry already wearing this name is a pre-uuid
-            // leftover for the same account: drop it rather than leave an
-            // ambiguous twin. Entries with another uuid keep their row —
-            // they point at a different account's annotations.
-            self.entries
-                .retain(|e| e.username != username || e.uuid.is_some());
-            return self.save();
-        }
-        // C210: only an entry with no uuid is adopted. One wearing this
-        // name under another uuid is another account's, kept beside this
-        // one: the two are told apart by their ids.
-        match self
-            .entries
-            .iter_mut()
-            .find(|e| e.username == username && e.uuid.is_none())
-        {
-            Some(e) => {
-                e.last_login = at;
-                e.persisted = persisted;
-                e.uuid = Some(uuid.to_string());
-                e.keep_facts(file);
-            }
-            None => {
-                let mut e = AccountEntry {
-                    username: username.to_string(),
-                    last_login: at,
-                    persisted,
-                    uuid: Some(uuid.to_string()),
-                    facts_file: None,
-                };
-                e.keep_facts(file);
-                self.entries.push(e);
-            }
-        }
+        // C210: an entry wearing this name under another uuid is another
+        // account's, never adopted and kept beside this one: the two are
+        // told apart by their ids.
+        let i = self.position(uuid, username).unwrap_or_else(|| {
+            self.entries.push(AccountEntry {
+                username: username.to_string(),
+                last_login: at,
+                persisted,
+                uuid: None,
+                facts_file: None,
+            });
+            self.entries.len() - 1
+        });
+        let entry = &mut self.entries[i];
+        entry.username = username.to_string();
+        entry.last_login = at;
+        entry.persisted = persisted;
+        entry.uuid = Some(uuid.to_string());
+        entry.keep_facts(file);
+        // An entry with no uuid still wearing this name is a leftover for
+        // the same account from before uuids: dropped, not left as an
+        // ambiguous twin.
+        self.entries
+            .retain(|e| e.username != username || e.uuid.is_some());
         self.save()
     }
 
@@ -639,25 +612,15 @@ impl Index {
         if self.entries.is_empty() {
             return Err(Resolve::Empty);
         }
-        match selector {
-            None => match self.entries.as_slice() {
-                [only] => Ok(only),
-                _ => Err(Resolve::Ambiguous(self.entries.clone())),
-            },
-            Some(sel) => {
-                let hits: Vec<&AccountEntry> = self
-                    .entries
-                    .iter()
-                    .filter(|e| account_matches(sel, &e.username, e.uuid.as_deref()))
-                    .collect();
-                match hits.as_slice() {
-                    [one] => Ok(one),
-                    [] => Err(Resolve::NotFound(sel.to_string())),
-                    many => Err(Resolve::Ambiguous(
-                        many.iter().map(|e| (*e).clone()).collect(),
-                    )),
-                }
-            }
+        let hits: Vec<&AccountEntry> = self
+            .entries
+            .iter()
+            .filter(|e| selector.is_none_or(|s| account_matches(s, &e.username, e.uuid.as_deref())))
+            .collect();
+        match (hits.as_slice(), selector) {
+            ([one], _) => Ok(one),
+            ([], Some(s)) => Err(Resolve::NotFound(s.to_string())),
+            (many, _) => Err(Resolve::Ambiguous(many.iter().copied().cloned().collect())),
         }
     }
 
