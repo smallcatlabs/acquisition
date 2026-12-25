@@ -273,7 +273,7 @@ fn an_answer_is_heard_as_a_block_gggs_own_limited_a_2xx_failed_or_nothing() {
                 heard.limited,
                 heard.ok,
                 heard.failed,
-                heard.nothing
+                heard.status.is_none()
             ],
             [block, own, limited, ok, failed, nothing],
             "{name}: block, own, limited, ok, failed, nothing"

@@ -224,8 +224,6 @@ pub(crate) struct Heard {
     /// C190: a 5xx, Cloudflare's too, a 4xx of GGG's own other than 401
     /// and 429, or no answer.
     pub(crate) failed: bool,
-    /// No answer: nothing landed, or it was not read to its end.
-    pub(crate) nothing: bool,
     /// What the answer asked for: its `Retry-After` or its report's
     /// restriction, the longer, and zero where neither is usable.
     pub(crate) asked: u64,
@@ -258,7 +256,6 @@ impl Heard {
             failed: nothing
                 || (!block && class(500..600))
                 || (own && class(400..500) && !matches!(status, Some(401 | 429))),
-            nothing,
             asked: retry_after.unwrap_or(0).max(restricted.unwrap_or(0)),
         }
     }
@@ -312,7 +309,7 @@ pub(crate) fn step(kind: Kind, heard: &Heard) -> Step {
     let (ends, same) = match kind {
         Kind::Block => (heard.own, heard.block),
         Kind::Limited => (heard.ok && !heard.limited, heard.limited),
-        Kind::Run => (heard.ok, heard.failed && !heard.nothing),
+        Kind::Run => (heard.ok, heard.failed && heard.status.is_some()),
     };
     match (ends, same) {
         (_, true) => Step::Twice,
@@ -323,14 +320,13 @@ pub(crate) fn step(kind: Kind, heard: &Heard) -> Step {
 
 /// What a trial's answer leaves a closure of `kind` that stood `secs`
 /// ([`step`]): nothing, for it ends, or the length it closes again for,
-/// at most the cap.
+/// which [`Closure::close`] holds to the cap.
 pub(crate) fn next_secs(kind: Kind, secs: u64, heard: &Heard) -> Option<u64> {
     match step(kind, heard) {
         Step::End => None,
         Step::Twice => Some(heard.first_secs().max(secs.saturating_mul(2))),
         Step::Again => Some(secs),
     }
-    .map(|secs| secs.min(CAP.as_secs()))
 }
 
 /// What holds a send on a lane, as a read ([`Ladder::hold`]).
