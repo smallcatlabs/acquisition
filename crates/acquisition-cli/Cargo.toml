@@ -43,10 +43,6 @@ mimalloc.workspace = true
 # num-traits `std`: proptest's, a dev-dependency of the plan and the search;
 # acq-mcp links it through rmcp's chrono.
 num-traits = { version = "0.2", features = ["std"] }
-# getrandom `std`, `sys_rng`: proptest 1.12's rand 0.10; acq-mcp links it
-# through rmcp's uuid, and the listener's crate, which acq links for its
-# browser opener, mints a token with it.
-getrandom = { version = "0.4", features = ["std", "sys_rng"] }
 
 [target.'cfg(unix)'.dependencies]
 # rustix `default`, `fs`: tempfile's, a dev-dependency of six crates; acq

@@ -40,11 +40,6 @@ exceptions = [
     { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
 ]
 
-[licenses.private]
-# The workspace's own crates are published nowhere and carry the
-# workspace's licence; they are checked like any other.
-ignore = false
-
 # Duplicate versions are the ecosystem's (windows-sys alone comes in four)
 # and nothing here acts on them, so they are not reported; a wildcard
 # version requirement is refused, the workspace's own path dependencies

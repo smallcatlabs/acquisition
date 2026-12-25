@@ -27,8 +27,8 @@ anyhow.workspace = true
 # the allocator of this program (C213)
 mimalloc.workspace = true
 rmcp = { version = "3.1", features = ["transport-io"] }
-# The feature pins this binary relies on (num-traits, getrandom) stand with
-# the workspace's others in acquisition-cli's manifest.
+# The feature pin this binary relies on (num-traits) stands with the
+# workspace's others in acquisition-cli's manifest.
 
 [dev-dependencies]
 # A test holds an annotation file's write lock, as another writer
