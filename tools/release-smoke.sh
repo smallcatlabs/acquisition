@@ -3,41 +3,27 @@
 # by `.github/workflows/release.yml` on every archive it makes and
 # runnable by hand on any of them:
 #
-#   1. Extracted into an empty directory, the archive holds `acq`, `acqd`,
-#      `acq-mcp` and `acq-desktop` (`.exe` on Windows), both licences and
-#      the notices, and a `.tar.gz` lists no AppleDouble `._` entry.
-#   2. `acq version --json` names the `acqd` beside it — the extracted
-#      one, by file, not by spelling — and the version `acq` and
-#      `acq-desktop` report is the one the archive's name carries
-#      (`acquisition-<version>-<target>`, as the packager names it).
+#   1. The archive holds the four programs, both licences and the notices.
+#   2. `acq version --json` names the extracted `acqd` beside it, and `acq`
+#      and `acq-desktop` report the version the archive's name carries.
 #   2b. The archive is a released build (C88, the build decides its
 #      world): with no provider and no store named, the extracted `acq`
 #      wants the real provider, and on macOS and Linux, under a scratch
-#      home, it looks for its store in that home's data directory, at
-#      the path the live drivers name it by (`users_store` in
-#      `tools/preflight.sh`, so the two cannot drift apart unseen). Read
-#      from two verbs that observe only: no daemon is started and
-#      nothing is sent. An archive packed from a build without
-#      `ACQ_RELEASE_BUILD` set at compile time fails here. Not the root
-#      on Windows, whose data directory no variable moves.
-#   3. On macOS and Linux, `acq` symlinked from another directory names
-#      the same `acqd` (the locator canonicalises first). Not on Windows:
-#      a standard user's symlink is an untrusted mount point there
-#      (`PLATFORMS-SLICE.md` at `b6197a82`, "What the runs taught").
-#   4. A mock login, the daemon's status, and a stop, through the
-#      extracted binaries: the login completes, the daemon that answers
-#      is the extracted `acqd` and is compatible, and the stop stops it.
-#   5. Before the stop, the extracted `acq-mcp` run over stdio: it
-#      answers `initialize` and a `daemon_status` call, reports that same
-#      daemon running, compatible and mock, and exits when its stdin
-#      closes.
-#   6. Before the stop too, the extracted `acq-desktop --no-window` on the
-#      account the login made, no browser started: the address it prints
-#      first answers with the window's page, and an interrupt, its Ctrl-C,
-#      ends it with success and closes the address. On Windows, where Git
-#      Bash's kill has delivered no Ctrl-C to a Windows program, a window
-#      the interrupt has not ended is killed as cleanup and its end is not
-#      checked: the line says so.
+#      home, it looks for its store at the path the live drivers name it
+#      by (`users_store` in `tools/preflight.sh`, so the two cannot drift
+#      apart unseen). Read from two verbs that observe only: no daemon is
+#      started and nothing is sent. Not the root on Windows, whose data
+#      directory no variable moves.
+#   3. On macOS and Linux, a symlinked `acq` names the same `acqd` (the
+#      locator canonicalises first). Not on Windows: a standard user's
+#      symlink is an untrusted mount point there (`PLATFORMS-SLICE.md` at
+#      `b6197a82`, "What the runs taught").
+#   4. A mock login, the daemon's status, and a stop, by the extracted
+#      binaries.
+#   5. Before the stop, `acq-mcp` over stdio reports that same daemon, and
+#      exits when its stdin closes.
+#   6. Before the stop too, `acq-desktop --no-window` serves its page on
+#      that login's account, and its Ctrl-C ends it.
 #
 # Mock only (C88): a mock world in a scratch directory
 # (`tools/mock_world.py`) — never the real provider, never a keychain.
@@ -181,14 +167,9 @@ jq -e '.running == true and .compatible == true and .provider == "mock"' >/dev/n
     || fail "after the login the daemon is not a running, compatible mock: $status"
 ran=$(jq -r '.artifact.path // empty' <<<"$status")
 [ -n "$ran" ] && [ "$(native "$ran")" -ef "$dir/acqd$exe" ] || fail "the daemon runs ${ran:-nothing}, not the extracted acqd"
-# 5. The extracted acq-mcp, with the daemon up: `initialize`, the
-# `notifications/initialized` notification and a `tools/call` of
-# `daemon_status`, one JSON-RPC message per line on its stdin. Its stdin
-# stays open until the call's answer is out (bounded), so the server is
-# never asked to answer after its input closed; then it must exit on the
-# close, and a server still running when the bound runs out is killed
-# and fails the smoke. The daemon it reports must be the running,
-# compatible mock daemon the login started — the extracted acqd.
+# 5. The extracted acq-mcp, with the daemon up. Its stdin stays open until
+# the call's answer is out (bounded), so the server is never asked to
+# answer after its input closed; then it must exit on the close.
 mcp_out=$work/mcp.out
 answered() { grep -q '"id":2' "$mcp_out" 2>/dev/null; }
 {
@@ -212,21 +193,13 @@ jq -e '.running == true and .compatible == true and .provider == "mock"' >/dev/n
 ran=$(jq -r '.artifact.path // empty' <<<"$reported")
 [ -n "$ran" ] && [ "$(native "$ran")" -ef "$dir/acqd$exe" ] || fail "acq-mcp reports a daemon running ${ran:-nothing}, not the extracted acqd"
 echo "release-smoke: acq-mcp ok (daemon_status over stdio)"
-# 6. The extracted acq-desktop, the daemon up as a user's is after a
-# login, on the account that login made (`acq auth`'s answer, after the
-# URL, names it), with --no-window: no browser is started. The first
-# line it prints is the window's address, which must answer with the
-# window's page (by the asker it loads, `assets/ask.js`, which no other
-# page here serves). Then the Ctrl-C its own words say stops it, sent as
-# an interrupt: a program that ends by itself within the wait, on any
-# system, must exit with success, and its address must answer no more.
-# One that does not end fails the smoke, except on Windows: Git Bash's
-# kill, the builtin's and `kill -f`'s, delivered no Ctrl-C to a Windows
-# program under Git for Windows 2.56.1, so there a window still running
-# 5 s after the interrupt is left to the cleanup, which kills it; nothing
-# of its end is checked, and the line says the page was served and its
-# end by Ctrl-C not checked. Each wait is bounded, and a program still
-# running when the smoke fails is killed by the cleanup.
+# 6. The extracted acq-desktop, on the account that login made (`acq
+# auth`'s answer, after the URL, names it). The page is known by the asker
+# it loads, `assets/ask.js`, which no other page here serves. On Windows
+# Git Bash's kill, the builtin's and `kill -f`'s, delivered no Ctrl-C to a
+# Windows program under Git for Windows 2.56.1, so there a window still
+# running 5 s after the interrupt is left to the cleanup, and its end is
+# not checked.
 account=$(sed 1d "$work/auth.out" | jq -r '.username // empty' 2>/dev/null | tr -d '\r') || account=
 [ -n "$account" ] || fail "acq auth named no account: $(cat "$work/auth.out")"
 "$dir/acq-desktop$exe" --no-window --account "$account" >"$work/desktop.out" 2>"$work/desktop.err" &
@@ -256,8 +229,6 @@ if ! kill -0 "$desktop" 2>/dev/null; then
     fi
     echo "release-smoke: acq-desktop ok ($account's window served at its address with no browser, ended by its Ctrl-C)"
 elif [ -n "$windows" ]; then
-    # left to the cleanup, which kills it: a killed program's closed
-    # address would show nothing of its end
     echo "release-smoke: acq-desktop served $account's window at its address with no browser; its end by Ctrl-C is not checked on this system: Git Bash's interrupt did not end it within 5 s, and the cleanup kills it"
 else
     fail "acq-desktop did not end within 10 s of its Ctrl-C: $(cat "$work/desktop.out" "$work/desktop.err")"

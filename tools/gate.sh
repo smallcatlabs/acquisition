@@ -10,19 +10,17 @@
 #
 # Each stage runs bare, its output unfiltered, and its exit status is
 # captured into its own slot: a stage piped through a filter reports the
-# filter's exit, and BSD `grep -qv` can read "all green" over a failing
-# line. A failing stage does not stop the others, and a stage name the
-# script does not know fails rather than passing as a stage that ran. The table at the end,
+# filter's exit. A failing stage does not stop the others, and a stage
+# name the script does not know fails. The table at the end,
 # `stage  rc  seconds`, is the verdict, and the script exits 1 when any
 # stage failed, so a commit is gated on this script's exit alone.
 #
-# A skip is no pass. A stage that passes without running a check it
+# A skip is no pass (C198). A stage that passes without running a check it
 # holds, because what the check reads is absent here (`trade`'s four
 # checks of the game's export, with no clone), writes one line naming
 # what it skipped to the file `GATE_SKIPS` names; its row in the table
 # carries those words after `skipped:`, and the last line says the gate
-# is green with checks skipped. The exit is still the stages' alone: the
-# skip is ruled (C198), and saying it is the whole of the fix.
+# is green with checks skipped. The exit is still the stages' alone.
 #
 # After its table, every run appends one line per stage to
 # `runs/gate/verdicts.tsv`, under the gitignored `runs/`, so a stage can
@@ -32,65 +30,10 @@
 # <stage>`), the stage, its exit status and its seconds. A record that
 # cannot be written costs one line on stderr, never the verdict.
 #
-# The `artifacts` stage (C197, the test run's executables; retired, its
-# reason is this comment) hashes the executables a frontend spawns, a
-# driver starts or a person launches (`acq`, `acqd`, `acq-mcp`,
-# `acq-desktop` in cargo's `debug` directory), runs `cargo build --workspace`, and fails if the build
-# compiled anything or any hash moved. A `--workspace` test run writes
-# them as the plain build does (one feature graph for both, and an
-# integration test in every binary's crate, so cargo writes each binary
-# on a test run), and the stage holds that at the boundary, what the
-# test run leaves on disk: the build order owes no build after a test
-# run (`AGENTS.md`, "Hard rules"), and a daemon spawned from an
-# executable a test run left behind is an artifact mismatch. It still
-# performs the build, unless an executable could not be hashed before
-# it, so a failing gate leaves the plain artifacts behind for any daemon
-# started after it (C84, the artifact mismatch). CI runs the stages
-# singly, for timing.
-#
-# The `features` stage checks that the plain build's and the test
-# build's feature graphs are equal, on every target a release builds,
-# and builds nothing: for each, the plain build's graph (`cargo tree -e
-# no-dev,features`) against the test build's (`-e features`), package
-# by package, name and version, failing on each package whose features
-# differ and naming both sets. Equal graphs are not equal executables:
-# `artifacts` checks those, which includes a split caused by a profile
-# difference, and a binary whose crate has no integration-test target.
-# `artifacts` sees only this host's
-# binaries, after a test run; this stage sees every target's graph in a
-# second, so CI runs it and a dependency bump that splits a feature
-# graph is red on its own checks. A split is closed by a pin in the
-# binary's crate, as
-# `acquisition-mcp` and `acquisition-cli` hold.
-#
-# The `winclippy` stage is clippy for the Windows target,
-# `x86_64-pc-windows-msvc`, on whatever host runs the gate (the owner's
-# ruling): it lints the `cfg(windows)`
-# code, which the host's `clippy` never compiles, so a Windows-only lint
-# is seen before a push and not first in CI. It sees lints only: no test
-# of that code runs, and nothing links. The C and C++ compilers and the
-# archiver a build script calls for the target are `tools/windows-cc-stub.sh`,
-# which writes each output it is named as an empty file; a stage that
-# linked through it would be wrong by design, and clippy links nothing.
-# On a Windows host (`OS` is `Windows_NT` in every process there, Git
-# Bash's included) the stage names no stub: cargo calls the native MSVC
-# tools, and could not execute a shell script as a compiler.
-# It builds into its own target directory, `target/winclippy`, so the
-# host's executables, which `artifacts` hashes, are never touched, and a
-# later run is warm (42 s cold, 2 s warm, measured on a 10-core M4).
-# `rust-toolchain.toml` names the target, so rustup installs it with the
-# toolchain; where a toolchain installed before that line lacks it, the
-# stage fails and names `rustup target add`, never passing as a stage
-# that did not run.
-# CI does not run it: the Windows gate runs clippy natively, which sees
-# the same lints and links.
-#
-# The script unsets `ACQ_UPDATE_FIXTURES` before any stage of any
-# selection, so no stage rewrites a golden: every golden regenerates when
-# it is set at all, `0` and empty among its values, and the harness
-# removes `ACQ_*` from the children a test spawns, never from the test
-# that compares, so a gate run in a shell that exports it would rewrite
-# every golden and go green.
+# The script unsets `ACQ_UPDATE_FIXTURES` before any stage: every golden
+# regenerates when it is set at all, `0` and empty among its values, so a
+# gate run in a shell that exports it would rewrite every golden and go
+# green.
 #
 # C196 (the gate builds the docs; retired, its reason is this comment):
 # the `doc` stage is `cargo doc` over the workspace's own crates with
@@ -98,19 +41,7 @@
 # private item among them, fails the full gate before a push. A session
 # pushes on a local green (C171, commit and push on green), and the
 # links that broke were in doc comments nobody knew they had touched,
-# which a rule to build them by hand cannot catch. It is warm in a
-# second with nothing changed, and rebuilds the docs of a changed crate
-# and of every crate above it. The Linux gate's `doc` job runs the same
-# stage on every push.
-#
-# The full gate ends with `tree`: the working tree its stages leave must
-# be the one they found. A session gates its uncommitted work, so
-# the stage compares the tree before the first stage with the tree after
-# the last, never against a clean checkout (CI's checkout is clean, and
-# its step is the literal `git status --porcelain` check): tracked files
-# and the untracked ones `.gitignore` does not hide, by content, so a
-# golden already edited and rewritten again counts. A file a test must
-# write belongs under its scratch or an ignored path.
+# which a rule to build them by hand cannot catch.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -120,14 +51,22 @@ names=(build test clippy winclippy doc fmt diff docs arch trade bothy features a
 DOCS=(diff docs arch trade bothy)
 VERDICTS=runs/gate/verdicts.tsv
 
-# The `artifacts` stage (the header): what the stages before it left
-# must be what the plain build writes. Equality counts only between
-# valid digests of the files cargo itself reports writing: the paths
-# hashed before the build are cargo's target directory (`cargo
-# metadata`), the build runs with `--message-format=json`, and a binary
-# it reports at another path (a configured or cross target) fails the
-# stage by name; a hash command that fails, or a digest that is not 64
-# hex characters, fails it before any comparison.
+# C197 (the test run's executables; retired, its reason is this comment):
+# the stage hashes the executables a frontend spawns, a driver starts or a
+# person launches, runs `cargo build --workspace`, and fails if the build
+# compiled anything or any hash moved. A `--workspace` test run writes them
+# as the plain build does (one feature graph for both, and an integration
+# test in every binary's crate, so cargo writes each binary on a test run),
+# so the build order owes no build after a test run (`AGENTS.md`, "Hard
+# rules"), and this holds it at what the test run leaves on disk. It still
+# performs the build, unless an executable could not be hashed before it,
+# so a failing gate leaves the plain artifacts behind for any daemon
+# started after it (C84, the artifact mismatch).
+#
+# Equality counts only between valid digests of the files cargo itself
+# reports writing: a binary it reports at another path than the one hashed
+# before the build (a configured or cross target) fails the stage by name,
+# and so does a hash command that fails or answers no digest.
 ARTIFACTS=(acq acqd acq-mcp acq-desktop)
 
 # The SHA-256 of `$1`, or the stage's failure naming it.
@@ -187,20 +126,24 @@ for line in open(sys.argv[1]):
   return "$rc"
 }
 
-# The `features` stage (the header). The targets are the release's: every
-# target triple `release.yml` names, anywhere in the file and in any YAML
-# form, read as a token of a triple's shape (`<arch>-<vendor>-<os>[-<env>]`,
-# the vendor `apple`, `pc` or `unknown`) over the file's whole text, so no
-# structure is parsed and none can hide one. A triple named twice, or in a
-# comment, is checked once more for nothing; one never named is not a
-# release target. A file naming none fails the stage. A hand-written reader
-# of the matrix would answer for coverage and skip a shape (block rows, an
-# axis beside `include`). The graphs are the workspace's, as the build and
-# the test run are:
-# a pin in one binary's crate unifies into every binary of the build, so
-# `acq`'s rustix pin also closes the split Linux's `acqd` would have
-# through keyring's zbus, which `-p acquisition-daemon` alone still shows
-# and no stage builds.
+# The `features` stage: the plain build's and the test build's feature
+# graphs are equal, package by package, on every target a release builds.
+# `artifacts` sees only this host's binaries, after a test run; this sees
+# every target's graph and builds nothing. Equal graphs are not equal
+# executables: `artifacts` holds those, a split caused by a profile
+# difference and a binary with no integration-test target among them. A
+# split is closed by a pin in the binary's crate, as `acquisition-mcp` and
+# `acquisition-cli` hold.
+#
+# The targets are every triple `release.yml` names, anywhere in the file
+# and in any YAML form, read as a token of a triple's shape
+# (`<arch>-<vendor>-<os>[-<env>]`, the vendor `apple`, `pc` or `unknown`),
+# so no structure is parsed and none can hide one; a file naming none
+# fails the stage. The graphs are the workspace's, as the build and the
+# test run are: a pin in one binary's crate unifies into every binary of
+# the build, so `acq`'s rustix pin also closes the split Linux's `acqd`
+# would have through keyring's zbus, which `-p acquisition-daemon` alone
+# still shows and no stage builds.
 RELEASE=.github/workflows/release.yml
 
 # The release's targets, one a line, sorted and each once.
@@ -256,7 +199,18 @@ features() {
   return "$rc"
 }
 
-# The `winclippy` stage (the header).
+# The `winclippy` stage: clippy for the Windows target on whatever host
+# runs the gate (the owner's ruling), so a lint of `cfg(windows)` code,
+# which the host's `clippy` never compiles, is seen before a push. It sees
+# lints only: no test of that code runs, and nothing links, so the
+# compilers and the archiver a build script calls for the target are
+# `tools/windows-cc-stub.sh`, which writes each output it is named as an
+# empty file. On a Windows host (`OS` is `Windows_NT` in every process
+# there, Git Bash's included) cargo calls the native MSVC tools, and could
+# not execute a shell script as a compiler. It builds into its own target
+# directory, so the executables `artifacts` hashes are never touched. A
+# toolchain installed before `rust-toolchain.toml` named the target may
+# lack it: the stage then fails, never passing as one that did not run.
 WINDOWS_TARGET=x86_64-pc-windows-msvc
 winclippy() {
   local installed stub triple stubs=()
@@ -271,11 +225,17 @@ winclippy() {
     cargo clippy --keep-going --workspace --all-targets --all-features --target "$WINDOWS_TARGET" -- -D warnings
 }
 
-# The `tree` stage (the header). A snapshot is the tree object of the
-# working tree, written through a copy of the index (`git add -A`, then
-# `git write-tree`), so the real index is never touched and `git diff`
-# names what moved; it leaves loose blobs, which `git gc` prunes. A
-# snapshot that cannot be taken fails the stage, never passes it.
+# The `tree` stage: the working tree the gate's stages leave must be the
+# one they found, tracked files and the untracked ones `.gitignore` does
+# not hide, by content, so a golden already edited and rewritten again
+# counts. A session gates its uncommitted work, so the comparison is never
+# against a clean checkout. A file a test must write belongs under its
+# scratch or an ignored path.
+#
+# A snapshot is the tree object of the working tree, written through a copy
+# of the index (`git add -A`, then `git write-tree`), so the real index is
+# never touched and `git diff` names what moved. One that cannot be taken
+# fails the stage, never passes it.
 tree_snapshot() {
   local index tree rc
   index=$(mktemp) || return 1

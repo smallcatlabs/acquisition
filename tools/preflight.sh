@@ -11,16 +11,10 @@
 # (live|mock) and `RUN_DIR` (exists); leaves `head`, `tip`, `ver` set
 # and `$RUN_DIR/provenance.json` written. A driver starts and stops its
 # daemons through `launch_daemon`, `stop_daemon` and `end_lifetime`
-# below (C218, the driver's stop), which also need `JOURNAL`. The socket is derived from the
-# world (C83) and never named here. Neither binary carries a
-# commit (C84: the identity is the shared-contract revision both are
-# compiled against and, for `acqd`, the hash of its file), so a stale
-# binary is prevented rather than detected, and the pairing of what ran
-# with what was checked out is recorded where the evidence is — both
-# executables take part in a run (acq compiles and submits the plan,
-# acqd sends), so provenance hashes both, separately named, and after the
-# run `provenance_matches_journal` holds the journal's `daemon` to the
-# acqd hash specifically (the owner's ruling; C84 names the artifact).
+# below (C218, the driver's stop), which also need `JOURNAL`. The socket
+# is derived from the world (C83) and never named here. Neither binary
+# carries a commit (C84), so provenance hashes both, separately named: acq
+# compiles and submits the plan, acqd sends.
 
 preflight() {
     # 1. No binary this run starts may spawn or replace a daemon: the only
@@ -91,17 +85,12 @@ preflight() {
 
 # provenance_matches_journal <journal file>: which daemon sent, held to
 # provenance.json (C84). A lifetime is an `open` header and the sends
-# after it up to the next header — the journal readers' model — so the
-# journal must hold at least one header, every send must carry the pid
-# of the latest header before it (a send under no header, or under
-# another daemon's header, is a daemon that never said who it was — a
-# check that read the headers alone would pass a journal with none), and
-# every header must carry the contract revision and the
-# acqd hash recorded before the run (a header naming another daemon is
-# a daemon the run did not start, made visible). A pid the OS reuses for
-# a successor is a second lifetime, not a fault. Exits 2 on any
-# problem, naming each; `tools/preflight-breakers.sh` stages every
-# refusal.
+# after it up to the next header. The journal must hold at least one,
+# every send must carry the pid of the latest header before it (a daemon
+# that never said who it was is refused), and every header must carry the
+# contract revision and the acqd hash recorded before the run. A pid the
+# OS reuses for a successor is a second lifetime, not a fault. Exits 2 on
+# any problem, naming each.
 provenance_matches_journal() {
     local journal=$1 want_contract want_daemon bad
     want_contract=$(jq -r '.contract' "$RUN_DIR/provenance.json")
@@ -232,12 +221,9 @@ refuse_queue() {
 # daemon that wrote the lines is gone. Prints the first line after byte
 # <offset> that stops the run, then its reason, and exits 1; exits 0 when
 # none does. A line passes only as the lifetime's `open` header, or as a
-# send (`method` a string) whose `status` key is present and is null (no
-# answer landed), a 2xx, or a non-2xx other than 429 whose `"block"` is
-# false. Every other line stops: a 429, a block, a non-2xx whose block
-# is absent or not the boolean false, a send with no `status`, a line
-# that is not JSON, a last line its daemon never finished, and a journal
-# that cannot be read.
+# send whose `status` is there and is null (no answer landed), a 2xx, or a
+# non-2xx other than 429 whose `"block"` is false. Every other line stops,
+# a last line its daemon never finished and an unreadable journal too.
 first_stop() {
     python3 -I - "$@" <<'PY'
 import json, sys

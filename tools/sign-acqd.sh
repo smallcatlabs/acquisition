@@ -15,25 +15,18 @@
 # (`security find-identity -v -p codesigning`: the SHA-1 is unambiguous, a
 # name substring works). Otherwise says so and exits 0: the identity is a
 # fact about the developer's machine, never the repo, and other platforms
-# have no per-app keychain ACL to satisfy. Preflight runs this right after
-# its build and before provenance.json hashes the file (C84: the daemon
-# hashes its own file at start, so client and daemon see the same signed
-# bytes); the live-run skill's build step runs it by hand. The identifier
-# is fixed here: the linker's default embeds cargo's metadata hash, which
-# changes with features or dependencies and would re-prompt. `-f` replaces
-# the ad-hoc signature; re-signing a signed file is idempotent.
+# have no per-app keychain ACL to satisfy. The identifier is fixed here:
+# the linker's default embeds cargo's metadata hash, which changes with
+# features or dependencies and would re-prompt.
 #
-# Cargo copies target/debug/acqd from its twin in target/debug/deps on EVERY
-# build, even one that compiles nothing (a copy, not a hard link — cargo
-# avoids hard-linking executables on macOS), so a signature on the copy
-# alone is gone after the next `cargo build`, a no-op among them. Signing
-# the twin does not dirty the unit, and every later
-# copy carries the signature — so the twin is signed and copied into place.
-# The twin is found by content, not name: a `-p` build and a `--workspace`
-# build are different units with different twins, and the copy matches
-# whichever built last. A build that actually re-links the daemon writes a
-# fresh ad-hoc twin, which is why this runs after the last build before a
-# run, never before it. Exits 2 on any failure — preflight stops there.
+# Cargo copies target/debug/acqd from its twin in target/debug/deps on
+# EVERY build, even one that compiles nothing, so a signature on the copy
+# alone is gone after the next. The twin is signed and copied into place,
+# which does not dirty the unit. It is found by content, not name: a `-p`
+# build and a `--workspace` build have different twins, and the copy
+# matches whichever built last. A build that re-links the daemon writes a
+# fresh ad-hoc twin, so this runs after the last build before a run. Exits
+# 2 on any failure.
 # Breakers: tools/sign-acqd-breakers.sh.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)

@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 # committer-check.sh <before> <after> — CI's report of C186 (the
-# committer on `main`, the pre-push hook's comment): a push to `main`
-# that carries a commit whose committer is Claude fails the run. The
-# plan offers no server-side rule that refuses such a push, and the
-# pre-push hook is skipped by `--no-verify` or a clone without
-# `core.hooksPath`; this check cannot refuse the push, only make it a
-# red run. The Committer workflow (`.github/workflows/committer.yml`)
-# runs it on each push to `main` with the push's `before` and `after`.
+# committer on `main`; its reason is the pre-push hook's comment): a push
+# to `main` that carries a commit whose committer is Claude fails the run
+# (`.github/workflows/committer.yml`).
 #
 # The commits read are those after `before` when the clone holds it, and
 # otherwise every commit `after` reaches (a new branch's `before` is all

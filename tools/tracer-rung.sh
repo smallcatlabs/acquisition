@@ -52,21 +52,11 @@
 #   cycle's first send and never a guess.
 # - The plan applied is the plan the ceiling was derived from, plus the
 #   quote; compiling it and quoting it send nothing.
-# - The apply exits 0 and its job is done, none of its requests failed
-#   or cancelled, each done or skipped (C231, a moot job ends skipped),
-#   each skipped one named. One sentence per cycle says the requests by
-#   state and the sends, before either is judged.
-# - Every send is accounted for (C234): the cycle's sends are its
-#   ceiling less what its skipped fetches would have sent, as the
-#   verifier's function judges them (`tracer-verify.py --cycle`, the
-#   one a saved bundle's verify.sh asks again), and one send more or
-#   fewer stops the run, judged once the cycle's daemon is gone so that
-#   nothing it sends goes unjudged, and before any later daemon starts;
-#   and the daemon's stop adds no send to the count the rails read, nor
-#   leaves a job on disk for the next daemon to resume.
-#   The daemon's count agrees with the journal; a cycle whose sends
-#   reached its ceiling ends halted on it, and one that skipped ends
-#   under it with no halt, its line naming what it skipped.
+# - The apply exits 0 and its job is done, each request done or skipped
+#   (C231, a moot job ends skipped), each skipped one named.
+# - Every send is accounted for (C234), by the daemon's rails (check_rails)
+#   and by the verifier (`tracer-verify.py --cycle`), and the daemon's stop
+#   adds none and leaves no job on disk, before any later daemon starts.
 # - An empty plan's apply runs with no daemon and contacts nothing.
 set -euo pipefail
 
@@ -186,13 +176,11 @@ save_status() { # <tag>
         stop "$1: no daemon reported on this world's socket (daemon-$1-status.json)"
 }
 
-# The rails after a lifetime's sends, as only the daemon that sent them
-# can say: the ceiling it was started under the plan's, its count of
-# sends the journal's, and the ceiling's halt in force where the sends
-# reached the ceiling and none where they are fewer (a cycle that
-# skipped ends under it). How many sends a cycle owes is the verifier's
-# function's to judge, once the daemon is gone; a journal count that merely
-# matches is no evidence the ceiling was there.
+# The rails after a lifetime's sends, as only the daemon that sent them can
+# say: its ceiling the plan's, its count of sends the journal's, and the
+# ceiling's halt in force where the sends reached the ceiling and none
+# where they are fewer. A journal count that merely matches is no evidence
+# the ceiling was there.
 check_rails() { # <what> <journal offset at its start> <ceiling>
     local st max sends halted journaled ok=1
     st=$(status_json)
@@ -216,9 +204,8 @@ check_rails() { # <what> <journal offset at its start> <ceiling>
 }
 
 # The daemon's stop adds no send: once it is gone, the sends journaled
-# since the offset are the count the rails check read (RAILS_SENT). A
-# send made after the driver last looked (another client's, while the
-# daemon drained) is said by how many were added, and fails.
+# since the offset are the count the rails check read (RAILS_SENT). One
+# made while it drained, another client's, fails.
 added_after_rails() { # <what> <journal offset at its start>
     local now
     now=$(sends_since "$2")
@@ -227,18 +214,13 @@ added_after_rails() { # <what> <journal offset at its start>
     return 1
 }
 
-# nothing_waiting <what>: with its daemon gone, the queue on disk holds
-# no open row, which may hold work the next daemon would resume: another
-# client's job, submitted while the daemon was up and unsent at its
-# stop, would go out under a ceiling planned for none of it (a row
-# recorded running is failed at restore, not replayed, and is counted
-# all the same). The read says what the departing daemon left at the
-# instant it is made, and no more: a job another client leaves in the
-# gap before the next launch (its own daemon started and stopped there)
-# is inherited by that launch and sent under its cycle's ceiling, and
-# closing that needs the run to own the world through each launch
-# (#590). The same read is refuse_queue's in tools/preflight.sh, which
-# this is to become when the preflight is next open.
+# nothing_waiting <what>: with its daemon gone, the queue on disk holds no
+# open row: another client's job, unsent at the daemon's stop, would go
+# out under the next daemon's ceiling, planned for none of it. The read
+# says what the departing daemon left at the instant it is made, and no
+# more: a job another client leaves in the gap before the next launch (its
+# own daemon started and stopped there) is inherited by that launch, and
+# closing that needs the run to own the world through each launch (#590).
 nothing_waiting() { # <what>
     local open
     open=$("$ACQ" jobs --json 2>/dev/null | jq -e 'if .running == false and has("persisted") then (.persisted.total // 0) else error("no offline answer") end' 2>/dev/null) || {
@@ -490,12 +472,10 @@ for c in $(seq 1 "$CYCLES"); do
     rm -f "$RUN_DIR/apply.fifo"
     if [ "$TTY" = 1 ]; then printf '\r\033[2K' >&2; fi
 
-    # The cycle's requests, by its jobs' states (C234, a cycle's every
-    # request accounted for): every job of the lifetime (`--all`: the
-    # default lists ten of each), read once as the apply returns, and the
-    # rows under the newest parentless apply counted by state. With no
-    # such row, or no list, there are no states to count, and no count is
-    # said: a zero would be a measurement.
+    # The cycle's requests, by its jobs' states (C234): every job of the
+    # lifetime (`--all`: the default lists ten of each), read once as the
+    # apply returns. With no apply row, or no list, no count is said: a
+    # zero would be a measurement.
     states=
     why="the job list could not be read (jobs-$tag.json)"
     if "$ACQ" jobs --all --json >"$RUN_DIR/jobs-$tag.json" 2>/dev/null; then
@@ -562,14 +542,11 @@ for c in $(seq 1 "$CYCLES"); do
     save_status "$tag"
     stop_daemon || stop "cycle $c: its lifetime stopped the run"
     # Three judgments, the daemon gone, and no row is kept and no daemon
-    # starts before each passes. Its stop added no send to what the rails
-    # read, and left no job on disk for the next daemon; and its sends
-    # over its whole lifetime are the plan's, by the verifier's function
-    # (C234). The function alone cannot tell a
-    # late send from a planned one where it moves the sum: a stash HEAD
-    # sent after every stash fetch was skipped raises what is observed
-    # and what is expected alike. The row is built once, its skipped
-    # counted from the daemon's own rows, and kept as judged.
+    # starts before each passes. The verifier's function alone cannot tell
+    # a late send from a planned one where it moves the sum: a stash HEAD
+    # sent after every stash fetch was skipped raises what is observed and
+    # what is expected alike. The row is built once, its skipped counted
+    # from the daemon's own rows, and kept as judged.
     added_after_rails "cycle $c" "$cycle_offset" || judged=stop
     nothing_waiting "cycle $c" || judged=stop
     row=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$c" "$LIFETIMES" "$logical" "$probes" "$ceiling" "$posts" "$skipped_n" "$stashes" "$quote")
