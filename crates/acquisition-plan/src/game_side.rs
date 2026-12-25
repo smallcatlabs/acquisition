@@ -90,16 +90,6 @@ pub enum Source {
     TabName,
 }
 
-impl Source {
-    /// The word a result is labelled with.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Source::Note => "note",
-            Source::TabName => "tab_name",
-        }
-    }
-}
-
 /// What a note or a tab name says about a price: C69's four outcomes,
 /// the price split by its prefix.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,20 +145,9 @@ const EXACT: &str = "~price";
 const NEGOTIABLE: &str = "~b/o";
 const SKIP: &str = "~skip";
 
-/// A price text read as far as its amount: the prefix, whether it is
-/// negotiable, the amount as written and as read, and what follows it.
-struct Head<'a> {
-    prefix: &'a str,
-    negotiable: bool,
-    amount_text: &'a str,
-    amount: Amount,
-    after_amount: &'a str,
-}
-
-/// The grammar up to the amount: a [`Head`], or the outcome a text has
-/// before it reaches one — not a price note, `skip`, or invalid naming
-/// why.
-fn head(source: Source, text: &str) -> Result<Head<'_>, GamePrice> {
+/// The grammar: a price and whether it is negotiable, or the outcome of a
+/// text that names none — not a price note, `skip`, or invalid naming why.
+fn parse(source: Source, text: &str, table: &CurrencyTable) -> Result<(bool, Price), GamePrice> {
     let text = text.trim_end();
     if !text.starts_with('~') {
         return Err(GamePrice::None);
@@ -215,42 +194,10 @@ fn head(source: Source, text: &str) -> Result<Head<'_>, GamePrice> {
             "the amount is empty — what the dialog leaves after an invalid entry".into(),
         );
     }
-    match amount_text.parse::<Amount>() {
-        Ok(amount) => Ok(Head {
-            prefix,
-            negotiable,
-            amount_text,
-            amount,
-            after_amount,
-        }),
-        Err(e) => invalid(e.to_string()),
-    }
-}
-
-/// A tab name's lot ratio as a price, where its word is one the currency
-/// table reads (T11): the one reason [`read`] calls a tab name invalid
-/// for its amount's shape, told apart by type where [`GamePrice::Invalid`]
-/// carries it as words. None for any other name, a ratio whose word the
-/// table does not read among them: that is a price that does not read.
-pub fn tab_name_ratio(text: &str, table: &CurrencyTable) -> Option<Price> {
-    let head = head(Source::TabName, text).ok()?;
-    if !matches!(head.amount, Amount::Ratio { .. }) {
-        return None;
-    }
-    worded(head, table).ok().map(|(_, price)| price)
-}
-
-/// A head's price: its word resolved by the currency table, with whether
-/// it is negotiable; or invalid, naming why.
-fn worded(head: Head<'_>, table: &CurrencyTable) -> Result<(bool, Price), GamePrice> {
-    let invalid = |why: String| Err(GamePrice::Invalid { why });
-    let Head {
-        prefix,
-        negotiable,
-        amount_text,
-        amount,
-        after_amount,
-    } = head;
+    let amount = match amount_text.parse::<Amount>() {
+        Ok(amount) => amount,
+        Err(e) => return invalid(e.to_string()),
+    };
     // The suffix after the word is tolerated, not read, under both
     // sources (module doc); the word is what stands before the first
     // whitespace.
@@ -275,28 +222,35 @@ fn worded(head: Head<'_>, table: &CurrencyTable) -> Result<(bool, Price), GamePr
     ))
 }
 
+/// A tab name's lot ratio as a price, where its word is one the currency
+/// table reads (T11): the one reason [`read`] calls a tab name invalid
+/// for its amount's shape, told apart by type where [`GamePrice::Invalid`]
+/// carries it as words. None for any other name, a ratio whose word the
+/// table does not read among them: that is a price that does not read.
+pub fn tab_name_ratio(text: &str, table: &CurrencyTable) -> Option<Price> {
+    let (_, price) = parse(Source::TabName, text, table).ok()?;
+    matches!(price.amount, Amount::Ratio { .. }).then_some(price)
+}
+
 /// Read one note or tab name. Pure: the text, its source and the shipped
 /// currency table in; one [`GamePrice`] out. Never fails — a text this
 /// cannot read is an outcome, not an error.
 pub fn read(source: Source, text: &str, table: &CurrencyTable) -> GamePrice {
-    let head = match head(source, text) {
-        Ok(head) => head,
-        Err(outcome) => return outcome,
-    };
-    // a ratio in a tab's name is read for its word first, so a word that
-    // does not read is said as for any price; one that reads is said to
-    // be no price a tab's name takes. What the site lists is the site
-    // rule's to say (`crate::site`), never the parser's.
-    let ratio_in_tab_name = (source == Source::TabName
-        && matches!(head.amount, Amount::Ratio { .. }))
-    .then_some(head.amount_text);
-    match (worded(head, table), ratio_in_tab_name) {
-        (Err(outcome), _) => outcome,
-        (Ok(_), Some(ratio)) => GamePrice::Invalid {
-            why: format!("a tab's name takes no ratio ({ratio})"),
-        },
-        (Ok((true, price)), None) => GamePrice::Negotiable(price),
-        (Ok((false, price)), None) => GamePrice::Exact(price),
+    match parse(source, text, table) {
+        Err(outcome) => outcome,
+        // a ratio in a tab's name is read for its word first, so a word that
+        // does not read is said as for any price; one that reads is said to
+        // be no price a tab's name takes. What the site lists is the site
+        // rule's to say (`crate::site`), never the parser's.
+        Ok((_, price))
+            if source == Source::TabName && matches!(price.amount, Amount::Ratio { .. }) =>
+        {
+            GamePrice::Invalid {
+                why: format!("a tab's name takes no ratio ({})", price.amount),
+            }
+        }
+        Ok((true, price)) => GamePrice::Negotiable(price),
+        Ok((false, price)) => GamePrice::Exact(price),
     }
 }
 

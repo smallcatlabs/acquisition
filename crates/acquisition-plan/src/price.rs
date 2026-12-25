@@ -311,10 +311,14 @@ impl fmt::Display for AmountError {
 
 impl std::error::Error for AmountError {}
 
-/// A positive integer with no leading zero, within `u64`.
-fn positive_integer(s: &str) -> Result<u64, &'static str> {
+/// What a text that is no ratio must be.
+const DECIMAL: &str = "a decimal is digits, optionally `.` and one to four digits";
+
+/// A positive integer with no leading zero, within `u64`; `shape` is what
+/// a malformed one is refused with.
+fn positive_integer(s: &str, shape: &'static str) -> Result<u64, &'static str> {
     if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) || s.starts_with('0') {
-        return Err("a positive integer has digits only and no leading zero");
+        return Err(shape);
     }
     s.parse().map_err(|_| "too large")
 }
@@ -333,11 +337,8 @@ impl FromStr for Amount {
             why,
         };
         if let Some((wanted, lot)) = text.split_once('/') {
-            let part = |s: &str| match positive_integer(s) {
-                Ok(n) => Ok(n),
-                Err("too large") => Err(err("too large")),
-                Err(_) => Err(err("`wanted/lot` needs two positive integers")),
-            };
+            let part =
+                |s| positive_integer(s, "`wanted/lot` needs two positive integers").map_err(err);
             return Ok(Amount::Ratio {
                 wanted: part(wanted)?,
                 lot: part(lot)?,
@@ -351,30 +352,16 @@ impl FromStr for Amount {
             return Err(err("at most four fractional digits (refused, not rounded)"));
         }
         if !fraction.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(err(
-                "a decimal is digits, optionally `.` and one to four digits",
-            ));
+            return Err(err(DECIMAL));
         }
-        let units: u64 = if whole == "0" {
-            0
-        } else {
-            match positive_integer(whole) {
-                Ok(n) => n,
-                Err("too large") => return Err(err("too large")),
-                Err(_) => {
-                    return Err(err(
-                        "a decimal is digits, optionally `.` and one to four digits",
-                    ));
-                }
-            }
+        let units = match whole {
+            "0" => 0,
+            _ => positive_integer(whole, DECIMAL).map_err(err)?,
         };
-        // The fraction, right-padded to four places: `5` → 5000, `1234` → 1234.
-        let fraction_part: u64 = if fraction.is_empty() {
-            0
-        } else {
-            let digits = fraction.parse::<u64>().map_err(|_| err("not a decimal"))?;
-            digits * 10u64.pow(4 - fraction.len() as u32)
-        };
+        // right-padded to four places: `5` → 5000, none → 0
+        let fraction_part: u64 = format!("{fraction:0<4}")
+            .parse()
+            .map_err(|_| err(DECIMAL))?;
         let ten_thousandths = units
             .checked_mul(10_000)
             .and_then(|t| t.checked_add(fraction_part))
@@ -539,61 +526,46 @@ impl IntentValue for Buyout {
                 wire.version
             ));
         }
-        let carries_price = match wire.kind.as_str() {
-            "exact" | "negotiable" => true,
-            "no_price" | "skip" => false,
-            other => {
-                return Err(format!(
-                    "type {other:?} is not one of exact, negotiable, no_price, skip"
-                ));
+        let price = || {
+            let amount = wire
+                .amount
+                .as_deref()
+                .ok_or_else(|| format!("type {:?} needs an amount", wire.kind))?
+                .parse::<Amount>()
+                .map_err(|e| e.to_string())?;
+            let word = wire
+                .currency
+                .as_deref()
+                .ok_or_else(|| format!("type {:?} needs a currency", wire.kind))?;
+            let table = currency::table().map_err(|e| e.to_string())?;
+            match table.resolve(word) {
+                Some(row) if row.tag == word => Ok(Price {
+                    amount,
+                    currency: row.tag.clone(),
+                }),
+                Some(row) => Err(format!(
+                    "currency {word:?} is not a tag; it resolves to tag {:?} (currency table v{}) — a price row names the tag",
+                    row.tag,
+                    table.version()
+                )),
+                None => Err(format!(
+                    "currency {word:?} is not in currency table v{}",
+                    table.version()
+                )),
             }
         };
-        if !carries_price {
-            if wire.amount.is_some() || wire.currency.is_some() {
-                return Err(format!(
-                    "type {:?} carries no amount and no currency",
-                    wire.kind
-                ));
-            }
-            return Ok(match wire.kind.as_str() {
-                "no_price" => Buyout::NoPrice,
-                _ => Buyout::Skip,
-            });
+        match wire.kind.as_str() {
+            "exact" => Ok(Buyout::Exact(price()?)),
+            "negotiable" => Ok(Buyout::Negotiable(price()?)),
+            "no_price" | "skip" if wire.amount.is_some() || wire.currency.is_some() => Err(
+                format!("type {:?} carries no amount and no currency", wire.kind),
+            ),
+            "no_price" => Ok(Buyout::NoPrice),
+            "skip" => Ok(Buyout::Skip),
+            other => Err(format!(
+                "type {other:?} is not one of exact, negotiable, no_price, skip"
+            )),
         }
-        let amount = wire
-            .amount
-            .as_deref()
-            .ok_or_else(|| format!("type {:?} needs an amount", wire.kind))?
-            .parse::<Amount>()
-            .map_err(|e| e.to_string())?;
-        let word = wire
-            .currency
-            .as_deref()
-            .ok_or_else(|| format!("type {:?} needs a currency", wire.kind))?;
-        let table = currency::table().map_err(|e| e.to_string())?;
-        let currency = match table.by_tag(word) {
-            Some(row) => row.tag.clone(),
-            None => match table.resolve(word) {
-                Some(row) => {
-                    return Err(format!(
-                        "currency {word:?} is not a tag; it resolves to tag {:?} (currency table v{}) — a price row names the tag",
-                        row.tag,
-                        table.version()
-                    ));
-                }
-                None => {
-                    return Err(format!(
-                        "currency {word:?} is not in currency table v{}",
-                        table.version()
-                    ));
-                }
-            },
-        };
-        let price = Price { amount, currency };
-        Ok(match wire.kind.as_str() {
-            "exact" => Buyout::Exact(price),
-            _ => Buyout::Negotiable(price),
-        })
     }
 
     /// The writer's rule (C67): a new price never names a retired tag,
