@@ -23,7 +23,7 @@ acquisition-plan = { path = "../acquisition-plan" }
 # a test changes a row behind the store's back, which no recorded
 # response moves the store for (C48: a crate's tests may link it), its
 # features already unified (C84)
-rusqlite = "0.43"
+rusqlite = "0.44"
 tempfile.workspace = true
 
 [[test]]

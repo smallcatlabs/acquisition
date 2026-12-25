@@ -40,7 +40,7 @@ acquisition-plan = { path = "../acquisition-plan" }
 # A test moves a table of the facts away, as another build of `acq` may,
 # to read what a window meets when its store cannot be read; the store's
 # own rusqlite, its features already unified (C84)
-rusqlite = "0.43"
+rusqlite = "0.44"
 
 [[test]]
 name = "main"
