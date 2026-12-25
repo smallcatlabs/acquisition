@@ -8,6 +8,7 @@
 
 use crate::printed::Printed as _;
 
+use acquisition_protocol::realm::Realm;
 use acquisition_verbs::Fault;
 use serde_json::json;
 
@@ -315,16 +316,6 @@ impl Terminal {
     }
 }
 
-/// `acq policy show` as `account`: what lists a policy's leagues past the
-/// ten a refusal or a receipt names (C53).
-pub(crate) fn policy_show_words(account: &str) -> Vec<String> {
-    [
-        vec!["acq".to_string(), "policy".into(), "show".into()],
-        option_words("--account", account),
-    ]
-    .concat()
-}
-
 /// A scope option and its value as the words of a printed command: two
 /// words, or one, `--league=-L`, where the value starts with `-`, which
 /// the parser would otherwise read as an option of its own. Quoted after,
@@ -355,12 +346,41 @@ fn fetch_words(kind: &str, params: &serde_json::Value) -> Option<(&'static str, 
     Some((verb, options))
 }
 
-/// C42: `--max-requests N` where a next step carries a budget, nothing
-/// where it carries none.
-fn budget_words(max_requests: Option<std::num::NonZeroU64>) -> Vec<String> {
-    max_requests
-        .map(|n| option_words("--max-requests", &n.to_string()))
-        .unwrap_or_default()
+/// A printed command as it is built, word by word.
+struct Line(Vec<String>);
+
+/// `acq` and the words after it.
+fn acq(words: &[&str]) -> Line {
+    Line(vec!["acq".to_string()]).words(words)
+}
+
+impl Line {
+    fn words(mut self, words: &[impl AsRef<str>]) -> Line {
+        self.0.extend(words.iter().map(|w| w.as_ref().to_string()));
+        self
+    }
+
+    fn flag(self, name: &str, given: bool) -> Line {
+        if given { self.words(&[name]) } else { self }
+    }
+
+    /// An option and its value, spelled by [`option_words`].
+    fn option(self, name: &str, value: impl ToString) -> Line {
+        self.words(&option_words(name, &value.to_string()))
+    }
+
+    fn given(self, name: &str, value: Option<impl ToString>) -> Line {
+        match value {
+            Some(value) => self.option(name, value),
+            None => self,
+        }
+    }
+
+    fn scope(self, account: &str, realm: Realm, league: &str) -> Line {
+        self.option("--account", account)
+            .option("--realm", realm)
+            .option("--league", league)
+    }
 }
 
 /// A command line as this terminal prints it: each word quoted for the
@@ -411,73 +431,50 @@ impl acquisition_verbs::refusal::Surface for Terminal {
     /// a way this surface sends as a request object, or not at all.
     fn argv(&self, way: &acquisition_verbs::refusal::Way) -> Option<Vec<String>> {
         use acquisition_verbs::refusal::Way;
-        let words = |line: &[&str]| line.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        let scope = |account: &str, realm: &acquisition_protocol::realm::Realm, league: &str| {
-            [
-                option_words("--account", account),
-                option_words("--realm", realm.as_str()),
-                option_words("--league", league),
-            ]
-            .concat()
-        };
-        let every = |expand: bool| words(if expand { &["--expand"] } else { &[] });
-        Some(match way {
+        let line = match way {
             Way::Again {
                 account,
                 realm,
                 league,
-            } => match &self.repeat {
-                Repeat::Line(line) => {
-                    let filled = [
-                        ("--realm", realm.map(|r| r.as_str().to_string())),
-                        ("--league", league.clone()),
-                    ];
-                    // one the command names is the same value: a way fills
-                    // what was unnamed and changes nothing named
-                    let filled = filled.into_iter().filter_map(|(name, value)| {
-                        let given = format!("{name}=");
-                        let value = value?;
-                        (!line.options.iter().any(|w| w.starts_with(&given)))
-                            .then(|| option_words(name, &value))
-                    });
-                    [
-                        words(&["acq"]),
-                        option_words("--account", account),
-                        line.options.clone(),
-                        filled.flatten().collect(),
-                        line.positionals.clone(),
-                    ]
-                    .concat()
-                }
-                Repeat::Request(_) | Repeat::None => return None,
-            },
-            Way::Whole { account } => match &self.repeat {
-                Repeat::Line(line) => [
-                    words(&["acq"]),
-                    account
-                        .as_deref()
-                        .map(|a| option_words("--account", a))
-                        .unwrap_or_default(),
-                    line.options.clone(),
-                    words(&[line.every]),
-                    line.positionals.clone(),
-                ]
-                .concat(),
-                Repeat::Request(_) | Repeat::None => return None,
-            },
+            } => {
+                let Repeat::Line(line) = &self.repeat else {
+                    return None;
+                };
+                // one the command names is the same value: a way fills
+                // what was unnamed and changes nothing named
+                let unnamed = |name: &str| {
+                    let given = format!("{name}=");
+                    !line.options.iter().any(|w| w.starts_with(&given))
+                };
+                acq(&[])
+                    .option("--account", account)
+                    .words(&line.options)
+                    .given("--realm", realm.filter(|_| unnamed("--realm")))
+                    .given("--league", league.as_ref().filter(|_| unnamed("--league")))
+                    .words(&line.positionals)
+            }
+            Way::Whole { account } => {
+                let Repeat::Line(line) = &self.repeat else {
+                    return None;
+                };
+                acq(&[])
+                    .given("--account", account.as_ref())
+                    .words(&line.options)
+                    .words(&[line.every])
+                    .words(&line.positionals)
+            }
             Way::Search(_) => return None,
             // the index bare; each name a value of its own, `=` joined so
             // none is read as a flag and a pattern's commas stay its own
-            Way::Describe { names } if names.is_empty() => words(&["acq", "search", "--describe"]),
-            Way::Describe { names } => words(&["acq", "search"])
-                .into_iter()
-                .chain(names.iter().map(|name| format!("--describe={name}")))
-                .collect(),
+            Way::Describe { names } if names.is_empty() => acq(&["search", "--describe"]),
+            Way::Describe { names } => names.iter().fold(acq(&["search"]), |line, name| {
+                line.words(&[format!("--describe={name}")])
+            }),
             Way::Tabs {
                 account,
                 realm,
                 league,
-            } => [words(&["acq", "tabs"]), scope(account, realm, league)].concat(),
+            } => acq(&["tabs"]).scope(account, *realm, league),
             // C42: a budget is given where a plan is compiled, beside the
             // mode that compiles it
             Way::RefreshPlan {
@@ -485,21 +482,14 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 realm,
                 league,
                 max_requests,
-            } => [
-                words(&["acq", "refresh", "--plan"]),
-                budget_words(*max_requests),
-                scope(account, realm, league),
-            ]
-            .concat(),
+            } => acq(&["refresh", "--plan"])
+                .given("--max-requests", *max_requests)
+                .scope(account, *realm, league),
             Way::RefreshAll {
                 account,
                 realm,
                 league,
-            } => [
-                words(&["acq", "refresh", "--all"]),
-                scope(account, realm, league),
-            ]
-            .concat(),
+            } => acq(&["refresh", "--all"]).scope(account, *realm, league),
             // a reviewed file's scope is the plan's own, named all the
             // same: the apply refuses a flag the plan does not match
             Way::RefreshApply {
@@ -508,65 +498,46 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 league,
                 plan,
                 max_requests,
-            } => [
-                words(&[
-                    "acq",
-                    "refresh",
-                    &match plan {
-                        Some(path) => format!("--apply={path}"),
-                        None => "--apply".to_string(),
-                    },
-                ]),
-                budget_words(*max_requests),
-                scope(account, realm, league),
-            ]
-            .concat(),
+            } => acq(&["refresh"])
+                .words(&[match plan {
+                    Some(path) => format!("--apply={path}"),
+                    None => "--apply".to_string(),
+                }])
+                .given("--max-requests", *max_requests)
+                .scope(account, *realm, league),
             Way::PriceShow {
                 target,
                 account,
                 realm,
                 league,
-            } => [
-                words(&["acq", "price", "show", target]),
-                option_words("--account", account),
-                realm
-                    .map(|r| option_words("--realm", r.as_str()))
-                    .unwrap_or_default(),
-                league
-                    .as_deref()
-                    .map(|l| option_words("--league", l))
-                    .unwrap_or_default(),
-            ]
-            .concat(),
+            } => acq(&["price", "show", target])
+                .option("--account", account)
+                .given("--realm", *realm)
+                .given("--league", league.as_ref()),
             Way::PriceStatus {
                 account,
                 realm,
                 league,
                 expand,
-            } => [
-                words(&["acq", "price", "status"]),
-                every(*expand),
-                scope(account, realm, league),
-            ]
-            .concat(),
+            } => acq(&["price", "status"])
+                .flag("--expand", *expand)
+                .scope(account, *realm, league),
             Way::PriceList {
                 account,
                 realm,
                 league,
                 only,
                 expand,
-            } => [
-                words(&["acq", "price", "list"]),
-                scope(account, realm, league),
-                only.as_ref()
-                    .map(|only| {
-                        let (word, value) = only.word();
-                        option_words(&format!("--{}", word.replace('_', "-")), value)
-                    })
-                    .unwrap_or_default(),
-                every(*expand),
-            ]
-            .concat(),
+            } => {
+                let line = acq(&["price", "list"]).scope(account, *realm, league);
+                match only.as_ref().map(|only| only.word()) {
+                    Some((word, value)) => {
+                        line.option(&format!("--{}", word.replace('_', "-")), value)
+                    }
+                    None => line,
+                }
+                .flag("--expand", *expand)
+            }
             // a receipt's undo, as its text receipt prints it: the price
             // words after the target, the revision last
             Way::PriceSet {
@@ -576,132 +547,85 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 amount,
                 currency,
                 if_revision,
-            } => {
-                let mut line = [
-                    words(&["acq", "price", "set"]),
-                    option_words("--account", account),
-                    words(&[target, kind]),
-                ]
-                .concat();
-                line.extend([amount, currency].into_iter().flatten().cloned());
+            } => acq(&["price", "set"])
+                .option("--account", account)
+                .words(&[target, kind])
+                .words(amount.as_slice())
+                .words(currency.as_slice())
                 // a create is 0 here, since naming none at a terminal
                 // replaces whatever stands
-                line.extend(words(&[
-                    "--if-revision",
-                    &if_revision.unwrap_or(0).to_string(),
-                ]));
-                line
-            }
+                .option("--if-revision", if_revision.unwrap_or(0)),
             Way::PriceClear {
                 target,
                 account,
                 if_revision,
-            } => [
-                words(&["acq", "price", "clear"]),
-                option_words("--account", account),
-                words(&[target, "--if-revision", &if_revision.to_string()]),
-            ]
-            .concat(),
+            } => acq(&["price", "clear"])
+                .option("--account", account)
+                .words(&[target])
+                .option("--if-revision", if_revision),
             Way::PolicySet {
                 account,
                 value,
                 if_revision,
                 replace,
-            } => [
-                words(&["acq", "policy", "set"]),
-                option_words("--account", account),
-                words(if *replace { &["--replace"][..] } else { &[] }),
-                words(&[
-                    "--if-revision",
-                    &if_revision.to_string(),
-                    &value.to_string(),
-                ]),
-            ]
-            .concat(),
+            } => acq(&["policy", "set"])
+                .option("--account", account)
+                .flag("--replace", *replace)
+                .option("--if-revision", if_revision)
+                .words(&[value.to_string()]),
             Way::PolicyKeep {
                 account,
                 realm,
                 league,
                 if_revision,
-            } => [
-                words(&["acq", "policy", "keep"]),
-                scope(account, realm, league),
-                words(&["--if-revision", &if_revision.to_string()]),
-            ]
-            .concat(),
+            } => acq(&["policy", "keep"])
+                .scope(account, *realm, league)
+                .option("--if-revision", if_revision),
             Way::PolicyClear {
                 account,
                 if_revision,
-            } => [
-                words(&["acq", "policy", "clear"]),
-                option_words("--account", account),
-                words(&["--if-revision", &if_revision.to_string()]),
-            ]
-            .concat(),
-            // a job the terminal has a verb for is that verb
+            } => acq(&["policy", "clear"])
+                .option("--account", account)
+                .option("--if-revision", if_revision),
             Way::Submit {
                 account,
                 kind,
                 params,
-            } if fetch_words(kind, params).is_some() => {
-                let (verb, options) = fetch_words(kind, params)?;
-                [
-                    words(&["acq", verb]),
-                    account
-                        .as_deref()
-                        .map(|a| option_words("--account", a))
-                        .unwrap_or_default(),
-                    options,
-                ]
-                .concat()
+            } => match fetch_words(kind, params) {
+                // a job the terminal has a verb for is that verb
+                Some((verb, options)) => acq(&[verb])
+                    .given("--account", account.as_ref())
+                    .words(&options),
+                // any other, a failed job's way on (C165), is the job as
+                // `acq submit` takes it, its params whole
+                None => acq(&[]).given("--account", account.as_ref()).words(&[
+                    "submit",
+                    kind,
+                    "--params",
+                    &params.to_string(),
+                ]),
+            },
+            Way::Result { id, wait } => {
+                let how = if *wait { "--wait" } else { "--json" };
+                acq(&["result", &id.to_string(), how])
             }
-            // any other, a failed job's way on (C165), is the job as
-            // `acq submit` takes it, its params whole
-            Way::Submit {
-                account,
-                kind,
-                params,
-            } => [
-                words(&["acq"]),
-                account
-                    .as_deref()
-                    .map(|a| option_words("--account", a))
-                    .unwrap_or_default(),
-                words(&["submit", kind, "--params", &params.to_string()]),
-            ]
-            .concat(),
-            Way::Result { id, wait: false } => words(&["acq", "result", &id.to_string(), "--json"]),
-            Way::Result { id, wait: true } => words(&["acq", "result", &id.to_string(), "--wait"]),
-            Way::Job { id } => words(&["acq", "status", &id.to_string()]),
+            Way::Job { id } => acq(&["status", &id.to_string()]),
             // `--` before a directory whose name opens with a hyphen, so it
             // runs as printed for every directory the verb took
-            Way::StoreRestore { account, dir } => [
-                words(&["acq", "store", "restore"]),
-                option_words("--account", account),
-                match dir.starts_with('-') {
-                    true => words(&["--", dir]),
-                    false => words(&[dir]),
-                },
-            ]
-            .concat(),
-            Way::Jobs => words(&["acq", "jobs"]),
-            Way::Daemon => words(&["acq", "daemon", "status"]),
+            Way::StoreRestore { account, dir } => acq(&["store", "restore"])
+                .option("--account", account)
+                .flag("--", dir.starts_with('-'))
+                .words(&[dir]),
+            Way::Jobs => acq(&["jobs"]),
+            Way::Daemon => acq(&["daemon", "status"]),
             Way::Characters {
                 account,
                 realm,
                 league,
-            } => [
-                words(&["acq", "store", "characters"]),
-                option_words("--account", account),
-                realm
-                    .map(|r| option_words("--realm", r.as_str()))
-                    .unwrap_or_default(),
-                league
-                    .as_deref()
-                    .map(|l| option_words("--league", l))
-                    .unwrap_or_default(),
-            ]
-            .concat(),
+            } => acq(&["store", "characters"])
+                .option("--account", account)
+                .given("--realm", *realm)
+                .given("--league", league.as_ref()),
             // the hours as the request held them, shortest round-trip,
             // never their display rounding, which could read another window
             Way::Events {
@@ -710,58 +634,31 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 limit,
                 summary,
                 expand,
-            } => [
-                words(&["acq", "store", "events"]),
-                option_words("--account", account),
-                hours
-                    .map(|h| option_words("--hours", &h.to_string()))
-                    .unwrap_or_default(),
-                limit
-                    .map(|n| option_words("--limit", &n.to_string()))
-                    .unwrap_or_default(),
-                words(if *summary { &["--summary"][..] } else { &[] }),
-                every(*expand),
-            ]
-            .concat(),
-            Way::Accounts => words(&["acq", "accounts"]),
-            Way::PolicyShow { account, expand } => {
-                let mut line = policy_show_words(account);
-                line.extend(expand.then(|| "--expand".to_string()));
-                line
+            } => acq(&["store", "events"])
+                .option("--account", account)
+                .given("--hours", *hours)
+                .given("--limit", *limit)
+                .flag("--summary", *summary)
+                .flag("--expand", *expand),
+            Way::Accounts => acq(&["accounts"]),
+            Way::PolicyShow { account, expand } => acq(&["policy", "show"])
+                .option("--account", account)
+                .flag("--expand", *expand),
+            Way::Currencies => acq(&["reference", "currency"]),
+            Way::RefusedBodies { account, limit } => acq(&["store", "refused"])
+                .option("--account", account)
+                .given("--limit", *limit),
+            Way::SavedSearches { expand } => acq(&["saved", "list"]).flag("--expand", *expand),
+            Way::SavedSearchShow { id } => acq(&["saved", "show", id]),
+            Way::SavedSearchRun { id, account } => acq(&[])
+                .given("--account", account.as_ref())
+                .words(&["search", "--saved", id]),
+            Way::SavedSearchSet(set) => return Some(saved_cmd::set_words(set)),
+            Way::SavedSearchClear { id, if_revision } => {
+                acq(&["saved", "clear", id]).option("--if-revision", if_revision)
             }
-            Way::Currencies => words(&["acq", "reference", "currency"]),
-            Way::RefusedBodies { account, limit } => [
-                words(&["acq", "store", "refused"]),
-                option_words("--account", account),
-                limit
-                    .map(|n| option_words("--limit", &n.to_string()))
-                    .unwrap_or_default(),
-            ]
-            .concat(),
-            Way::SavedSearches { expand } => match expand {
-                true => words(&["acq", "saved", "list", "--expand"]),
-                false => words(&["acq", "saved", "list"]),
-            },
-            Way::SavedSearchShow { id } => words(&["acq", "saved", "show", id]),
-            Way::SavedSearchRun { id, account } => [
-                words(&["acq"]),
-                account
-                    .as_deref()
-                    .map(|a| option_words("--account", a))
-                    .unwrap_or_default(),
-                words(&["search", "--saved", id]),
-            ]
-            .concat(),
-            Way::SavedSearchSet(set) => saved_cmd::set_words(set),
-            Way::SavedSearchClear { id, if_revision } => words(&[
-                "acq",
-                "saved",
-                "clear",
-                id,
-                "--if-revision",
-                &if_revision.to_string(),
-            ]),
-        })
+        };
+        Some(line.0)
     }
 
     fn reading(&self, offered: &acquisition_search::error::Offered) -> String {
