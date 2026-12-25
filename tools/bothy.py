@@ -10,13 +10,13 @@
 
 The registry is the root file, `AGENTS.md` (the one file every session
 loads), and `decisions/<area>.md`, one file per area: its rulings, then
-"Not doing", then "Retired". From the root this script reads "What Acquisition is"
-(the orientation), "Invariants" (numbered items, each to the next),
-"Cross-cutting rulings" (the entries every area must know) and
-"Principles": three bullets, each ending with the `P<n>` ids it folds,
-so a citation of P3 resolves to the bullet that carries it. The areas
-are the files under `decisions/`; there is no index to keep. This
-script reads that grammar and never writes.
+"Not doing", then "Retired". From the root this script reads
+"Invariants" (numbered items, each to the next), "Cross-cutting rulings"
+(the entries every area must know) and "Principles": three bullets, each
+ending with the `P<n>` ids it folds, so a citation of P3 resolves to the
+bullet that carries it. The areas are the files under `decisions/`;
+there is no index to keep. This script reads that grammar and never
+writes.
 
 The entry rule. An entry is one bullet,
 `- **C<n> — title.** ruling. *Why:* one sentence. *Pinned:* the test or check that holds it.`
@@ -189,14 +189,11 @@ class Registry:
         self.retired = {}     # id -> the retired line, a dict
         self.principles = {}  # P<n> -> the bullet that carries it
         self.invariants = []  # (n, text: the item's lines, the line it starts on)
-        self.areas = {}       # area -> {file, title, intro, sections: [(heading, line)], park_heading}
-        self.orientation = ""
-        self.cross_heading = ""
+        self.areas = {}       # area -> {file, title, intro, park_heading, park_intro}
         self._read_root()
         for name in sorted(os.listdir(self.path("decisions"))) if os.path.isdir(self.path("decisions")) else []:
             if name.endswith(".md"):
                 self._read_area(name[:-3])
-        self.code = None
         self.searched = None  # every file under SEARCHED, walked once
         self._text = {}       # a file's text, read once
 
@@ -227,16 +224,9 @@ class Registry:
             self.fail("missing", rel, 0, f"no {ROOT}: the registry starts there")
             return
         section = ""
-        orient = []
         for n, line in enumerate(self._lines(rel), 1):
             if line.startswith("## "):
                 section = line[3:]
-                if section.startswith("Cross-cutting"):
-                    self.cross_heading = line
-                continue
-            if section.startswith("What Acquisition is"):
-                if line.strip():
-                    orient.append(line)
                 continue
             if section.startswith("Invariants"):
                 if INV_RE.match(line):
@@ -257,12 +247,11 @@ class Registry:
                         self.principles[pid] = line[2:]
                 continue
             self._entry(rel, "cross-cutting", n, line, section, False)
-        self.orientation = "\n".join(orient)
 
     def _read_area(self, area):
         rel = f"decisions/{area}.md"
         lines = self._lines(rel)
-        meta = {"file": rel, "title": "", "intro": "", "sections": [], "park_heading": "", "park_intro": ""}
+        meta = {"file": rel, "title": "", "intro": "", "park_heading": "", "park_intro": ""}
         self.areas[area] = meta
         section = ""
         in_parked = in_retired = False
@@ -276,8 +265,6 @@ class Registry:
                 in_retired = section == RETIRED   # as docs-check reads it: the heading exactly
                 if in_parked:
                     meta["park_heading"] = line
-                elif not in_retired:
-                    meta["sections"].append((line, n))
                 continue
             if not section and line.strip() and not meta["intro"]:
                 meta["intro"] = line
@@ -346,45 +333,24 @@ class Registry:
     # ---- the code --------------------------------------------------------
     def read_code(self):
         """Where each id is named in the code and tools, and which module docs
-        name which area. Walks `crates/` (not target) and `tools/`."""
-        if self.code is not None:
-            return self.code
+        name which area, over `crates/` (not target) and `tools/`."""
         held = defaultdict(list)      # id -> [(file, line)]
         moddoc = defaultdict(list)    # area -> [file]
-        files = []                    # every file under crates/ and tools/
-        for top in ("crates", "tools"):
-            for dirpath, dirs, names in os.walk(self.path(top)):
-                dirs[:] = [d for d in dirs if d not in ("target", "__pycache__")]
-                for name in names:
-                    full = os.path.join(dirpath, name)
-                    rel = self.rel(full)
-                    files.append(rel)
-                    if not name.endswith(CODE_EXT):
-                        continue
-                    try:
-                        with open(full, encoding="utf-8", errors="replace") as fh:
-                            for n, line in enumerate(fh, 1):
-                                for cid in re.findall(r"\bC\d+\b", line):
-                                    held[cid].append((rel, n))
-                                if n <= 200 and name.endswith(".rs"):
-                                    for area in MODDOC_AREA.findall(line):
-                                        if rel not in moddoc[area]:
-                                            moddoc[area].append(rel)
-                    except OSError:
-                        pass
-        self.code = {"held": held, "moddoc": moddoc, "files": files,
-                     "by_base": defaultdict(list)}
-        for rel in files:
-            self.code["by_base"][os.path.basename(rel)].append(rel)
-        return self.code
+        for full in self._under(self.path("crates")) + self._under(self.path("tools")):
+            if not full.endswith(CODE_EXT):
+                continue
+            rel = self.rel(full)
+            for n, line in enumerate(self.text(full).split("\n"), 1):
+                for cid in re.findall(r"\bC\d+\b", line):
+                    held[cid].append((rel, n))
+            if full.endswith(".rs"):
+                for area in self.doc_areas(full):
+                    moddoc[area].append(rel)
+        return {"held": held, "moddoc": moddoc}
 
-    def git_root(self):
-        d = self.root
-        while d != os.path.dirname(d):
-            if os.path.exists(os.path.join(d, ".git")):
-                return d
-            d = os.path.dirname(d)
-        return self.root
+    def doc_areas(self, full):
+        """The areas a file's module doc names, near its top."""
+        return list(dict.fromkeys(MODDOC_AREA.findall("\n".join(self.text(full).split("\n")[:200]))))
 
     def is_path(self, tok):
         """Whether a backticked token is a path this check should resolve."""
@@ -392,16 +358,7 @@ class Registry:
             return False
         tok = tok.split("#")[0].split(":")[0]
         first, last = tok.split("/")[0], tok.rsplit("/", 1)[-1]
-        return bool(PATH_EXT.search(last)) or os.path.isdir(self.path(first)) or os.path.isdir(os.path.join(self.git_root(), first))
-
-    def resolve_path(self, tok):
-        """A path the registry names, as the registry writes it: relative to
-        the tree, to `crates/`, to one crate, or to the repository root."""
-        tok = tok.split("#")[0].split(":")[0]
-        bases = [self.root, self.path("crates"), self.git_root()]
-        if os.path.isdir(self.path("crates")):   # `tests/wire.rs`, written after the crate's name
-            bases += [self.path(os.path.join("crates", c)) for c in os.listdir(self.path("crates"))]
-        return any(os.path.exists(os.path.join(base, tok)) for base in bases)
+        return bool(PATH_EXT.search(last)) or os.path.isdir(self.path(first))
 
     def searched_files(self):
         """Every file under `crates/` (not target), `tools/` and `.github/`:
@@ -430,13 +387,14 @@ class Registry:
         return self._text[full]
 
     def pinned_files(self, tok):
-        """The files a path in a *Pinned:* names: the file itself, every file
-        under a directory, or every file that carries a bare name. Empty
-        means the path exists nowhere."""
+        """The files a path the registry writes names, from the tree, from
+        `crates/` or from one crate: the file itself, every file under a
+        directory, or every file that carries a bare name. Empty means the
+        path exists nowhere."""
         tok = tok.split("#")[0].split(":")[0]
         if not tok or tok.startswith(("/", "~")) or ".." in tok.split("/"):
             return []
-        bases = [self.root, self.path("crates"), self.git_root()]
+        bases = [self.root, self.path("crates")]
         if os.path.isdir(self.path("crates")):
             bases += [self.path(os.path.join("crates", c)) for c in sorted(os.listdir(self.path("crates")))]
         found = []
@@ -451,14 +409,10 @@ class Registry:
         return list(dict.fromkeys(found))
 
     def holder(self, tok):
-        """The file a retired line's *Held by:* names, from the tree or the
-        repository's root; None where it names no file."""
-        if tok.startswith(("/", "~")) or ".." in tok.split("/"):
-            return None
-        for base in (self.root, self.git_root()):
-            if os.path.isfile(os.path.join(base, tok)):
-                return os.path.join(base, tok)
-        return None
+        """The file a retired line's *Held by:* names, from the tree's root;
+        None where it names no file."""
+        full = self.path(tok)
+        return full if not tok.startswith(("/", "~")) and ".." not in tok.split("/") and os.path.isfile(full) else None
 
     def registry_files(self):
         return {os.path.abspath(self.path(rel)) for rel in [ROOT] + [m["file"] for m in self.areas.values()]}
@@ -506,16 +460,7 @@ class Registry:
     def area_of_path(self, rel):
         """The area a file belongs to: the module doc names `decisions/<area>.md`
         near the top, else the area whose intro names the file or its crate."""
-        full = self.path(rel)
-        found = []
-        if os.path.exists(full):
-            with open(full, encoding="utf-8", errors="replace") as fh:
-                for n, line in enumerate(fh, 1):
-                    if n > 200:
-                        break
-                    for area in MODDOC_AREA.findall(line):
-                        if area in self.areas and area not in found:
-                            found.append(area)
+        found = [a for a in self.doc_areas(self.path(rel)) if a in self.areas]
         if found:
             return found
         crate = rel.split("/")[1] if rel.startswith("crates/") and rel.count("/") > 1 else None
@@ -658,22 +603,14 @@ def check_retired(reg):
 
 
 def check(reg, show_notes=True):
-    known = set(reg.decisions) | set(reg.retired)
     # every cross-reference resolves
-    for i in reg.order:
-        d = reg.decisions[i]
-        for c in d["cites"]:
-            if c[0] == "C" and c not in known:
-                reg.fail("cite", d["file"], d["line"], f"{i} names {c}, which no file defines; fix the id or add the decision")
-            if c[0] == "P" and c not in reg.principles:
-                reg.fail("cite", d["file"], d["line"], f"{i} names {c}, which AGENTS.md's principles do not define")
-    for label, rows in (("a not-doing line", reg.parks), ("a retired line", reg.retired.values())):
+    known = {*reg.decisions, *reg.retired, *reg.principles}
+    for label, rows in (("", reg.decisions.values()), ("a not-doing line", reg.parks), ("a retired line", reg.retired.values())):
         for p in rows:
             for c in p["cites"]:
-                if c[0] == "C" and c not in known:
-                    reg.fail("cite", p["file"], p["line"], f"{label} names {c}, which no file defines")
-                if c[0] == "P" and c not in reg.principles:
-                    reg.fail("cite", p["file"], p["line"], f"{label} names {c}, which AGENTS.md's principles do not define")
+                if c not in known:
+                    reg.fail("cite", p["file"], p["line"], f"{label or p['id']} names {c}, which "
+                             + ("no file defines; fix the id or add the decision" if c[0] == "C" else "AGENTS.md's principles do not define"))
     # every retired line names files that hold its id, and no id is both
     check_retired(reg)
     # every entry has its Why and its Pinned, and no Details or Evidence
@@ -735,8 +672,8 @@ def check(reg, show_notes=True):
                 if not reg.is_path(tok) or (rel, tok) in seen or HISTORY.match(line, m.end() - 1):
                     continue
                 seen.add((rel, tok))
-                if not reg.resolve_path(tok):
-                    reg.fail("path", rel, n, f"`{tok}` is named here and exists nowhere under the tree, crates/ or the repository; "
+                if not reg.pinned_files(tok):
+                    reg.fail("path", rel, n, f"`{tok}` is named here and exists nowhere under the tree or crates/; "
                              "point at the file that holds it now, or cite history as `<path>` at `<commit>`")
     # a module doc that names an area names one that exists
     code = reg.read_code()
