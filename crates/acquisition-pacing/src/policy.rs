@@ -24,7 +24,7 @@ pub const MAX_POLICY_RESTRICTION_SECS: u64 = 24 * 60 * 60;
 // ---- the header contract (N5) ---------------------------------------------
 
 /// One `hits:period:restriction` triplet from `X-Rate-Limit-<rule>`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Window {
     pub max_hits: u32,
     pub period_secs: u64,
@@ -34,21 +34,21 @@ pub struct Window {
 /// One `current-hits:period:restricted-for` triplet from
 /// `X-Rate-Limit-<rule>-State`. Post-increment: includes the request that
 /// carried it (N25).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowState {
     pub hits: u32,
     pub period_secs: u64,
     pub restricted_secs: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub name: String,
     pub limits: Vec<Window>,
     pub state: Vec<WindowState>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Policy {
     pub name: String,
     pub rules: Vec<Rule>,
@@ -101,9 +101,6 @@ impl Policy {
                 state,
             });
         }
-        if rules.is_empty() {
-            return Err(PolicyParseError::EmptyRules);
-        }
         Ok(Policy {
             name: name.trim().to_string(),
             rules,
@@ -121,11 +118,9 @@ pub enum PolicyParseError {
     EmptyRuleName,
     MalformedTriplet {
         header: String,
-        raw: String,
     },
     OutOfRangeTriplet {
         header: String,
-        raw: String,
     },
     WindowCountMismatch {
         rule: String,
@@ -190,10 +185,10 @@ impl fmt::Display for PolicyParseError {
             PolicyParseError::EmptyRuleName => write!(f, "empty rule name"),
             // The triplet's text is not quoted; a log line carries only
             // what the daemon parsed.
-            PolicyParseError::MalformedTriplet { header, .. } => {
+            PolicyParseError::MalformedTriplet { header } => {
                 write!(f, "malformed triplet in {}", header_label(header))
             }
-            PolicyParseError::OutOfRangeTriplet { header, .. } => {
+            PolicyParseError::OutOfRangeTriplet { header } => {
                 write!(f, "out-of-range triplet in {}", header_label(header))
             }
             PolicyParseError::WindowCountMismatch {
@@ -310,43 +305,38 @@ pub fn parse_retry_after(get: impl Fn(&str) -> Option<String>) -> RetryAfter {
     }
 }
 
-fn parse_triplet(header: &str, raw: &str) -> Result<[u64; 3], PolicyParseError> {
-    let mut fields = raw.trim().split(':');
-    let parsed = [fields.next(), fields.next(), fields.next()];
-    if fields.next().is_some() || parsed.iter().any(Option::is_none) {
+/// One triplet's count, period and restriction, each within its range.
+fn parse_triplet(header: &str, raw: &str) -> Result<(u32, u64, u64), PolicyParseError> {
+    let fields = raw.trim().split(':');
+    let fields: Option<Vec<u64>> = fields.map(|field| parse_integer(field.trim())).collect();
+    let Some(&[count, period_secs, restriction_secs]) = fields.as_deref() else {
         return Err(PolicyParseError::MalformedTriplet {
             header: header.to_string(),
-            raw: raw.to_string(),
-        });
-    }
-    let parsed = parsed.map(|field| field.and_then(|value| parse_integer(value.trim())));
-    let [Some(first), Some(second), Some(third)] = parsed else {
-        return Err(PolicyParseError::MalformedTriplet {
-            header: header.to_string(),
-            raw: raw.to_string(),
         });
     };
-    Ok([first, second, third])
+    match u32::try_from(count) {
+        Ok(count)
+            if (1..=MAX_POLICY_PERIOD_SECS).contains(&period_secs)
+                && restriction_secs <= MAX_POLICY_RESTRICTION_SECS =>
+        {
+            Ok((count, period_secs, restriction_secs))
+        }
+        _ => Err(out_of_range(header)),
+    }
+}
+
+fn out_of_range(header: &str) -> PolicyParseError {
+    PolicyParseError::OutOfRangeTriplet {
+        header: header.to_string(),
+    }
 }
 
 fn parse_limits(header: &str, raw: &str) -> Result<Vec<Window>, PolicyParseError> {
     raw.split(',')
         .map(|triplet| {
-            let [max_hits, period_secs, restriction_secs] = parse_triplet(header, triplet)?;
-            let max_hits =
-                u32::try_from(max_hits).map_err(|_| PolicyParseError::OutOfRangeTriplet {
-                    header: header.to_string(),
-                    raw: triplet.to_string(),
-                })?;
-            if max_hits == 0
-                || period_secs == 0
-                || period_secs > MAX_POLICY_PERIOD_SECS
-                || restriction_secs > MAX_POLICY_RESTRICTION_SECS
-            {
-                return Err(PolicyParseError::OutOfRangeTriplet {
-                    header: header.to_string(),
-                    raw: triplet.to_string(),
-                });
+            let (max_hits, period_secs, restriction_secs) = parse_triplet(header, triplet)?;
+            if max_hits == 0 {
+                return Err(out_of_range(header));
             }
             Ok(Window {
                 max_hits,
@@ -360,20 +350,7 @@ fn parse_limits(header: &str, raw: &str) -> Result<Vec<Window>, PolicyParseError
 fn parse_state(header: &str, raw: &str) -> Result<Vec<WindowState>, PolicyParseError> {
     raw.split(',')
         .map(|triplet| {
-            let [hits, period_secs, restricted_secs] = parse_triplet(header, triplet)?;
-            let hits = u32::try_from(hits).map_err(|_| PolicyParseError::OutOfRangeTriplet {
-                header: header.to_string(),
-                raw: triplet.to_string(),
-            })?;
-            if period_secs == 0
-                || period_secs > MAX_POLICY_PERIOD_SECS
-                || restricted_secs > MAX_POLICY_RESTRICTION_SECS
-            {
-                return Err(PolicyParseError::OutOfRangeTriplet {
-                    header: header.to_string(),
-                    raw: triplet.to_string(),
-                });
-            }
+            let (hits, period_secs, restricted_secs) = parse_triplet(header, triplet)?;
             Ok(WindowState {
                 hits,
                 period_secs,

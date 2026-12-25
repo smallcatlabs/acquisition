@@ -26,8 +26,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
-
 use acquisition_protocol::status::{PolicyStatus, RuleStatus, WindowStatus};
 
 mod limiter;
