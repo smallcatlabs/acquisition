@@ -15,13 +15,10 @@ Inputs (read-only, committed):
                                              (`sum` rows whose evidence is pseudomods.toml, plus the one
                                              the site answered itself: q5, total fire resistance)
   search/pseudo-stats/data/table-changes.csv what the site's own answers ask of the table, one change a
-                                             row, each with the captures that ask for it — but a
-                                             `carried row`, which a patch's rewording carried by the
-                                             line's stats, no capture asking (rule 4) — (the searches
-                                             the owner ran; the track's README). Every total counts
-                                             what the site's pseudo of that
-                                             name counts (owner, V6), and where the owner ruled the site
-                                             wrong the row says `not mimicked` and the line stays counted
+                                             row, each with the captures that ask for it; a `carried
+                                             row` has none (rule 4)
+Every total counts what the site's pseudo of that name counts; where the owner
+ruled the site wrong the row says `not mimicked` and the line stays counted.
 
 Rules, each a reading of the source and never a judgment (C106):
   1. A table becomes one total; its name is the builder's (C170):
@@ -40,12 +37,10 @@ Rules, each a reading of the source and never a judgment (C106):
   4. A change `add row` that means any stat displaying its text becomes a
      row of its total, `slot = "arg1"`, at the weight the change names: a
      line's two eldritch forms, `All Resistances`, and at a weight below
-     nothing a row's `reduced` spelling (the owner: "yes, we need to be able
-     to find reduced lines and totals").
-     A change `carried row` is a row as `add row` is, and is counted apart:
-     no capture asks for it; a patch reworded the line in place and the row
-     carries the new text by the line's stats, until a sitting asks; then it
-     is an `add row` citing that sitting's captures.
+     nothing a row's `reduced` spelling. A change `carried row` is one too,
+     counted apart: a patch reworded the line in place and the row carries
+     the new text by the line's stats, no capture asking, until a sitting
+     asks; then it is an `add row` citing that sitting's captures.
   5. A change `new total` that reads a line's number becomes a total, named
      as the change names it, with the site's id and text and its own rows:
      `total_life`.
@@ -72,22 +67,16 @@ Rules, each a reading of the source and never a judgment (C106):
      `kind` — the reading the change's `template` states, `count` (how many
      of the totals the item shows) or `least` (the smallest of them, where
      it shows every one) — and `of`, the totals read, each one this table
-     writes. What a reading is from there is `src/pseudo.rs` (C101), said
-     once. A total with a change `limit` the owner has not ruled on waits,
+     writes. A total with a change `limit` the owner has not ruled on waits,
      counted in the header; one he has ruled on is written with its
      `limit`, which its definition prints: how far under the site's a
-     line's text may be (the owner: "yes, let's go with what we can observe
-     directly from the text we have.").
-  9. The change `rule` that a total leaves out arrays (J29; the owner:
-     "Leave both out.") is written once, in the table's header
-     and on no row: `leaves_out`, the arrays the rule names, and
-     `leaves_out_rule`, the rule's own sentence, which every total's
-     definition prints. No rule of that form, or two, stops the run.
-Nothing else is added, renamed beyond rule 1, merged beyond rule 2, or dropped;
-the counts the header prints are measured at generation. The site's own
-answer on ten fetched items (`search/trade-query/data/fetch-census.json`,
-q5) agrees with the fire-resistance table on every one, worked by hand;
-the coverage trial (M6) is search/pseudo-stats/scripts/coverage-trial.py.
+     line's text may be.
+  9. The change `rule` that a total leaves out arrays (J29) is written once,
+     in the table's header and on no row: `leaves_out`, the arrays the rule
+     names, and `leaves_out_rule`, the rule's own sentence, which every
+     total's definition prints. No rule of that form, or two, stops the run.
+Nothing else is added, renamed, merged or dropped; the counts the header prints
+are measured at generation.
 """
 
 import collections
@@ -131,7 +120,7 @@ READING = re.compile(r"^the (count|least) of ([a-z0-9_]+(?:, [a-z0-9_]+)+)$")
 
 # rule 7: the twin a row can mean, as the category id its line is not counted on
 TWINS = {"global": "weapon"}
-# round i, i06–i08, said without the round: no reader can look one up (C116)
+# the reason a definition prints (C116: no round named)
 RANGED_LIMIT = ("a line under the other stat on a weapon is read as the weapon's own: no weapon the "
                 "trade site listed was found to carry one")
 
