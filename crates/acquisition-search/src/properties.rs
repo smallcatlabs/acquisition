@@ -9,11 +9,9 @@
 //!
 //! # As built
 //!
-//! - **The table is `reference/properties-v2.toml`**, a reference table as
-//!   the crate's doc states one ([`table`]); its header carries what a row
-//!   means, the one status, the q20 rule and what it was measured against,
-//!   and `--describe fields` prints each field with its definition and the
-//!   table's version. The names the catalogue spells
+//! - **The table is `reference/properties-v2.toml`** ([`table`]); its
+//!   header carries what a row means, the one status, the q20 rule and what
+//!   it was measured against. The names the catalogue spells
 //!   (`trade-catalogue-v1.toml`) are the table's: the catalogue's loader
 //!   refuses one this build does not know (`trade::catalogue`). The
 //!   loader's own checks: the version ([`PROPERTY_TABLE_VERSION`]), a
@@ -38,34 +36,14 @@
 //!   within one, since the site works from the roll the display rounded
 //!   (`tests/properties.rs` holds it against the captures). So the field is
 //!   the rule, rounded half up, and never claims to be the site's number.
-//! - **One reader, at the property's grain (rule 8 of the crate).** What a
-//!   field is on an item is `read`'s, and every way of asking it — a
-//!   comparison, `has:`, `undecided( … )`, `--sort`, `--sum`, a count's
-//!   key — asks it (`eval.rs`), so they cannot disagree. A field is lacked
-//!   only where nothing that could display its property was unread: the
-//!   body, the array, an element whose name could not be read or is the
-//!   row's (`derive::Unread::name`). A property displayed as other than
-//!   the row reads, or more than once, is unread under its array, said
-//!   here; nothing else of the item leaves the field open. Which property
-//!   is the one so named, and what unread may be it, are one rule here
-//!   (`unread_under`, `one`) that the damage fields and the percentile
-//!   (`pseudo.rs`) ask too, so no two readers take different properties.
-//!   Every row reads its value the one way (`value_of`), so a row names
-//!   nothing its reading ignores.
-//! - **A number is read once** (`exact.rs`): the digits within the crate's
-//!   rule, a `+` and a unit each read where written and only where the row
-//!   names them, and a fraction made of whole numbers alone. A gem's
-//!   experience is the percent cut toward nothing to the units; the q20
-//!   product is rounded half up from a fraction, never from a float. A
-//!   value computed past ten whole digits is unread, past what the search
-//!   computes with (`held`), as a number displayed past them is.
-//! - **A value two fields read is read once** (rule 10 of the crate). The
-//!   q20 rows read the `quality` row, and so does the base defence
-//!   percentile (`pseudo.rs`): one maker of what the item's quality is;
-//!   both read a displayed defence by `defence`. The damage fields read
-//!   the `attacks_per_second` row. The q20 rule reads the quality and the
-//!   enchant before either decides, so what is unread of one leaves the
-//!   field open only where the other does not settle it.
+//! - **One reader, at the property's grain (rule 8 of the crate).** Every
+//!   way of asking a field — a comparison, `has:`, `undecided( … )`,
+//!   `--sort`, `--sum`, a count's key — asks `read`, so they cannot
+//!   disagree. A field is lacked only where nothing that could display its
+//!   property was unread; a property displayed twice, or as other than its
+//!   row reads, is unread under its array. The damage fields and the
+//!   percentile (`pseudo.rs`) take a property by the same rule, and read
+//!   the `quality` and `attacks_per_second` rows (rule 10 of the crate).
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -1170,7 +1148,6 @@ fn whole(text: &str) -> Option<i128> {
         .flatten()
 }
 
-/// A map's tier, the number its base type ends in: ` (Tier N)`.
 /// The tier a base names, ` (Tier N)` at its end: the one reading of it,
 /// `map_tier`'s and the trade translation's (a Base naming a map, whose
 /// blighted form the site returns under it too).
