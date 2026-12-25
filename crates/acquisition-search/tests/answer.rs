@@ -446,7 +446,6 @@ fn c92_the_sort_scalar_and_an_item_without_one_last_either_way() {
 /// under all names its realm.
 #[test]
 fn c188_the_scope_says_the_tables_game_and_each_realms_characters() {
-    use acquisition_search::answer::Apart;
     let mut s = worked();
     let tables = acquisition_search::class::table().unwrap().game();
     let (major, minor) = acquisition_store::release(tables).unwrap();
@@ -481,22 +480,18 @@ fn c188_the_scope_says_the_tables_game_and_each_realms_characters() {
         games(&a),
         json!([game("pc", &ahead, 50), game("xbox", &behind, 51)])
     );
-    let apart: Vec<(&str, Apart)> = all
-        .scope
-        .releases_apart()
-        .into_iter()
-        .map(|(g, apart)| (g.realm.as_str(), apart))
-        .collect();
-    assert_eq!(
-        apart,
-        [("pc", Apart::StoreAhead), ("xbox", Apart::StoreBehind)]
-    );
     let words = all.scope.releases_words(60);
     assert!(
-        words[0].starts_with("on pc: these tables read release "),
+        words[0].starts_with("on pc: these tables read release ")
+            && words[0].contains(" and a character here was fetched from "),
         "{words:?}"
     );
-    assert!(words[1].starts_with("on xbox: "), "{words:?}");
+    assert!(
+        words[1].starts_with("on xbox: ")
+            && words[1].contains(" and no character here was fetched from it, "),
+        "{words:?}"
+    );
+    assert_eq!(words.len(), 2);
     // its age in words beside its time, made when the answer is aged
     // (the helper's answer is aged at the clock; this one at 60)
     let aged = as_json(&all.clone().aged(60));
@@ -522,7 +517,7 @@ fn c188_the_scope_says_the_tables_game_and_each_realms_characters() {
         ask(&load(&s, Some("xbox")), "")
             .unwrap()
             .scope
-            .releases_apart()
+            .releases_words(60)
             .len(),
         0
     );

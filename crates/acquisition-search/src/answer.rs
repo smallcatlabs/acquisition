@@ -355,6 +355,7 @@
 //!   Never of an id that is also a live location's, and never of a live
 //!   item's asked under `removed`.
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use acquisition_store::age;
@@ -1978,7 +1979,7 @@ pub struct ScopeOut {
     /// C188: for each realm of the scope that the tables name and whose
     /// live characters state a game, the newest release they state —
     /// one entry at most under one realm, one per such realm under all.
-    /// [`ScopeOut::releases_apart`] compares each with the tables.
+    /// [`ScopeOut::releases_words`] compares each with the tables.
     pub store_games: Vec<StoreGame>,
 }
 
@@ -1993,16 +1994,6 @@ pub struct StoreGame {
     pub fetched_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fetched_at_age: Option<String>,
-}
-
-/// C188: which way a realm's game stands from the tables' release.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Apart {
-    /// A character was fetched from a release after the tables'.
-    StoreAhead,
-    /// The newest character was fetched from a release before the
-    /// tables'.
-    StoreBehind,
 }
 
 /// C188: the sentence of a store ahead of its tables, `{r}` the tables'
@@ -2020,46 +2011,32 @@ fn release_text(version: &str) -> String {
 }
 
 impl ScopeOut {
-    /// C188: each realm's game whose release is not the tables', with
-    /// which way it stands, in `store_games`' order — the one comparison
-    /// every surface reads. None where the tables' game names no release.
-    pub fn releases_apart(&self) -> Vec<(&StoreGame, Apart)> {
+    /// C188: a sentence for each realm's game whose release is not the
+    /// tables', in `store_games`' order, its age said at `now`, opening
+    /// with its realm where the scope holds more than one: what every text
+    /// surface prints under the total. None where the tables' game names
+    /// no release.
+    pub fn releases_words(&self, now: i64) -> Vec<String> {
         let Some(tables) = acquisition_store::release(&self.tables_game) else {
             return Vec::new();
         };
+        let several = self.realm == Realm::All && self.coverage.realms_held.len() > 1;
         self.store_games
             .iter()
             .filter_map(|game| {
-                let store = acquisition_store::release(&game.version)?;
-                match store.cmp(&tables) {
-                    std::cmp::Ordering::Greater => Some((game, Apart::StoreAhead)),
-                    std::cmp::Ordering::Less => Some((game, Apart::StoreBehind)),
-                    std::cmp::Ordering::Equal => None,
-                }
-            })
-            .collect()
-    }
-
-    /// C188: a sentence for each of [`ScopeOut::releases_apart`], its age
-    /// said at `now`, opening with its realm where the scope holds more
-    /// than one: what every text surface prints under the total.
-    pub fn releases_words(&self, now: i64) -> Vec<String> {
-        let several = self.realm == Realm::All && self.coverage.realms_held.len() > 1;
-        self.releases_apart()
-            .into_iter()
-            .map(|(game, apart)| {
-                let sentence = match apart {
-                    Apart::StoreAhead => STORE_AHEAD,
-                    Apart::StoreBehind => STORE_BEHIND,
+                let sentence = match acquisition_store::release(&game.version)?.cmp(&tables) {
+                    Ordering::Greater => STORE_AHEAD,
+                    Ordering::Less => STORE_BEHIND,
+                    Ordering::Equal => return None,
                 }
                 .replace("{r}", &release_text(&self.tables_game))
                 .replace("{s}", &release_text(&game.version))
                 .replace("{age}", &age::ago(now, Some(game.fetched_at)));
-                if several {
+                Some(if several {
                     format!("on {}: {sentence}", game.realm)
                 } else {
                     sentence
-                }
+                })
             })
             .collect()
     }
