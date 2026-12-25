@@ -3,9 +3,9 @@
 //! under one id, read by the translation alone.
 //!
 //! - **The vocabulary is walked** and every form the game, a rule or a row
-//!   makes that is itself a text the site lists, and every text a rule
-//!   meets carrying both words of a pair, is refused by name in the table
-//!   — no more and no fewer. The rules stand for the texts the export joins
+//!   makes that is itself a text the site lists is refused by name in the
+//!   table — no more and no fewer. No text a rule meets carries both words
+//!   of a pair. The rules stand for the texts the export joins
 //!   nowhere, and what they reach and refuse there is pinned here.
 //! - **The loader refuses what a reviewer would**, by the row it names.
 //! - **The captures hold the table**: every line the site filed under an
@@ -37,7 +37,7 @@ const UNJOINED: &str = include_str!("../../../search/repoe/data/trade-unjoined.t
 /// ` (Local)` apart from the same text without, the game's forms reach
 /// 2,711, and the rules the texts the export joins nowhere — the opposite
 /// words 596, `#% chance to` 22, `have #% chance to` 189, `have a` 22 —
-/// and the rows 13; and the refusals are exactly what the walk finds: 6
+/// and the rows 13; and the refusals are exactly what that finds: 6
 /// forms of the game's that are listed texts, 1 a row's, 5 by `have #%
 /// chance to` and 2 by `have a`, none by `#% chance to` and no text a rule
 /// meets with both words of a pair.
@@ -46,8 +46,45 @@ fn the_choice_before_7e_every_collision_is_refused_by_name() {
     let stats = stats::table().unwrap();
     let table = forms::table().unwrap();
     assert_eq!(table.version(), FORMS_VERSION);
-    let walk = table.walk(stats);
-    let reach: Vec<(&str, usize)> = walk.applies.iter().map(|(r, n)| (r.as_str(), *n)).collect();
+    // the table with no refusal, so each text has every form made of it
+    let unrefused = FORMS_TOML.split("\n[[refused]]").next().unwrap();
+    let every = FormsTable::parse(unrefused, GAME_FORMS_TOML, stats).unwrap();
+    let written = |text: &'static str| text.strip_suffix(" (Local)").unwrap_or(text);
+    let texts: BTreeSet<&str> = stats
+        .entries()
+        .flat_map(|(_, _, texts)| texts.iter().map(String::as_str))
+        .collect();
+    let mut listed: BTreeMap<String, &str> = BTreeMap::new();
+    for text in &texts {
+        listed.entry(forms::key(written(text))).or_insert(text);
+    }
+    let hand: Value = toml::from_str(FORMS_TOML).unwrap();
+    let rows = |table: &str| hand[table].as_array().unwrap();
+    let both = |text: &str| {
+        let words: BTreeSet<&str> = text.split(|c: char| !c.is_alphanumeric()).collect();
+        rows("opposite").iter().any(|pair| {
+            let mut pair = pair["words"].as_array().unwrap().iter();
+            pair.all(|word| words.contains(word.as_str().unwrap()))
+        })
+    };
+    let mut reach: BTreeMap<String, usize> = BTreeMap::new();
+    let mut must: BTreeSet<(String, String, String)> = BTreeSet::new();
+    for text in &texts {
+        let forms = every.of(text).known;
+        let rules: BTreeSet<&str> = forms.iter().map(|form| form.by.as_str()).collect();
+        assert!(!(rules.contains("opposite") && both(text)), "{text}");
+        for rule in rules {
+            *reach.entry(rule.to_string()).or_default() += 1;
+        }
+        for form in &forms {
+            let at = forms::key(&form.text);
+            if at != forms::key(written(text))
+                && let Some(other) = listed.get(&at)
+            {
+                must.insert((text.to_string(), form.by.clone(), other.to_string()));
+            }
+        }
+    }
     assert_eq!(
         reach,
         [
@@ -58,37 +95,25 @@ fn the_choice_before_7e_every_collision_is_refused_by_name() {
             ("game", 2711),
             ("form", 13)
         ]
+        .map(|(rule, n)| (rule.to_string(), n))
+        .into()
     );
-    let refused: BTreeSet<(String, String, Option<String>)> = table
-        .refused()
+    let of = |row: &Value, key: &str| row[key].as_str().unwrap().to_string();
+    let refused: BTreeSet<(String, String, String)> = rows("refused")
         .iter()
-        .map(|r| (r.text.clone(), r.rule.clone(), r.form.clone()))
+        .map(|r| (of(r, "text"), of(r, "rule"), of(r, "form")))
         .collect();
-    assert_eq!(refused.len(), table.refused().len(), "a refusal twice");
-    let must: BTreeSet<(String, String, Option<String>)> = walk.must_refuse.into_iter().collect();
+    assert_eq!(refused.len(), rows("refused").len(), "a refusal twice");
     let unnamed: Vec<_> = must.difference(&refused).collect();
     let stale: Vec<_> = refused.difference(&must).collect();
     assert!(
         unnamed.is_empty() && stale.is_empty(),
         "collisions the table does not refuse: {unnamed:#?}\nrefusals no collision asks: {stale:#?}"
     );
-    let by_rule = |rule: &str, form: bool| {
-        refused
-            .iter()
-            .filter(|(_, r, f)| r == rule && f.is_some() == form)
-            .count()
-    };
+    let by_rule = |rule: &str| refused.iter().filter(|(_, r, _)| r == rule).count();
     assert_eq!(
-        [
-            by_rule("game", true),
-            by_rule("form", true),
-            by_rule("have", true),
-            by_rule("have_a", true),
-            by_rule("chance", true),
-            by_rule("opposite", false),
-            by_rule("opposite", true),
-        ],
-        [6, 1, 5, 2, 0, 0, 0]
+        ["game", "form", "have", "have_a", "chance", "opposite"].map(by_rule),
+        [6, 1, 5, 2, 0, 0]
     );
 }
 

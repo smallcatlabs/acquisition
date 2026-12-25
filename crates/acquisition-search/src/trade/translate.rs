@@ -2027,18 +2027,12 @@ impl Translator<'_> {
             self.rule(&mut landed, "stat.text.refused")?;
         }
         for refused in &forms.refused {
-            landed.notes.push(match &refused.form {
-                Some(form) => format!(
-                    "{} by the `{}` rule displays as {}, a text the site lists too",
-                    print::quoted_text(&refused.text),
-                    refused.rule,
-                    print::quoted_text(form)
-                ),
-                None => format!(
-                    "{} carries both words of a pair, and which is its number's sign is not said",
-                    print::quoted_text(&refused.text)
-                ),
-            });
+            landed.notes.push(format!(
+                "{} by the `{}` rule displays as {}, a text the site lists too",
+                print::quoted_text(&refused.text),
+                refused.rule,
+                print::quoted_text(&refused.form)
+            ));
         }
         // another wording the game data gives and no capture or sitting has
         // read: matched, and never vouched for

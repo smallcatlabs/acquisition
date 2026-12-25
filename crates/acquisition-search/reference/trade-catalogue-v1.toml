@@ -1374,7 +1374,7 @@ says = "The game also shows this stat with words of the opposite sense; the boun
 [[row]]
 key = "stat.text.refused"
 disposition = "ambiguous"
-note = "a text whose forms the forms table refuses by name: its numberless display is a text the site lists under another id (`#% chance to Curse Enemies with Enfeeble on Hit` and `Curse Enemies with Enfeeble on Hit`), or it carries both words of a pair; an item's line may be either stat's, so the line matches both — the text, and the listed text the form would be"
+note = "a text whose forms the forms table refuses by name: its numberless display is a text the site lists under another id (`#% chance to Curse Enemies with Enfeeble on Hit` and `Curse Enemies with Enfeeble on Hit`); an item's line may be either stat's, so the line matches both — the text, and the listed text the form would be"
 says = "This wording may be either of two stats; the search matches both."
 
 [[row]]

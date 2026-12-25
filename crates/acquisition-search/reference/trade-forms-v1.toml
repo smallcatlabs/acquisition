@@ -29,8 +29,8 @@
 #   [[opposite]]  two words a number's sign spells: an unjoined text with
 #                 an open `#` and one of them displays with the other, its
 #                 number below nothing — every combination where it has
-#                 several. A text carrying both words of a pair is refused
-#                 by name.
+#                 several. No such text carries both words of a pair,
+#                 which `tests/trade_forms.rs` holds.
 #   [[elision]]   a numberless display: an unjoined text holding `drop` (at
 #                 its start where `at = "start"`) displays without it at
 #                 `number`, its first letter a capital.
@@ -48,10 +48,9 @@
 #                             id, which no sitting has read.
 #                 A row the export already gives is refused by the loader.
 #   [[refused]]   a form that is itself a text the site lists, by name:
-#                 `rule` what made it — `game`, `form`, `opposite` or an
-#                 elision's key — and `form` the listed text, or none for a
-#                 text carrying both words of a pair. The form is left out,
-#                 and the translation calls the text, and the listed text,
+#                 `rule` what made it — `game`, `form` or an elision's key
+#                 — and `form` the listed text. The form is left out, and
+#                 the translation calls the text, and the listed text,
 #                 ambiguous: an item's line may be filed under either.
 #
 # What the translation reads of it (src/trade/translate.rs): a stat's

@@ -40,15 +40,13 @@
 //!   [`key`]: the template of the text with its numbers as `#`, a sign
 //!   before a `#` dropped, case aside — so a form is the line a body would
 //!   derive, and `-# to X`, the game's spelling of a negative, is `# to X`.
-//! - **A form that is a listed text is refused by name, and the
-//!   vocabulary is walked for it** ([`FormsTable::walk`],
-//!   `tests/trade_forms.rs`): every such form, whatever made it, and every
-//!   text a rule meets carrying both words of a pair, must each be a
-//!   `[[refused]]` row, and every such row one of them. A refused form is
-//!   left out of its text's forms, and the refusal named beside them
-//!   ([`Forms`]) for the text and for the listed text the form is: the
-//!   translation calls either ambiguous, since an item's line may be filed
-//!   under the other.
+//! - **A form that is a listed text is refused by name**: every such form,
+//!   whatever made it, is a `[[refused]]` row, and every such row one of
+//!   them, which `tests/trade_forms.rs` holds over the whole vocabulary. A
+//!   refused form is left out of its text's forms, and the refusal named
+//!   beside them ([`Forms`]) for the text and for the listed text the form
+//!   is: the translation calls either ambiguous, since an item's line may
+//!   be filed under the other.
 //! - **The version is the report's** (C98), beside the catalogue's and the
 //!   stat table's.
 
@@ -168,9 +166,8 @@ pub struct Form {
 pub struct Refused {
     pub text: String,
     pub rule: String,
-    /// The listed text the refused rule's form would be; none for a text
-    /// carrying both words of a pair.
-    pub form: Option<String>,
+    /// The listed text the refused rule's form would be.
+    pub form: String,
 }
 
 /// A stat's other displays the table can say, and the refusals that leave
@@ -422,16 +419,6 @@ fn words_at(text: &str, word: &str) -> Vec<usize> {
         .collect()
 }
 
-/// What the walk of the stat table found (`tests/trade_forms.rs` pins it).
-#[derive(Debug, Default)]
-pub struct Walk {
-    /// For each rule — `opposite` and each elision's key — the texts it
-    /// applies to.
-    pub applies: Vec<(String, usize)>,
-    /// What must be refused by name: (text, rule, the listed form).
-    pub must_refuse: Vec<(String, String, Option<String>)>,
-}
-
 impl FormsTable {
     /// Parse and check a table text against the stat table it is of. The
     /// shipped file goes through [`table`]; this is the same path over any
@@ -616,28 +603,21 @@ impl FormsTable {
                 text: row.text.clone(),
                 why,
             };
-            let known = ["opposite", "game", "form"].contains(&row.rule.as_str())
+            let known = ["game", "form"].contains(&row.rule.as_str())
                 || elisions.iter().any(|e| e.key == row.rule);
             if !known {
                 return Err(why("names a rule the table does not have"));
             }
-            match (&row.form, row.rule.as_str()) {
-                (None, "opposite") => {}
-                (Some(_), "opposite") | (None, _) => {
-                    return Err(why(
-                        "names a form for both words of a pair, or none for a listed one",
-                    ));
-                }
-                (Some(form), _) => {
-                    if !is_listed(form) {
-                        return Err(FormsError::NotListed(form.clone()));
-                    }
-                    by_form
-                        .entry(key(written(form)))
-                        .or_insert_with(Vec::new)
-                        .push(refused.len());
-                }
+            let Some(form) = row.form else {
+                return Err(why("names no listed text"));
+            };
+            if !is_listed(&form) {
+                return Err(FormsError::NotListed(form));
             }
+            by_form
+                .entry(key(written(&form)))
+                .or_insert_with(Vec::new)
+                .push(refused.len());
             if by_text
                 .insert(written(&row.text).to_string(), refused.len())
                 .is_some()
@@ -647,7 +627,7 @@ impl FormsTable {
             refused.push(Refused {
                 text: row.text,
                 rule: row.rule,
-                form: row.form,
+                form,
             });
         }
         Ok(FormsTable {
@@ -667,15 +647,9 @@ impl FormsTable {
         self.version
     }
 
-    /// The refusals, in the file's order.
-    pub fn refused(&self) -> &[Refused] {
-        &self.refused
-    }
-
-    /// The forms a site text displays as, but those a refusal names, and
-    /// the refusals: the text's own — its form that is a listed text, or
-    /// every opposite form of a text carrying both words of a pair — and
-    /// any naming this text as the form another's would be.
+    /// The forms a site text displays as, but one a refusal names, and the
+    /// refusals: the text's own, and any naming this text as the form
+    /// another's would be.
     pub fn of(&self, site: &str) -> Forms<'_> {
         let text = written(site);
         let own = self.by_text.get(text).map(|&at| &self.refused[at]);
@@ -690,35 +664,25 @@ impl FormsTable {
         let known = self
             .made(text)
             .into_iter()
-            .map(|(form, _)| form)
-            .filter(|form| match own {
-                None => true,
-                Some(r) => match &r.form {
-                    Some(listed) => key(&form.text) != key(written(listed)),
-                    None => form.by != "opposite",
-                },
-            })
+            .filter(|form| own.is_none_or(|r| key(&form.text) != key(written(&r.form))))
             .collect();
         Forms { known, refused }
     }
 
-    /// Every form the rules and the rows make of a text, each with whether
-    /// it is one a pair's both words refuse; none refused by name.
-    fn made(&self, text: &str) -> Vec<(Form, bool)> {
-        let mut out: Vec<(Form, bool)> = Vec::new();
+    /// Every form the rules and the rows make of a text, none refused by
+    /// name.
+    fn made(&self, text: &str) -> Vec<Form> {
         let rows = self.rows.get(text).into_iter().flatten().cloned();
         // a text the export joins takes the game's forms, and no rule
         if let Some(game) = self.game.get(text) {
-            out.extend(game.iter().cloned().chain(rows).map(|f| (f, false)));
-            return out;
+            return game.iter().cloned().chain(rows).collect();
         }
+        let mut out: Vec<Form> = Vec::new();
         // the opposite words, on a text with a `#` the site leaves open
         if open(text) > 0 {
             let mut at: Vec<(usize, &str, &str)> = Vec::new();
-            let mut both = false;
             for (a, b) in &self.pairs {
                 let (on_a, on_b) = (words_at(text, a), words_at(text, b));
-                both |= !on_a.is_empty() && !on_b.is_empty();
                 at.extend(on_a.into_iter().map(|p| (p, a.as_str(), b.as_str())));
                 at.extend(on_b.into_iter().map(|p| (p, b.as_str(), a.as_str())));
             }
@@ -733,14 +697,11 @@ impl FormsTable {
                     from = p + word.len();
                 }
                 flipped.push_str(&text[from..]);
-                out.push((
-                    Form {
-                        text: flipped,
-                        kind: Kind::Opposite,
-                        by: "opposite".to_string(),
-                    },
-                    both,
-                ));
+                out.push(Form {
+                    text: flipped,
+                    kind: Kind::Opposite,
+                    by: "opposite".to_string(),
+                });
             }
         }
         // a `+` before a `#` is spelling (C90), so a drop is found past it
@@ -756,79 +717,14 @@ impl FormsTable {
                     .map(|p| format!("{}{}", &text[..p], &text[p + e.drop.len()..]))
             };
             if let Some(elided) = elided.filter(|t| !t.trim().is_empty()) {
-                out.push((
-                    Form {
-                        text: capital(&elided),
-                        kind: Kind::Numberless,
-                        by: e.key.clone(),
-                    },
-                    false,
-                ));
+                out.push(Form {
+                    text: capital(&elided),
+                    kind: Kind::Numberless,
+                    by: e.key.clone(),
+                });
             }
         }
-        out.extend(rows.map(|f| (f, false)));
+        out.extend(rows);
         out
-    }
-
-    /// The walk of the stat table (the module doc): each rule's reach, and
-    /// every form a rule or a row makes that is itself a listed text, and
-    /// every text carrying both words of a pair — what must be refused by
-    /// name, each once.
-    pub fn walk(&self, stats: &StatTable) -> Walk {
-        let mut listed: HashMap<String, Vec<&str>> =
-            stats.every_text().fold(HashMap::new(), |mut m, t| {
-                m.entry(key(written(t))).or_default().push(t);
-                m
-            });
-        for texts in listed.values_mut() {
-            texts.sort();
-            texts.dedup();
-        }
-        let mut texts: Vec<&str> = stats.every_text().collect();
-        texts.sort();
-        texts.dedup();
-        let mut applies: Vec<(String, usize)> = std::iter::once("opposite".to_string())
-            .chain(self.elisions.iter().map(|e| e.key.clone()))
-            .chain(["game".to_string(), "form".to_string()])
-            .map(|r| (r, 0))
-            .collect();
-        let mut must: Vec<(String, String, Option<String>)> = Vec::new();
-        for site in texts {
-            let text = written(site);
-            let own = key(text);
-            let mut rules: Vec<String> = Vec::new();
-            let mut both = false;
-            for (form, refuses_both) in self.made(text) {
-                if !rules.contains(&form.by) {
-                    rules.push(form.by.clone());
-                }
-                both |= refuses_both;
-                let at = key(&form.text);
-                if at == own {
-                    continue;
-                }
-                if let Some(other) = listed.get(&at) {
-                    must.push((
-                        site.to_string(),
-                        form.by.clone(),
-                        Some(other[0].to_string()),
-                    ));
-                }
-            }
-            for rule in rules {
-                if let Some((_, n)) = applies.iter_mut().find(|(r, _)| *r == rule) {
-                    *n += 1;
-                }
-            }
-            if both {
-                must.push((site.to_string(), "opposite".to_string(), None));
-            }
-        }
-        must.sort();
-        must.dedup();
-        Walk {
-            applies,
-            must_refuse: must,
-        }
     }
 }
