@@ -31,7 +31,7 @@
 //!   lines are one block, and after the explicit lines where the rule
 //!   between them stands. A property whose array the table lacks stands after
 //!   `additionalProperties`. A vaal gem's base skill is both (`hybrid`).
-//! - **The state's words** ([`State`]) are the site's English, each read
+//! - **The state's words** ([`Part::Word`]) are the site's English, each read
 //!   from the bundle where its page's function sets it beside the
 //!   template: an item not identified, mirrored (`duplicated`), split,
 //!   unmodifiable, sanctified, corrupted. A word stands where the item
@@ -72,20 +72,9 @@ pub enum Part {
     Requirements,
     /// A text by GGG's key ([`Item::texts`]).
     Text(&'static str),
-    /// A word the item's state says.
-    Word(State),
+    /// A word the item's state says, by GGG's key.
+    Word(&'static str),
     Note,
-}
-
-/// An item's state, as the site says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum State {
-    Unidentified,
-    Mirrored,
-    Split,
-    Unmodifiable,
-    Sanctified,
-    Corrupted,
 }
 
 const fn section(parts: &'static [Part]) -> Section {
@@ -117,16 +106,16 @@ pub const TABLE: &[Section] = &[
             Lines("veiled"),
             Lines("pseudo"),
             OtherLines,
-            Word(State::Unidentified),
+            Word("unidentifiedText"),
         ],
         joins: true,
     },
     section(&[
-        Word(State::Mirrored),
-        Word(State::Split),
-        Word(State::Unmodifiable),
-        Word(State::Sanctified),
-        Word(State::Corrupted),
+        Word("duplicatedText"),
+        Word("split"),
+        Word("unmodifiableText"),
+        Word("sanctified"),
+        Word("corruptedText"),
     ]),
     section(&[Lines("cosmetic")]),
     section(&[Lines("crucible")]),
@@ -178,13 +167,11 @@ impl Part {
     /// parts that hold what the table does not name.
     pub fn key(&self) -> Option<String> {
         Some(match self {
-            Properties(array) => array.to_string(),
+            Properties(key) | Text(key) | Word(key) => key.to_string(),
             Lines(source) => format!("{source}Mods"),
             MonsterLevel => "monsterLevel".to_string(),
             ItemLevel => "itemLevel".to_string(),
             Requirements => "requirements".to_string(),
-            Text(key) => key.to_string(),
-            Word(state) => state.key().to_string(),
             Note => "note".to_string(),
             OtherProperties | OtherLines => return None,
         })
@@ -198,72 +185,53 @@ impl Part {
     /// What the part draws of `item`, in order, each line with whether a
     /// divider stands before it.
     fn draw(&self, item: &Item) -> Vec<(bool, Drawn)> {
-        let line = |kind: &str, text: &str| {
-            (
-                false,
-                Drawn {
-                    kind: kind.to_string(),
-                    text: text.to_string(),
-                },
-            )
+        let one = |kind: &str, text: Option<&String>| -> Vec<(bool, Drawn)> {
+            text.map(|text| (false, drawn(kind, text)))
+                .into_iter()
+                .collect()
         };
-        let one = |kind: &str, text: &Option<String>| {
-            text.iter().map(|text| line(kind, text)).collect::<Vec<_>>()
-        };
-        let named = |array: &str| PROPERTY_ARRAYS.contains(&array);
         match self {
             Properties(array) => properties(item, |a| a == *array),
-            OtherProperties => properties(item, |a| !named(a)),
+            OtherProperties => properties(item, |a| {
+                !in_table(&|p| matches!(p, Properties(key) if *key == a))
+            }),
             Lines(source) => lines(item, |s| s == *source),
-            OtherLines => lines(item, |s| !SOURCES.contains(&s)),
-            MonsterLevel => one("monster_level", &item.monster_level),
-            ItemLevel => one("item_level", &item.item_level),
-            Requirements => one("requirement", &item.requires),
+            OtherLines => lines(item, |s| {
+                !in_table(&|p| matches!(p, Lines(source) if *source == s))
+            }),
+            MonsterLevel => one("monster_level", item.monster_level.as_ref()),
+            ItemLevel => one("item_level", item.item_level.as_ref()),
+            Requirements => one("requirement", item.requires.as_ref()),
             Text(key) => one(
                 key.strip_suffix("Text").unwrap_or(key),
-                &item.texts.get(*key).cloned(),
+                item.texts.get(*key),
             ),
-            Word(state) => one(state.kind(), &state.word(item)),
-            Note => one("note", &item.note),
+            Word(key) => state(key, item)
+                .map(|(kind, word)| (false, drawn(kind, &word)))
+                .into_iter()
+                .collect(),
+            Note => one("note", item.note.as_ref()),
         }
     }
 }
 
-/// The arrays the table names.
-const PROPERTY_ARRAYS: &[&str] = &["properties", "additionalProperties"];
+/// Whether the table has such a part.
+fn in_table(is: &dyn Fn(&Part) -> bool) -> bool {
+    TABLE.iter().flat_map(|section| section.parts).any(is)
+}
 
-/// The sources the table names, by their word.
-const SOURCES: &[&str] = &[
-    "utility",
-    "enchant",
-    "rune",
-    "scourge",
-    "implicit",
-    "fractured",
-    "explicit",
-    "bonded",
-    "mutated",
-    "crafted",
-    "desecrated",
-    "veiled",
-    "pseudo",
-    "cosmetic",
-    "crucible",
-];
+fn drawn(kind: &str, text: &str) -> Drawn {
+    Drawn {
+        kind: kind.to_string(),
+        text: text.to_string(),
+    }
+}
 
 fn properties(item: &Item, of: impl Fn(&str) -> bool) -> Vec<(bool, Drawn)> {
     item.properties
         .iter()
         .filter(|p| of(&p.array))
-        .map(|p| {
-            (
-                p.divided,
-                Drawn {
-                    kind: "property".to_string(),
-                    text: p.text.clone(),
-                },
-            )
-        })
+        .map(|p| (p.divided, drawn("property", &p.text)))
         .collect()
 }
 
@@ -271,76 +239,46 @@ fn lines(item: &Item, of: impl Fn(&str) -> bool) -> Vec<(bool, Drawn)> {
     item.lines
         .iter()
         .filter(|l| of(&l.source))
-        .map(|l| {
-            (
-                false,
-                Drawn {
-                    kind: l.source.clone(),
-                    text: l.text.clone(),
-                },
-            )
-        })
+        .map(|l| (false, drawn(&l.source, &l.text)))
         .collect()
 }
 
-impl State {
-    /// GGG's key for the word, as the template draws it.
-    pub fn key(&self) -> &'static str {
-        match self {
-            State::Unidentified => "unidentifiedText",
-            State::Mirrored => "duplicatedText",
-            State::Split => "split",
-            State::Unmodifiable => "unmodifiableText",
-            State::Sanctified => "sanctified",
-            State::Corrupted => "corruptedText",
-        }
-    }
-
-    /// The kind its line is drawn as.
-    pub fn kind(&self) -> &'static str {
-        match self {
-            State::Unidentified => "unidentified",
-            State::Mirrored => "mirrored",
-            State::Split => "split",
-            State::Unmodifiable => "unmodifiable",
-            State::Sanctified => "sanctified",
-            State::Corrupted => "corrupted",
-        }
-    }
-
-    /// The site's word for the state where the item says it, as the
-    /// page's function sets it: none where it does not, or where the
-    /// search could not read whether it does.
-    pub fn word(&self, item: &Item) -> Option<String> {
-        let yes = |flag: &str| item.flags.iter().any(|f| f == flag);
-        let word = match self {
-            // the page says it of an item whose `identified` is no yes
-            State::Unidentified => {
-                let unread = item
-                    .unread_in(&Unreadable::Field("identified".to_string()))
-                    .next()
-                    .is_some();
-                if yes("identified") || unread {
-                    return None;
-                }
-                return Some(match item.unidentified_tier {
-                    Some(tier) => format!("Unidentified (Tier {tier})"),
-                    None => "Unidentified".to_string(),
-                });
+/// The site's word for a state, by GGG's key, where the item says it, as
+/// the page's function sets it, and the kind its line is drawn as: none
+/// where it does not, or where the search could not read whether it does.
+fn state(key: &str, item: &Item) -> Option<(&'static str, String)> {
+    let yes = |flag: &str| item.flags.iter().any(|f| f == flag);
+    let (kind, word) = match key {
+        // the page says it of an item whose `identified` is no yes
+        "unidentifiedText" => {
+            let unread = item
+                .unread_in(&Unreadable::Field("identified".to_string()))
+                .next()
+                .is_some();
+            if yes("identified") || unread {
+                return None;
             }
-            State::Mirrored if yes("duplicated") => "Mirrored",
-            State::Split if yes("split") => "Split",
-            State::Unmodifiable if yes("unmodifiableExceptChaos") => {
-                "Modifiable only with Chaos Orbs, Vaal Orbs, Delirium Orbs and Chisels"
-            }
-            State::Unmodifiable if yes("unmodifiable") => "Unmodifiable",
-            State::Sanctified if yes("sanctified") => "Sanctified",
-            State::Corrupted if yes("corrupted") && yes("doubleCorrupted") => "Twice Corrupted",
-            State::Corrupted if yes("corrupted") => "Corrupted",
-            _ => return None,
-        };
-        Some(word.to_string())
-    }
+            let word = match item.unidentified_tier {
+                Some(tier) => format!("Unidentified (Tier {tier})"),
+                None => "Unidentified".to_string(),
+            };
+            return Some(("unidentified", word));
+        }
+        "duplicatedText" if yes("duplicated") => ("mirrored", "Mirrored"),
+        "split" if yes("split") => ("split", "Split"),
+        "unmodifiableText" if yes("unmodifiableExceptChaos") => (
+            "unmodifiable",
+            "Modifiable only with Chaos Orbs, Vaal Orbs, Delirium Orbs and Chisels",
+        ),
+        "unmodifiableText" if yes("unmodifiable") => ("unmodifiable", "Unmodifiable"),
+        "sanctified" if yes("sanctified") => ("sanctified", "Sanctified"),
+        "corruptedText" if yes("corrupted") && yes("doubleCorrupted") => {
+            ("corrupted", "Twice Corrupted")
+        }
+        "corruptedText" if yes("corrupted") => ("corrupted", "Corrupted"),
+        _ => return None,
+    };
+    Some((kind, word.to_string()))
 }
 
 /// The table as the extract's lines after its first: each part's key,
