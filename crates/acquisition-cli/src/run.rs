@@ -27,7 +27,7 @@ use crate::jobs_cmd::{
     print_persisted_job, print_result, print_table, submit, wait_for_job, watch_jobs,
 };
 use crate::note_spawn;
-use crate::terminal::{AlreadyReported, Terminal};
+use crate::terminal::{AlreadyReported, Terminal, print_json};
 use crate::{
     dash, diagnose_cmd, leagues_cmd, plan_cmd, price_cmd, reference_cmd, saved_cmd, search_cmd,
     shop_cmd, store_cmd,
@@ -634,8 +634,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             }
             let jobs = offered_jobs(cx, cx.frontend.jobs(state, all).await?);
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&jobs)?);
-                return Ok(());
+                return print_json(&jobs);
             }
             let every = jobs.offers.whole();
             match &jobs.answer {

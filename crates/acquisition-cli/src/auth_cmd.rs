@@ -15,6 +15,7 @@ use anyhow::{Result, bail};
 use serde_json::json;
 
 use crate::run::{Ctx, connect};
+use crate::terminal::print_json;
 
 /// The interactive login flow, over the one every frontend makes
 /// (`acquisition_verbs::login`, C46): ask the daemon to start OAuth, hand
@@ -84,8 +85,7 @@ pub(crate) async fn forget(cx: &Ctx, json: bool) -> Result<()> {
     let mut client = connect(cx).await?;
     let forgotten = flow::forget(&account, &mut client).await?;
     if json {
-        println!("{}", serde_json::to_string_pretty(&forgotten)?);
-        return Ok(());
+        return print_json(&forgotten);
     }
     let file = |path: &Option<std::path::PathBuf>| match path {
         Some(path) => path.display().to_string(),
@@ -119,8 +119,7 @@ pub(crate) fn print_auth(cx: &Ctx, status: &Response, json: bool) -> Result<()> 
         }
         let document =
             Offered::plain(status).next(onward::auth_act(status).map(|act| cx.frontend.act(act)));
-        println!("{}", serde_json::to_string_pretty(&document)?);
-        return Ok(());
+        return print_json(&document);
     }
     print!("{}", auth_text(status)?);
     Ok(())

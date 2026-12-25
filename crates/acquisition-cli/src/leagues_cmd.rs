@@ -14,7 +14,7 @@ use acquisition_verbs::{LeagueListShown, LeaguesHeld};
 use anyhow::Result;
 
 use crate::run::Ctx;
-use crate::terminal::Terminal;
+use crate::terminal::{Terminal, emit};
 use acquisition_search::words::plural;
 
 /// The rest a bounded list left out, and `every`, the answer's own command
@@ -207,10 +207,7 @@ pub fn stored(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let shown = account.league_list(expand)?;
     let ways = onward::league_list_shown(&shown, account.selector());
     let shown = Offered::with(shown, ways, &Terminal::this_command());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&shown)?);
-    } else {
-        print!("{}", list_text(&shown.answer, &shown.offers));
-    }
-    Ok(())
+    emit(&shown, json, |shown| {
+        list_text(&shown.answer, &shown.offers)
+    })
 }

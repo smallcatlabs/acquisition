@@ -10,11 +10,32 @@ use crate::printed::Printed as _;
 
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::Fault;
+use anyhow::Result;
+use serde::Serialize;
 use serde_json::json;
 
 use crate::cli::Cli;
 use crate::daemon_cmd::mismatch_words;
 use crate::{saved_cmd, search_cmd};
+
+/// An answer in the form asked for: `--json`'s document, or its text.
+pub(crate) fn emit<T: Serialize>(
+    document: &T,
+    json: bool,
+    text: impl FnOnce(&T) -> String,
+) -> Result<()> {
+    if json {
+        return print_json(document);
+    }
+    print!("{}", text(document));
+    Ok(())
+}
+
+/// A document as `--json` prints one.
+pub(crate) fn print_json(document: &impl Serialize) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(document)?);
+    Ok(())
+}
 
 /// The failure was already printed in the command's own output format (a
 /// failed job's `--json` outcome); main only sets the exit code.

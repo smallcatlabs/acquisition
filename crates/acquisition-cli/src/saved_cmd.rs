@@ -17,7 +17,7 @@ use acquisition_verbs::saved::{self, SavedRow, SavedSearches, SavedWritten, Set}
 use anyhow::{Context as _, Result};
 
 use crate::run::Ctx;
-use crate::terminal::{Terminal, option_words, printed_line, way_words};
+use crate::terminal::{Terminal, emit, option_words, printed_line, way_words};
 use acquisition_search::words::plural;
 
 /// `acq saved list`: ten, `--limit` that many, `--expand` every one.
@@ -25,12 +25,9 @@ pub fn list(cx: &Ctx, limit: Option<usize>, expand: bool, json: bool) -> Result<
     let listed = saved::list(&cx.frontend, limit, expand)?;
     let ways = onward::saved_searches(&listed);
     let listed = Offered::with(listed, ways, &Terminal::writing());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&listed)?);
-        return Ok(());
-    }
-    print!("{}", list_text(&listed, cx.account.as_deref()));
-    Ok(())
+    emit(&listed, json, |listed| {
+        list_text(listed, cx.account.as_deref())
+    })
 }
 
 /// `acq saved show <ID|NAME>`.
@@ -39,12 +36,7 @@ pub fn show(cx: &Ctx, id_or_name: &str, json: bool) -> Result<()> {
     let account = cx.account.as_deref().map(Selector::typed);
     let ways = onward::saved_search(&row, account.as_ref());
     let row = Offered::with(row, ways, &Terminal::writing());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&row)?);
-        return Ok(());
-    }
-    print!("{}", show_text(&row));
-    Ok(())
+    emit(&row, json, show_text)
 }
 
 /// `acq saved set`'s arguments as typed.
@@ -120,12 +112,7 @@ fn print_written(written: &SavedWritten, account: Option<&str>, json: bool) -> R
     let account = account.map(Selector::typed);
     let receipt =
         acquisition_verbs::receipt::saved(written, account.as_ref(), &Terminal::writing());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&receipt)?);
-        return Ok(());
-    }
-    print!("{}", written_text(&receipt));
-    Ok(())
+    emit(&receipt, json, |receipt| written_text(receipt))
 }
 
 /// A saved search's write as the words of `acq saved set`: the id and the

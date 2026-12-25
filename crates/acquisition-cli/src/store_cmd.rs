@@ -16,7 +16,7 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use crate::run::Ctx;
-use crate::terminal::Terminal;
+use crate::terminal::{Terminal, emit, print_json};
 
 /// After `auth status`: the other accounts the index knows, those no
 /// live session's id names (C210: of two accounts under one name with
@@ -65,13 +65,9 @@ pub fn auth_status_absent(cx: &Ctx, json: bool) -> Result<()> {
             .collect();
         let kept = accounts.accounts.iter().all(|e| e.persisted);
         let next = (accounts.accounts.is_empty() || !kept).then(|| cx.frontend.act(Act::LogIn));
-        println!(
-            "{}",
-            serde_json::to_string_pretty(
-                &Offered::plain(json!({ "running": false, "accounts": rows })).next(next)
-            )?
+        return print_json(
+            &Offered::plain(json!({ "running": false, "accounts": rows })).next(next),
         );
-        return Ok(());
     }
     println!("daemon is not running, so no session is live (it spawns on demand for job commands)");
     if accounts.accounts.is_empty() {
@@ -105,8 +101,7 @@ pub fn accounts(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let accounts = Offered::with(accounts, ways, &Terminal::this_command())
         .next(none.then(|| cx.frontend.act(Act::LogIn)));
     if json {
-        println!("{}", serde_json::to_string_pretty(&accounts)?);
-        return Ok(());
+        return print_json(&accounts);
     }
     let (accounts, offers) = (accounts.answer, accounts.offers);
     if none {
@@ -257,8 +252,7 @@ pub fn tabs(
     let ways = onward::tabs(&held.answer, &held.leagues_held, &selector, realm, league);
     let held = Offered::with(held, ways, &Terminal::this_command());
     if json {
-        println!("{}", serde_json::to_string_pretty(&held)?);
-        return Ok(());
+        return print_json(&held);
     }
     let offers = held.offers;
     let leagues = crate::leagues_cmd::held_line(&held.answer.leagues_held, offers.whole());
@@ -384,8 +378,7 @@ pub fn characters(
     let ways = onward::characters(&listed, account.selector());
     let listed = Offered::with(listed, ways, &Terminal::this_command());
     if json {
-        println!("{}", serde_json::to_string_pretty(&listed)?);
-        return Ok(());
+        return print_json(&listed);
     }
     if listed.answer.counts.characters == 0 {
         println!(
@@ -534,13 +527,10 @@ pub fn status(cx: &Ctx, json: bool) -> Result<()> {
     let st = store.status()?;
     let ways = onward::store_status(&st, account.selector());
     let st = Offered::with(st, ways, &Terminal::writing());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&st)?);
-    } else {
+    emit(&st, json, |st| {
         let fetch = next_fetch(account.selector());
-        print!("{}", status_text(&st.answer, &st.offers, Some(&fetch)));
-    }
-    Ok(())
+        status_text(&st.answer, &st.offers, Some(&fetch))
+    })
 }
 
 /// What a granted-skill count counts: entries, not skills (one skill
@@ -719,8 +709,7 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
     let ways = onward::refused_bodies(&listed, account.selector());
     let listed = Offered::with(listed, ways, &Terminal::writing());
     if json {
-        println!("{}", serde_json::to_string_pretty(&listed)?);
-        return Ok(());
+        return print_json(&listed);
     }
     let (listed, offers) = (listed.answer, listed.offers);
     let rows = listed.rows;
@@ -805,19 +794,12 @@ pub fn events(
         let listed = EventSummary::read(&store, &ev, summary && expand, now)?;
         let ways = onward::event_summary(&listed, account.selector());
         let listed = Offered::with(listed, ways, &Terminal::writing());
-        if json {
-            println!("{}", serde_json::to_string_pretty(&listed)?);
-            return Ok(());
-        }
-        print!(
-            "{}",
+        return emit(&listed, json, |listed| {
             event_summary_text(&listed.answer, &listed.offers, now)
-        );
-        return Ok(());
+        });
     }
     if json {
-        println!("{}", serde_json::to_string_pretty(&ev)?);
-        return Ok(());
+        return print_json(&ev);
     }
     for e in &ev.rows {
         let label = match (&e.name, &e.type_line) {
@@ -1047,12 +1029,7 @@ pub fn backup(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
     let made = acquisition_verbs::backup::backup(&account, dir, acquisition_store::now())?;
     let ways = onward::backed_up(account.selector(), &made.dir);
     let made = Offered::with(made, ways, &Terminal::writing());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&made)?);
-    } else {
-        print!("{}", backup_text(&made));
-    }
-    Ok(())
+    emit(&made, json, backup_text)
 }
 
 /// `store restore`: what the backup at `dir` put back and what it left
@@ -1066,12 +1043,7 @@ pub fn restore(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
     };
     let aside = (!restored.standing.is_empty()).then(|| cx.frontend.act(Act::MoveAside));
     let restored = Offered::with(restored, ways, &Terminal::writing()).next(aside);
-    if json {
-        println!("{}", serde_json::to_string_pretty(&restored)?);
-    } else {
-        print!("{}", restored_text(&restored));
-    }
-    Ok(())
+    emit(&restored, json, restored_text)
 }
 
 /// One file of a backup in words, with what it holds, counted (C146).

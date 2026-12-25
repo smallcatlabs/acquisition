@@ -43,7 +43,7 @@ use anyhow::Result;
 
 use crate::run::Ctx;
 use crate::store_cmd::clip;
-use crate::terminal::Terminal;
+use crate::terminal::{Terminal, emit, print_json};
 use acquisition_store::age::ago;
 use acquisition_verbs::onward::{self, Offered, Offers};
 use acquisition_verbs::receipt;
@@ -86,12 +86,7 @@ pub fn status(
     // reads them there
     let ways = onward::price_status(&held.answer, &held.leagues_held, &account, &policy, expand);
     let document = Offered::with(held, ways, &Terminal::this_command());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&document)?);
-        return Ok(());
-    }
-    print!(
-        "{}",
+    emit(&document, json, |document| {
         render_status(
             &document.answer.answer,
             now,
@@ -100,8 +95,7 @@ pub fn status(
             &crate::leagues_cmd::held_line(&document.answer.leagues_held, document.offers.whole()),
             &document.offers,
         )
-    );
-    Ok(())
+    })
 }
 
 /// `acq price show <target>`.
@@ -117,21 +111,15 @@ pub fn show(
     let view = pricing::show(&store, &annotations, target, realm, league, bound, &account)?;
     let ways = onward::price_shown(&view, &account);
     let view = Offered::with(view, ways, &Terminal::this_command());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&view)?);
-        return Ok(());
-    }
-    print!(
-        "{}",
+    emit(&view, json, |view| {
         render_show(
             &view.answer,
             acquisition_store::now(),
             bound,
             &account,
-            &view.offers
+            &view.offers,
         )
-    );
-    Ok(())
+    })
 }
 
 /// `acq price list`.
@@ -147,15 +135,9 @@ pub fn list(
     let view = pricing::list(&store, &annotations, realm, league, args, &account)?;
     let ways = onward::price_listed(&view, &account);
     let view = Offered::with(view, ways, &Terminal::this_command());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&view)?);
-        return Ok(());
-    }
-    print!(
-        "{}",
+    emit(&view, json, |view| {
         render_list(&view.answer, expand, &account, &view.offers)
-    );
-    Ok(())
+    })
 }
 
 fn count_of(r: &ListingReport, relation: Relation) -> usize {
@@ -1147,8 +1129,7 @@ pub fn set(
     )?;
     if json {
         let receipt = receipt::price_set(&receipt, &account, &Terminal::writing());
-        println!("{}", serde_json::to_string_pretty(&receipt)?);
-        return Ok(());
+        return print_json(&receipt);
     }
     // The undo names the account the write ran as, given or implied: a
     // second account known later would make a bare command ambiguous.
@@ -1184,8 +1165,7 @@ pub fn clear(cx: &Ctx, target: &str, if_revision: Option<i64>, json: bool) -> Re
     )?;
     if json {
         let receipt = receipt::price_clear(&receipt, selector, &Terminal::writing());
-        println!("{}", serde_json::to_string_pretty(&receipt)?);
-        return Ok(());
+        return print_json(&receipt);
     }
     print!(
         "{}",

@@ -89,7 +89,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::run::Ctx;
-use crate::terminal::Terminal;
+use crate::terminal::{Terminal, print_json};
 
 use acquisition_search::words::plural;
 
@@ -112,8 +112,7 @@ pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let ways = onward::policy_shown(&shown, account.selector());
     let shown = Offered::with(shown, ways, &Terminal::this_command());
     if json {
-        println!("{}", serde_json::to_string_pretty(&shown)?);
-        return Ok(());
+        return print_json(&shown);
     }
     let (shown, every) = (shown.answer, shown.offers);
     let held = match &shown.leagues_held_unavailable {
@@ -237,8 +236,7 @@ pub fn policy_keep(
     let ways = onward::league_stood(account.selector(), realm, league);
     let stood = Offered::with(stood, ways, &Terminal::writing());
     if json {
-        println!("{}", serde_json::to_string_pretty(&stood)?);
-        return Ok(());
+        return print_json(&stood);
     }
     let PolicyStood { note, said, .. } = &stood.answer.answer;
     println!("{note}\n{}", said_lines(said).trim_end());
@@ -264,8 +262,7 @@ pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()
             &cleared,
             &crate::terminal::Terminal::writing(),
         );
-        println!("{}", serde_json::to_string_pretty(&receipt)?);
-        return Ok(());
+        return print_json(&receipt);
     }
     let undo = match acquisition_verbs::receipt::policy_cleared_undo(&cleared) {
         Ok((way, says)) => format!(
@@ -480,8 +477,7 @@ pub async fn refresh_plan(
     if json {
         // the one document, which `--apply` takes whole as it takes its
         // `plan` alone
-        println!("{}", serde_json::to_string_pretty(&planned)?);
-        return Ok(());
+        return print_json(&planned);
     }
     let offers = planned.offers;
     let Planned {

@@ -16,16 +16,14 @@ use acquisition_plan::currency::{Currency, CurrencyTable};
 use acquisition_plan::pricing::{currency_document, currency_row, currency_table};
 use anyhow::Result;
 
+use crate::terminal::print_json;
+
 /// `acq reference currency [WORD] [--expand]`. `--json` is the document
 /// the plan crate's pricing verbs make, the one the MCP's
 /// `reference_currency` returns (C46).
 pub fn currency(word: Option<&str>, expand: bool, json: bool) -> Result<()> {
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&currency_document(word)?)?
-        );
-        return Ok(());
+        return print_json(&currency_document(word)?);
     }
     match word {
         Some(word) => resolve(word),

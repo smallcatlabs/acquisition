@@ -20,7 +20,7 @@ use acquisition_verbs::{
 use anyhow::{Result, bail};
 
 use crate::run::{Ctx, attach};
-use crate::terminal::{AlreadyReported, Terminal};
+use crate::terminal::{AlreadyReported, Terminal, print_json};
 use acquisition_search::words::plural;
 
 /// The job list with its ways on, as this terminal sends them: every job
@@ -86,8 +86,7 @@ pub(crate) fn persisted_queue_text(
 /// shape — `running: false` beside what the ledger holds, and `next`.
 pub(crate) fn print_persisted_job(id: u64, job: &Job, json: bool) -> Result<()> {
     if json {
-        println!("{}", serde_json::to_string_pretty(job)?);
-        return Ok(());
+        return print_json(job);
     }
     let Job::Absent { persisted, .. } = job else {
         return Ok(());

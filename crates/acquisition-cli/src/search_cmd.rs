@@ -67,9 +67,9 @@ use acquisition_search::show::Shown;
 use acquisition_search::{Priced, SearchError, answer, describe, not_built, show};
 use acquisition_store::Store;
 use anyhow::{Context as _, Result};
-use serde::Serialize;
 
 use crate::run::Ctx;
+use crate::terminal::emit;
 
 use acquisition_search::answer::trade_realm;
 use acquisition_search::describe::{asks_totals, describe_list};
@@ -391,15 +391,6 @@ fn one_shots(
     corpus: acquisition_search::Corpus,
 ) -> std::mem::ManuallyDrop<acquisition_search::Corpus> {
     std::mem::ManuallyDrop::new(corpus)
-}
-
-fn emit<T: Serialize>(value: &T, json: bool, text: impl FnOnce(&T) -> String) -> Result<()> {
-    if json {
-        println!("{}", serde_json::to_string_pretty(value)?);
-    } else {
-        print!("{}", text(value));
-    }
-    Ok(())
 }
 
 pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {

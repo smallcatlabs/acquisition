@@ -33,7 +33,7 @@ use anyhow::{Context, Result};
 
 use crate::run::Ctx;
 use crate::store_cmd::clip;
-use crate::terminal::Terminal;
+use crate::terminal::{Terminal, print_json};
 use acquisition_store::Selector;
 use acquisition_store::age::ago;
 use acquisition_verbs::onward::{self, Offered, Offers};
@@ -157,8 +157,7 @@ pub fn render_cmd(
     let ways = onward::shop(&held.answer, &held.leagues_held, opened.account.selector());
     let held = Offered::with(held, ways, &Terminal::this_command());
     if args.json {
-        println!("{}", serde_json::to_string_pretty(&held)?);
-        return Ok(());
+        return print_json(&held);
     }
     print!(
         "{}",

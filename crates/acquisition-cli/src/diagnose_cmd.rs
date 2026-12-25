@@ -12,13 +12,13 @@ use acquisition_verbs::diagnose::{Diagnosis, JournalLine, Rails, Tail};
 use anyhow::Result;
 
 use crate::run::Ctx;
+use crate::terminal::print_json;
 
 pub async fn run(cx: &Ctx, lines: Option<usize>, json: bool) -> Result<()> {
     let tails = lines.map_or(Tails::DEFAULT, Tails::both);
     let diagnosis = cx.frontend.diagnose(tails).await;
     if json {
-        println!("{}", serde_json::to_string_pretty(&diagnosis.document())?);
-        return Ok(());
+        return print_json(&diagnosis.document());
     }
     let (body, made) = diagnosis.redact_text(&text(&diagnosis));
     println!(

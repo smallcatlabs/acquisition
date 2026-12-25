@@ -10,6 +10,7 @@ use acquisition_protocol::protocol::Request;
 use anyhow::{Result, bail};
 
 use crate::run::attach;
+use crate::terminal::print_json;
 
 pub async fn run(cx: &crate::run::Ctx, json: bool) -> Result<()> {
     if !json {
@@ -19,6 +20,5 @@ pub async fn run(cx: &crate::run::Ctx, json: bool) -> Result<()> {
     }
     let mut client = attach(cx).await?;
     let resp = client.request(&Request::Dashboard {}).await?;
-    println!("{}", serde_json::to_string_pretty(&resp)?);
-    Ok(())
+    print_json(&resp)
 }
