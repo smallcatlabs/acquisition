@@ -5,17 +5,12 @@
 //! client id, user-agent, keyring service) are the daemon's
 //! (`acquisition-daemon/src/provider.rs`), because only the daemon sends.
 //!
-//! C88 — the build decides the default: `ACQ_PROVIDER=mock` selects the
-//! in-process mock and `ACQ_PROVIDER=ggg` the real API in any build;
-//! unset, a released build ([`RELEASED`]) wants the real API and a
-//! development build the mock. What the default guards is unproven code
-//! meeting GGG, which is a property of the build and never of who
-//! typed: a build made in a tree has not passed the gate that a release
-//! has, so it reaches GGG only when someone names the provider. A
-//! released build's offline reads of its user's own facts stay behind
-//! no flag. The old knob, `ACQ_GGG`, is refused rather than ignored
-//! ([`check_environment`]): a stale export or an old script fails loudly
-//! at start, never silently in the wrong mode.
+//! C88 — the build decides the default: `ACQ_PROVIDER` names either
+//! provider in any build; unset, a released build ([`RELEASED`]) wants the
+//! real API and a development build the mock, since a build made in a tree
+//! has not passed the gate that a release has. The old knob, `ACQ_GGG`, is
+//! refused rather than ignored ([`check_environment`]): a stale export or
+//! an old script fails loudly at start, never silently in the wrong mode.
 
 /// The in-process mock provider: the test double and the rehearsal
 /// stage, selected by `ACQ_PROVIDER=mock`.

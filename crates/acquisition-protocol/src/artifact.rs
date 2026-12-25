@@ -1,22 +1,11 @@
 //! The daemon artifact — the executable a daemon runs from — as the
 //! bootstrap plane carries it (C84): the file's identity and its hash.
 //!
-//! The runtime identity (C10) is two values from two sources. The
-//! shared-contract revision ([`crate::CONTRACT_REVISION`]) answers "can I
-//! use it"; the artifact answers "is it the one I would start". At
-//! startup the daemon resolves its own executable, records the file's
-//! identity ([`FileIdentity`]: the file id, length, modification time)
-//! and hashes it once (SHA-256, tens of milliseconds, once per lifetime),
-//! and reports all of it in `hello`. A client reads the identity of the
-//! sibling `acqd` it would spawn (C82) — one open, its metadata read,
-//! under a millisecond — and compares: an equal identity is the same file, no hash needed; any
-//! difference (a copy at another path, an atomic replacement at the same
-//! path) is settled by hashing the sibling and comparing digests, so a
-//! copy is still the same artifact and a rebuild under a live daemon is a
-//! named mismatch. The identity is defined here, on the contract, because
-//! both sides must compute it the same way for equality to mean anything;
-//! the hashing itself needs `sha2` and lives on each side (the protocol
-//! crate links serde alone).
+//! An equal identity is the same file; any difference is settled by
+//! comparing hashes (the client's `artifact.rs`). It is defined here, on
+//! the contract, because both sides must compute the identity the same way
+//! for equality to mean anything; the hashing itself is elsewhere, since
+//! this crate links serde alone.
 
 use std::path::Path;
 

@@ -69,21 +69,12 @@ pub mod status;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The shared-contract revision (C84): twelve hex digits of the digest
-/// `build.rs` computes, whose doc says what it covers and why. Written
-/// into the send journal
-/// header and the daemon's startup line beside the artifact hash: the
-/// rails verify behavior, these are the two values that say *which code*
-/// behaved; a run record maps them to HEAD.
+/// `build.rs` computes, whose doc says what it covers and why.
 pub const CONTRACT_REVISION: &str = env!("ACQ_CONTRACT_REVISION");
 
 /// `<version> (contract <revision>)`: what `acq --version` prints and
 /// what the versioned status documents carry as `version`. The handshake
-/// compares the parts — [`CONTRACT_REVISION`] and the artifact — not this
-/// string (C10, C84). Both binaries link this crate, so a client whose
-/// contract sources differ from the daemon's finds it stale and — being
-/// a use verb of the interactive CLI — replaces it (kill-and-respawn is
-/// the whole migration mechanism). The structured form is
-/// `acq version --json`.
+/// compares the parts, never this string (C10, C84).
 pub const VERSION_WITH_CONTRACT: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     " (contract ",

@@ -7,66 +7,21 @@
 //! not a legal segment value — so every pc URL is byte-identical to what
 //! was sent before realms existed.
 //!
-//! Which realms each endpoint family accepts is declared here, once, and
-//! read by the daemon (URL rendering and admission), the mock (path
-//! classification), and the planner (a policy naming tabs under `poe2` is
-//! a parse error), and the notes on a league no listing names (whose
-//! realm has a league list to be read against). GGG's API reference:
-//! characters take `xbox|sony|poe2`; stashes take `xbox|sony`, "PoE1
-//! only". The account's leagues this build asks for with no realm alone,
-//! whatever GGG documents. When a family gains a realm, the change is one
-//! arm in [`Family::accepts`] plus a first-contact sample under
-//! the live-run skill's standing rule — an unobserved URL shape is never
-//! sent.
-//!
 //! Rulings: `decisions/store.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
 //! # Rulings held here
 //!
-//! - **C58** (realm is a coordinate above league): the realm nesting and
-//!   `characters` beside `tabs` are **policy v3** — a new sibling field is
-//!   a shape change, so an older reader says "newer version", never
-//!   "malformed"; v3 is also the floor, and an older version is refused
-//!   with its remedy (C66). Realm is an explicit param on all four data
-//!   kinds (`stashes`, `stash`, `characters`, `character`), defaulted to
-//!   pc where it is absent ([`Realm::from_params`]), so persisted
-//!   pre-realm jobs still decode.
-//! - **C59** (which realms each route accepts is declared once): in the
-//!   `declare_route_knowledge` mold, [`Family::accepts`]. `/character` and
-//!   `/character/{name}` take `xbox|sony|poe2`; `/stash…` takes
-//!   `xbox|sony`; `/account/leagues` is asked with no realm, which is pc.
-//!
-//! ## C58 — The realm as built
-//!
-//! Properties fixed inside the ruling while building, each pinned by a
-//! test:
-//!
-//! - **The realm table is one type** (`realm.rs`: `Realm`,
-//!   `Family::accepts`), read by the daemon (rendering + admission), the
-//!   mock (path classification), and the planner (policy parse) — the
-//!   `declare_route_knowledge` mold. It is the protocol crate's, the job
-//!   vocabulary typed, linkable by all three because every consumer of
-//!   the wire links the protocol crate. The store stays string-typed:
+//! - **C58** (realm is a coordinate above league): realm is an explicit
+//!   param on all four data kinds (`stashes`, `stash`, `characters`,
+//!   `character`), pc where it is absent ([`Realm::from_params`]), so
+//!   persisted pre-realm jobs still decode. The store stays string-typed:
 //!   it records the request's realm and never validates it.
-//! - **A non-pc realm suffixes the limiter's route label**
-//!   (`character-list/poe2`, `stash-list/xbox`) as well as the URL, so each
-//!   realm's URL shape gets its own free HEAD before its first counted
-//!   send; whether it shares the pc policy is learned from headers (N6
-//!   already shares state by name). One extra HEAD per realm per lifetime.
-//! - **Admission refuses a realm a family does not take** (`admit_realm`
-//!   at submit and per apply tuple, before a job id exists) — the daemon
-//!   side of "no code path renders a stash URL with poe2"; the planner
-//!   side is the policy parse.
-//! - **Items carry realm beside league** (stamped from the seam); the
-//!   ad-hoc `refresh` kind forwards realm to its children; `leagues` is
-//!   pc's alone, and a job naming another realm is refused, never
-//!   answered with pc's list.
-//! - **Mock consoles are truthful, not colliding**: an xbox/sony stash
-//!   listing is empty and a tab fetch 404s (tab and item ids are
-//!   GGG-unique, so pc's are never reused under another realm); the
-//!   character list is per realm, with one poe2 character carrying a
-//!   `skills` array (N42–N44; the mock body also carries an
-//!   item-granted skill, the id-less shape N44 records).
+//! - **C59** (which realms each route accepts is declared once):
+//!   [`Family::accepts`] is the table, read by the daemon (rendering and
+//!   admission), the mock (path classification) and the planner (a policy
+//!   naming tabs under `poe2` is a parse error). When a family gains a
+//!   realm, the change is one arm there plus a first contact under the
+//!   live-run skill's standing rule: an unobserved URL shape is never sent.
 
 use serde_json::Value;
 
