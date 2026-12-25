@@ -43,7 +43,7 @@
 //!   `hybrid`, and `hybrid.properties` are displayed strings (the
 //!   owner); an element is a string or an object with a `description`,
 //!   and an object's true `flags` are the line's. The template and the
-//!   numbers are `template::typed`'s — the sign in the number, a range
+//!   numbers are `template::read`'s — the sign in the number, a range
 //!   dash never a sign, `1,500` one number. Two exceptions, each a fact
 //!   about GGG's body and not a choice of meaning: `ultimatumMods` holds
 //!   ids (`FrostInfection`, tier 3) of what `explicitMods` already

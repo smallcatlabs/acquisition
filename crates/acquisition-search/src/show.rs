@@ -756,9 +756,9 @@ mod tests {
             "15% chance to gain Phasing for 6 seconds on Kill",
             "Drops Burning Ground while moving, dealing 2500 Fire Damage per second for 4 seconds",
         ] {
-            let (template, numbers) = crate::template::typed(text);
+            let (template, numbers) = crate::template::read(text);
             let line = Line {
-                numbers: numbers.into_iter().map(Some).collect(),
+                numbers: numbers.into_iter().map(|(n, _)| Some(n)).collect(),
                 ..line_of(&template, "explicit")
             };
             assert!(

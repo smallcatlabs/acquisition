@@ -1519,7 +1519,7 @@ fn template_test(template: &str) -> Member {
 /// template typed with its numbers is judged by the template it stands
 /// for, so that the error the author sees is the one about the numbers.
 fn slotless(template: &str) -> Result<&'static str, LanguageError> {
-    template::default_slot(&template::typed(template).0)
+    template::default_slot(&template::scan(template).0)
 }
 
 fn slot_of(quoted: Option<&str>) -> Result<String, LanguageError> {

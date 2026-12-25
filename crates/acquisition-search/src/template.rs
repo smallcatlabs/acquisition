@@ -39,7 +39,7 @@
 //!   prefix in `explicitMods`.
 
 use crate::error::{ErrorKind, LanguageError};
-use crate::tree::{Member, Op, Value, arg_index};
+use crate::tree::{Member, Op, Value};
 
 /// The group's conjuncts: what must all hold on one occurrence, through
 /// every nested and and a doubled not — `"T" (source=explicit arg1>=90)`
@@ -207,30 +207,21 @@ pub(crate) fn default_slot(template: &str) -> Result<&'static str, LanguageError
 
 /// A named slot against the template's own numbers.
 pub(crate) fn check_slot(template: &str, slot: &str) -> Result<(), LanguageError> {
-    let s = slots(template);
-    let known = match slot {
-        "low" | "high" => s.ranged.is_some(),
-        "avg" => s.mean.is_some(),
-        other => arg_index(other).is_some_and(|n| n <= s.count),
-    };
-    if known {
+    let words = slot_words(template);
+    if words.iter().any(|word| word == slot) {
         return Ok(());
     }
-    let words = slot_words(template);
     let message = if words.is_empty() {
         format!("\"{template}\" has no number, so `{slot}` names nothing")
-    } else if matches!(slot, "low" | "high") {
-        format!(
-            "`{slot}` is for a ranged line, a template with exactly one `# to #`; \"{template}\" takes: {}",
-            words.join(", ")
-        )
-    } else if slot == "avg" {
-        format!(
-            "`avg` is for a ranged line, a template with exactly one `# to #`, or a template of exactly two numbers; \"{template}\" takes: {}",
-            words.join(", ")
-        )
     } else {
-        format!("\"{template}\" takes: {}", words.join(", "))
+        let is_for = match slot {
+            "low" | "high" => {
+                format!("`{slot}` is for a ranged line, a template with exactly one `# to #`; ")
+            }
+            "avg" => "`avg` is for a ranged line, a template with exactly one `# to #`, or a template of exactly two numbers; ".to_string(),
+            _ => String::new(),
+        };
+        format!("{is_for}\"{template}\" takes: {}", words.join(", "))
     };
     Err(LanguageError::new(ErrorKind::SlotUnknown, message))
 }
@@ -321,7 +312,7 @@ pub(crate) fn check_unsigned(template: &str) -> Result<(), LanguageError> {
 /// which says when the reading with its numbers pinned is offered.
 pub(crate) fn check_typed(template: &str) -> Result<(), LanguageError> {
     if template.bytes().any(|b| b.is_ascii_digit()) {
-        let (hashed, _) = typed(template);
+        let (hashed, _) = scan(template);
         return Err(LanguageError::new(
             ErrorKind::TemplateWithNumbers,
             format!("\"{template}\" is typed with its numbers; its template is \"{hashed}\""),
@@ -334,12 +325,8 @@ pub(crate) fn check_typed(template: &str) -> Result<(), LanguageError> {
 /// order, the sign carried in the number (C90). A sign straight after a
 /// digit or a `#` is a range dash, never a sign: `59-88` is `#-#`. A
 /// thousands comma is part of its number: `1,500x` is `#x`.
-pub(crate) fn typed(text: &str) -> (String, Vec<f64>) {
-    let (template, numbers) = read(text);
-    (template, numbers.into_iter().map(|(n, _)| n).collect())
-}
-
-/// The same, each number with whether the search reads it as written
+///
+/// Each number is given with whether the search reads it as written
 /// (`exact::reads`): what the deriver keeps, and what it calls unread.
 pub(crate) fn read(text: &str) -> (String, Vec<(f64, bool)>) {
     let (template, slots) = scan(text);
