@@ -9,18 +9,12 @@ write its line at its place; to reorder, move lines; a close deletes
 the lines of the issues it closes. This script reads the file and
 nothing else: it writes nothing and asks GitHub nothing.
 
-What an item needs said (what it waits on, what it is designed with,
-what is left of it) is said in its issue, which closes and takes its
-text with it. A title is GitHub's and none is kept here, so no line
-has room for a note. `check`, which `tools/docs-check.sh` runs,
-refuses any other line.
+What is needed about an item is said in its issue, a title included.
+`check`, which `tools/docs-check.sh` runs, refuses any other line.
 
-C214 (the road's prune; retired, its reason is this comment): while the
-road was prose under a byte cap, a close wrote it whole and a second
-commit of the same push, by an agent that had not written the close,
-pruned it, because a line trimmed before its commit is in no record and
-a closing session at the cap cut other sessions' standing lines to fit
-its own. The road now holds no sentence to trim.
+C214 (the road's prune; retired, its reason is this comment): a line trimmed
+before its commit is in no record, and a road that holds no sentence has
+nothing to trim.
 """
 import os
 import re
