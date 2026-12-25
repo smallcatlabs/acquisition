@@ -12,15 +12,11 @@ for each fetched item only what the evidence reads — its names, rarity, proper
 No item id, icon, seller, price, stash position or token leaves raw/.
 
 Beside it, bodies.json holds each fetched item as the site sent it, for the
-trade oracle, which enters it through the
-store's ingest: a stash item's own keys, every one the site sent, less the
-item id, every icon and the price note, which may not leave raw/, and less
-`extended` and `pseudoMods`, the site's own computations, which no stash body
-carries. The extract above reads a selection and reshapes it; an item rebuilt
-from that selection loses what the search reads (`descrText`, which makes a
-beast a beast; `ilvl`, `identified`, `sockets`, `corrupted`), so the oracle
-reads this one alone. It holds the captures' searches by name, in fetch order,
-and under `census` the owner's eight searches of 2026-09-13
+trade oracle, which enters it through the store's ingest: every key but
+NOT_A_BODY's, and no icon. The extract above reshapes a selection, and an
+item rebuilt from it loses what the search reads (`descrText`, `ilvl`,
+`sockets`, `corrupted`). It holds the captures' searches by name, in fetch
+order, and under `census` the owner's eight searches of 2026-09-13
 (search/trade-query/raw/searches, MANIFEST.md there), whose committed census
 reshapes its items as the extract does. One item to a line.
 
@@ -28,31 +24,18 @@ reshapes its items as the extract does. One item to a line.
     tools/trade-captures.py --check     # say what is in raw/ and write nothing
 
 This script is raw/'s one reader; every other script reads the two files it
-writes, which one run writes from one read, so no script joins a local
-capture to a committed extract (a replaced capture's marks would be joined
-to the old extract's item by its place and its base). So the extract
-carries what those scripts read: each item's `item_class`, the clipboard's `Item Class:` line and nothing else of it,
-and under `census` the eight searches' items, as `bodies.json` holds them.
-`trade_query.fetched` pairs the two files' items, and nothing else does.
-Each file names the raw it was made from, `_raw`: the sha256 of the two
-inventories, so a pair is one generation when the two agree, and a pairing
-refuses two that do not (a write that fails on the second file leaves a
-new item beside an old body, and a pairing that counted items would take
-them together).
+writes in one run, so the extract carries what they need: each item's
+`item_class`, the clipboard's `Item Class:` line and nothing else of it, and
+under `census` the eight searches' items. Each file names the raw it was made
+from, `_raw`, the sha256 of the two inventories, by which
+`trade_query.fetched` refuses two files written apart: a write that fails on
+the second leaves a new item beside an old body.
 
-A capture is read by `trade_query.capture`, the one reader of one: a search
-file saved empty is a search not yet captured and is passed over, a listing
-the site sent null for is counted and skipped. Nothing is written unless
-both raw directories hold what their inventories record
-(`sources.require`): a missing search or page is a refusal, never a smaller
-extract. A capture
-whose returned query is not its own row's is left out of the extract and named
-with the row it does answer: a mislabelled capture is no evidence for its name.
-
-The site rewrites an id on the way back: `"disabled":false` is dropped,
-keys are reordered, an empty stats group is posted where the sheet has none.
-A returned query is the sheet's when the two are equal once `trade_query.bare`
-has read both — the one reader of a query's shape, shared with the splitter.
+Nothing is written unless both raw directories hold what their inventories
+record (`sources.require`). A capture whose returned query is not its own
+row's is left out of the extract and named with the row it does answer: a
+mislabelled capture is no evidence for its name. How a capture and a query's
+shape are read is `trade_query.py`'s.
 """
 
 import base64

@@ -4,13 +4,11 @@
 A page is a batch of the sheet's links, each a plain link with one named
 target, so that every search lands in the one tab whose network panel is
 recording. The owner opens each link, by a click or by a key that clicks the
-next one: a page opens nothing by itself. On that click the script sends the
-sitting tab to the link's address, which leaves the keyboard with the page
-(the browser following the link itself would bring the tab to the front). It
-marks what was opened, counts the seconds since and sounds when the pace is
-up, shows what the recorder says it saved for each search, and it refuses a
-link — one opened before the pace is up, or with a key or button that would
-open another tab. It can only make a sitting send less. No
+next one: a page opens nothing by itself, and can only make a sitting send
+less. It marks what was opened, counts the seconds since and sounds when the
+pace is up, shows what the recorder says it saved for each search, and
+refuses a link opened before the pace is up, or with a key or button that
+would open another tab. No
 link is composed here — each is copied from search/pseudo-stats/data/search-sheet.csv
 once it is seen to decode to its row's query — and nothing here touches the
 network (C79; SURFACES.md, the trade site's rows: access method `browser`).
@@ -88,9 +86,6 @@ ul.searches li a { font-size: .9rem; }
 kbd { border: 1px solid #888; border-radius: .2rem; padding: 0 .3rem; }
 """
 
-# Marks, counts, sounds and refuses; opens nothing by itself. The owner opens
-# a link by a click, or by a key that clicks the next; the sitting tab, found
-# by the first step, is then sent to that link's address.
 SCRIPT = """
 const PACE = %d;
 const TARGET = '%s';

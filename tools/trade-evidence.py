@@ -19,9 +19,7 @@ where the lines cancel (c3), so the rows give none there either.
     tools/trade-evidence.py --count utilityMods     # then disagrees, write nothing
 
 **A total leaves out a crucible node's lines and a flask's own lines**, as the
-site does (round n, n01–n09; the owner, of both: "Leave both out."): the
-arrays `crucibleMods` and `utilityMods` are read by no pseudo. It
-is a rule of every total, by the array, and of no other array.
+site does (LEFT_OUT; the owner's ruling is quoted in `trade-changes.py`).
 
 A row is tested by the items that carry its line; a line the rows leave out
 is tested at weight 0 the same way, for every pair search/pseudo-stats/data/candidates.csv
@@ -101,9 +99,8 @@ def stat_of(entry):
 
 def displayed(item):
     """Every line an item displays, with the entry it is part of: a modifier of
-    several lines is one entry whose description holds them all. A line in an
-    array of LEFT_OUT is counted by no pseudo and is not displayed here: this is
-    the one place a line is read."""
+    several lines is one entry whose description holds them all. This is the one
+    place a line is read, so no pseudo counts an array of LEFT_OUT."""
     for array, entries in item["lines"].items():
         if array == "pseudoMods" or array in LEFT_OUT:
             continue

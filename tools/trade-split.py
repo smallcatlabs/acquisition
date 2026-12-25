@@ -39,19 +39,11 @@ it with content (the one sanitized export on record held no body:
 search/pseudo-stats/MANIFEST.md), keep it under raw/ (never committed), and
 delete it once the captures are written.
 
-**A capture is one unit.** A search and every fetch of it are written
-together or not at all, each page as the site sent it — a fetch of listings
-the site sent null for too, which the one reader of a capture counts
-(`trade_query.capture`). A capture on disk that differs is kept whole, and
-the run exits 1; under --replace no page of the old capture outlives it (a
-capture compared and kept file by file mixes two, and a run that keeps some
-must not exit 0). A unit is staged whole in a folder beside the captures and
-read back by `capture` before it is placed; the old unit's files are set
-aside in that folder until every new file is in, and put back if one cannot
-be (a write that fails on a fetch page would leave a new search and no old
-capture, which the reader takes for one with nothing fetched). The captures'
-inventory (`sources.py`) is written after each unit; this script is its one writer,
-and refuses to split into a directory that is not as it records.
+**A capture is one unit.** It is written whole or not at all; one on disk
+that differs is kept whole, and the run exits 1, unless `--replace`
+(`compose`, `write`). This script is the one writer of the captures'
+inventory (`sources.py`), and refuses to split into a directory that is not
+as it records.
 
 What it refuses: a search response whose query is no row of the sheet (named,
 not written); a fetch of no search in the recording, or of searches of two

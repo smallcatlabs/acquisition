@@ -8,10 +8,8 @@ keys are reordered, and its page posts `stats: []` as one `and` group with
 no filters (round i, 2026-10-01), and a socket filter with every colour it
 was not given sent `null` (u059, 2026-10-16): a key sent null is a key not
 sent. A returned or posted query is the sheet's
-row when the two are equal once `bare()` has read both. The splitter
-(`trade-split.py`) and the extract (`trade-captures.py`) both compare
-queries, and two readings of a query's shape refuse in one tool what the
-other accepts: one reader of a query's shape, here, and no copy.
+row when the two are equal once `bare()` has read both, which every tool
+that compares queries shares.
 
 A search is its league and its query: the same query in another league is
 another row. A tool that finds a row by its query alone takes one league's
@@ -20,18 +18,10 @@ answers asks `asking()`, over the rows `sheet()` reads.
 
 A capture is one unit, read here alone: a search's answer and its fetch
 pages in order, `<name>-search.json`, `<name>-fetch.json`, `-fetch-2.json`
-and on, as the splitter writes them whole. Read each its own way, a listing
-the site sent null for (a listing gone between the search and the fetch:
-u025, v092, v093) is a crash in one reader, an empty item in another, and a
-page not written by the splitter. `capture()` reads every page, counts a null
-listing and skips it, and refuses a listing its search did not return, so
-every reader's n-th item is the same item.
-
-Its one caller is the extract (`trade-captures.py`): every other script
-reads the two files the extract writes in one run from one read of raw/,
-paired by `fetched()` and nowhere else (a script that joins a local
-capture to the committed extract by an item's place and base takes a
-replaced capture's marks for the old item's).
+and on, as the splitter writes them whole. `capture()` is the one reader, so
+every reader's n-th item is the same item. The splitter, the extract and the
+sheet's check call it; every other script reads the two files the extract
+(`trade-captures.py`) writes in one run, paired by `fetched()` alone.
 """
 
 import base64
