@@ -21,10 +21,7 @@
 //! - **Send ceiling** (`ACQ_MAX_SENDS=<n>`, ladder-only): after `n` real
 //!   sends in this daemon lifetime the daemon halts with cause `ceiling`.
 //!   Per-lifetime and never persisted. C218: under a ceiling, the first
-//!   answer that is a 429 or a block (the verdict's [`Verdict::block`])
-//!   meets it at once, so a live run sends nothing after its first
-//!   surprise; with no ceiling, an answer halts nothing and the ladder's
-//!   closure alone answers it.
+//!   429 or block meets it at once (`Rails::record`).
 //! - **Send journal** (`ACQ_JOURNAL=<path>`, permanent): one JSON line per
 //!   actual send, flushed per line, never containing a token or body.
 //!   The default path is the world's `sends.jsonl` under the log
@@ -32,19 +29,13 @@
 //!   it), bounded by the daemon at its start like the log; `0`
 //!   disables; the directory is created on demand, and a journal that
 //!   cannot be opened is reported in `daemon status`, never silently
-//!   dropped: its path in the status's `journal_path`, and the words of
-//!   why in `journal`, which name no path (C152). Each daemon lifetime
-//!   opens with a header line (`Rails::journal_header`), and each send
-//!   is one line whose fields `Rails::journal_line` lists.
+//!   dropped. Each daemon lifetime opens with a header line
+//!   (`Rails::journal_header`), and each send is one line whose fields
+//!   `Rails::journal_line` lists.
 //! - A misunderstood value (`ACQ_MAX_SENDS=ten`) is logged at startup as
 //!   a `RAILS CONFIG` error and the rail stays off. The retired knob
 //!   that halted on an answer, set at all, is logged the same way: it
 //!   arms nothing ([`RETIRED_KNOB`]).
-//!
-//! An earlier build's persisted halt, block mark and closed routes in
-//! the same file are read by no daemon and dropped at its next write
-//! (`acquisition_store::world::RailsState`): a closure is the ladder's
-//! file's now.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
@@ -262,9 +253,8 @@ pub struct Verdict {
     /// Cloudflare's own set ([`CLOUDFLARE_5XX`]: 520–527 and 530), whatever
     /// its body, empty, unread or a HEAD's absent one included; or any
     /// other 5xx whose body carries a page marker in an answer with no
-    /// `X-Rate-Limit-Policy`, under the block's own narrowing (a page
-    /// Cloudflare made cannot carry GGG's headers; GGG's JSON may echo a
-    /// marker). It is no answer of GGG's own and joins its lane's run
+    /// `X-Rate-Limit-Policy`, under the block's own narrowing. It is no
+    /// answer of GGG's own and joins its lane's run
     /// (C190). GGG's origin 5xx (N35's openresty page) carries no marker,
     /// and is GGG's own failed answer.
     pub unreachable: bool,

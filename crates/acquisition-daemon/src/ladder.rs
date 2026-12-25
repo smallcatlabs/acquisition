@@ -458,11 +458,8 @@ pub(crate) struct Ladder {
 }
 
 impl Ladder {
-    /// The ladder over the file at `path`, read once. A closure whose
-    /// trial the file holds out stands again as long, from now (C217: a
-    /// crash is an answer of nothing), and an end read is at most the cap
-    /// from now. A file that cannot be read is said in `news` and read as
-    /// holding none.
+    /// The ladder over the file at `path`, read once (C217). An end read
+    /// is at most the cap from now.
     pub(crate) fn open(
         path: Option<PathBuf>,
         clock: Arc<dyn Clock>,
@@ -542,12 +539,10 @@ impl Ladder {
     }
 
     /// Whether a send on `lane` may start now, the lane read from the
-    /// limiter in the step that starts it. Every closure over it
-    /// must have ended with no trial out; the send is then the trial of
-    /// each, written out before this returns. A closure still running is
-    /// a wait for the longest left; with none running, a trial out is
-    /// [`Admit::Trial`]. A trial whose write fails does not start, and
-    /// asks again.
+    /// limiter in the step that starts it. A closure over it still running
+    /// is a wait for the longest left; with none running, a trial out is
+    /// [`Admit::Trial`]; else the send is the trial of each, written out
+    /// before this returns, and one whose write fails asks again.
     pub(crate) fn admit(self: &Arc<Self>, lane: &Lane) -> Admit {
         let (mut guard, wall) = self.state();
         let s = &mut *guard;
