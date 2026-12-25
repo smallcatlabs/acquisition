@@ -64,14 +64,14 @@ use acquisition_search::corpus;
 use acquisition_search::trade::translate::Fidelity;
 use acquisition_store::{
     AnnotationError, AnnotationRow, IntentValue as _, Provenance, SAVED_SEARCH_SCOPE, SavedQuery,
-    SavedScope, SavedSearch, Selector, User, check_value,
+    SavedScope, SavedSearch, Selector, UnreadableRow, User, check_value,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
 use crate::frontend::Frontend;
-use crate::refusal::{self, Arguments, Pointed, Way};
+use crate::refusal::{self, Arguments, Pointed, Way, pointed};
 
 /// The characters of an id: twelve lowercase hex digits.
 pub const ID_LEN: usize = 12;
@@ -181,6 +181,16 @@ pub struct UnreadRow {
     pub unreadable: String,
 }
 
+impl From<UnreadableRow> for UnreadRow {
+    fn from(row: UnreadableRow) -> Self {
+        UnreadRow {
+            id: row.key,
+            revision: row.revision,
+            unreadable: row.fault,
+        }
+    }
+}
+
 /// The saved searches listed (C149, C53): ten unless `limit` names more
 /// or `expand` asks for all, readable ones by name then id, the
 /// unreadable after them; `total` every row, `left_out` those not listed,
@@ -239,40 +249,32 @@ impl SavedWritten {
                 },
                 "undoes it".to_string(),
             )),
-            (Some(written), Some(_), Some(prior)) => {
-                match refused_as_written(&Set::whole(id, prior, Expect::Current)) {
-                    None => Ok((
-                        Way::SavedSearchSet(Box::new(Set::whole(
-                            id,
-                            prior,
-                            Expect::Exactly(written.revision()),
-                        ))),
-                        "puts the prior back, whole".to_string(),
-                    )),
-                    Some(why) => Err(format!(
-                        "the prior cannot be put back: this build would refuse it as a write ({why})"
-                    )),
-                }
-            }
-            (None, Some(_), Some(prior)) => {
-                match refused_as_written(&Set::whole(id, prior, Expect::Current)) {
-                    None => Ok((
-                        Way::SavedSearchSet(Box::new(Set::whole(id, prior, Expect::Create))),
+            (_, Some(_), prior) => {
+                let (expect, what, says) = match &self.written {
+                    Some(written) => (
+                        Expect::Exactly(written.revision()),
+                        "the prior",
+                        "puts the prior back, whole",
+                    ),
+                    None => (
+                        Expect::Create,
+                        "the cleared search",
                         "puts it back (a create, which lands only where no saved search stands at \
-                     its id; the row's count continues past the clear)"
-                            .to_string(),
-                    )),
+                         its id; the row's count continues past the clear)",
+                    ),
+                };
+                let Some(prior) = prior else {
+                    return Err(format!(
+                        "{what} cannot be put back: this build cannot read it"
+                    ));
+                };
+                let set = Set::whole(id, prior, expect);
+                match refused_as_written(&set) {
+                    None => Ok((Way::SavedSearchSet(Box::new(set)), says.to_string())),
                     Some(why) => Err(format!(
-                        "the cleared search cannot be put back: this build would refuse it as a \
-                     write ({why})"
+                        "{what} cannot be put back: this build would refuse it as a write ({why})"
                     )),
                 }
-            }
-            (Some(_), Some(_), None) => {
-                Err("the prior cannot be put back: this build cannot read it".to_string())
-            }
-            (None, Some(_), None) => {
-                Err("the cleared search cannot be put back: this build cannot read it".to_string())
             }
             (None, None, _) => Err("nothing was written".to_string()),
         }
@@ -342,29 +344,25 @@ pub fn request_of(
     })? {
         SavedRow::Read(row) => match &row.fault {
             None => Ok(row.request),
-            Some(fault) => Err(Pointed {
-                kind: "refused",
-                message: format!(
+            Some(fault) => Err(pointed(
+                "refused",
+                format!(
                     "saved search {} at revision {} asks what this build cannot read ({fault}); \
                      it is listed and cannot be run",
                     row.id, row.revision
                 ),
-                ways: vec![list_way(false)],
-                fields: Map::new(),
-            }
-            .into()),
+                vec![list_way(false)],
+            )),
         },
-        SavedRow::Unreadable(row) => Err(Pointed {
-            kind: "refused",
-            message: format!(
+        SavedRow::Unreadable(row) => Err(pointed(
+            "refused",
+            format!(
                 "saved search {} at revision {} holds a value this build cannot read ({}); it \
                  is listed and cannot be run",
                 row.id, row.revision, row.unreadable
             ),
-            ways: vec![list_way(false)],
-            fields: Map::new(),
-        }
-        .into()),
+            vec![list_way(false)],
+        )),
     }
 }
 
@@ -463,41 +461,13 @@ pub fn set(
             },
         };
         let row = created(&mut user, &value, &via, mint)?;
-        return Ok(written(&row.key.clone(), Some(row), None, None, now));
+        return Ok(written(&row.key.clone(), row, None, None, now));
     };
-    // the row the write replaces, read once: at exactly the revision
-    // named, or at the revision read; none for a create at the id
-    let (prior, expected) = match set.expect {
-        Expect::Create => (None, None),
-        Expect::Exactly(revision) => (
-            Some(stood(
-                user.at_revision(SAVED_SEARCH_SCOPE, id, KIND, revision),
-                revision,
-                id,
-                |e| refused_write(e, id, set, now),
-            )?),
-            Some(revision),
-        ),
-        Expect::Current => match user.get(SAVED_SEARCH_SCOPE, id, KIND) {
-            Ok(None) => return Err(not_found(id)),
-            Ok(Some(row)) => match check_value::<SavedSearch>(&row.value) {
-                Ok(value) => {
-                    let revision = row.revision;
-                    (Some(Prior::Read(Box::new(row), value)), Some(revision))
-                }
-                Err(e) => return Err(blind(id, row.revision, &e.to_string())),
-            },
-            Err(AnnotationError::Unreadable(row)) => {
-                return Err(blind(id, row.revision, &row.fault));
-            }
-            Err(e) => return Err(Fault::Other(e.into()).into()),
-        },
-    };
-    let kept = match &prior {
-        Some(Prior::Read(_, value)) => Some(value),
-        _ => None,
-    };
-    if matches!(prior, Some(Prior::Unread { .. })) && !whole {
+    let prior = prior(&user, id, set.expect, now, |e| {
+        refused_write(e, id, set, now)
+    })?;
+    let kept = prior.as_ref().and_then(|prior| prior.value.as_ref());
+    if prior.is_some() && kept.is_none() && !whole {
         return Err(arguments(format!(
             "saved search {id} holds a value this build cannot read, so a write over it names \
              the whole search: its name, its query, its realm and its membership"
@@ -533,23 +503,12 @@ pub fn set(
             SAVED_SEARCH_SCOPE,
             id,
             &serde_json::to_value(&value)?,
-            expected,
+            prior.as_ref().map(|prior| prior.row.revision()),
             &via,
         )
         .map_err(|e| refused_write(e, id, set, now))?;
-    let (prior_row, prior_value) = match prior {
-        Some(Prior::Read(row, value)) => (Some(row_of(*row, now)), Some(value)),
-        Some(Prior::Unread { revision, fault }) => (
-            Some(SavedRow::Unreadable(UnreadRow {
-                id: id.clone(),
-                revision,
-                unreadable: fault,
-            })),
-            None,
-        ),
-        None => (None, None),
-    };
-    Ok(written(id, Some(row), prior_row, prior_value, now))
+    let (prior_row, prior_value) = prior.map(|prior| (prior.row, prior.value)).unzip();
+    Ok(written(id, row, prior_row, prior_value.flatten(), now))
 }
 
 /// Clear a saved search at the revision named, or at the revision read
@@ -560,91 +519,70 @@ pub fn clear(frontend: &Frontend, id: &str, expect: Expect) -> anyhow::Result<Sa
     let mut user = frontend.user()?;
     let via = Provenance::via(frontend.via);
     let now = acquisition_store::now();
-    let prior = match expect {
-        Expect::Create => {
-            return Err(arguments(
-                "a clear names the revision it clears, or none for the revision that stands".into(),
-            ));
-        }
-        Expect::Exactly(revision) => stood(
-            user.at_revision(SAVED_SEARCH_SCOPE, id, KIND, revision),
-            revision,
-            id,
-            |e| refused_clear(e, id, now),
-        )?,
-        Expect::Current => match user.get(SAVED_SEARCH_SCOPE, id, KIND) {
-            Ok(None) => return Err(not_found(id)),
-            Ok(Some(row)) => match check_value::<SavedSearch>(&row.value) {
-                Ok(value) => Prior::Read(Box::new(row), value),
-                Err(e) => return Err(blind(id, row.revision, &e.to_string())),
-            },
-            Err(AnnotationError::Unreadable(row)) => {
-                return Err(blind(id, row.revision, &row.fault));
-            }
-            Err(e) => return Err(Fault::Other(e.into()).into()),
-        },
-    };
-    let revision = match &prior {
-        Prior::Read(row, _) => row.revision,
-        Prior::Unread { revision, .. } => *revision,
+    let refuse = |e| refused_clear(e, id, now);
+    let Some(prior) = prior(&user, id, expect, now, refuse)? else {
+        return Err(arguments(
+            "a clear names the revision it clears, or none for the revision that stands".into(),
+        ));
     };
     let tombstone = user
-        .delete(SAVED_SEARCH_SCOPE, id, KIND, revision, &via)
-        .map_err(|e| refused_clear(e, id, now))?;
-    let (prior_row, prior_value) = match prior {
-        Prior::Read(row, value) => (row_of(*row, now), Some(value)),
-        Prior::Unread { revision, fault } => (
-            SavedRow::Unreadable(UnreadRow {
-                id: id.to_string(),
-                revision,
-                unreadable: fault,
-            }),
-            None,
-        ),
-    };
+        .delete(SAVED_SEARCH_SCOPE, id, KIND, prior.row.revision(), &via)
+        .map_err(refuse)?;
     Ok(SavedWritten {
         target: SavedTarget { id: id.to_string() },
         written: None,
-        prior: Some(prior_row),
+        prior: Some(prior.row),
         revision: tombstone,
-        prior_value,
+        prior_value: prior.value,
     })
 }
 
 // ---- the rows ---------------------------------------------------------------
 
-/// A prior row as a write read it: readable, with its value; or a row
-/// this build cannot read, its revision and why (C151).
-enum Prior {
-    Read(Box<AnnotationRow>, SavedSearch),
-    Unread { revision: i64, fault: String },
+/// The row a write replaces: as a document carries it, and its value
+/// where this build reads one (C151).
+struct Prior {
+    row: SavedRow,
+    value: Option<SavedSearch>,
 }
 
-/// The row a write naming a revision replaces, or the refusal the write
-/// would raise: the conflict where another revision stands (C11).
-fn stood(
-    read: Result<AnnotationRow, AnnotationError>,
-    revision: i64,
+/// The row a write under `expect` replaces, read once: at exactly the
+/// revision named, or at the revision that stands; none for a create.
+/// Another revision standing is the store's refusal, as `refuse` says it
+/// (C11). A row this build cannot read is replaced only by a write that
+/// names its revision (C151).
+fn prior(
+    user: &User,
     id: &str,
+    expect: Expect,
+    now: i64,
     refuse: impl FnOnce(AnnotationError) -> anyhow::Error,
-) -> anyhow::Result<Prior> {
-    match read {
-        Ok(row) => Ok(match check_value::<SavedSearch>(&row.value) {
-            Ok(value) => Prior::Read(Box::new(row), value),
-            Err(e) => Prior::Unread {
-                revision: row.revision,
-                fault: e.to_string(),
-            },
-        }),
-        // the row at exactly the revision named, its value no JSON this
-        // build reads: a write naming that revision replaces it (C151)
-        Err(AnnotationError::Unreadable(row)) if row.revision == revision && row.key == id => {
-            Ok(Prior::Unread {
-                revision: row.revision,
-                fault: row.fault,
-            })
+) -> anyhow::Result<Option<Prior>> {
+    let read = match expect {
+        Expect::Create => return Ok(None),
+        Expect::Exactly(revision) => user
+            .at_revision(SAVED_SEARCH_SCOPE, id, KIND, revision)
+            .map(Some),
+        Expect::Current => user.get(SAVED_SEARCH_SCOPE, id, KIND),
+    };
+    let stands = |revision| expect == Expect::Current || expect == Expect::Exactly(revision);
+    let prior = match read {
+        Ok(None) => return Err(not_found(id)),
+        Ok(Some(row)) => Prior {
+            value: check_value::<SavedSearch>(&row.value).ok(),
+            row: row_of(row, now),
+        },
+        Err(AnnotationError::Unreadable(row)) if stands(row.revision) => Prior {
+            value: None,
+            row: SavedRow::Unreadable(row.into()),
+        },
+        Err(e) => return Err(refuse(e)),
+    };
+    match &prior.row {
+        SavedRow::Unreadable(row) if expect == Expect::Current => {
+            Err(blind(id, row.revision, &row.unreadable))
         }
-        Err(e) => Err(refuse(e)),
+        _ => Ok(Some(prior)),
     }
 }
 
@@ -658,18 +596,12 @@ fn rows(user: &User) -> Result<(Vec<SavedRow>, i64), Fault> {
     let mut read = Vec::new();
     let mut unread = Vec::new();
     for row in listed.list.rows {
-        match row_of_any(row, now) {
+        match row_of(row, now) {
             SavedRow::Read(row) => read.push(row),
             SavedRow::Unreadable(row) => unread.push(row),
         }
     }
-    for row in listed.list.unreadable {
-        unread.push(UnreadRow {
-            id: row.key,
-            revision: row.revision,
-            unreadable: row.fault,
-        });
-    }
+    unread.extend(listed.list.unreadable.into_iter().map(UnreadRow::from));
     read.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
     unread.sort_by(|a, b| a.id.cmp(&b.id));
     let rows = read
@@ -680,22 +612,18 @@ fn rows(user: &User) -> Result<(Vec<SavedRow>, i64), Fault> {
     Ok((rows, listed.revision))
 }
 
-/// A stored row as a document carries it, readable or named (C151).
-fn row_of_any(row: AnnotationRow, now: i64) -> SavedRow {
-    match check_value::<SavedSearch>(&row.value) {
-        Ok(_) => row_of(row, now),
-        Err(e) => SavedRow::Unreadable(UnreadRow {
-            id: row.key,
-            revision: row.revision,
-            unreadable: e.to_string(),
-        }),
-    }
-}
-
-/// A row this build reads, its times said at `now` (C163).
+/// A stored row as a document carries it, its times said at `now` (C163);
+/// one this build cannot read named (C151).
 fn row_of(row: AnnotationRow, now: i64) -> SavedRow {
-    let Ok(value) = check_value::<SavedSearch>(&row.value) else {
-        return row_of_any(row, now);
+    let value = match check_value::<SavedSearch>(&row.value) {
+        Ok(value) => value,
+        Err(e) => {
+            return SavedRow::Unreadable(UnreadRow {
+                id: row.key,
+                revision: row.revision,
+                unreadable: e.to_string(),
+            });
+        }
     };
     let request = request(&value);
     let (text, fidelity, fault) = match derived(&value) {
@@ -815,16 +743,15 @@ fn as_stored(query: &SavedQuery, realm: Option<&str>) -> anyhow::Result<SavedQue
 /// A write's receipt over the row it wrote.
 fn written(
     id: &str,
-    row: Option<AnnotationRow>,
+    row: AnnotationRow,
     prior: Option<SavedRow>,
     prior_value: Option<SavedSearch>,
     now: i64,
 ) -> SavedWritten {
-    let written = row.map(|row| row_of(row, now));
     SavedWritten {
         target: SavedTarget { id: id.to_string() },
-        revision: written.as_ref().map_or(0, SavedRow::revision),
-        written,
+        revision: row.revision,
+        written: Some(row_of(row, now)),
         prior,
         prior_value,
     }
@@ -840,18 +767,13 @@ fn created(
     mint: &mut dyn FnMut() -> Result<String, String>,
 ) -> anyhow::Result<AnnotationRow> {
     let value = serde_json::to_value(value)?;
-    for attempt in 0..2 {
+    for _ in 0..2 {
         let id = mint().map_err(|why| refused(format!("no id could be minted: {why}")))?;
         match user.put::<SavedSearch>(SAVED_SEARCH_SCOPE, &id, &value, None, via) {
             Ok(row) => return Ok(row),
             Err(
                 AnnotationError::Conflict { current: Some(_) } | AnnotationError::Unreadable(_),
-            ) if attempt == 0 => {}
-            Err(
-                AnnotationError::Conflict { current: Some(_) } | AnnotationError::Unreadable(_),
-            ) => {
-                break;
-            }
+            ) => {}
             Err(e) => return Err(Fault::Other(e.into()).into()),
         }
     }
@@ -949,13 +871,11 @@ fn list_way(expand: bool) -> (Way, String) {
 
 /// No live row holds `asked` as its id or its name.
 fn not_found(asked: &str) -> anyhow::Error {
-    Pointed {
-        kind: "saved_search_not_found",
-        message: format!("no saved search has the id or the name {asked}"),
-        ways: vec![list_way(false)],
-        fields: Map::new(),
-    }
-    .into()
+    pointed(
+        "saved_search_not_found",
+        format!("no saved search has the id or the name {asked}"),
+        vec![list_way(false)],
+    )
 }
 
 /// A write naming no revision over a row this build cannot read: never
@@ -992,22 +912,18 @@ fn refused_write(e: AnnotationError, id: &str, set: &Set, now: i64) -> anyhow::E
             .or_else(|| Some(standing.scope.membership.clone()));
     }
     let passes = set.expect != Expect::Create && refused_as_written(&again).is_none();
-    let ways = |revision: i64| {
-        let show = (
+    let ways = |revision: i64| match passes {
+        true => vec![(
+            Way::SavedSearchSet(Box::new(Set {
+                expect: Expect::Exactly(revision),
+                ..set.clone()
+            })),
+            format!("the same write over revision {revision}, the row as it stands"),
+        )],
+        false => vec![(
             Way::SavedSearchShow { id: id.to_string() },
             format!("the saved search {id} as it stands"),
-        );
-        match passes {
-            true => {
-                let mut set = set.clone();
-                set.expect = Expect::Exactly(revision);
-                vec![(
-                    Way::SavedSearchSet(Box::new(set)),
-                    format!("the same write over revision {revision}, the row as it stands"),
-                )]
-            }
-            false => vec![show],
-        }
+        )],
     };
     conflicted(e, id, now, ways)
 }
@@ -1067,8 +983,7 @@ fn conflicted(
         AnnotationError::Unreadable(row) => (Some(row.revision), None),
         other => return Fault::Other(other.into()).into(),
     };
-    let current =
-        current.map(|row| serde_json::to_value(row_of_any(row, now)).unwrap_or(Value::Null));
+    let current = current.map(|row| serde_json::to_value(row_of(row, now)).unwrap_or(Value::Null));
     let (message, ways) = match revision {
         Some(revision) => (
             format!(
@@ -1143,18 +1058,16 @@ fn resolved_realm(
                     )
                 })
                 .collect();
-            Err(Pointed {
-                kind: "realm_needed",
-                message: format!(
+            Err(pointed(
+                "realm_needed",
+                format!(
                     "this saved search names no realm, and {whose} hold {} realms: {}; a saved \
                      search runs over one realm, or all",
                     several.len(),
                     several.join(" | ")
                 ),
                 ways,
-                fields: Map::new(),
-            }
-            .into())
+            ))
         }
     }
 }
@@ -1185,13 +1098,7 @@ fn arguments(message: String) -> anyhow::Error {
 }
 
 fn refused(message: String) -> anyhow::Error {
-    Pointed {
-        kind: "refused",
-        message,
-        ways: Vec::new(),
-        fields: Map::new(),
-    }
-    .into()
+    pointed("refused", message, Vec::new())
 }
 
 /// A site search as one word: its URL or id, or its query JSON as text.

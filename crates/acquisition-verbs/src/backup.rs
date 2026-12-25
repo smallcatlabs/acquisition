@@ -59,11 +59,10 @@ use acquisition_store::{
     SYNC_POLICY_SCOPE, Store, User, annotations_path, user_path,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Map;
 
 use crate::fault::FactsWrite;
 use crate::frontend::Account;
-use crate::refusal::Pointed;
+use crate::refusal::pointed;
 
 /// The manifest's name inside a backup's directory.
 pub const MANIFEST: &str = "manifest.json";
@@ -205,13 +204,7 @@ pub struct Restored {
 /// A refusal in the request's words, with no way on to offer: what a
 /// person does is in its words.
 fn refused(kind: &'static str, message: String) -> anyhow::Error {
-    Pointed {
-        kind,
-        message,
-        ways: Vec::new(),
-        fields: Map::new(),
-    }
-    .into()
+    pointed(kind, message, Vec::new())
 }
 
 /// The file's name, as a manifest records it.

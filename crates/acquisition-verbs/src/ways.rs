@@ -21,7 +21,7 @@
 use acquisition_store::Selector;
 
 use crate::fault::Fault;
-use crate::refusal::Way;
+use crate::refusal::{self, Way};
 
 /// A verb a fault's words name, where its remedy is a way with a hole
 /// the reader fills: its name, or where a surface shows it by example,
@@ -146,6 +146,11 @@ pub fn rerun_spelled(text: &str, spelling: &dyn Spelling) -> String {
 /// remedy the words spell is the document's offer
 /// (`refusal::document`); a person's act is its `next`.
 pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
+    // the way the words name, the last its document offers
+    let on = || {
+        let (way, _) = refusal::fault_ways(fault, false).pop()?;
+        spelling.way(&way)
+    };
     match fault {
         Fault::Environment(_)
         | Fault::Unopened(_)
@@ -161,10 +166,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::NoAccounts { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::FirstLogin { next }))
         }
-        Fault::UnknownAccount { .. } => format!(
-            "{fault}{}",
-            said(" (see ", spelling.way(&Way::Accounts), ")")
-        ),
+        Fault::UnknownAccount { .. } => format!("{fault}{}", said(" (see ", on(), ")")),
         Fault::AmbiguousAccount { .. } => format!(
             "{fault}{}",
             said("; name one with ", spelling.field(&Field::Account), "")
@@ -201,50 +203,18 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
             _ => format!(
                 "{fault}{}{}",
                 said(": name one with ", spelling.field(&Field::League), ""),
-                said(
-                    "; ",
-                    spelling.way(&Way::PolicyShow {
-                        account: selector.clone(),
-                        expand: false,
-                    }),
-                    " lists them all"
-                )
+                said("; ", on(), " lists them all")
             ),
         },
         // the plan compiled again as the account and in the scope the
         // apply ran in, so it runs as printed
-        Fault::Replan {
-            selector,
-            realm,
-            league,
-            max_requests,
-            ..
+        Fault::Replan { .. } | Fault::UnreadPlan { .. } => {
+            format!("{fault}{}", said(" with ", on(), ""))
         }
-        | Fault::UnreadPlan {
-            selector,
-            realm,
-            league,
-            max_requests,
-            ..
-        } => format!(
-            "{fault}{}",
-            said(
-                " with ",
-                spelling.way(&Way::RefreshPlan {
-                    account: selector.clone(),
-                    realm: *realm,
-                    league: league.clone(),
-                    max_requests: *max_requests,
-                }),
-                ""
-            )
-        ),
         // A merge reads the stored row to merge into, so the retry is a
         // whole write naming the revision; the read-back as the account it
         // was refused for.
-        Fault::UnreadablePolicy {
-            selector, revision, ..
-        } => format!(
+        Fault::UnreadablePolicy { revision, .. } => format!(
             "{fault}{}{}",
             said(
                 " — ",
@@ -253,14 +223,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                 }),
                 " writes a whole policy over it deliberately"
             ),
-            said(
-                "; ",
-                spelling.way(&Way::PolicyShow {
-                    account: selector.clone(),
-                    expand: false,
-                }),
-                " names it"
-            )
+            said("; ", on(), " names it")
         ),
         Fault::NoDaemon {
             because: None,
@@ -279,17 +242,10 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                 next
             })
         ),
-        Fault::Unfinished { id, next, .. } => format!(
+        Fault::Unfinished { next, .. } => format!(
             "{fault}: {}{}",
             spelling.act(&Act::ResumeJob { next }),
-            said(
-                ", and ",
-                spelling.way(&Way::Result {
-                    id: *id,
-                    wait: true
-                }),
-                " then waits for it"
-            )
+            said(", and ", on(), " then waits for it")
         ),
         Fault::AnotherDaemon { found, next } => format!(
             "{fault}; {}",
@@ -348,7 +304,6 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         Fault::NoSyncPolicy { .. } => vec![Words],
         Fault::NotCovered { covered, .. } => match covered.len() {
             0 => vec![Words],
-            n if n <= acquisition_store::bound::LISTED => vec![Offer, Words],
             _ => vec![Offer, Words],
         },
         Fault::Replan { .. } | Fault::UnreadPlan { .. } => vec![Offer],

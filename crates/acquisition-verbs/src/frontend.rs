@@ -45,7 +45,7 @@ use serde_json::{Value, json};
 
 use crate::fault::{Fault, Unmade};
 use crate::leagues::{LeagueListShown, LeaguesHeld, PolicyRead};
-use crate::refusal::{self, Pointed, Way};
+use crate::refusal::{self, Pointed, Way, pointed};
 use crate::words::policy_said;
 
 /// The connect policy a frontend's verbs use (C10, the doors; C13, the
@@ -1215,19 +1215,17 @@ fn nothing_to_clear(intent: &Annotations, account: &str) -> anyhow::Error {
         .cleared(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
         .ok()
         .flatten();
-    Pointed {
-        kind: "refused",
-        message: match cleared {
+    pointed(
+        "refused",
+        match cleared {
             Some(r) => format!(
                 "no sync policy is set for {account}: it was cleared at revision {r}, and nothing \
                  was cleared now"
             ),
             None => format!("no sync policy is set for {account}: nothing was cleared"),
         },
-        ways: Vec::new(),
-        fields: serde_json::Map::new(),
-    }
-    .into()
+        Vec::new(),
+    )
 }
 
 /// A policy write or clear refused for its revision, as every write's

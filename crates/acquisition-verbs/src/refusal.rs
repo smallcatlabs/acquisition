@@ -52,6 +52,7 @@ use acquisition_store::Selector;
 use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
+use crate::frontend::AccountRow;
 
 /// A way on from a refusal, in the shared words: what the request is,
 /// before a surface spells it. Matched exhaustively by each surface, so
@@ -345,12 +346,8 @@ pub fn document(e: &anyhow::Error, surface: &dyn Surface) -> Value {
         doc.extend(pointed.fields.clone());
         offers.extend(pointed.ways.iter().cloned());
     } else if let Some(fault) = e.chain().find_map(|c| c.downcast_ref::<Fault>()) {
-        faulted(
-            fault,
-            surface.repeats_from_its_start(),
-            &mut doc,
-            &mut offers,
-        );
+        doc.extend(fault.fields());
+        offers = ways_over(fault, surface.repeats_from_its_start(), &mut doc);
     } else if let Some(refused) = Refused::find(e) {
         doc.extend(refused.fields());
         match &refused.kind {
@@ -368,7 +365,9 @@ pub fn document(e: &anyhow::Error, surface: &dyn Surface) -> Value {
         }
     } else if let Some(refused) = DaemonError::find(e) {
         doc.insert("kind".into(), json!(refused.kind));
-        offers.extend(account_list(refused.kind.as_str()));
+        if refused.kind.as_str() == "unknown_account" {
+            offers.push(accounts());
+        }
     } else if e.chain().any(|c| c.downcast_ref::<Arguments>().is_some()) {
         doc.insert("kind".into(), json!("arguments"));
     } else {
@@ -377,12 +376,40 @@ pub fn document(e: &anyhow::Error, surface: &dyn Surface) -> Value {
     offered(doc, offers, surface)
 }
 
-/// A search's refusal as `surface` prints it: the one shape, its words
-/// the search's message on every surface.
+/// A search's refusal as `surface` prints it: the one shape. Its words are
+/// the search's message on every surface, with its kind, a language
+/// error's readings (payload: query texts) and `span`, and each offer that
+/// is a request, saying what it is: a scope refusal's ways on are its
+/// offers alone.
 pub fn of_search(e: &SearchError, surface: &dyn Surface) -> Value {
+    let shared = e.to_json();
     let mut doc = Map::new();
     let mut offers = Vec::new();
-    searched(e, surface, &mut doc, &mut offers);
+    doc.insert("error".into(), shared["error"].clone());
+    doc.insert("kind".into(), shared["kind"].clone());
+    match e {
+        SearchError::Language(language) => {
+            if !language.readings.is_empty() {
+                doc.insert("readings".into(), json!(language.readings));
+            }
+            if let Some(span) = shared.get("span") {
+                doc.insert("span".into(), span.clone());
+            }
+        }
+        SearchError::Scope { offers: ways, .. } => {
+            offers.extend(ways.iter().filter_map(|o| {
+                let way = match (&o.describe, &o.request) {
+                    (Some(names), _) => Way::Describe {
+                        names: names.clone(),
+                    },
+                    (None, Some(request)) => Way::Search(Box::new(request.clone())),
+                    (None, None) => return None,
+                };
+                Some((way, surface.reading(o)))
+            }));
+        }
+        SearchError::Store(_) => {}
+    }
     offered(doc, offers, surface)
 }
 
@@ -443,6 +470,21 @@ impl std::fmt::Display for Pointed {
 
 impl std::error::Error for Pointed {}
 
+/// A [`Pointed`] refusal with no fields of its kind's own.
+pub(crate) fn pointed(
+    kind: &'static str,
+    message: String,
+    ways: Vec<(Way, String)>,
+) -> anyhow::Error {
+    Pointed {
+        kind,
+        message,
+        ways,
+        fields: Map::new(),
+    }
+    .into()
+}
+
 /// A write refused for its revision (C11), one shape for every write the
 /// verbs make (a saved search's, the sync policy's; a price's is the
 /// planner's, [`Retry`]): `conflict`, its `message`, `revision` (null
@@ -483,61 +525,11 @@ impl std::fmt::Display for Arguments {
 
 impl std::error::Error for Arguments {}
 
-/// A search's refusal: its message, its kind, a language error's readings
-/// (payload: query texts) and `span`, and each offer that is a request,
-/// saying what it is: a scope refusal's ways on are its offers alone.
-fn searched(
-    e: &SearchError,
-    surface: &dyn Surface,
-    doc: &mut Map<String, Value>,
-    offers: &mut Vec<(Way, String)>,
-) {
-    let shared = e.to_json();
-    doc.insert("error".into(), shared["error"].clone());
-    doc.insert("kind".into(), shared["kind"].clone());
-    match e {
-        SearchError::Language(language) => {
-            if !language.readings.is_empty() {
-                doc.insert("readings".into(), json!(language.readings));
-            }
-            if let Some(span) = shared.get("span") {
-                doc.insert("span".into(), span.clone());
-            }
-        }
-        SearchError::Scope { offers: ways, .. } => {
-            offers.extend(ways.iter().filter_map(|o| {
-                let way = match (&o.describe, &o.request) {
-                    (Some(names), _) => Way::Describe {
-                        names: names.clone(),
-                    },
-                    (None, Some(request)) => Way::Search(Box::new(request.clone())),
-                    (None, None) => return None,
-                };
-                Some((way, surface.reading(o)))
-            }));
-        }
-        SearchError::Store(_) => {}
-    }
-}
-
-/// A layer fault's kind and fields (C121, C45), and the offers an
-/// account that cannot be picked has — the refused request as each name
-/// known — and a league the policy does not cover and a plan whose policy
-/// moved have.
-fn faulted(
-    fault: &Fault,
-    repeats_from_its_start: bool,
-    doc: &mut Map<String, Value>,
-    offers: &mut Vec<(Way, String)>,
-) {
-    doc.extend(fault.fields());
-    offers.extend(ways_over(fault, repeats_from_its_start, doc));
-}
-
 /// The ways on a layer fault's document carries, before a surface spells
 /// them: the plan of each league a policy covers, the plan compiled again,
 /// the policy shown, a job's result waited on, the refused request as each
-/// name known and the accounts' list.
+/// name known and the accounts' list. The last of them is the one a fault's
+/// words name ([`crate::ways::fault_words`]).
 pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, String)> {
     ways_over(fault, repeats_from_its_start, &mut Map::new())
 }
@@ -549,7 +541,6 @@ fn ways_over(
     repeats_from_its_start: bool,
     doc: &mut Map<String, Value>,
 ) -> Vec<(Way, String)> {
-    let mut offers = Vec::new();
     let policy = |username: &str, account: &Selector| {
         (
             Way::PolicyShow {
@@ -559,45 +550,65 @@ fn ways_over(
             format!("the sync policy of {username}, with its revision"),
         )
     };
-    // a league the policy does not cover: the plan of each it does
-    // there, past the first ten the policy shown, as the words name them
-    if let Fault::NotCovered {
-        username,
-        selector,
-        realm,
-        covered,
-        max_requests,
-        ..
-    } = fault
-    {
-        let covered = covered.iter().map(|league| Place {
-            covered: true,
-            ..Place::at(*realm, Some(league))
-        });
-        offers.extend(Places::new(covered.collect()).told(
-            doc,
-            |place| plan_of(selector, place, *max_requests),
-            || policy(username, selector),
-        ));
-    }
-    // a plan whose policy moved, or that is no envelope this build reads:
-    // the plan compiled again, as the account and in the scope it names
-    if let Fault::Replan {
-        selector,
-        realm,
-        league,
-        max_requests,
-        ..
-    }
-    | Fault::UnreadPlan {
-        selector,
-        realm,
-        league,
-        max_requests,
-        ..
-    } = fault
-    {
-        offers.push((
+    // each row by the words that pick it alone, as the index's maker
+    // gave them (#479; C210: a name two rows match picks neither, and the
+    // row is offered by its id); a row no words pick is offered no retry
+    let again = |rows: &[AccountRow]| {
+        rows.iter()
+            .filter_map(|row| {
+                let name = row.selector.as_ref()?;
+                Some((
+                    Way::Again {
+                        account: name.clone(),
+                        realm: None,
+                        league: None,
+                    },
+                    match repeats_from_its_start {
+                        true => format!("the same request from its start, as {name}"),
+                        false => format!("the same request as {name}"),
+                    },
+                ))
+            })
+            .collect::<Vec<_>>()
+    };
+    match fault {
+        // a league the policy does not cover: the plan of each it does
+        // there, past the first ten the policy shown, as the words name them
+        Fault::NotCovered {
+            username,
+            selector,
+            realm,
+            covered,
+            max_requests,
+            ..
+        } => {
+            let covered = covered.iter().map(|league| Place {
+                covered: true,
+                ..Place::at(*realm, Some(league))
+            });
+            Places::new(covered.collect()).told(
+                doc,
+                |place| plan_of(selector, place, *max_requests),
+                || policy(username, selector),
+            )
+        }
+        // a plan whose policy moved, or that is no envelope this build
+        // reads: the plan compiled again, as the account and in the scope
+        // it names
+        Fault::Replan {
+            selector,
+            realm,
+            league,
+            max_requests,
+            ..
+        }
+        | Fault::UnreadPlan {
+            selector,
+            realm,
+            league,
+            max_requests,
+            ..
+        } => vec![(
             Way::RefreshPlan {
                 account: selector.clone(),
                 realm: *realm,
@@ -608,65 +619,39 @@ fn ways_over(
                 "the plan of {} {league} compiled again, from the policy as it stands",
                 realm.as_str()
             ),
-        ));
-    }
-    // a value this build cannot read: the policy shown, as the account it
-    // was refused for
-    if let Fault::UnreadablePolicy {
-        username, selector, ..
-    } = fault
-    {
-        offers.push(policy(username, selector));
-    }
-    // a job recorded unfinished: its result, once a daemon has resumed it
-    if let Fault::Unfinished { id, .. } = fault {
-        offers.push((
+        )],
+        // a value this build cannot read: the policy shown, as the account
+        // it was refused for
+        Fault::UnreadablePolicy {
+            username, selector, ..
+        } => vec![policy(username, selector)],
+        // a job recorded unfinished: its result, once a daemon has resumed it
+        Fault::Unfinished { id, .. } => vec![(
             Way::Result {
                 id: *id,
                 wait: true,
             },
             format!("job {id}'s result, read once a daemon has resumed it and it has ended"),
-        ));
+        )],
+        // after the request as each name: the list the names come from
+        Fault::UnknownAccount { known, .. } => {
+            let mut offers = again(known);
+            offers.push(accounts());
+            offers
+        }
+        Fault::AmbiguousAccount { candidates } => again(candidates),
+        _ => Vec::new(),
     }
-    let rows = match fault {
-        Fault::UnknownAccount { known, .. } => known.as_slice(),
-        Fault::AmbiguousAccount { candidates } => candidates.as_slice(),
-        _ => &[],
-    };
-    // each row by the words that pick it alone, as the index's maker
-    // gave them (#479; C210: a name two rows match picks neither, and the
-    // row is offered by its id); a row no words pick is offered no retry
-    offers.extend(rows.iter().filter_map(|row| {
-        let name = row.selector.as_ref()?;
-        Some((
-            Way::Again {
-                account: name.clone(),
-                realm: None,
-                league: None,
-            },
-            match repeats_from_its_start {
-                true => format!("the same request from its start, as {name}"),
-                false => format!("the same request as {name}"),
-            },
-        ))
-    }));
-    // after the request as each name: the list the names come from
-    if let Fault::UnknownAccount { .. } = fault {
-        offers.extend(account_list(fault.kind()));
-    }
-    offers
 }
 
-/// A name no listed account has, the door's refusal or the daemon's to a
-/// session verb that names one: the accounts listed, which the name is
-/// checked against.
-fn account_list(kind: &str) -> Option<(Way, String)> {
-    (kind == "unknown_account").then(|| {
-        (
-            Way::Accounts,
-            "the accounts this machine has logged into".to_string(),
-        )
-    })
+/// The accounts listed, which a name no listed account has is checked
+/// against: the door's refusal, or the daemon's to a session verb that
+/// names one.
+fn accounts() -> (Way, String) {
+    (
+        Way::Accounts,
+        "the accounts this machine has logged into".to_string(),
+    )
 }
 
 /// A write refused for its revision, offered again at the revision a
@@ -711,22 +696,6 @@ fn showing(shown: &acquisition_plan::pricing::Shown) -> (Way, String) {
         },
         format!("the show of {target}, its row and what covers it"),
     )
-}
-
-/// The target's `show` in each place the facts hold it, `why` closing
-/// what each says.
-fn shows(m: &Missing, why: &str, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
-    let show = |place: &Place| {
-        let show = Way::PriceShow {
-            target: m.target.to_string(),
-            account: m.account.clone(),
-            realm: Some(place.realm),
-            league: Some(place.league.clone()?),
-        };
-        let says = format!("the show of {} in {}, {why}", m.target, place.said());
-        Some((show, says))
-    };
-    m.elsewhere.told(doc, show, || every_league(&m.account))
 }
 
 /// What follows the first ten of a refusal's places (C53): every league
@@ -803,7 +772,20 @@ fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, Stri
 fn finding(m: &Missing, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let target = m.target.to_string();
     if !m.elsewhere.is_empty() {
-        return shows(m, "where the facts hold it, not the place asked", doc);
+        let show = |place: &Place| {
+            let show = Way::PriceShow {
+                target: target.clone(),
+                account: m.account.clone(),
+                realm: Some(place.realm),
+                league: Some(place.league.clone()?),
+            };
+            let says = format!(
+                "the show of {target} in {}, where the facts hold it, not the place asked",
+                place.said()
+            );
+            Some((show, says))
+        };
+        return m.elsewhere.told(doc, show, || every_league(&m.account));
     }
     let mut ways = Vec::new();
     if let (Some(revision), Some(realm), Some(league)) = (m.own_row, m.realm, &m.league) {

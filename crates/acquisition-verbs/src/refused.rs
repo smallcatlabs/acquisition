@@ -5,7 +5,7 @@
 //! body on record. The rows are the store's own, their bodies left on
 //! disk; a redesign of what a row says is additive on this object.
 
-use crate::refusal::{Pointed, Way};
+use crate::refusal::{Way, pointed};
 use acquisition_store::{Refused, Selector, Store};
 use serde::Serialize;
 
@@ -49,19 +49,17 @@ impl RefusedBodies {
     pub fn one(store: &Store, id: i64, now: i64, account: &Selector) -> anyhow::Result<Refused> {
         match store.refused(id)? {
             Some(row) => Ok(row.aged(now)),
-            None => Err(Pointed {
-                kind: "refused_body_not_found",
-                message: format!("no refused body with id {id}; their list names each by its id"),
-                ways: vec![(
+            None => Err(pointed(
+                "refused_body_not_found",
+                format!("no refused body with id {id}; their list names each by its id"),
+                vec![(
                     Way::RefusedBodies {
                         account: account.clone(),
                         limit: None,
                     },
                     "the refused bodies, each with its id".to_string(),
                 )],
-                fields: serde_json::Map::new(),
-            }
-            .into()),
+            )),
         }
     }
 }
