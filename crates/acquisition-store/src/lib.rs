@@ -2837,7 +2837,10 @@ impl Store {
     pub fn places_of(&self, address: &FactAddress<'_>) -> Result<Vec<(String, Option<String>)>> {
         let (sql, params): (String, Vec<&str>) = match address {
             FactAddress::Item { id } => (
-                "SELECT DISTINCT i.realm, COALESCE(i.league, c.league)
+                // a worn item is where its character is now, not where
+                // its last fetch found it
+                "SELECT DISTINCT i.realm,
+                        CASE WHEN i.location_kind = 'character' THEN c.league ELSE i.league END
                    FROM items i LEFT JOIN characters c
                      ON i.location_kind = 'character' AND c.realm = i.realm AND c.id = i.location_id
                   WHERE i.id = ?1 AND i.removed_at IS NULL"
@@ -2879,40 +2882,10 @@ impl Store {
     /// say a price row belongs to another league rather than to nothing,
     /// and lets `acq price show` find its target's league unasked.
     pub fn leagues_of(&self, address: &FactAddress<'_>) -> Result<Vec<String>> {
-        let (sql, params): (String, Vec<&str>) = match address {
-            FactAddress::Item { id } => (
-                "SELECT DISTINCT COALESCE(i.league, c.league)
-                   FROM items i LEFT JOIN characters c
-                     ON i.location_kind = 'character' AND c.realm = i.realm AND c.id = i.location_id
-                  WHERE i.id = ?1 AND i.removed_at IS NULL"
-                    .into(),
-                vec![id],
-            ),
-            FactAddress::Character { id } => (
-                "SELECT league FROM characters WHERE id = ?1 AND removed_at IS NULL".into(),
-                vec![id],
-            ),
-            // The same reading of a tab and a substash as `holds`.
-            FactAddress::Tab { .. } | FactAddress::Substash { .. } => {
-                let Some((filter, params)) = container_rows(address) else {
-                    return Ok(Default::default());
-                };
-                (
-                    format!(
-                        "SELECT DISTINCT t.league FROM tabs t WHERE {filter} AND t.removed_at IS NULL"
-                    ),
-                    params,
-                )
-            }
-        };
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
-            r.get::<_, Option<String>>(0)
-        })?;
-        let mut leagues: Vec<String> = rows
-            .collect::<rusqlite::Result<Vec<_>>>()?
+        let places = self.places_of(address)?;
+        let mut leagues: Vec<String> = places
             .into_iter()
-            .flatten()
+            .filter_map(|(_, league)| league)
             .collect();
         leagues.sort();
         leagues.dedup();
