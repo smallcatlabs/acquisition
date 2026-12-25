@@ -709,31 +709,31 @@ impl Daemon {
         } = sending;
         let (kind, account) = (kind.as_str(), account.as_deref());
         match kind {
-            // The one real API call: GET {api_base}/character. Same code in
-            // both modes; only the provider's base URL differs.
-            "characters" => {
-                // A 2xx without the `characters` array is a malformed
-                // response, not an empty account: the job fails and
-                // nothing is recorded (the store would refuse it too —
-                // ingesting it as empty would retire every character).
-                let Some(characters) = v.get("characters").and_then(Value::as_array) else {
+            // A 2xx without the kind's array is a malformed response, not
+            // an empty account: the job fails and nothing is recorded, for
+            // ingested as empty it would retire every character or tab and
+            // mint a false listing basis.
+            "characters" | "stashes" => {
+                let Some(listed) = v.get(kind).filter(|listed| listed.is_array()).cloned() else {
                     return Outcome::failure(
                         FailureKind::Upstream,
-                        "characters response without a `characters` array",
+                        format!("{kind} response without a `{kind}` array"),
                     );
                 };
-                let characters = json!(characters);
                 if let Err(failure) = self.record(account, kind, params, &v) {
                     return *failure;
                 }
-                Outcome::Success {
-                    payload: json!({
-                        "provider": self.provider.name,
-                        "username": username,
-                        "characters": characters,
-                        "rate_limit": rate,
-                    }),
+                let mut payload = json!({
+                    "provider": self.provider.name,
+                    "username": username,
+                });
+                if kind == "stashes" {
+                    let league = params.get("league").and_then(Value::as_str);
+                    payload["league"] = json!(league.unwrap_or("Standard"));
                 }
+                payload[kind] = listed;
+                payload["rate_limit"] = rate;
+                Outcome::Success { payload }
             }
             "character" | "leagues" | "profile" => {
                 // C210, C201: a login's own profile fetch names no
@@ -785,38 +785,6 @@ impl Daemon {
                         "username": username,
                         "params": params,
                         "body": v,
-                        "rate_limit": rate,
-                    }),
-                }
-            }
-            // The stash list: one request under stash-list-request-limit, the
-            // second real policy.
-            "stashes" => {
-                let league = params
-                    .get("league")
-                    .and_then(Value::as_str)
-                    .unwrap_or("Standard")
-                    .to_string();
-                // A 2xx without the `stashes` array is a malformed
-                // response, not an empty account: the job fails and
-                // nothing is recorded — ingested as empty it would retire
-                // every tab and mint a false listing basis.
-                let Some(stashes) = v.get("stashes").and_then(Value::as_array) else {
-                    return Outcome::failure(
-                        FailureKind::Upstream,
-                        "stashes response without a `stashes` array",
-                    );
-                };
-                let stashes = json!(stashes);
-                if let Err(failure) = self.record(account, kind, params, &v) {
-                    return *failure;
-                }
-                Outcome::Success {
-                    payload: json!({
-                        "provider": self.provider.name,
-                        "username": username,
-                        "league": league,
-                        "stashes": stashes,
                         "rate_limit": rate,
                     }),
                 }
