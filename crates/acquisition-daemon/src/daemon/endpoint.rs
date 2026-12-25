@@ -87,9 +87,18 @@ impl Listener {
             }
         })
     }
+}
 
-    /// The next connection.
-    pub(super) async fn accept(&mut self) -> std::io::Result<Stream> {
+/// C134: what the accept loop ([`Daemon::serve`]) takes connections
+/// from: the [`Listener`], or in a test a listener with errors put in
+/// front of it.
+pub(super) trait Accept {
+    /// The next connection, or the error that kept it from arriving.
+    fn accept(&mut self) -> impl Future<Output = std::io::Result<Stream>> + Send;
+}
+
+impl Accept for Listener {
+    async fn accept(&mut self) -> std::io::Result<Stream> {
         #[cfg(unix)]
         {
             Ok(self.0.accept().await?.0)
@@ -125,20 +134,6 @@ impl Listener {
             let fresh = Self::instance(&self.name, false)?;
             Ok(std::mem::replace(&mut self.next, fresh))
         }
-    }
-}
-
-/// C134: what the accept loop ([`Daemon::serve`]) takes connections
-/// from: the [`Listener`], or in a test a listener with errors put in
-/// front of it.
-pub(super) trait Accept {
-    /// The next connection, or the error that kept it from arriving.
-    fn accept(&mut self) -> impl Future<Output = std::io::Result<Stream>> + Send;
-}
-
-impl Accept for Listener {
-    fn accept(&mut self) -> impl Future<Output = std::io::Result<Stream>> + Send {
-        Listener::accept(self)
     }
 }
 

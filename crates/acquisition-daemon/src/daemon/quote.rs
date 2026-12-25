@@ -104,14 +104,11 @@ impl Daemon {
             let queued_ahead = queued.get(&key).copied().unwrap_or(0);
             let ahead = (queued_ahead + requests - 1) as u32;
             let projection = lanes.project(&sample, ahead);
-            let (policy, eta_seconds, notes) = match projection.state {
-                EndpointState::Policy(name) => {
-                    let eta = projection.eta.unwrap_or_default().as_secs();
-                    (Some(name), Some(eta), Vec::new())
-                }
+            let mut eta_seconds = projection.eta.map(|eta| eta.as_secs());
+            let (policy, mut notes) = match projection.state {
+                EndpointState::Policy(name) => (Some(name), Vec::new()),
                 EndpointState::Policyless => (
                     None,
-                    Some(projection.eta.unwrap_or_default().as_secs()),
                     vec![
                         "declared policyless: paced only by one send at a time on the route \
                          and 200 ms between any two starts; headers, if they ever appear, are \
@@ -132,14 +129,12 @@ impl Daemon {
                              limiter when its answer reports the rate limit"
                         )
                     };
-                    (None, None, vec![note])
+                    (None, vec![note])
                 }
             };
             // C216: a scope with an endpoint under a closure has no
             // estimate, whatever the limiter knows of its route, and the
             // note says why: as a route not yet learned has none.
-            let mut notes = notes;
-            let mut eta_seconds = eta_seconds;
             for endpoint in &endpoints {
                 match lanes.hold(endpoint) {
                     Some(crate::ladder::Hold::Until(left)) => {
@@ -201,12 +196,7 @@ impl Daemon {
             ));
         }
         Ok(Quote {
-            observed_at: self
-                .choke
-                .wall()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0),
+            observed_at: self.unix_now(),
             provider: self.provider.name.to_string(),
             account: resolved_account,
             halted: self.rails().halted(),

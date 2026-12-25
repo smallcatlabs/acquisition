@@ -39,6 +39,8 @@ impl Daemon {
         // take before a job existed; a row that still fails here (a
         // persisted job from a build with a different table) sends nothing.
         let realm = |family: Family| family.realm_of(params).ok().map(Realm::infix);
+        let text = |name: &str| params.get(name).and_then(Value::as_str);
+        let league = text("league").unwrap_or("Standard");
         match kind {
             "characters" => {
                 let r = realm(Family::Characters)?;
@@ -47,7 +49,7 @@ impl Daemon {
             // One character with its inventory/equipment: its own policy.
             "character" => {
                 let r = realm(Family::Characters)?;
-                let name = params.get("name").and_then(Value::as_str)?;
+                let name = text("name")?;
                 Some((
                     format!("character{r}"),
                     with_segments(&format!("{base}/character{r}"), &[name])?,
@@ -66,10 +68,6 @@ impl Daemon {
             "profile" => Some(("profile".into(), format!("{base}/profile"))),
             "stashes" => {
                 let r = realm(Family::Stashes)?;
-                let league = params
-                    .get("league")
-                    .and_then(Value::as_str)
-                    .unwrap_or("Standard");
                 Some((
                     format!("stash-list{r}"),
                     with_segments(&format!("{base}/stash{r}"), &[league])?,
@@ -79,13 +77,9 @@ impl Daemon {
             // policy (stash-request-limit), one opening HEAD for all of them.
             "stash" => {
                 let r = realm(Family::Stashes)?;
-                let league = params
-                    .get("league")
-                    .and_then(Value::as_str)
-                    .unwrap_or("Standard");
-                let id = params.get("id").and_then(Value::as_str)?;
+                let id = text("id")?;
                 let prefix = format!("{base}/stash{r}");
-                let url = match params.get("sub").and_then(Value::as_str) {
+                let url = match text("sub") {
                     Some(sub) => with_segments(&prefix, &[league, id, sub])?,
                     None => with_segments(&prefix, &[league, id])?,
                 };
