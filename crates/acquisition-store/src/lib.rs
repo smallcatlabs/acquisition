@@ -2810,39 +2810,6 @@ impl Store {
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
-
-    /// Item annotations whose item this fact store no longer has live
-    /// (removed, or never seen). No fact-side event ever deletes intent
-    /// (C35): this is how kept-but-detached intent stays visible so
-    /// a frontend can surface it instead of it silently rotting. The
-    /// answer is the list's shape (C151): the readable orphans, and
-    /// beside them each orphan this build cannot read, named — never
-    /// dropped for being unreadable.
-    pub fn orphaned_item_annotations(&self, annotations: &Annotations) -> Result<AnnotationList> {
-        let listed = annotations.list(Some("item"), None)?;
-        let mut orphaned = AnnotationList::default();
-        let attached = |key: &str| -> Result<bool> {
-            let live: Option<Option<i64>> = self
-                .conn
-                .query_row("SELECT removed_at FROM items WHERE id = ?1", [key], |r| {
-                    r.get(0)
-                })
-                .optional()?;
-            // the item is live, so the annotation is attached
-            Ok(matches!(live, Some(None)))
-        };
-        for row in listed.rows {
-            if !attached(&row.key)? {
-                orphaned.rows.push(row);
-            }
-        }
-        for row in listed.unreadable {
-            if !attached(&row.key)? {
-                orphaned.unreadable.push(row);
-            }
-        }
-        Ok(orphaned)
-    }
 }
 
 /// The uuids of the accounts whose profile the file on `conn` records,

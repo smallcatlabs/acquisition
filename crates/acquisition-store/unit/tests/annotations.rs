@@ -33,11 +33,18 @@ trait Door: Sized {
         key: &str,
         kind: &str,
     ) -> Result<Option<AnnotationRow>, AnnotationError>;
+    /// The row of kind `K` and its value, read as every reader reads one.
     fn get_as<K: IntentValue>(
         &self,
         scope: &str,
         key: &str,
-    ) -> Result<Option<(AnnotationRow, K)>, AnnotationError>;
+    ) -> Result<Option<(AnnotationRow, K)>, AnnotationError> {
+        let Some(row) = self.get(scope, key, K::KIND)? else {
+            return Ok(None);
+        };
+        let value = check_value(&row.value)?;
+        Ok(Some((row, value)))
+    }
     fn at_revision(
         &self,
         scope: &str,
@@ -94,13 +101,6 @@ impl Door for Annotations {
         kind: &str,
     ) -> Result<Option<AnnotationRow>, AnnotationError> {
         Annotations::get(self, scope, key, kind)
-    }
-    fn get_as<K: IntentValue>(
-        &self,
-        scope: &str,
-        key: &str,
-    ) -> Result<Option<(AnnotationRow, K)>, AnnotationError> {
-        Annotations::get_as::<K>(self, scope, key)
     }
     fn at_revision(
         &self,
@@ -169,13 +169,6 @@ impl Door for User {
     ) -> Result<Option<AnnotationRow>, AnnotationError> {
         User::get(self, scope, key, kind)
     }
-    fn get_as<K: IntentValue>(
-        &self,
-        scope: &str,
-        key: &str,
-    ) -> Result<Option<(AnnotationRow, K)>, AnnotationError> {
-        self.inner().get_as::<K>(scope, key)
-    }
     fn at_revision(
         &self,
         scope: &str,
@@ -206,7 +199,7 @@ impl Door for User {
         User::delete(self, scope, key, kind, expected_revision, provenance)
     }
     fn revision(&self) -> Result<i64, AnnotationError> {
-        User::revision(self)
+        self.inner().revision()
     }
     fn export(&self, dest: &Path) -> Result<(), AnnotationError> {
         User::export(self, dest)
@@ -858,7 +851,10 @@ fn list_filters_by_scope_and_by_kind<D: Door>() {
 /// anything lands.
 fn c65_every_write_carries_its_provenance<D: Door>() {
     let mut a = D::memory();
-    let cli = Provenance::via("cli").as_actor("tom");
+    let cli = Provenance {
+        written_via: "cli".into(),
+        actor: Some("tom".into()),
+    };
     let row = a
         .put::<Buyout>("item", "i1", &price("1c"), None, &cli)
         .unwrap();
@@ -1630,7 +1626,7 @@ fn c167_the_user_file_is_user_db_in_the_provider_directory() {
     assert_eq!(user_path(&dir), dir.join("user.db"));
     assert_eq!(USER_FILE, "user.db");
     let user = User::open_for(&dir).unwrap();
-    assert_eq!(user.path(), user_path(&dir));
+    assert_eq!(user.inner().path(), user_path(&dir));
     assert!(user_path(&dir).is_file());
 }
 
@@ -1852,7 +1848,7 @@ fn c194_a_version_1_row_reads_as_a_text_and_is_never_newly_written() {
         crate::check_value::<SavedSearch>(&got.value).unwrap().query,
         SavedQuery::Text("class:ring".into())
     );
-    assert_eq!(user.revision().unwrap(), 1, "no read wrote");
+    assert_eq!(user.inner().revision().unwrap(), 1, "no read wrote");
 }
 
 /// C167 — every saved search is written under the scope word `search`
@@ -1939,5 +1935,9 @@ fn c167_the_list_answers_its_rows_and_the_files_revision_from_one_moment() {
         .conn
         .authorizer(None::<fn(AuthContext<'_>) -> Authorization>)
         .unwrap();
-    assert_eq!(user.revision().unwrap(), 2, "the write landed after it");
+    assert_eq!(
+        user.inner().revision().unwrap(),
+        2,
+        "the write landed after it"
+    );
 }

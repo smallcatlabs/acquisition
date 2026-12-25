@@ -7,8 +7,7 @@
 //! so two frontends cannot silently clobber each other.
 //!
 //! No fact-side event ever deletes intent: an annotation whose item is
-//! removed is kept and surfaceable as orphaned
-//! ([`crate::Store::orphaned_item_annotations`]). Deleting an annotation is
+//! removed is kept. Deleting an annotation is
 //! itself an act of intent, so [`Annotations::delete`] exists — for
 //! frontends, under the same compare-and-swap — and it *tombstones* rather
 //! than removes: the revision sequence survives a delete/recreate, so a
@@ -175,6 +174,22 @@ fn reported<T>(conn: &Connection, r: Result<T, AnnotationError>) -> Result<T, An
     }
 }
 
+/// The file at `path` through the store's one look
+/// ([`crate::file_stands`]): only a name with nothing at it is an absent
+/// file, and what stands there and is no file is said as what it is.
+pub(crate) fn stands(path: &Path) -> Result<bool, AnnotationError> {
+    crate::file_stands(path)
+        .map_err(|found| AnnotationError::Io(std::io::Error::other(format!("{found:#}"))))
+}
+
+/// The owning account's uuid, where the file stores one.
+fn stored_uuid(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    conn.query_row("SELECT value FROM meta WHERE key = ?1", [META_UUID], |r| {
+        r.get(0)
+    })
+    .optional()
+}
+
 /// `<dir>/<uuid>.annotations.db` — beside the username-named fact files,
 /// but keyed by the identity that survives a rename.
 pub fn annotations_path(dir: &Path, uuid: &str) -> PathBuf {
@@ -258,11 +273,42 @@ struct Stored {
     deleted: bool,
 }
 
+/// The select [`Stored::from_row`] reads.
+const STORED: &str = "SELECT scope, key, kind, value, revision, created_at, updated_at, \
+                      written_via, actor, deleted_at IS NOT NULL FROM annotations";
+
 impl Stored {
+    fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Stored> {
+        Ok(Stored {
+            scope: r.get(0)?,
+            key: r.get(1)?,
+            kind: r.get(2)?,
+            value: r.get(3)?,
+            revision: r.get(4)?,
+            created_at: r.get(5)?,
+            updated_at: r.get(6)?,
+            written_via: r.get(7)?,
+            actor: r.get(8)?,
+            deleted: r.get(9)?,
+        })
+    }
+
     /// The row with its value parsed, or the row named as unreadable.
     fn parsed(self) -> Result<AnnotationRow, UnreadableRow> {
         match serde_json::from_str(&self.value) {
-            Ok(value) => Ok(self.with_value(value)),
+            Ok(value) => Ok(AnnotationRow {
+                scope: self.scope,
+                key: self.key,
+                kind: self.kind,
+                value,
+                revision: self.revision,
+                created_at: self.created_at,
+                created_at_age: None,
+                updated_at: self.updated_at,
+                updated_at_age: None,
+                written_via: self.written_via,
+                actor: self.actor,
+            }),
             Err(e) => Err(UnreadableRow {
                 scope: self.scope,
                 key: self.key,
@@ -270,24 +316,6 @@ impl Stored {
                 revision: self.revision,
                 fault: e.to_string(),
             }),
-        }
-    }
-
-    /// The row's metadata around a value given, the stored text unread:
-    /// what a write naming the revision builds on.
-    fn with_value(self, value: Value) -> AnnotationRow {
-        AnnotationRow {
-            scope: self.scope,
-            key: self.key,
-            kind: self.kind,
-            value,
-            revision: self.revision,
-            created_at: self.created_at,
-            created_at_age: None,
-            updated_at: self.updated_at,
-            updated_at_age: None,
-            written_via: self.written_via,
-            actor: self.actor,
         }
     }
 }
@@ -309,12 +337,6 @@ impl Provenance {
             written_via: channel.into(),
             actor: None,
         }
-    }
-
-    /// The same channel, with an actor claim attached.
-    pub fn as_actor(mut self, actor: &str) -> Provenance {
-        self.actor = Some(actor.into());
-        self
     }
 
     fn check(&self) -> Result<(), AnnotationError> {
@@ -360,8 +382,8 @@ pub trait IntentValue: Sized + Serialize {
     /// when *newly written* — a stored row may say it forever (C67's
     /// retired currency tag is the first). Run by [`Annotations::put`]
     /// after the parse and before the compare-and-swap, on every write
-    /// through every frontend, and never by a read: `get_as` and
-    /// [`check_value`] do not call it. The detail names what was refused.
+    /// through every frontend, and never by a read: [`check_value`] does
+    /// not call it. The detail names what was refused.
     fn check_write(&self) -> Result<(), String> {
         Ok(())
     }
@@ -596,7 +618,6 @@ pub enum AnnotationError {
     HoldsAccountFacts(crate::index::HoldsAccountFacts),
     Db(rusqlite::Error),
     Io(std::io::Error),
-    Json(serde_json::Error),
 }
 
 /// The one rule for the store's words that reach a user with no
@@ -692,9 +713,6 @@ impl std::fmt::Display for AnnotationError {
             AnnotationError::Io(e) => {
                 write!(f, "{HELD} could not be read or written ({e}): {DAMAGED}")
             }
-            AnnotationError::Json(e) => {
-                write!(f, "{HELD} could not be read or written ({e}): {DAMAGED}")
-            }
         }
     }
 }
@@ -723,12 +741,6 @@ impl From<rusqlite::Error> for AnnotationError {
 impl From<std::io::Error> for AnnotationError {
     fn from(e: std::io::Error) -> Self {
         AnnotationError::Io(e)
-    }
-}
-
-impl From<serde_json::Error> for AnnotationError {
-    fn from(e: serde_json::Error) -> Self {
-        AnnotationError::Json(e)
     }
 }
 
@@ -761,8 +773,7 @@ impl Annotations {
     /// [`crate::Store::refresh_snapshot`] refuses.
     pub fn open_for(dir: &Path, uuid: &str) -> Result<Annotations, AnnotationError> {
         let mut a = Self::open(&annotations_path(dir, uuid))?;
-        let bound = a.bind(uuid);
-        reported(&a.conn, bound)?;
+        a.bind(uuid)?;
         Ok(a)
     }
 
@@ -801,25 +812,14 @@ impl Annotations {
     /// is the handle's, unverified: the caller that addresses a file by an
     /// account holds it to that account.
     pub fn open_read_only_at(path: &Path) -> Result<Annotations, AnnotationError> {
-        // the store's one look: only a name with nothing at it is an
-        // absent file, and what stands there and is no file is said as
-        // what it is
-        match crate::file_stands(path) {
-            Ok(true) => {}
-            Ok(false) => {
-                return Err(AnnotationError::Io(std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    format!(
-                        "no annotation file at {}: a read-only open never creates one",
-                        path.display()
-                    ),
-                )));
-            }
-            Err(found) => {
-                return Err(AnnotationError::Io(std::io::Error::other(format!(
-                    "{found:#}"
-                ))));
-            }
+        if !stands(path)? {
+            return Err(AnnotationError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!(
+                    "no annotation file at {}: a read-only open never creates one",
+                    path.display()
+                ),
+            )));
         }
         let conn = Connection::open_with_flags(
             path,
@@ -839,23 +839,18 @@ impl Annotations {
                 },
             }));
         }
-        let stored: Option<String> = conn
-            .query_row("SELECT value FROM meta WHERE key = ?1", [META_UUID], |r| {
-                r.get(0)
-            })
-            .optional()?;
+        let uuid = stored_uuid(&conn)?;
         Ok(Annotations {
             conn,
             path: path.to_path_buf(),
-            uuid: stored,
+            uuid,
         })
     }
 
     /// An in-memory file bound to `uuid`, for tests and ephemeral use.
     pub fn open_memory_for(uuid: &str) -> Result<Annotations, AnnotationError> {
         let mut a = Self::open_memory()?;
-        let bound = a.bind(uuid);
-        reported(&a.conn, bound)?;
+        a.bind(uuid)?;
         Ok(a)
     }
 
@@ -877,17 +872,26 @@ impl Annotations {
         Self::init(Connection::open_in_memory()?, PathBuf::from(":memory:"))
     }
 
-    /// Whether the file holds any table — committed state, as this
-    /// connection sees it. A stampless file with tables is someone else's;
-    /// one without is empty, or a creation another process has not yet
-    /// committed.
-    fn has_tables(conn: &Connection) -> rusqlite::Result<bool> {
-        let n: i64 = conn.query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type = 'table'",
-            [],
-            |r| r.get(0),
-        )?;
-        Ok(n > 0)
+    /// The file's stamp as `tx` sees it, refused where it is above what
+    /// this build reads, below the floor, or absent beside tables, which
+    /// are someone else's. 0 is a file with no table: empty, or a
+    /// creation another process has not yet committed.
+    fn stamp(tx: &Connection, path: &Path) -> Result<i64, AnnotationError> {
+        let found: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if found > SCHEMA_VERSION {
+            return Err(AnnotationError::SchemaTooNew {
+                found,
+                supported: SCHEMA_VERSION,
+            });
+        }
+        if found < SCHEMA_FLOOR && (found != 0 || crate::has_tables(tx)?) {
+            return Err(AnnotationError::SchemaTooOld {
+                found,
+                floor: SCHEMA_FLOOR,
+                path: path.to_path_buf(),
+            });
+        }
+        Ok(found)
     }
 
     /// The two boundaries of a first open (C35, the creation race and its
@@ -930,26 +934,9 @@ impl Annotations {
         // nothing and holds the read across the two statements, so a
         // create committing between them cannot show its tables beside a
         // stamp read before it.
-        let (found, tables) = {
-            let gate = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;
-            let found: i64 = gate.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            let tables = found == 0 && Self::has_tables(&gate)?;
-            gate.rollback()?;
-            (found, tables)
-        };
-        if found > SCHEMA_VERSION {
-            return Err(AnnotationError::SchemaTooNew {
-                found,
-                supported: SCHEMA_VERSION,
-            });
-        }
-        if found < SCHEMA_FLOOR && (found != 0 || tables) {
-            return Err(AnnotationError::SchemaTooOld {
-                found,
-                floor: SCHEMA_FLOOR,
-                path: path.to_path_buf(),
-            });
-        }
+        let gate = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        Self::stamp(&gate, path)?;
+        gate.rollback()?;
         // Creation (and, from the floor up, migration) serializes under
         // one immediate transaction, taken in whatever journal mode the
         // file is in: two processes creating one file wait here, and the
@@ -958,32 +945,16 @@ impl Annotations {
         // a row. BEGIN IMMEDIATE writes nothing; a refusal from inside it
         // rolls back to the file as found.
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let found: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        match found {
-            0 if Self::has_tables(&tx)? => {
-                // Tables landed between the read-only gate and the lock,
-                // and no stamp with them: a foreign writer, refused here.
-                return Err(AnnotationError::SchemaTooOld {
-                    found: 0,
-                    floor: SCHEMA_FLOOR,
-                    path: path.to_path_buf(),
-                });
-            }
+        match Self::stamp(&tx, path)? {
             0 => {
                 tx.execute_batch(SCHEMA)?;
                 tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             }
-            v if v == SCHEMA_VERSION => {}
-            v if v < SCHEMA_FLOOR => {
-                return Err(AnnotationError::SchemaTooOld {
-                    found: v,
-                    floor: SCHEMA_FLOOR,
-                    path: path.to_path_buf(),
-                });
-            }
-            v => {
+            SCHEMA_VERSION => {}
+            // a version from the floor up that has no migration here
+            found => {
                 return Err(AnnotationError::SchemaTooNew {
-                    found: v,
+                    found,
                     supported: SCHEMA_VERSION,
                 });
             }
@@ -994,42 +965,50 @@ impl Annotations {
         // retry, since the two openers above may reach this switch
         // together; the retry waits as long as this file's writers do.
         crate::ensure_wal(conn, annotation_wait())?;
-        Ok(conn
-            .query_row("SELECT value FROM meta WHERE key = ?1", [META_UUID], |r| {
-                r.get(0)
-            })
-            .optional()?)
+        Ok(stored_uuid(conn)?)
     }
 
     /// Bind this handle to `uuid`: stamp it into a file that has none, or
     /// verify it against the stored one.
     fn bind(&mut self, uuid: &str) -> Result<(), AnnotationError> {
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let stored: Option<String> = tx
-            .query_row("SELECT value FROM meta WHERE key = ?1", [META_UUID], |r| {
-                r.get(0)
-            })
-            .optional()?;
-        match stored {
+        self.write(|tx| match stored_uuid(tx)? {
             None => {
                 tx.execute(
                     "INSERT INTO meta (key, value) VALUES (?1, ?2)",
                     params![META_UUID, uuid],
                 )?;
+                Ok(())
             }
-            Some(ref u) if u == uuid => {}
-            Some(u) => {
-                return Err(AnnotationError::WrongAccount {
-                    stored: u,
-                    requested: uuid.into(),
-                });
-            }
-        }
-        tx.commit()?;
+            Some(stored) if stored == uuid => Ok(()),
+            Some(stored) => Err(AnnotationError::WrongAccount {
+                stored,
+                requested: uuid.into(),
+            }),
+        })?;
         self.uuid = Some(uuid.into());
         Ok(())
+    }
+
+    /// `work` in one transaction, committed where it succeeds, its busy
+    /// refusal reported ([`reported`]). BEGIN IMMEDIATE takes the write
+    /// lock up front, so two connections racing one row serialize here
+    /// (bounded by the busy timeout) and the loser reads the winner's
+    /// committed state: a real Conflict, not a snapshot-upgrade error at
+    /// commit.
+    fn write<T>(
+        &mut self,
+        work: impl FnOnce(&Connection) -> Result<T, AnnotationError>,
+    ) -> Result<T, AnnotationError> {
+        let written = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(AnnotationError::from)
+            .and_then(|tx| {
+                let done = work(&tx)?;
+                tx.commit()?;
+                Ok(done)
+            });
+        reported(&self.conn, written)
     }
 
     /// The owning account's uuid, when the file (or this handle) carries
@@ -1080,20 +1059,6 @@ impl Annotations {
         expected_revision: Option<i64>,
         provenance: &Provenance,
     ) -> Result<AnnotationRow, AnnotationError> {
-        let r = self.put_unreported::<K>(scope, key, value, expected_revision, provenance);
-        reported(&self.conn, r)
-    }
-
-    /// The work of the public door above it, before its busy refusal is
-    /// reported ([`reported`]).
-    fn put_unreported<K: IntentValue>(
-        &mut self,
-        scope: &str,
-        key: &str,
-        value: &Value,
-        expected_revision: Option<i64>,
-        provenance: &Provenance,
-    ) -> Result<AnnotationRow, AnnotationError> {
         provenance.check()?;
         check_value::<K>(value)?
             .check_write()
@@ -1103,73 +1068,52 @@ impl Annotations {
             })?;
         let kind = K::KIND;
         let now = crate::now();
-        // BEGIN IMMEDIATE: the write lock is taken up front, so two
-        // connections racing the same row serialize here (bounded by the
-        // busy timeout) and the loser reads the winner's committed state —
-        // a real Conflict, not a snapshot-upgrade error at commit.
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        // C151: the row as stored, its value unread — a write naming the
-        // revision replaces what it cannot parse.
-        let current = stored(&tx, scope, key, kind)?;
-        let stamped = |row: AnnotationRow| AnnotationRow {
-            value: value.clone(),
-            updated_at: now,
-            written_via: provenance.written_via.clone(),
-            actor: provenance.actor.clone(),
-            ..row
-        };
-        let row = match (expected_revision, current) {
-            (None, None) => stamped(AnnotationRow {
+        self.write(|tx| {
+            // C151: the row as stored, its value unread — a write naming
+            // the revision replaces what it cannot parse.
+            let (revision, created_at) = match (expected_revision, stored(tx, scope, key, kind)?) {
+                (None, None) => (1, now),
+                // Recreation after a delete: the tombstone's revision
+                // carries on.
+                (None, Some(tombstone)) if tombstone.deleted => (next_revision(&tombstone)?, now),
+                (Some(expected), Some(current))
+                    if !current.deleted && current.revision == expected =>
+                {
+                    (next_revision(&current)?, current.created_at)
+                }
+                (_, current) => return Err(conflict(current)),
+            };
+            let row = AnnotationRow {
                 scope: scope.into(),
                 key: key.into(),
                 kind: kind.into(),
-                value: Value::Null,
-                revision: 1,
-                created_at: now,
+                value: value.clone(),
+                revision,
+                created_at,
                 created_at_age: None,
                 updated_at: now,
                 updated_at_age: None,
-                written_via: String::new(),
-                actor: None,
-            }),
-            // Recreation after a delete: the tombstone's revision carries on.
-            (None, Some(tombstone)) if tombstone.deleted => {
-                let revision = next_revision(&tombstone)?;
-                stamped(AnnotationRow {
-                    revision,
-                    created_at: now,
-                    ..tombstone.with_value(Value::Null)
-                })
-            }
-            (Some(expected), Some(current)) if !current.deleted && current.revision == expected => {
-                let revision = next_revision(&current)?;
-                stamped(AnnotationRow {
-                    revision,
-                    ..current.with_value(Value::Null)
-                })
-            }
-            (_, current) => return Err(conflict(current)),
-        };
-        tx.execute(
-            "INSERT OR REPLACE INTO annotations
-                (scope, key, kind, value, revision, created_at, updated_at, deleted_at, written_via, actor)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9)",
-            params![
-                row.scope,
-                row.key,
-                row.kind,
-                row.value.to_string(),
-                row.revision,
-                row.created_at,
-                row.updated_at,
-                row.written_via,
-                row.actor
-            ],
-        )?;
-        tx.commit()?;
-        Ok(row)
+                written_via: provenance.written_via.clone(),
+                actor: provenance.actor.clone(),
+            };
+            tx.execute(
+                "INSERT OR REPLACE INTO annotations
+                    (scope, key, kind, value, revision, created_at, updated_at, deleted_at, written_via, actor)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9)",
+                params![
+                    row.scope,
+                    row.key,
+                    row.kind,
+                    row.value.to_string(),
+                    row.revision,
+                    row.created_at,
+                    row.updated_at,
+                    row.written_via,
+                    row.actor
+                ],
+            )?;
+            Ok(row)
+        })
     }
 
     /// Remove one annotation, under the same compare-and-swap as `put`.
@@ -1190,50 +1134,34 @@ impl Annotations {
         expected_revision: i64,
         provenance: &Provenance,
     ) -> Result<i64, AnnotationError> {
-        let r = self.delete_unreported(scope, key, kind, expected_revision, provenance);
-        reported(&self.conn, r)
-    }
-
-    /// The work of the public door above it, before its busy refusal is
-    /// reported ([`reported`]).
-    fn delete_unreported(
-        &mut self,
-        scope: &str,
-        key: &str,
-        kind: &str,
-        expected_revision: i64,
-        provenance: &Provenance,
-    ) -> Result<i64, AnnotationError> {
         provenance.check()?;
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        // C151: read as stored; a delete naming the revision clears a row
-        // it cannot parse.
-        let tombstone = match stored(&tx, scope, key, kind)? {
-            Some(current) if !current.deleted && current.revision == expected_revision => {
-                let tombstone = next_revision(&current)?;
-                tx.execute(
-                    "UPDATE annotations
-                        SET deleted_at = ?4, updated_at = ?4, revision = ?7,
-                            written_via = ?5, actor = ?6
-                      WHERE scope = ?1 AND key = ?2 AND kind = ?3",
-                    params![
-                        scope,
-                        key,
-                        kind,
-                        crate::now(),
-                        provenance.written_via,
-                        provenance.actor,
-                        tombstone
-                    ],
-                )?;
-                tombstone
-            }
-            current => return Err(conflict(current)),
-        };
-        tx.commit()?;
-        Ok(tombstone)
+        self.write(|tx| {
+            // C151: read as stored; a delete naming the revision clears a
+            // row it cannot parse.
+            let current = match stored(tx, scope, key, kind)? {
+                Some(current) if !current.deleted && current.revision == expected_revision => {
+                    current
+                }
+                current => return Err(conflict(current)),
+            };
+            let tombstone = next_revision(&current)?;
+            tx.execute(
+                "UPDATE annotations
+                    SET deleted_at = ?4, updated_at = ?4, revision = ?7,
+                        written_via = ?5, actor = ?6
+                  WHERE scope = ?1 AND key = ?2 AND kind = ?3",
+                params![
+                    scope,
+                    key,
+                    kind,
+                    crate::now(),
+                    provenance.written_via,
+                    provenance.actor,
+                    tombstone
+                ],
+            )?;
+            Ok(tombstone)
+        })
     }
 
     /// The stored row, raw: the value as written, with its provenance. A
@@ -1286,24 +1214,6 @@ impl Annotations {
             .and_then(|row| row.deleted.then_some(row.revision)))
     }
 
-    /// The stored row of kind `K` and its typed value (C66): the same
-    /// generic as the write door, so a row a newer build wrote is reported
-    /// as such and an older stamp is the kind's parse to refuse. A stored row that
-    /// fails is an error, never "no such annotation".
-    pub fn get_as<K: IntentValue>(
-        &self,
-        scope: &str,
-        key: &str,
-    ) -> Result<Option<(AnnotationRow, K)>, AnnotationError> {
-        self.get(scope, key, K::KIND)?
-            .map(|row| {
-                check_value::<K>(&row.value)
-                    .map(|v| (row, v))
-                    .map_err(Into::into)
-            })
-            .transpose()
-    }
-
     /// Every live annotation (tombstones excluded), optionally restricted
     /// to one scope and/or one kind, ordered by (scope, key, kind): the
     /// readable rows, and beside them each row this build cannot read,
@@ -1315,31 +1225,14 @@ impl Annotations {
         scope: Option<&str>,
         kind: Option<&str>,
     ) -> Result<AnnotationList, AnnotationError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT scope, key, kind, value, revision, created_at, updated_at, written_via, actor
-               FROM annotations
+        let mut stmt = self.conn.prepare(&format!(
+            "{STORED}
               WHERE deleted_at IS NULL AND (?1 IS NULL OR scope = ?1) AND (?2 IS NULL OR kind = ?2)
-              ORDER BY scope, key, kind",
-        )?;
-        let rows: Vec<Stored> = stmt
-            .query_map(params![scope, kind], |r| {
-                Ok(Stored {
-                    scope: r.get(0)?,
-                    key: r.get(1)?,
-                    kind: r.get(2)?,
-                    value: r.get(3)?,
-                    revision: r.get(4)?,
-                    created_at: r.get(5)?,
-                    updated_at: r.get(6)?,
-                    written_via: r.get(7)?,
-                    actor: r.get(8)?,
-                    deleted: false,
-                })
-            })?
-            .collect::<Result<_, _>>()?;
+              ORDER BY scope, key, kind"
+        ))?;
         let mut list = AnnotationList::default();
-        for row in rows {
-            match row.parsed() {
+        for row in stmt.query_map(params![scope, kind], Stored::from_row)? {
+            match row?.parsed() {
                 Ok(row) => list.rows.push(row),
                 Err(unreadable) => list.unreadable.push(unreadable),
             }
@@ -1438,41 +1331,13 @@ fn stored(
     key: &str,
     kind: &str,
 ) -> Result<Option<Stored>, AnnotationError> {
-    // value, revision, created, updated, deleted, written_via, actor
-    type Columns = (String, i64, i64, i64, Option<i64>, String, Option<String>);
-    let found: Option<Columns> = conn
+    Ok(conn
         .query_row(
-            "SELECT value, revision, created_at, updated_at, deleted_at, written_via, actor
-               FROM annotations
-              WHERE scope = ?1 AND key = ?2 AND kind = ?3",
+            &format!("{STORED} WHERE scope = ?1 AND key = ?2 AND kind = ?3"),
             params![scope, key, kind],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                ))
-            },
+            Stored::from_row,
         )
-        .optional()?;
-    Ok(found.map(
-        |(value, revision, created_at, updated_at, deleted_at, written_via, actor)| Stored {
-            scope: scope.into(),
-            key: key.into(),
-            kind: kind.into(),
-            value,
-            revision,
-            created_at,
-            updated_at,
-            written_via,
-            actor,
-            deleted: deleted_at.is_some(),
-        },
-    ))
+        .optional()?)
 }
 
 /// Kinds for this crate's tests: a value of any shape under a named kind,

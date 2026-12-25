@@ -62,16 +62,10 @@ const USER_STEM: &str = "user";
 /// does not exist, or that read-only SQLite cannot open, is left to the
 /// opener, which creates the one and reports the other in its own words;
 /// and what stands there and is no file is refused as what it is, by
-/// the store's one look ([`crate::file_stands`]).
+/// the store's one look ([`crate::annotations::stands`]).
 fn refuse_account_facts(path: &Path) -> Result<(), AnnotationError> {
-    match crate::file_stands(path) {
-        Ok(true) => {}
-        Ok(false) => return Ok(()),
-        Err(found) => {
-            return Err(AnnotationError::Io(std::io::Error::other(format!(
-                "{found:#}"
-            ))));
-        }
+    if !crate::annotations::stands(path)? {
+        return Ok(());
     }
     let Ok(conn) = rusqlite::Connection::open_with_flags(
         path,
@@ -124,10 +118,6 @@ impl User {
     /// An in-memory user file, for tests and ephemeral use.
     pub fn open_memory() -> Result<User, AnnotationError> {
         Annotations::open_memory().map(User)
-    }
-
-    pub fn path(&self) -> &Path {
-        self.0.path()
     }
 
     /// [`Annotations::put`]: typed at the door (C66), stamped (C65), under
@@ -191,11 +181,6 @@ impl User {
             .delete(scope, key, kind, expected_revision, provenance)
     }
 
-    /// [`Annotations::revision`]: the sum of every row's revision.
-    pub fn revision(&self) -> Result<i64, AnnotationError> {
-        self.0.revision()
-    }
-
     /// [`Annotations::export`]: a store-managed backup.
     pub fn export(&self, dest: &Path) -> Result<(), AnnotationError> {
         self.0.export(dest)
@@ -229,7 +214,8 @@ impl User {
 /// it. A version 1 row, `{version, name, text, scope}`, reads as a text
 /// source with its version kept at 1, and no read writes it back (C66);
 /// a new write is version 2 ([`IntentValue::check_write`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SavedSearch {
     pub version: i64,
     pub name: String,
@@ -257,16 +243,6 @@ impl SavedQuery {
             SavedQuery::Trade(_) => None,
         }
     }
-}
-
-/// Version 2 as stored.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Stored {
-    version: i64,
-    name: String,
-    scope: SavedScope,
-    query: SavedQuery,
 }
 
 /// Version 1 as stored: the canonical text alone, read as a text source.
@@ -327,14 +303,7 @@ impl IntentValue for SavedSearch {
                 }
             }
             Some(Self::VERSION) => {
-                let v2: Stored =
-                    serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
-                SavedSearch {
-                    version: v2.version,
-                    name: v2.name,
-                    scope: v2.scope,
-                    query: v2.query,
-                }
+                serde_json::from_value(value.clone()).map_err(|e| e.to_string())?
             }
             other => {
                 return Err(format!(

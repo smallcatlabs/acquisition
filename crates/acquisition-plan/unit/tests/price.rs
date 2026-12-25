@@ -25,6 +25,19 @@ impl IntentValue for StoredBuyout {
     }
 }
 
+/// The stored row at a target's key and its buyout, as a reader takes both.
+fn stored_buyout(
+    a: &Annotations,
+    scope: &str,
+    key: &str,
+) -> Result<Option<(AnnotationRow, Buyout)>, AnnotationError> {
+    let Some(row) = a.get(scope, key, BUYOUT_KIND)? else {
+        return Ok(None);
+    };
+    let value = check_value(&row.value)?;
+    Ok(Some((row, value)))
+}
+
 /// C67 — the target's key carries the realm for tabs and substashes,
 /// and every address this renders parses back to the same target.
 #[test]
@@ -362,7 +375,7 @@ fn c67_clear_then_set_on_one_target_works_through_the_tombstone() {
         .put::<Buyout>(scope, &key, &exact("30", "chaos").to_value(), None, &via)
         .unwrap();
     assert_eq!(row.revision, 1);
-    let (read, typed) = a.get_as::<Buyout>(scope, &key).unwrap().unwrap();
+    let (read, typed) = stored_buyout(&a, scope, &key).unwrap().unwrap();
     assert_eq!((read.revision, typed), (1, exact("30", "chaos")));
     assert_eq!(
         PriceTarget::from_address(&read.scope, &read.key).unwrap(),
@@ -370,13 +383,13 @@ fn c67_clear_then_set_on_one_target_works_through_the_tombstone() {
     );
     // clear
     a.delete(scope, &key, BUYOUT_KIND, 1, &via).unwrap();
-    assert!(a.get_as::<Buyout>(scope, &key).unwrap().is_none());
+    assert!(stored_buyout(&a, scope, &key).unwrap().is_none());
     // set again, as a caller who read "nothing there" would: a create.
     let row = a
         .put::<Buyout>(scope, &key, &Buyout::Skip.to_value(), None, &via)
         .unwrap();
     assert_eq!(row.revision, 3, "the tombstone's revision carries on");
-    let (_, typed) = a.get_as::<Buyout>(scope, &key).unwrap().unwrap();
+    let (_, typed) = stored_buyout(&a, scope, &key).unwrap().unwrap();
     assert_eq!(typed, Buyout::Skip);
     // A price that does not parse never lands, even over a tombstone.
     a.delete(scope, &key, BUYOUT_KIND, 3, &via).unwrap();
@@ -483,13 +496,13 @@ fn c78_a_write_returns_the_prior_value_so_a_hand_can_undo_it() {
     let restored = undone(&mut a, &cleared);
     assert_eq!(restored.prior, None);
     assert_eq!(restored.revision, 6);
-    let (row, typed) = a.get_as::<Buyout>(ITEM_SCOPE, "i1").unwrap().unwrap();
+    let (row, typed) = stored_buyout(&a, ITEM_SCOPE, "i1").unwrap().unwrap();
     assert_eq!((row.revision, typed), (6, Buyout::Skip));
     // and the replace's undo puts its prior back over the revision it wrote
     let third = set_buyout(&mut a, &target, &exact("1", "divine"), Some(6), &via).unwrap();
     let back = undone(&mut a, &third);
     assert_eq!(back.prior, third.written);
-    let (_, typed) = a.get_as::<Buyout>(ITEM_SCOPE, "i1").unwrap().unwrap();
+    let (_, typed) = stored_buyout(&a, ITEM_SCOPE, "i1").unwrap().unwrap();
     assert_eq!(typed, Buyout::Skip);
 }
 
@@ -691,7 +704,7 @@ fn c67_a_new_price_never_names_a_retired_tag_though_a_stored_row_may() {
         &via,
     )
     .unwrap();
-    let (_, typed) = a.get_as::<Buyout>(TAB_SCOPE, "pc/t1").unwrap().unwrap();
+    let (_, typed) = stored_buyout(&a, TAB_SCOPE, "pc/t1").unwrap().unwrap();
     assert_eq!(typed, exact("1", "chisel"));
     let w = set_buyout(&mut a, &target, &exact("2", "chaos"), Some(1), &via).unwrap();
     assert_eq!(
@@ -729,7 +742,7 @@ fn c35_a_stale_revision_conflicts_and_changes_nothing() {
         ),
         "{err}"
     );
-    let (row, typed) = a.get_as::<Buyout>(CHARACTER_SCOPE, "c1").unwrap().unwrap();
+    let (row, typed) = stored_buyout(&a, CHARACTER_SCOPE, "c1").unwrap().unwrap();
     assert_eq!((row.revision, typed), (1, exact("30", "chaos")));
     clear_buyout(&mut a, &target, 1, &via).unwrap();
     assert!(a.get(CHARACTER_SCOPE, "c1", BUYOUT_KIND).unwrap().is_none());

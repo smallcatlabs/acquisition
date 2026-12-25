@@ -1281,7 +1281,10 @@ fn a_conflicts_current_is_the_row_price_show_prints_verbatim() {
             "i-map",
             &json!({ "version": 1, "type": "skip" }),
             None,
-            &Provenance::via("test").as_actor("acq search --count tab"),
+            &Provenance {
+                written_via: "test".into(),
+                actor: Some("acq search --count tab".into()),
+            },
         )
         .unwrap();
     let mut mcp = Mcp::start(base, &[]);

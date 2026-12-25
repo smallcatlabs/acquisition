@@ -997,9 +997,9 @@ fn rebuild_reextracts_columns() {
     assert_eq!(s.item("i1").unwrap().unwrap().name, "Foo");
 }
 
-/// C35 — no fact-side event ever deletes intent; an orphaned annotation is kept and surfaceable.
+/// C35 — no fact-side event ever deletes intent; an annotation whose item is gone is kept.
 #[test]
-fn intent_survives_fact_removal_and_surfaces_as_orphaned() {
+fn intent_survives_fact_removal() {
     let mut s = FactsWriter::open_memory().unwrap();
     let mut a = Annotations::open_memory().unwrap();
     s.record(
@@ -1019,63 +1019,11 @@ fn intent_survives_fact_removal_and_surfaces_as_orphaned() {
         &via,
     )
     .unwrap();
-    assert!(s.orphaned_item_annotations(&a).unwrap().rows.is_empty());
     // The item disappears from its tab: the fact side records a removal
-    // and touches no intent — the annotation stays, now orphaned.
+    // and touches no intent — the annotation stays.
     s.record(&stash_ep("a"), &json!({}), 200, &stash("a", vec![]), 200)
         .unwrap();
-    let orphaned = s.orphaned_item_annotations(&a).unwrap().rows;
-    assert_eq!(orphaned.len(), 1);
-    assert_eq!(orphaned[0].key, "i1");
     assert_eq!(a.get("item", "i1", "buyout").unwrap().unwrap().revision, 1);
-    // The item comes back: the same annotation is attached again.
-    s.record(
-        &stash_ep("a"),
-        &json!({}),
-        200,
-        &stash("a", vec![item("i1", "Foo", 0)]),
-        300,
-    )
-    .unwrap();
-    assert!(s.orphaned_item_annotations(&a).unwrap().rows.is_empty());
-    // An annotation on an item this store never saw is orphaned too.
-    a.put::<crate::annotations::test_kinds::Note>(
-        "item",
-        "ghost",
-        &json!({"version": 1, "text": "?"}),
-        None,
-        &via,
-    )
-    .unwrap();
-    assert_eq!(s.orphaned_item_annotations(&a).unwrap().rows.len(), 1);
-    // C151: an orphan this build cannot read is named beside the readable
-    // ones, never dropped; one on a live item is attached and named nowhere
-    // here.
-    a.put::<crate::annotations::test_kinds::Note>(
-        "item",
-        "i1",
-        &json!({"version": 1, "text": "kept"}),
-        None,
-        &via,
-    )
-    .unwrap();
-    for key in ["ghost", "i1"] {
-        a.conn
-            .execute(
-                "UPDATE annotations SET value = '{nope' WHERE key = ?1 AND kind = 'note'",
-                [key],
-            )
-            .unwrap();
-    }
-    let orphaned = s.orphaned_item_annotations(&a).unwrap();
-    assert!(orphaned.rows.is_empty(), "{:?}", orphaned.rows);
-    let keys: Vec<&str> = orphaned.unreadable.iter().map(|r| r.key.as_str()).collect();
-    assert_eq!(
-        keys,
-        ["ghost"],
-        "the unreadable orphan, and not the attached one"
-    );
-    assert_eq!(orphaned.unreadable[0].kind, "note");
 }
 
 /// A current facts file taken back to what a v9 build left: no record of

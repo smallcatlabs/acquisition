@@ -133,10 +133,10 @@ fn copy_to(conn: &Connection, partial: &Path) -> std::io::Result<()> {
     let sql = |e: rusqlite::Error| std::io::Error::other(e.to_string());
     conn.execute("VACUUM INTO ?1", [partial.to_string_lossy()])
         .map_err(sql)?;
-    let verdict: String = Connection::open(partial)
-        .and_then(|c| c.query_row("PRAGMA quick_check", [], |r| r.get(0)))
-        .map_err(sql)?;
-    if verdict != "ok" {
+    if let Some(verdict) = Connection::open(partial)
+        .and_then(|c| quick_check(&c))
+        .map_err(sql)?
+    {
         return Err(std::io::Error::other(format!(
             "the copy {} failed its integrity check: {verdict}",
             partial.display()
@@ -182,12 +182,7 @@ impl FactsCopy {
     pub fn open(path: &Path) -> anyhow::Result<FactsCopy> {
         let conn = crate::read_only_connection(path, crate::FACT_SCHEMA_FLOOR)?;
         for table in schema_tables() {
-            let held: bool = conn.query_row(
-                "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)",
-                [table],
-                |r| r.get(0),
-            )?;
-            if !held {
+            if !conn.table_exists(None, table)? {
                 anyhow::bail!(
                     "{} lacks the `{table}` table every facts file holds",
                     path.display()
