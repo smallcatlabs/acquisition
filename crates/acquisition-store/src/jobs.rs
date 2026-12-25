@@ -83,7 +83,6 @@ pub struct JobRow {
     pub finished_at: Option<i64>,
 }
 
-/// One job as a list names it: the columns that lead the row, before its
 /// C166: a finished row's id and the bytes of its text, read without
 /// its text: what a job list page is chosen by before any row is built.
 /// `params` is the bytes of the params' JSON text as stored, `text` those
@@ -93,28 +92,6 @@ pub struct ListedSize {
     pub id: u64,
     pub params: u64,
     pub text: u64,
-}
-
-/// bulk ones (`outcome`, `deferred`, which can be a whole refresh), so a
-/// read of many never walks a body. Column for column the daemon's
-/// `JobInfo`, its ETA aside: what the daemon answers `status` and its job
-/// list with for a job it no longer holds in memory (C6, a concluded tree
-/// leaves memory and the table answers for it).
-#[derive(Clone, Debug, PartialEq)]
-pub struct ListedJob {
-    pub id: u64,
-    pub kind: String,
-    pub state: String,
-    pub priority: u8,
-    pub submitted_by: String,
-    pub parent: Option<u64>,
-    pub retries: u32,
-    pub account: Option<String>,
-    pub params: Value,
-    /// C165: the job's times, as [`JobRow`] holds them.
-    pub submitted_at: i64,
-    pub started_at: Option<i64>,
-    pub finished_at: Option<i64>,
 }
 
 /// How long terminal rows are kept, in days, by final state.
@@ -167,7 +144,7 @@ fn refuse_account_facts(conn: &Connection, path: &Path) -> Result<()> {
 /// The queue's schema version, stamped in `user_version` (C48, the
 /// schema is internal). A file a build before the stamp wrote carries
 /// 0 and the same table, and is stamped on open; a file stamped newer than
-/// this build is refused ([`QueueSchemaTooNew`]), never guessed at. v2
+/// this build is refused, never guessed at (C6). v2
 /// adds `started_at` and `finished_at` (C165), each a column a daemon's
 /// open adds where the file lacks it, its old rows with neither time; a
 /// frontend's read-only read of a v1 file reads them absent.
@@ -195,27 +172,6 @@ fn time_columns(conn: &Connection) -> rusqlite::Result<String> {
     }
     Ok(out.join(", "))
 }
-
-/// `daemon.db` written by a newer build than this one. The daemon refuses
-/// to start on it (C6: a queue it cannot read is not run against), in
-/// words that say what to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct QueueSchemaTooNew {
-    pub found: i64,
-    pub supported: i64,
-}
-
-impl std::fmt::Display for QueueSchemaTooNew {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "daemon.db uses schema v{}, newer than this build's v{}: run the build that wrote it",
-            self.found, self.supported
-        )
-    }
-}
-
-impl std::error::Error for QueueSchemaTooNew {}
 
 pub struct JobDb {
     conn: Connection,
@@ -245,11 +201,10 @@ impl JobDb {
         refuse_account_facts(&conn, &path)?;
         let found: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if found > JOBS_SCHEMA_VERSION {
-            return Err(QueueSchemaTooNew {
-                found,
-                supported: JOBS_SCHEMA_VERSION,
-            }
-            .into());
+            anyhow::bail!(
+                "daemon.db uses schema v{found}, newer than this build's v{JOBS_SCHEMA_VERSION}: \
+                 run the build that wrote it"
+            );
         }
         crate::ensure_wal(&conn, crate::store_wait())?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
@@ -373,8 +328,8 @@ impl JobDb {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    /// One row by id as a list names it ([`ListedJob`]).
-    pub fn listed(&self, id: u64) -> Result<Option<ListedJob>> {
+    /// One row by id as a list names it.
+    pub fn listed(&self, id: u64) -> Result<Option<PersistedJob>> {
         let mut rows = self.list_where("id = ?1", params![id])?;
         Ok(rows.pop())
     }
@@ -384,7 +339,7 @@ impl JobDb {
     /// id it issued, a page at a time, the next page from one past the
     /// last id of this one; a page shorter than `limit` is the last. A
     /// range of the primary key, read without the bulk columns.
-    pub fn listed_finished_from(&self, first: u64, limit: usize) -> Result<Vec<ListedJob>> {
+    pub fn listed_finished_from(&self, first: u64, limit: usize) -> Result<Vec<PersistedJob>> {
         self.list_where(
             "id >= ?1 AND state NOT IN ('waiting', 'running') ORDER BY id LIMIT ?2",
             params![first, limit],
@@ -392,29 +347,11 @@ impl JobDb {
     }
 
     /// C166: the last `limit` terminal rows of id `first` and after and
-    /// below `below`, newest first, as a list names them: a daemon's list
-    /// page reads its own work down from the page's start, a read at a
-    /// time, the next read below the last id of this one; a read shorter
-    /// than `limit` is the last. A range of the primary key, read without
-    /// the bulk columns. A `below` past SQLite's integer range is read as
-    /// the top of it.
-    pub fn listed_finished_below(
-        &self,
-        first: u64,
-        below: u64,
-        limit: usize,
-    ) -> Result<Vec<ListedJob>> {
-        let below = below.min(i64::MAX as u64);
-        self.list_where(
-            "id >= ?1 AND id < ?2 AND state NOT IN ('waiting', 'running')
-             ORDER BY id DESC LIMIT ?3",
-            params![first, below, limit],
-        )
-    }
-
-    /// C166: [`Self::listed_finished_below`]'s rows as their sizes alone
-    /// ([`ListedSize`]), newest first: no column's text is returned, so a
-    /// page is chosen without holding a row's params.
+    /// below `below` as their sizes alone ([`ListedSize`]), newest first,
+    /// so a page is chosen without holding a row's params: the next read
+    /// is below the last id of this one, and a read shorter than `limit`
+    /// is the last. A range of the primary key. A `below` past SQLite's
+    /// integer range is read as the top of it.
     pub fn finished_sizes_below(
         &self,
         first: u64,
@@ -465,29 +402,23 @@ impl JobDb {
     /// The terminal rows among `ids`, by id, as a list names them: a
     /// daemon's list reads what its restore brought back by the ids the
     /// restore took, one primary-key lookup each, never the rows between.
-    pub fn listed_finished(&self, ids: &[u64]) -> Result<Vec<ListedJob>> {
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT id, kind, state, priority, submitted_by, parent, retries, account, params,
-                    submitted_at, started_at, finished_at
-             FROM jobs WHERE id = ?1 AND state NOT IN ('waiting', 'running')",
-        )?;
+    pub fn listed_finished(&self, ids: &[u64]) -> Result<Vec<PersistedJob>> {
         let mut rows = Vec::new();
         for &id in ids {
-            if let Some(row) = stmt.query_row(params![id], listed_row).optional()? {
-                rows.push(row);
-            }
+            rows.extend(self.list_where(
+                "id = ?1 AND state NOT IN ('waiting', 'running')",
+                params![id],
+            )?);
         }
         rows.sort_by_key(|row| row.id);
         Ok(rows)
     }
 
-    fn list_where(&self, filter: &str, args: impl rusqlite::Params) -> Result<Vec<ListedJob>> {
-        let mut stmt = self.conn.prepare(&format!(
-            "SELECT id, kind, state, priority, submitted_by, parent, retries, account, params,
-                    submitted_at, started_at, finished_at
-             FROM jobs WHERE {filter}"
+    fn list_where(&self, filter: &str, args: impl rusqlite::Params) -> Result<Vec<PersistedJob>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {LEDGER}, started_at, finished_at FROM jobs WHERE {filter}"
         ))?;
-        let rows = stmt.query_map(args, listed_row)?;
+        let rows = stmt.query_map(args, ledger_row)?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
@@ -526,10 +457,12 @@ impl JobDb {
     }
 }
 
-/// One open job as the ledger holds it, for a reader with no daemon to
-/// ask (C45): the identifying and restart-relevant columns, none of the
-/// bulk ones. Serializes as the `persisted.jobs` entries of `acq jobs`
-/// and the MCP's `list_jobs` when `running` is false.
+/// One job as the ledger holds it, its bulk columns (`outcome`,
+/// `deferred`, which can be a whole refresh) apart, so a read of many
+/// never walks a body: what a reader with no daemon to ask gets (C45),
+/// serialized as the `persisted.jobs` entries of `acq jobs` and the
+/// MCP's `list_jobs` when `running` is false, and what the daemon answers
+/// a status and its list from for a job that left its memory (C6).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PersistedJob {
     pub id: u64,
@@ -649,35 +582,12 @@ impl Persisted {
         let context = || format!("reading job {id} in {}", path.display());
         let times = time_columns(&conn).with_context(context)?;
         conn.query_row(
-            &format!(
-                "SELECT id, kind, state, priority, submitted_by, parent, retries, account,
-                        params, cancel_requested, submitted_at, updated_at, outcome, {times}
-                 FROM jobs WHERE id = ?1"
-            ),
+            &format!("SELECT {LEDGER}, {times}, outcome FROM jobs WHERE id = ?1"),
             [id],
             |r| {
                 Ok(PersistedRecord {
-                    job: PersistedJob {
-                        id: r.get(0)?,
-                        kind: r.get(1)?,
-                        state: r.get(2)?,
-                        priority: r.get(3)?,
-                        submitted_by: r.get(4)?,
-                        parent: r.get(5)?,
-                        retries: r.get(6)?,
-                        account: r.get(7)?,
-                        params: parse(r.get::<_, String>(8)?),
-                        cancel_requested: r.get(9)?,
-                        submitted_at: r.get(10)?,
-                        updated_at: r.get(11)?,
-                        submitted_at_age: None,
-                        updated_at_age: None,
-                        started_at: r.get(13)?,
-                        started_at_age: None,
-                        finished_at: r.get(14)?,
-                        finished_at_age: None,
-                    },
-                    outcome: r.get::<_, Option<String>>(12)?.map(parse),
+                    job: ledger_row(r)?,
+                    outcome: r.get::<_, Option<String>>(14)?.map(parse),
                 })
             },
         )
@@ -720,35 +630,11 @@ impl Persisted {
         let times = time_columns(&conn).with_context(context)?;
         let mut stmt = conn
             .prepare(&format!(
-                "SELECT id, kind, state, priority, submitted_by, parent, retries, account,
-                        params, cancel_requested, submitted_at, updated_at, {times}
+                "SELECT {LEDGER}, {times}
                  FROM jobs WHERE state IN ('waiting', 'running') ORDER BY id"
             ))
             .with_context(context)?;
-        let rows = stmt
-            .query_map([], |r| {
-                Ok(PersistedJob {
-                    id: r.get(0)?,
-                    kind: r.get(1)?,
-                    state: r.get(2)?,
-                    priority: r.get(3)?,
-                    submitted_by: r.get(4)?,
-                    parent: r.get(5)?,
-                    retries: r.get(6)?,
-                    account: r.get(7)?,
-                    params: parse(r.get::<_, String>(8)?),
-                    cancel_requested: r.get(9)?,
-                    submitted_at: r.get(10)?,
-                    updated_at: r.get(11)?,
-                    submitted_at_age: None,
-                    updated_at_age: None,
-                    started_at: r.get(12)?,
-                    started_at_age: None,
-                    finished_at: r.get(13)?,
-                    finished_at_age: None,
-                })
-            })
-            .with_context(context)?;
+        let rows = stmt.query_map([], ledger_row).with_context(context)?;
         let jobs = rows
             .collect::<std::result::Result<Vec<_>, _>>()
             .with_context(context)?;
@@ -766,10 +652,15 @@ impl Persisted {
     }
 }
 
-/// One [`ListedJob`] from a select of its nine leading columns and its
-/// three times.
-fn listed_row(r: &rusqlite::Row) -> rusqlite::Result<ListedJob> {
-    Ok(ListedJob {
+/// The columns [`ledger_row`] reads, the two times of schema v2
+/// ([`V2_COLUMNS`]) after them.
+const LEDGER: &str = "id, kind, state, priority, submitted_by, parent, retries, account, params, \
+                      cancel_requested, submitted_at, updated_at";
+
+/// One [`PersistedJob`], unaged, from a select that leads with [`LEDGER`]
+/// and the two times.
+fn ledger_row(r: &rusqlite::Row) -> rusqlite::Result<PersistedJob> {
+    Ok(PersistedJob {
         id: r.get(0)?,
         kind: r.get(1)?,
         state: r.get(2)?,
@@ -779,9 +670,15 @@ fn listed_row(r: &rusqlite::Row) -> rusqlite::Result<ListedJob> {
         retries: r.get(6)?,
         account: r.get(7)?,
         params: parse(r.get::<_, String>(8)?),
-        submitted_at: r.get(9)?,
-        started_at: r.get(10)?,
-        finished_at: r.get(11)?,
+        cancel_requested: r.get(9)?,
+        submitted_at: r.get(10)?,
+        submitted_at_age: None,
+        updated_at: r.get(11)?,
+        updated_at_age: None,
+        started_at: r.get(12)?,
+        started_at_age: None,
+        finished_at: r.get(13)?,
+        finished_at_age: None,
     })
 }
 

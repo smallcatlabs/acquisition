@@ -128,7 +128,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use acquisition_store::jobs::{JobDb, JobRow, ListedJob, Retention};
+use acquisition_store::jobs::{JobDb, JobRow, PersistedJob, Retention};
 use acquisition_store::world::{BuildLock, Lock, NotTaken, World, app_runtime_dir};
 use acquisition_store::{Endpoint, FactsBinding, FactsWriter, Index};
 use anyhow::Result;
@@ -341,7 +341,7 @@ const LOGIN_WITHIN: Duration = Duration::from_secs(300);
 
 /// C6: a job the table answers for, as memory held it — finished, so
 /// with no ETA.
-fn listed_info(row: ListedJob) -> Option<JobInfo> {
+fn listed_info(row: PersistedJob) -> Option<JobInfo> {
     Some(JobInfo {
         id: row.id,
         kind: row.kind,

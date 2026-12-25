@@ -163,7 +163,7 @@ fn listed_reads_name_the_finished_rows_from_an_id_on() {
         .collect();
     assert_eq!(ids, [1, 2], "a page is the first `limit` of the range");
     let below = |first, below, limit| -> Vec<u64> {
-        db.listed_finished_below(first, below, limit)
+        db.finished_sizes_below(first, below, limit)
             .unwrap()
             .iter()
             .map(|j| j.id)
@@ -266,17 +266,11 @@ fn the_queue_file_is_stamped_and_a_newer_stamp_is_refused() {
         .unwrap();
     let refused = JobDb::open(&newer).map(drop).unwrap_err();
     assert_eq!(
-        refused.downcast_ref::<QueueSchemaTooNew>(),
-        Some(&QueueSchemaTooNew {
-            found: 99,
-            supported: JOBS_SCHEMA_VERSION
-        })
-    );
-    let words = format!("{refused:#}");
-    assert!(
-        words.contains("daemon.db uses schema v99")
-            && words.contains("run the build that wrote it"),
-        "{words}"
+        format!("{refused:#}"),
+        format!(
+            "daemon.db uses schema v99, newer than this build's v{JOBS_SCHEMA_VERSION}: run the \
+             build that wrote it"
+        )
     );
     assert_eq!(stamp(&newer), 99, "a refused file is left as found");
 }

@@ -940,7 +940,7 @@ impl Daemon {
                 .collect();
             (s.list(self), s.first_id, restored)
         };
-        let read = || -> anyhow::Result<Vec<acquisition_store::jobs::ListedJob>> {
+        let read = || -> anyhow::Result<Vec<acquisition_store::jobs::PersistedJob>> {
             let mut rows = Vec::new();
             for ids in restored.chunks(LIST_PAGE) {
                 rows.extend(self.jobs_db.lock().unwrap().listed_finished(ids)?);
@@ -1182,8 +1182,8 @@ impl Daemon {
     /// every row read counted for a test, whatever the page keeps.
     fn page_rows(
         &self,
-        read: impl FnOnce(&JobDb) -> anyhow::Result<Vec<ListedJob>>,
-    ) -> anyhow::Result<Vec<ListedJob>> {
+        read: impl FnOnce(&JobDb) -> anyhow::Result<Vec<PersistedJob>>,
+    ) -> anyhow::Result<Vec<PersistedJob>> {
         let rows = read(&self.jobs_db.lock().unwrap())?;
         #[cfg(test)]
         self.list_rows_built
