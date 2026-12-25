@@ -740,12 +740,6 @@ impl Cdp {
     }
 }
 
-/// How many times faster than asked every timer of a page runs, so a page
-/// that reads again each few seconds is not waited on: the delay its
-/// script asked for is kept, in order, in the page's `window.waits`, and a
-/// check of a pace reads it there, never on a clock.
-const TIMERS_FASTER: u32 = 10;
-
 /// A page the test drives: the browser it runs in, killed when the test
 /// ends, and the page's socket, loaded with `url`.
 pub struct Page {
@@ -828,14 +822,6 @@ impl Page {
         // browser's log, are said to the socket ([`wrong`])
         cdp.call("Runtime.enable", json!({}));
         cdp.call("Log.enable", json!({}));
-        cdp.call(
-            "Page.addScriptToEvaluateOnNewDocument",
-            json!({ "source": format!(
-                "(() => {{ window.waits = []; const wait = window.setTimeout; \
-                 window.setTimeout = (then, ms, ...more) => {{ window.waits.push(ms); \
-                 return wait(then, ms / {TIMERS_FASTER}, ...more); }}; }})()"
-            ) }),
-        );
         Page {
             _browser: browser,
             cdp,

@@ -2872,32 +2872,28 @@ fn reading(desk: &Desktop) -> (Value, String) {
     (drawn, reply.body)
 }
 
-/// The page keeps to the idle pace after a round that is over: it reads
-/// on, a second reading following the first; each reading but the first
-/// has a wait the page asked for since `before` ([`marked`]), so none
-/// follows another at once; and each of those waits is longer than the
-/// second an open round is read at.
+/// The page keeps to the idle pace after a round that is over: two and a
+/// half seconds on, it has started at most one ask of the round more than
+/// `before`, a reading, where an open round is read each second; and it
+/// reads on, another reading following those.
 fn reads_at_the_idle_pace(page: &mut Page, before: &Value) {
-    let (asks, waits) = (&before[0], &before[1]);
-    page.cdp
-        .until(&format!("window.started.length >= {asks} + 2"));
-    let since = page.cdp.eval(&format!(
-        "[window.started.slice({asks}), window.waits.slice({waits})]"
-    ));
-    let list = |at: usize| since[at].as_array().expect("a list");
+    // the browser read all the while: a page opened to hold has each of
+    // its requests let on by the test's own reading, so under a plain sleep
+    // its first reading is never answered, and no second follows at any pace
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(2500);
+    while std::time::Instant::now() < until {
+        started(page);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let (now, before) = (started(page), before.as_array().expect("a list").len());
+    let since = &now.as_array().expect("a list")[before..];
     assert!(
-        list(0).iter().all(|ask| ask == "GET update")
-            && list(1).len() + 1 >= list(0).len()
-            && list(1).iter().all(|ms| ms.as_u64() > Some(1000)),
-        "the page kept an open round's pace after it was over, or read with no wait: {since}"
+        since.len() <= 1 && since.iter().all(|ask| ask == "GET update"),
+        "the page kept an open round's pace after it was over: {since:?}"
     );
-}
-
-/// Where the page's asks of the round and its waits stand
-/// ([`COUNT_STARTS`], and the harness's `window.waits`).
-fn marked(page: &mut Page) -> Value {
-    page.cdp
-        .eval("[window.started.length, window.waits.length]")
+    let next = before + since.len();
+    page.cdp.until(&format!("window.started.length > {next}"));
+    assert_eq!(started(page)[next], "GET update");
 }
 
 /// C232 and C187: a click on Update sends the address the page stands
@@ -2954,7 +2950,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     );
     assert_eq!(sent(&held), json!({ "job_id": open["job_id"] }));
     // every ask the page starts from here is one after Stop
-    let asked = marked(&mut page);
+    let asked = started(&mut page);
     page.cdp.hold_no_more();
     page.cdp.let_go(&held);
     page.cdp
@@ -3308,7 +3304,7 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     page.cdp.click(UPDATE);
     let stopping = held_click(&mut page);
     // every ask the page starts from here is one after Stop
-    let after_stop = marked(&mut page);
+    let after_stop = started(&mut page);
     page.cdp.hold_no_more();
     page.cdp.let_go(&stopping);
     page.cdp
@@ -3660,7 +3656,10 @@ fn a_refresh_started_elsewhere_is_drawn_with_a_button_of_its_own() {
     page.cdp
         .eval(&format!("window.act = {OTHER}; window.act.focus(); true"));
     page.cdp.eval(COUNT_STARTS);
-    page.cdp.eval("window.waits = []; true");
+    page.cdp.eval(
+        "(() => { window.waits = []; const wait = window.setTimeout; \
+         window.setTimeout = (then, ms) => { window.waits.push(ms); return wait(then, ms); }; })()",
+    );
 
     let (_, body) = answers(&mut page, &desk);
     let read = draws_others(&mut page, &body);
@@ -3693,7 +3692,7 @@ fn a_refresh_started_elsewhere_is_drawn_with_a_button_of_its_own() {
         json!([true, true]),
         "the buttons wait on the click's answer"
     );
-    let asked = marked(&mut page);
+    let asked = started(&mut page);
     page.cdp.hold_no_more();
     page.cdp.let_go(&click);
     page.cdp
