@@ -1188,19 +1188,22 @@ impl Daemon {
         submitted_by: String,
         account: Option<String>,
     ) -> Result<JobId, Refusal> {
-        self.submit_and_mark(
+        admit_submit(&kind, &params, &submitted_by)?;
+        self.submit_marked(
             kind,
             params,
             priority,
             submitted_by,
             account,
+            None,
             false,
             |_, _| {},
         )
     }
 
-    /// A client's submit: [`Self::submit`], refused under the insert's
-    /// lock once the exit has begun (C133; [`Self::submit_marked`]).
+    /// A client's submit, judged by [`admit_submit`] and refused under the
+    /// insert's lock once the exit has begun (C133;
+    /// [`Self::submit_marked`]).
     pub(super) fn submit_client(
         &self,
         kind: String,
@@ -1209,40 +1212,7 @@ impl Daemon {
         submitted_by: String,
         account: Option<String>,
     ) -> Result<JobId, Refusal> {
-        self.submit_and_mark(
-            kind,
-            params,
-            priority,
-            submitted_by,
-            account,
-            true,
-            |_, _| {},
-        )
-    }
-
-    /// [`Self::submit`], with `mark` run on the new id where the job is
-    /// inserted ([`Self::submit_marked`]); `client` a client's submit.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn submit_and_mark(
-        &self,
-        kind: String,
-        params: Value,
-        priority: Priority,
-        submitted_by: String,
-        account: Option<String>,
-        client: bool,
-        mark: impl FnOnce(&mut Shared, JobId),
-    ) -> Result<JobId, Refusal> {
-        // An `apply` is admitted or refused whole, before a job id exists
-        // (C43): vocabulary and budget checked
-        // here, so a refusal admits nothing. A realm a kind's family does
-        // not take is refused the same way, before an id exists.
-        if kind == "apply" {
-            validate_apply(&params)?;
-        }
-        admit_realm(&kind, &params)?;
-        admit_params_size(&params)?;
-        admit_submitter(&submitted_by)?;
+        admit_submit(&kind, &params, &submitted_by)?;
         self.submit_marked(
             kind,
             params,
@@ -1250,8 +1220,8 @@ impl Daemon {
             submitted_by,
             account,
             None,
-            client,
-            mark,
+            true,
+            |_, _| {},
         )
     }
 
@@ -1758,6 +1728,19 @@ pub(super) const PARAMS_MAX_BYTES: usize = 8 << 20;
 /// each of some 35 leagues, is estimated at 10,000 to 12,000; 50,000 is
 /// four to five times that.
 pub(super) const APPLY_MAX_ACTIONS: usize = 50_000;
+
+/// A root submit's admission, before a job id exists, so a refusal
+/// admits nothing: an `apply`'s vocabulary and budget (C43), a realm the
+/// kind's family does not take, and the sizes of its params and its
+/// submitter (C127).
+fn admit_submit(kind: &str, params: &Value, submitted_by: &str) -> Result<(), Refusal> {
+    if kind == "apply" {
+        validate_apply(params)?;
+    }
+    admit_realm(kind, params)?;
+    admit_params_size(params)?;
+    admit_submitter(submitted_by)
+}
 
 /// C127 — A submit's `params` are at most `PARAMS_MAX_BYTES` as JSON,
 /// judged after the checks that name a param, so a value one of them

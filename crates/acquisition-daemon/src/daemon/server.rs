@@ -1130,7 +1130,7 @@ pub(super) struct InFlight {
     pub(super) landings: usize,
     /// A login whose profile job has finished, or is about to be
     /// submitted, while its staged tokens are not yet registered or
-    /// dropped: `complete_login` or `abort_login` is still to run; or a
+    /// dropped: `complete_login` or `fail_flow` is still to run; or a
     /// login being recorded, its keyring save and index write in flight
     /// (C148).
     pub(super) login: bool,

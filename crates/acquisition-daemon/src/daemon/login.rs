@@ -89,23 +89,24 @@ impl Daemon {
                     };
                     daemon.shared.lock().unwrap().auth.exchanges -= 1;
                     match staged {
-                        Ok(staged) => match staged {
-                            Some(staged) => {
-                                daemon.login_with_profile(flow_generation, staged).await;
-                            }
-                            None => daemon.log("stale auth flow completion ignored"),
-                        },
-                        Err(e) => daemon.finish_auth_flow_error(
+                        Ok(Some(staged)) => {
+                            daemon.login_with_profile(flow_generation, staged).await;
+                        }
+                        Ok(None) => daemon.log("stale auth flow completion ignored"),
+                        Err(e) => daemon.fail_flow(
                             flow_generation,
+                            None,
                             &format!("token exchange failed: {e}"),
                         ),
                     }
                 }
-                Ok(Err(e)) => daemon
-                    .finish_auth_flow_error(flow_generation, &format!("auth callback failed: {e}")),
+                Ok(Err(e)) => {
+                    daemon.fail_flow(flow_generation, None, &format!("auth callback failed: {e}"))
+                }
                 // C137: the browser wait's expiry, its words saying what to do.
-                Err(_) => daemon.finish_auth_flow_error(
+                Err(_) => daemon.fail_flow(
                     flow_generation,
+                    None,
                     &format!(
                         "the browser did not complete the login within {} s; start the login again",
                         daemon.login_within.as_secs()
@@ -197,11 +198,12 @@ impl Daemon {
         generation: u64,
         username: &str,
     ) -> Result<JobId, Refusal> {
-        self.submit_and_mark(
+        self.submit_marked(
             "profile".into(),
             json!({}),
             LOGIN_PRIORITY,
             DAEMON_SUBMITTER.into(),
+            None,
             None,
             false,
             |s, id| {
@@ -262,7 +264,7 @@ impl Daemon {
                     })
                     .await;
             }
-            Err(error) => self.abort_login(generation, &username, &error),
+            Err(error) => self.fail_flow(generation, Some(&username), &error),
         }
     }
 
@@ -284,152 +286,115 @@ impl Daemon {
     /// the mark cleared. It blocks: an async caller runs it on a blocking
     /// thread.
     pub(super) fn complete_login(&self, generation: u64, username: &str, uuid: &str) -> bool {
-        enum Done {
-            Stale,
-            Failed(String),
-            Registered { warning: Option<String> },
-        }
         let credentials = self.hold_credentials();
         let staged = {
             let mut s = self.shared.lock().unwrap();
-            if s.auth.pending != Some(generation) {
-                Err(Done::Stale)
-            } else if let Some(staging) = s
-                .auth
-                .staging
-                .take_if(|st| st.flow == generation && st.username == username)
-            {
+            // the current flow's staged tokens stand until it lands or fails
+            let staged = (s.auth.pending == Some(generation))
+                .then(|| s.auth.staging.take())
+                .flatten();
+            if staged.is_some() {
                 s.auth.landing = Some(generation);
-                Ok(staging)
-            } else {
-                let error = "the staged tokens disappeared before the profile landed".to_string();
-                s.auth.pending = None;
-                s.auth.flow_result = Some(Err(error.clone()));
-                Err(Done::Failed(error))
             }
+            staged
         };
-        let done = match staged {
-            Err(done) => done,
-            Ok(staging) => {
-                // A failed save clears the entry it would have replaced
-                // (C144), filed under the account's id (C224).
-                // C135: the staged access token and its expiry are saved
-                // beside the refresh token, as the session will hold them.
-                let entry = auth::KeyringEntry::new(
-                    uuid,
-                    staging.refresh_token.clone(),
-                    Some((staging.access_token.clone(), staging.access_expires_at)),
-                );
-                let persisted = self.persist_credentials(
-                    &credentials,
-                    username,
-                    &entry,
-                    acquisition_store::now(),
-                );
-                let keyring = persisted.keyring;
-                let warning =
-                    (!persisted.warnings.is_empty()).then(|| persisted.warnings.join("; "));
-                let indexed = persisted.indexed.map_err(|e| {
-                    let mut error = format!("could not record the login in the account index: {e}");
-                    if keyring == "ok"
-                        && let Err(clear) = self
-                            .credential_store
-                            .clear(self.provider.keyring_service, uuid)
-                    {
-                        error = format!(
-                            "{error}; the keyring entry could not be rolled back either: {clear}"
-                        );
-                    }
-                    error
-                });
-                let mut s = self.shared.lock().unwrap();
-                s.auth.landing = None;
-                s.auth.pending = None;
-                match indexed {
-                    Err(error) => {
-                        s.auth.flow_result = Some(Err(error.clone()));
-                        Done::Failed(error)
-                    }
-                    Ok(()) => {
-                        // A re-login replaces the account's old session here
-                        // — not before — so generations advance and an
-                        // in-flight refresh for it lands stale. The session
-                        // is the id's (C210): a login under a name GGG
-                        // changed replaces the account's one session.
-                        let session = s.auth.replace(AuthSession {
-                            username: Some(username.to_string()),
-                            keyring,
-                            ..AuthSession::of(uuid)
-                        });
-                        session.access_token = Some(staging.access_token);
-                        session.access_expires_at = Some(staging.access_expires_at);
-                        session.refresh_token = Some(staging.refresh_token);
-                        session.advance_access_token();
-                        session.advance_refresh_token();
-                        s.auth.flow_result = Some(Ok(LoggedIn {
-                            uuid: uuid.to_string(),
-                            username: username.to_string(),
-                        }));
-                        Done::Registered { warning }
-                    }
+        let Some(staging) = staged else {
+            self.log("stale login completion ignored");
+            return false;
+        };
+        // A failed save clears the entry it would have replaced
+        // (C144), filed under the account's id (C224).
+        // C135: the staged access token and its expiry are saved
+        // beside the refresh token, as the session will hold them.
+        let entry = auth::KeyringEntry::new(
+            uuid,
+            staging.refresh_token.clone(),
+            Some((staging.access_token.clone(), staging.access_expires_at)),
+        );
+        let persisted =
+            self.persist_credentials(&credentials, username, &entry, acquisition_store::now());
+        let keyring = persisted.keyring;
+        let warning = (!persisted.warnings.is_empty()).then(|| persisted.warnings.join("; "));
+        let indexed = persisted.indexed.map_err(|e| {
+            let mut error = format!("could not record the login in the account index: {e}");
+            if keyring == "ok"
+                && let Err(clear) = self
+                    .credential_store
+                    .clear(self.provider.keyring_service, uuid)
+            {
+                error =
+                    format!("{error}; the keyring entry could not be rolled back either: {clear}");
+            }
+            error
+        });
+        {
+            let mut s = self.shared.lock().unwrap();
+            s.auth.landing = None;
+            s.auth.pending = None;
+            s.auth.flow_result = Some(match &indexed {
+                Err(error) => Err(error.clone()),
+                Ok(()) => {
+                    // A re-login replaces the account's old session here
+                    // — not before — so generations advance and an
+                    // in-flight refresh for it lands stale. The session
+                    // is the id's (C210): a login under a name GGG
+                    // changed replaces the account's one session.
+                    let session = s.auth.replace(AuthSession {
+                        username: Some(username.to_string()),
+                        keyring,
+                        ..AuthSession::of(uuid)
+                    });
+                    session.access_token = Some(staging.access_token);
+                    session.access_expires_at = Some(staging.access_expires_at);
+                    session.refresh_token = Some(staging.refresh_token);
+                    session.advance_access_token();
+                    session.advance_refresh_token();
+                    Ok(LoggedIn {
+                        uuid: uuid.to_string(),
+                        username: username.to_string(),
+                    })
                 }
-            }
-        };
+            });
+        }
         drop(credentials);
         // C158: the flow closed, failed or with its session registered.
-        if !matches!(done, Done::Stale) {
-            self.auth_changed.notify_one();
+        self.auth_changed.notify_one();
+        if let Err(error) = indexed {
+            self.note_error(&format!("login failed for {username}: {error}"));
+            return false;
         }
-        match done {
-            Done::Stale => {
-                self.log("stale login completion ignored");
-                false
-            }
-            Done::Failed(error) => {
-                self.note_error(&format!("login failed for {username}: {error}"));
-                false
-            }
-            Done::Registered { warning } => {
-                // Only a completed login clears the dead-grant mark: until
-                // here the keyring still held the rejected token. The
-                // mark is the id's (C211), so the login that brings the
-                // account back under another name clears it.
-                self.rails().clear_refresh_failed(uuid);
-                self.log(&format!("logged in as {username} ({uuid})"));
-                if let Some(warning) = warning {
-                    self.note_error(&warning);
-                }
-                true
-            }
+        // Only a completed login clears the dead-grant mark: until here
+        // the keyring still held the rejected token. The mark is the id's
+        // (C211), so the login that brings the account back under another
+        // name clears it.
+        self.rails().clear_refresh_failed(uuid);
+        self.log(&format!("logged in as {username} ({uuid})"));
+        if let Some(warning) = warning {
+            self.note_error(&warning);
         }
+        true
     }
 
-    /// A login failed after token exchange: drop the staged tokens (it
-    /// fails whole — no provisional identity) and, if the flow is still
-    /// current, close it with the error as its terminal result.
-    pub(super) fn abort_login(&self, generation: u64, username: &str, error: &str) {
-        let current = {
+    /// A login failed: if the flow is still current, its staged tokens are
+    /// dropped (it fails whole — no provisional identity) and it closes
+    /// with the error as its terminal result. `username` is the account's
+    /// once its tokens named it, and the log's words then do.
+    pub(super) fn fail_flow(&self, generation: u64, username: Option<&str>, error: &str) {
+        {
             let mut s = self.shared.lock().unwrap();
-            if s.auth
-                .staging
-                .as_ref()
-                .is_some_and(|st| st.flow == generation)
-            {
-                s.auth.staging = None;
+            if s.auth.pending != Some(generation) {
+                return;
             }
-            if s.auth.pending == Some(generation) {
-                s.auth.pending = None;
-                s.auth.flow_result = Some(Err(error.to_string()));
-                true
-            } else {
-                false
-            }
-        };
-        if current {
-            // C158: the flow closed with its error.
-            self.auth_changed.notify_one();
-            self.note_error(&format!("login failed for {username}: {error}"));
+            s.auth.pending = None;
+            s.auth.staging = None;
+            s.auth.flow_result = Some(Err(error.to_string()));
         }
+        // C158: the flow closed with its error.
+        self.auth_changed.notify_one();
+        self.note_error(&match username {
+            Some(username) => format!("login failed for {username}: {error}"),
+            None => error.to_string(),
+        });
     }
 
     /// Wait until job `id` is terminal, returning its outcome (`None` on
@@ -467,24 +432,6 @@ impl Daemon {
         })
         .await
         .ok()
-    }
-
-    fn finish_auth_flow_error(&self, generation: u64, error: &str) {
-        let current = {
-            let mut s = self.shared.lock().unwrap();
-            if s.auth.pending == Some(generation) {
-                s.auth.pending = None;
-                s.auth.flow_result = Some(Err(error.to_string()));
-                true
-            } else {
-                false
-            }
-        };
-        if current {
-            // C158: the flow closed with its error.
-            self.auth_changed.notify_one();
-            self.note_error(error);
-        }
     }
 
     /// `acq auth logout`: drop a live session (the account's whose id is
