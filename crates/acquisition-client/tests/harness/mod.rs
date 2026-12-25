@@ -607,6 +607,19 @@ pub fn spawn_drained(mut cmd: Command, acqd: &Path) -> (Proc, Arc<Mutex<Vec<u8>>
     (Proc(child, acqd.to_path_buf()), said)
 }
 
+/// A daemon that ended in failure before it came up never will: said at
+/// once in its own words, where waiting for it to the hang ceiling ends
+/// the test by the runner's limit, which prints none of them.
+fn ended_unstarted(daemon: &mut Proc, base: &Path, said: &Mutex<Vec<u8>>) {
+    if let Ok(Some(status)) = daemon.0.try_wait()
+        && !status.success()
+    {
+        // its last words are still on their way through the pipe
+        std::thread::sleep(Duration::from_millis(100));
+        panic!("{} ({status})", did_not_come_up(&daemon.1, base, said));
+    }
+}
+
 fn did_not_come_up(acqd: &Path, base: &Path, said: &Mutex<Vec<u8>>) -> String {
     let said = said.lock().unwrap_or_else(|p| p.into_inner());
     format!(
@@ -637,9 +650,10 @@ pub fn start_daemon_with(
     env: &[(&str, &str)],
 ) -> (Proc, u64) {
     link_beside_this_test(acqd);
+    world_let_go(base);
     let mut cmd = daemon_command(acqd, base);
     cmd.envs(env.iter().copied());
-    let (daemon, said) = spawn_drained(cmd, acqd);
+    let (mut daemon, said) = spawn_drained(cmd, acqd);
     let deadline = Instant::now() + HANG;
     loop {
         let mut status = Command::new(acq);
@@ -654,12 +668,30 @@ pub fn start_daemon_with(
             assert_eq!(status["provider"], "mock", "{status}");
             return (daemon, pid);
         }
+        ended_unstarted(&mut daemon, base, &said);
         assert!(
             Instant::now() < deadline,
             "{}",
             did_not_come_up(acqd, base, &said)
         );
         std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Wait until no daemon holds the world under `base`: one that was
+/// stopped lets the world's lock go last, as its process ends, after its
+/// endpoint is gone and its last connection closed, and a start before
+/// that is refused by the lock and never comes up. A world not made yet
+/// is held by none.
+fn world_let_go(base: &Path) {
+    let Ok(world) = acquisition_store::world::World::observe_at(&base.join("store")) else {
+        return;
+    };
+    let lock = world.lock_path();
+    let deadline = Instant::now() + HANG;
+    while acquisition_store::world::BuildLock::held(&lock) {
+        assert!(Instant::now() < deadline, "{} is held", lock.display());
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -1214,9 +1246,10 @@ pub async fn start_daemon_in_process(s: &Session, acqd: &Path) -> Proc {
 /// this process and every other child keep the isolation list unchanged.
 pub async fn start_daemon_in_process_with(s: &Session, acqd: &Path, env: &[(&str, &str)]) -> Proc {
     link_beside_this_test(acqd);
+    world_let_go(&s.base);
     let mut cmd = daemon_command(acqd, &s.base);
     cmd.envs(env.iter().copied());
-    let (daemon, said) = spawn_drained(cmd, acqd);
+    let (mut daemon, said) = spawn_drained(cmd, acqd);
     let deadline = Instant::now() + HANG;
     loop {
         match Client::observe().await {
@@ -1233,6 +1266,7 @@ pub async fn start_daemon_in_process_with(s: &Session, acqd: &Path, env: &[(&str
             }
             _ => {}
         }
+        ended_unstarted(&mut daemon, &s.base, &said);
         assert!(
             Instant::now() < deadline,
             "{}",
