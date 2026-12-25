@@ -100,28 +100,31 @@ pub(crate) fn copy_checked(conn: &Connection, dest: &Path) -> std::io::Result<()
     ));
     let partial = PathBuf::from(partial);
     let published = copy_to(conn, &partial).and_then(|()| {
-        match std::fs::hard_link(&partial, dest) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(exists(dest)),
-            // No hard links here (FAT and the like): a rename is the
-            // best available, guarded by a last look.
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    std::io::ErrorKind::Unsupported | std::io::ErrorKind::PermissionDenied
-                ) =>
-            {
-                match standing(dest).first() {
-                    Some(found) => Err(exists(found)),
-                    None => std::fs::rename(&partial, dest),
-                }
-            }
-            Err(e) => Err(e),
-        }
-        .and_then(|()| crate::sync_dir(dest.parent()))
+        publish(std::fs::hard_link(&partial, dest), &partial, dest, &exists)
+            .and_then(|()| crate::sync_dir(dest.parent()))
     });
     let _ = std::fs::remove_file(&partial);
     published
+}
+
+/// The partial given its name, `linked` being what a hard link to it
+/// answered. A drive without hard links (FAT, exFAT) refuses one in words
+/// that differ by system, so any failure but a file standing there is
+/// answered by a rename, guarded by a last look.
+fn publish(
+    linked: std::io::Result<()>,
+    partial: &Path,
+    dest: &Path,
+    exists: &dyn Fn(&Path) -> std::io::Error,
+) -> std::io::Result<()> {
+    match linked {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(exists(dest)),
+        Err(_) => match standing(dest).first() {
+            Some(found) => Err(exists(found)),
+            None => std::fs::rename(partial, dest),
+        },
+    }
 }
 
 /// The copy itself: vacuumed into `partial`, integrity-checked through
@@ -234,3 +237,7 @@ pub(crate) fn quick_check(conn: &Connection) -> rusqlite::Result<Option<String>>
     let verdict: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
     Ok((verdict != "ok").then_some(verdict))
 }
+
+#[cfg(test)]
+#[path = "../unit/tests/backup.rs"]
+mod tests;
