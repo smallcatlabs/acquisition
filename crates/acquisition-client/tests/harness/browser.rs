@@ -947,6 +947,19 @@ pub fn start_browser(profile: &Path) -> Browser {
     start_browser_at(&exe, profile).unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// How `proc` exited, or `None` where `deadline` came first.
+fn exited_by(proc: &mut Proc, deadline: std::time::Instant) -> Option<String> {
+    loop {
+        if let Ok(Some(status)) = proc.0.try_wait() {
+            return Some(status.to_string());
+        }
+        if std::time::Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// How long a started browser has to say where its debugging protocol
 /// listens, which one in order does in under a second: a browser that
 /// hangs as it starts is said by name with what it wrote, well inside the
@@ -1011,15 +1024,18 @@ pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         let line = match read.recv_timeout(left) {
             Ok(line) => line,
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                let status = proc.0.wait().map(|s| s.to_string()).unwrap_or_default();
+            // its stderr closed: it exits, or it is as hung as one that
+            // writes nothing, and the same limit ends the wait
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+                if let Some(status) = exited_by(&mut proc, deadline) =>
+            {
                 return Err(format!(
                     "the browser {} exited before its debugging protocol listened ({status}); it \
                      wrote:\n{said}",
                     exe.display()
                 ));
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            Err(_) => {
                 return Err(format!(
                     "the browser {} was started and {} s on its debugging protocol does not \
                      listen; it wrote:\n{said}",

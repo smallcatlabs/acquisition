@@ -2872,10 +2872,11 @@ fn reading(desk: &Desktop) -> (Value, String) {
     (drawn, reply.body)
 }
 
-/// The page keeps to the idle pace after a round that is over: each wait
-/// it asked for since `before` ([`marked`]) is longer than the second an
-/// open round is read at; and it reads on, a second reading following the
-/// first.
+/// The page keeps to the idle pace after a round that is over: it reads
+/// on, a second reading following the first; each reading but the first
+/// has a wait the page asked for since `before` ([`marked`]), so none
+/// follows another at once; and each of those waits is longer than the
+/// second an open round is read at.
 fn reads_at_the_idle_pace(page: &mut Page, before: &Value) {
     let (asks, waits) = (&before[0], &before[1]);
     page.cdp
@@ -2883,10 +2884,12 @@ fn reads_at_the_idle_pace(page: &mut Page, before: &Value) {
     let since = page.cdp.eval(&format!(
         "[window.started.slice({asks}), window.waits.slice({waits})]"
     ));
-    let list = |at: usize| since[at].as_array().expect("a list").iter();
+    let list = |at: usize| since[at].as_array().expect("a list");
     assert!(
-        list(0).all(|ask| ask == "GET update") && list(1).all(|ms| ms.as_u64() > Some(1000)),
-        "the page kept an open round's pace after it was over: {since}"
+        list(0).iter().all(|ask| ask == "GET update")
+            && list(1).len() + 1 >= list(0).len()
+            && list(1).iter().all(|ms| ms.as_u64() > Some(1000)),
+        "the page kept an open round's pace after it was over, or read with no wait: {since}"
     );
 }
 
