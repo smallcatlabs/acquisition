@@ -346,7 +346,7 @@ fn trade_value(line: &Line) -> Option<crate::tree::ValueRef> {
 /// item level; the level required. A displayed number two rows read is
 /// the first's; an `a/b`'s two sides are two numbers.
 fn number_fields(body: BodyRef<'_>, item: &Item) -> serde_json::Map<String, serde_json::Value> {
-    use crate::properties::{FieldRead, Reads};
+    use crate::properties::{Reading, Reads};
     use crate::tree::ValueRef;
     let text = |name: &str| crate::print::print_value(&ValueRef::Field(name.to_string()));
     let mut found: Vec<(Displayed, String, f64)> = Vec::new();
@@ -358,11 +358,11 @@ fn number_fields(body: BodyRef<'_>, item: &Item) -> serde_json::Map<String, serd
             ) {
                 continue;
             }
-            let FieldRead::Value {
+            let Ok(Some(Reading {
                 value,
                 shown,
                 lines,
-            } = crate::properties::read(field, body)
+            })) = crate::properties::read(field, body)
             else {
                 continue;
             };

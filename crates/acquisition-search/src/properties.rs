@@ -692,29 +692,18 @@ impl PropertyTable {
 
 // ---- the reader ---------------------------------------------------------------
 
-/// A field on one item: its value with what it was read from, known
-/// absence, or what left it open (the module doc).
-#[derive(Debug)]
-pub(crate) enum FieldRead<'a> {
-    Value {
-        value: Exact,
-        /// The properties read, in the item's order.
-        shown: Vec<PropRef<'a>>,
-        /// The enchant a q20 field found, which made the display its value.
-        lines: Vec<LineRef<'a>>,
-    },
-    Lacked,
-    Unread(Vec<Cow<'a, Unread>>),
-}
+/// A field on one item: its value with what it was read from, none where
+/// it is known to lack it, or what left it open (the module doc).
+pub(crate) type FieldRead<'a> = Result<Option<Reading<'a>>, Vec<Cow<'a, Unread>>>;
 
-impl FieldRead<'_> {
-    /// The value, where it is established.
-    pub fn value(&self) -> Option<Exact> {
-        match self {
-            FieldRead::Value { value, .. } => Some(*value),
-            FieldRead::Lacked | FieldRead::Unread(_) => None,
-        }
-    }
+/// A field's value on an item, and what it was read from.
+#[derive(Debug)]
+pub(crate) struct Reading<'a> {
+    pub value: Exact,
+    /// The properties read, in the item's order.
+    pub shown: Vec<PropRef<'a>>,
+    /// The enchant a q20 field found, which made the display its value.
+    pub lines: Vec<LineRef<'a>>,
 }
 
 /// The realm whose items are Path of Exile 2's: every other is PoE1's.
@@ -750,7 +739,7 @@ pub(crate) const POE2_HINT: &str =
 /// The one reading of a field on an item (the module doc).
 pub(crate) fn read<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
     if field.poe2.is_none() && is_poe2(item.realm()) {
-        return FieldRead::Unread(vec![unknown_in_poe2(
+        return Err(vec![unknown_in_poe2(
             &field.name,
             "no PoE2 item that displays it has been seen",
         )]);
@@ -758,68 +747,53 @@ pub(crate) fn read<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
     match field.reads {
         Reads::Tier => tier(item),
         Reads::Q20 => q20(field, item),
-        Reads::Number => match found(field, item) {
-            Err(unread) => FieldRead::Unread(unread),
-            Ok(None) => FieldRead::Lacked,
-            Ok(Some(property)) => match value_of(field.value, property) {
-                Err(unread) => FieldRead::Unread(vec![unread]),
-                Ok(text) => match number(field, text) {
-                    Some(value) => FieldRead::Value {
-                        value,
-                        shown: vec![property],
-                        lines: Vec::new(),
-                    },
-                    None if field.whole => unread(property, "no whole number the search reads"),
-                    None => unread(property, "no number the search reads"),
-                },
-            },
-        },
-        Reads::Numerator | Reads::Denominator | Reads::Percent => match found(field, item) {
-            Err(unread) => FieldRead::Unread(unread),
-            Ok(None) => match field.at_max {
-                None => FieldRead::Lacked,
+        Reads::Number => {
+            let Some(property) = found(field, item)? else {
+                return Ok(None);
+            };
+            let text = value_of(field.value, property).map_err(|unread| vec![unread])?;
+            match number(field, text) {
+                Some(value) => Ok(Some(Reading {
+                    value,
+                    shown: vec![property],
+                    lines: Vec::new(),
+                })),
+                None if field.whole => {
+                    Err(vec![problem(property, "no whole number the search reads")])
+                }
+                None => Err(vec![problem(property, "no number the search reads")]),
+            }
+        }
+        Reads::Numerator | Reads::Denominator | Reads::Percent => {
+            let Some(property) = found(field, item)? else {
+                let Some(at) = field.at_max else {
+                    return Ok(None);
+                };
                 // a gem at its maximum level displays no experience, and is
                 // at its maximum (u090)
-                Some(at) => match maxed(item) {
-                    Err(unread) => FieldRead::Unread(unread),
-                    Ok(None) => FieldRead::Lacked,
-                    Ok(Some(level)) => match held(Exact::whole(i128::from(at))) {
-                        Some(value) => FieldRead::Value {
-                            value,
-                            shown: vec![level],
-                            lines: Vec::new(),
-                        },
-                        None => unread(level, "past what the search computes with"),
-                    },
-                },
-            },
-            Ok(Some(property)) => {
-                let text = match value_of(field.value, property) {
-                    Ok(text) => text,
-                    Err(unread) => return FieldRead::Unread(vec![unread]),
+                let Some(level) = maxed(item)? else {
+                    return Ok(None);
                 };
-                let Some((a, b)) = pair(text) else {
-                    return unread(property, "no `a/b` of whole numbers the search reads");
-                };
-                let value = match field.reads {
-                    Reads::Numerator => Exact::whole(a),
-                    Reads::Denominator => Exact::whole(b),
-                    _ if b == 0 => {
-                        return unread(property, "a part of nothing, no percent");
-                    }
-                    _ => Ratio::new(a * 100, b).and_then(Exact::cut),
-                };
-                let value = held(value);
-                match value {
-                    Some(value) => FieldRead::Value {
-                        value,
-                        shown: vec![property],
-                        lines: Vec::new(),
-                    },
-                    None => unread(property, "past what the search computes with"),
+                let value = Exact::whole(i128::from(at));
+                return computed(value, level, vec![level], Vec::new());
+            };
+            let text = value_of(field.value, property).map_err(|unread| vec![unread])?;
+            let Some((a, b)) = pair(text) else {
+                return Err(vec![problem(
+                    property,
+                    "no `a/b` of whole numbers the search reads",
+                )]);
+            };
+            let value = match field.reads {
+                Reads::Numerator => Exact::whole(a),
+                Reads::Denominator => Exact::whole(b),
+                _ if b == 0 => {
+                    return Err(vec![problem(property, "a part of nothing, no percent")]);
                 }
-            }
-        },
+                _ => Ratio::new(a * 100, b).and_then(Exact::cut),
+            };
+            computed(value, property, vec![property], Vec::new())
+        }
     }
 }
 
@@ -830,7 +804,7 @@ fn by_name<'a>(row: &str, item: BodyRef<'a>) -> FieldRead<'a> {
         Some(field) => read(field, item),
         // the loader refuses a table without it, and no corpus is loaded
         // over a table that does not load
-        None => FieldRead::Lacked,
+        None => Ok(None),
     }
 }
 
@@ -866,18 +840,15 @@ pub(crate) fn attacks_per_second(item: BodyRef<'_>) -> FieldRead<'_> {
 pub(crate) fn quality(
     item: BodyRef<'_>,
 ) -> Result<Option<(i128, PropRef<'_>)>, Vec<Cow<'_, Unread>>> {
-    match by_name(QUALITY, item) {
-        FieldRead::Unread(unread) => Err(unread),
-        FieldRead::Lacked => Ok(None),
-        FieldRead::Value { value, shown, .. } => match (value.as_whole(), shown.first()) {
-            (Some(number), Some(property)) => Ok(Some((number, *property))),
-            // the `quality` row reads whole numbers of one property alone,
-            // so neither arm below is met; each still says what it is
-            (None, Some(property)) => {
-                Err(vec![problem(*property, "no whole number the search reads")])
-            }
-            (_, None) => Ok(None),
-        },
+    let Some(reading) = by_name(QUALITY, item)? else {
+        return Ok(None);
+    };
+    let Some(&property) = reading.shown.first() else {
+        return Ok(None);
+    };
+    match reading.value.as_whole() {
+        Some(number) => Ok(Some((number, property))),
+        None => Err(vec![problem(property, "no whole number the search reads")]),
     }
 }
 
@@ -1019,16 +990,26 @@ pub(crate) fn problem<'a>(property: PropRef<'_>, what: &str) -> Cow<'a, Unread> 
     })
 }
 
-/// A value the search computed, where it is one a query reads: within
-/// ten whole digits ([`Exact::within_rule`]), so that a count's bucket of
-/// it routes by a number the parser takes. None past it, which its maker
-/// says as past what the search computes with.
-fn held(value: Option<Exact>) -> Option<Exact> {
-    value.filter(|v| v.within_rule())
-}
-
-fn unread<'a>(property: PropRef<'_>, what: &str) -> FieldRead<'a> {
-    FieldRead::Unread(vec![problem(property, what)])
+/// A value the search computed of `property`, where it is one a query
+/// reads: within ten whole digits ([`Exact::within_rule`]), so that a
+/// count's bucket of it routes by a number the parser takes.
+fn computed<'a>(
+    value: Option<Exact>,
+    property: PropRef<'a>,
+    shown: Vec<PropRef<'a>>,
+    lines: Vec<LineRef<'a>>,
+) -> FieldRead<'a> {
+    match value.filter(|v| v.within_rule()) {
+        Some(value) => Ok(Some(Reading {
+            value,
+            shown,
+            lines,
+        })),
+        None => Err(vec![problem(
+            property,
+            "past what the search computes with",
+        )]),
+    }
 }
 
 /// A displayed number as the row reads it (the table's header): one of
@@ -1083,11 +1064,6 @@ fn value_of<'a, 'b>(at: Option<usize>, property: PropRef<'a>) -> Result<&'a str,
 /// `a/b`, two whole numbers within the crate's rule.
 fn pair(text: &str) -> Option<(i128, i128)> {
     let (a, b) = split_pair(text)?;
-    let whole = |s: &str| {
-        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && exact::reads(s))
-            .then(|| s.parse::<i128>().ok())
-            .flatten()
-    };
     Some((whole(a)?, whole(b)?))
 }
 
@@ -1106,16 +1082,12 @@ pub(crate) fn split_pair(text: &str) -> Option<(&str, &str)> {
 /// read before either decides, and one not established leaves the field
 /// open only where the other does not settle it (rule 8).
 fn q20<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
-    let (display, property) = match found(field, item) {
-        Err(unread) => return FieldRead::Unread(unread),
-        Ok(None) => return FieldRead::Lacked,
-        Ok(Some(property)) => match defence(property, field.value) {
-            Ok(display) => (display, property),
-            Err(unread) => return FieldRead::Unread(vec![unread]),
-        },
+    let Some(property) = found(field, item)? else {
+        return Ok(None);
     };
+    let display = defence(property, field.value).map_err(|unread| vec![unread])?;
     if is_poe2(item.realm()) {
-        return FieldRead::Unread(vec![q20_in_poe2(
+        return Err(vec![q20_in_poe2(
             &field.name,
             field.name.trim_end_matches(".q20"),
         )]);
@@ -1129,14 +1101,7 @@ fn q20<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
         shown.push(of);
     }
     shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
-    let value = |n: Option<i128>, lines: Vec<LineRef<'a>>| match held(n.and_then(Exact::whole)) {
-        Some(value) => FieldRead::Value {
-            value,
-            shown: shown.clone(),
-            lines,
-        },
-        None => unread(property, "past what the search computes with"),
-    };
+    let value = |n: Option<i128>, lines| computed(n.and_then(Exact::whole), property, shown, lines);
     match (quality, enchant) {
         (Ok((quality, _)), _) if quality >= Q20 => value(Some(display), Vec::new()),
         (_, Ok(lines)) if !lines.is_empty() => value(Some(display), lines),
@@ -1145,14 +1110,12 @@ fn q20<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
             Ratio::new(display * (100 + Q20), 100 + quality).and_then(Ratio::half_up),
             Vec::new(),
         ),
-        (quality, enchant) => FieldRead::Unread(
-            quality
-                .err()
-                .into_iter()
-                .chain(enchant.err())
-                .flatten()
-                .collect(),
-        ),
+        (quality, enchant) => Err(quality
+            .err()
+            .into_iter()
+            .chain(enchant.err())
+            .flatten()
+            .collect()),
     }
 }
 
@@ -1234,24 +1197,21 @@ fn tier(item: BodyRef<'_>) -> FieldRead<'_> {
             .map(Cow::Borrowed)
             .collect();
         return if unread.is_empty() {
-            FieldRead::Lacked
+            Ok(None)
         } else {
-            FieldRead::Unread(unread)
+            Err(unread)
         };
     };
-    match tier_of(base).and_then(Exact::whole) {
-        Some(value) => FieldRead::Value {
-            value,
-            shown: Vec::new(),
-            lines: Vec::new(),
-        },
-        None => FieldRead::Lacked,
-    }
+    Ok(tier_of(base).and_then(Exact::whole).map(|value| Reading {
+        value,
+        shown: Vec::new(),
+        lines: Vec::new(),
+    }))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FieldRead, PROPERTY_TABLE_TOML, PropertyTable, read};
+    use super::{PROPERTY_TABLE_TOML, PropertyTable, read};
     use crate::derive::{Facts, derive};
     use crate::exact::Exact;
 
@@ -1291,9 +1251,9 @@ mod tests {
                 crate::price::Priced::uncovered(),
             );
             match read(field, lone.item().body()) {
-                FieldRead::Value { value, .. } => Ok(value),
-                FieldRead::Unread(unread) => Err(unread[0].problem.clone()),
-                FieldRead::Lacked => Err("lacked".to_string()),
+                Ok(Some(reading)) => Ok(reading.value),
+                Err(unread) => Err(unread[0].problem.clone()),
+                Ok(None) => Err("lacked".to_string()),
             }
         };
         // the first value, 100 at no quality: 100 × 120 ÷ 100

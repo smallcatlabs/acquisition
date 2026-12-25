@@ -306,7 +306,7 @@ use crate::describe::Named as Entry;
 use crate::error::{ErrorKind, LanguageError};
 use crate::eval::{self, Evidence, Outcome, Truth};
 use crate::exact::{self, Exact, Ratio};
-use crate::properties::{self, FieldRead};
+use crate::properties;
 use crate::readings::Readings;
 use crate::sockets::Counted;
 use crate::totals::{self, Reading, ReadingKind, Total, TotalsTable};
@@ -1143,8 +1143,7 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
                     .any(|n| n.eq_ignore_ascii_case(name))
         }),
     };
-    if matches!(speed, FieldRead::Lacked)
-        || (damage.is_empty() && problems.is_empty() && strange.is_empty())
+    if matches!(speed, Ok(None)) || (damage.is_empty() && problems.is_empty() && strange.is_empty())
     {
         return Err(Inputs::Lacked);
     }
@@ -1163,12 +1162,12 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
         return Err(Inputs::Unread(strange));
     }
     let (speed, aps) = match speed {
-        FieldRead::Value { value, shown, .. } => (Some(value), shown.first().copied()),
-        FieldRead::Unread(unread) => {
+        Ok(Some(reading)) => (Some(reading.value), reading.shown.first().copied()),
+        Err(unread) => {
             problems.extend(unread);
             (None, None)
         }
-        FieldRead::Lacked => (None, None),
+        Ok(None) => (None, None),
     };
     // at 20 % quality, the physical range alone: the item's quality as
     // the `quality` row reads it (rule 10), none displayed none

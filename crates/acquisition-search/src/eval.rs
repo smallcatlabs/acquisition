@@ -319,12 +319,9 @@ fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
     // (`properties.rs`): one of them may be its own, the property shown
     // as other than its row reads
     if let Thing::Property(field) = thing {
-        return match crate::properties::read(field, held.body()) {
-            crate::properties::FieldRead::Unread(unread) => unread,
-            crate::properties::FieldRead::Value { .. } | crate::properties::FieldRead::Lacked => {
-                Vec::new()
-            }
-        };
+        return crate::properties::read(field, held.body())
+            .err()
+            .unwrap_or_default();
     }
     // a stash item's tab is public or not as the listing state reads it:
     // where it says that is not known, undecided by that alone (C117,
@@ -541,8 +538,9 @@ pub(crate) fn number(held: ItemRef<'_>, thing: Thing) -> Option<f64> {
         Thing::PriceAmount => held.price().price().and_then(|p| p.amount),
         Thing::PriceLot => held.price().price().and_then(|p| p.lot).map(|n| n as f64),
         Thing::Property(field) => crate::properties::read(field, held.body())
-            .value()
-            .map(Exact::as_f64),
+            .ok()
+            .flatten()
+            .map(|reading| reading.value.as_f64()),
         _ => None,
     }
 }
@@ -1478,11 +1476,11 @@ fn everything(term: &Term, held: ItemRef<'_>) -> Vec<Evidence> {
             thing: Thing::Property(field),
             ..
         } => match crate::properties::read(field, held.body()) {
-            crate::properties::FieldRead::Value {
+            Ok(Some(crate::properties::Reading {
                 value,
                 shown,
                 lines,
-            } => std::iter::once(Evidence::Value {
+            })) => std::iter::once(Evidence::Value {
                 name: match &term.node {
                     crate::tree::Node::Test { field, .. } => field.clone(),
                     other => crate::print::print(other),
@@ -1495,9 +1493,7 @@ fn everything(term: &Term, held: ItemRef<'_>) -> Vec<Evidence> {
             }))
             .chain(lines.into_iter().map(line_evidence))
             .collect(),
-            crate::properties::FieldRead::Lacked | crate::properties::FieldRead::Unread(_) => {
-                Vec::new()
-            }
+            Ok(None) | Err(_) => Vec::new(),
         },
         Atom::Number { thing, .. } => number(held, *thing)
             .map(|n| Evidence::Value {
