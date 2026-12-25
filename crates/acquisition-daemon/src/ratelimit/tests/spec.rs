@@ -1510,7 +1510,6 @@ fn retryable_429_records_before_classification_despite_bad_policy() {
         .unwrap()
         .policy
         .clone();
-    let retry_after = retry(Some("2"));
 
     let observation = limiter.observe(
         "/character",
@@ -1528,29 +1527,10 @@ fn retryable_429_records_before_classification_despite_bad_policy() {
         &serde_json::json!({ "x-rate-limit-policy": "character-list-request-limit" }),
         None,
     );
+    assert!(observation.is_err());
     assert!(!ggg.block);
-    assert!(matches!(
-        classify_response(
-            Some(429),
-            false,
-            observation.clone(),
-            &retry_after,
-            ggg.block
-        ),
-        ResponseClassification::RateLimited(RetryAfter::Acceptable { seconds: 2 })
-    ));
     let headerless = Verdict::of(429, &serde_json::json!({}), None);
     assert!(headerless.block);
-    assert_eq!(
-        classify_response(
-            Some(429),
-            false,
-            observation,
-            &retry_after,
-            headerless.block
-        ),
-        ResponseClassification::Blocked
-    );
 
     let state = limiter
         .policies
@@ -1603,79 +1583,59 @@ fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
             &serde_json::json!({ "x-rate-limit-policy": "character-list-request-limit" }),
             None,
         );
-        let classification =
-            classify_response(Some(429), false, observation, &retry_after, verdict.block);
-        assert_eq!(
-            classification,
-            ResponseClassification::RateLimited(retry_after.clone())
-        );
+        assert!(observation.is_err());
+        assert!(!verdict.block);
         assert!(!retry_after.is_acceptable());
         assert_eq!(limiter.statuses(now)[0].sends_since, 1);
     }
 }
 
-#[test]
-fn response_classification_precedence_is_status_network_then_protocol() {
-    // GGG's headers name the policy and lack the rest: the observation
-    // fails, and the response is still GGG's.
-    let malformed = PolicyObservationError::Parse(PolicyParseError::MissingHeader {
-        name: "x-rate-limit-rules".into(),
-    });
-    let ggg = Verdict::of(
-        429,
-        &serde_json::json!({ "x-rate-limit-policy": "p" }),
-        None,
-    );
-    let cloudflare = Verdict::of(429, &serde_json::json!({}), None);
-    let retry_after = retry(Some("3"));
-    // C129: a block comes first; a 429 that is Cloudflare's is no rate
-    // limit of GGG's, whatever its transfer or its headers did.
-    assert_eq!(
-        classify_response(
-            Some(429),
-            true,
-            Err(malformed.clone()),
-            &retry_after,
-            cloudflare.block
-        ),
-        ResponseClassification::Blocked
-    );
-    assert_eq!(
-        classify_response(
-            Some(429),
-            true,
-            Err(malformed.clone()),
-            &retry_after,
-            ggg.block
-        ),
-        ResponseClassification::RateLimited(retry_after.clone())
-    );
-    assert_eq!(
-        classify_response(Some(500), true, Err(malformed.clone()), &retry_after, false),
-        ResponseClassification::Http(500)
-    );
-    assert_eq!(
-        classify_response(Some(200), true, Err(malformed.clone()), &retry_after, false),
-        ResponseClassification::Network
-    );
-    assert_eq!(
-        classify_response(
-            Some(200),
+/// A send's outcome is its status's, then its transfer's, then its
+/// headers' (D8): with every answer's rate headers unusable, a non-2xx is
+/// its status though its body was cut, a 2xx whose body was cut is a
+/// transport error, and only a whole 2xx is a protocol failure.
+#[tokio::test]
+async fn an_outcome_is_the_status_then_the_transfer_then_the_headers() {
+    let ggg = "X-Rate-Limit-Policy: p\r\n";
+    let full = full_rate_headers("p", None);
+    // The status line, the headers, whether the body is cut; then what
+    // comes back: its block and whether it names a protocol failure, or
+    // `None` for a transport error.
+    let rows = [
+        // C129: a 429 with no policy header is Cloudflare's, a block.
+        ("429 Too Many Requests", "", true, Some((true, false))),
+        ("429 Too Many Requests", ggg, true, Some((false, false))),
+        ("500 Internal Server Error", ggg, true, Some((false, false))),
+        (
+            "500 Internal Server Error",
+            ggg,
             false,
-            Err(malformed.clone()),
-            &retry_after,
-            false
+            Some((false, false)),
         ),
-        ResponseClassification::Protocol(malformed)
-    );
-    assert_eq!(
-        classify_response(Some(204), false, Ok(()), &retry_after, false),
-        ResponseClassification::Success
-    );
-    assert_eq!(
-        classify_response(None, true, Ok(()), &retry_after, false),
-        ResponseClassification::Network
-    );
+        ("200 OK", ggg, true, None),
+        ("200 OK", ggg, false, Some((false, true))),
+        ("200 OK", &full, false, Some((false, false))),
+    ];
+    for (status, headers, cut, expected) in rows {
+        let length = if cut { 100 } else { 2 };
+        let (served, _) = answering(vec![(
+            "/test",
+            answer(raw_response(status, headers, length, "{}")),
+        )]);
+        let choke = parked_over(served);
+        choke.opened("route");
+        let outcome = match choke.get("route", &at("/test"), choke.now(), ALWAYS).await {
+            Ok(response) => {
+                assert_eq!(response.status.to_string(), status);
+                assert_eq!(response.body.is_err(), cut, "{status}");
+                let block = response.verdict.is_some_and(|verdict| verdict.block);
+                Some((block, response.protocol.is_some()))
+            }
+            Err(SendError::Transport(_)) => None,
+            Err(error) => panic!("{status}: {error}"),
+        };
+        assert_eq!(outcome, expected, "{status}, {headers:?}, cut: {cut}");
+    }
 }
 
 /// A real-wiring test of the production transport, which stays TCP for
@@ -2368,9 +2328,9 @@ fn seam_records(choke: &Arc<ChokePoint>) -> Vec<(String, String, String, bool)> 
 /// C161 (the transport seam; retired, its rule and reason are this
 /// paragraph): every request the daemon sends to the provider crosses
 /// one transport seam behind the choke point, which prepares it, owns its
-/// deadline on the daemon's clock and classifies the answer
-/// (`ResponseClassification`), while a transport only carries it; a door
-/// scenario's transport is in-process, so no provider exchange in a
+/// deadline on the daemon's clock and classifies the answer (its status,
+/// then its transfer, then its headers), while a transport only carries
+/// it; a door scenario's transport is in-process, so no provider exchange in a
 /// scenario is real I/O. In production the transport is the one HTTP
 /// client, privately owned, and what invariant 1 leaves outside (the
 /// browser's authorize) stays outside; that half is invariant 1's and

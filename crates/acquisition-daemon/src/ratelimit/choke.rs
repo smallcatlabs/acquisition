@@ -154,49 +154,6 @@ impl fmt::Display for SendError {
 
 impl std::error::Error for SendError {}
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum ResponseClassification {
-    /// C129: Cloudflare answered in GGG's place. Terminal, never retried,
-    /// and its answer closes every route (C216).
-    Blocked,
-    Success,
-    RateLimited(RetryAfter),
-    Http(u16),
-    Network,
-    Protocol(PolicyObservationError),
-}
-
-/// D8 precedence in one total function. Observation is already complete when
-/// this runs; it can update pacing but never override status/network outcome.
-/// A block (C129, the response's [`Verdict`]) comes first: a 429 that is
-/// Cloudflare's is no rate limit of GGG's.
-pub(super) fn classify_response(
-    status: Option<u16>,
-    network_error: bool,
-    observation: Result<(), PolicyObservationError>,
-    retry_after: &RetryAfter,
-    block: bool,
-) -> ResponseClassification {
-    if block {
-        return ResponseClassification::Blocked;
-    }
-    if status == Some(429) {
-        return ResponseClassification::RateLimited(retry_after.clone());
-    }
-    if let Some(status) = status
-        && !(200..300).contains(&status)
-    {
-        return ResponseClassification::Http(status);
-    }
-    if network_error {
-        return ResponseClassification::Network;
-    }
-    match observation {
-        Ok(()) => ResponseClassification::Success,
-        Err(error) => ResponseClassification::Protocol(error),
-    }
-}
-
 struct SentAt {
     at: Instant,
     endpoint: String,
@@ -886,7 +843,6 @@ impl ChokePoint {
             .ok()
             .and_then(|answer| restricted_of(&Policy::from_headers(&answer.headers)));
         let observation = self.observe(&mut started, &result);
-        let status = result.as_ref().ok().map(|answer| answer.status.as_u16());
         let session_set = result
             .as_ref()
             .is_ok_and(|answer| sets_session(&answer.headers));
@@ -924,18 +880,11 @@ impl ChokePoint {
         // C129: decided once, here, from the status, the headers and the
         // whole body; the journal, the mark and the caller all read this.
         let verdict = verdict_of(&result, &headers);
-        let classification = classify_response(
-            status,
-            match &result {
-                Ok((_, body)) => body.is_err(),
-                Err(_) => true,
-            },
-            observation,
-            &retry_after,
-            verdict.is_some_and(|verdict| verdict.block),
-        );
-        let protocol_failure = match &classification {
-            ResponseClassification::Protocol(error) => Some(error.to_string()),
+        // D8's precedence: a non-2xx is its status whatever its transfer or
+        // headers did, a 2xx whose body failed is a transport error, and
+        // only a whole 2xx can be a protocol failure.
+        let protocol = match &result {
+            Ok((status, Ok(_))) if status.is_success() => observation.err(),
             _ => None,
         };
         let closed = self.record_completed(
@@ -943,7 +892,7 @@ impl ChokePoint {
             method,
             url,
             &result,
-            protocol_failure.as_deref(),
+            protocol.as_ref().map(ToString::to_string).as_deref(),
             &rate,
             &headers,
             verdict,
@@ -952,59 +901,23 @@ impl ChokePoint {
             session_set,
             ended_at,
         );
-        match (classification, result) {
-            (ResponseClassification::Success, Ok((status, Ok(body))))
-            | (ResponseClassification::Blocked, Ok((status, Ok(body))))
-            | (ResponseClassification::RateLimited(_), Ok((status, Ok(body))))
-            | (ResponseClassification::Http(_), Ok((status, Ok(body)))) => Ok(CompletedResponse {
-                method,
-                status,
-                rate,
-                retry_after,
-                body: Ok(body),
-                verdict,
-                protocol: None,
-                closed,
-            }),
-            (ResponseClassification::Blocked, Ok((status, Err(error))))
-            | (ResponseClassification::RateLimited(_), Ok((status, Err(error))))
-            | (ResponseClassification::Http(_), Ok((status, Err(error)))) => {
-                Ok(CompletedResponse {
-                    method,
-                    status,
-                    rate,
-                    retry_after,
-                    body: Err(error),
-                    verdict,
-                    protocol: None,
-                    closed,
-                })
-            }
+        let (status, body) = result.map_err(SendError::Transport)?;
+        match body {
+            Err(error) if status.is_success() => Err(SendError::Transport(error)),
             // C220: a 2xx keeps its body whatever its headers were, so a
             // token grant is installed (C131) and a GET's job gets what
             // the send spent GGG's request on; the journal above already
             // holds the failure.
-            (ResponseClassification::Protocol(error), Ok((status, Ok(body)))) => {
-                Ok(CompletedResponse {
-                    method,
-                    status,
-                    rate,
-                    retry_after,
-                    body: Ok(body),
-                    verdict,
-                    protocol: Some(error),
-                    closed,
-                })
-            }
-            (ResponseClassification::Network, Err(error)) => Err(SendError::Transport(error)),
-            (ResponseClassification::Network, Ok((_, Err(error)))) => {
-                Err(SendError::Transport(error))
-            }
-            (classification, result) => {
-                unreachable!(
-                    "classification {classification:?} disagrees with transport {result:?}"
-                )
-            }
+            body => Ok(CompletedResponse {
+                method,
+                status,
+                rate,
+                retry_after,
+                body,
+                verdict,
+                protocol,
+                closed,
+            }),
         }
     }
 
