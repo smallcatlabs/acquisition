@@ -1052,7 +1052,7 @@ pub fn reason_to_a_player(reason: &crate::answer::Reason) -> &'static str {
         Part::Price(PriceGap::Visibility | PriceGap::Uncovered) | Part::TabPublic => {
             "it is not known whether the stash tab is public"
         }
-        // one kind whatever left it open (`SiteGap::unread`), so one clause
+        // one kind whatever left it open (`price::SITE_UNREAD`), so one clause
         // true of each: the item's own data, or the site's rule
         Part::Site(_) => {
             "what is known of the item and of the trade site does not settle whether the site shows it"

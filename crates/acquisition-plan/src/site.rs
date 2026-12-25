@@ -32,6 +32,8 @@
 /// a caller fills [`Facts`] without linking the protocol crate.
 pub use acquisition_protocol::realm::Realm;
 
+use serde::Serialize;
+
 use crate::currency::CurrencyTable;
 use crate::game_side::{self, GamePrice, Source};
 use crate::listing::{GameSide, Visibility};
@@ -81,9 +83,11 @@ impl Site {
 }
 
 /// Why what the item search shows of an item is not established: one
-/// reason for each row of [`RULES`] that answers undecided, and the stack
-/// whose size could not be read beside the stack of an unread kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// reason for each row of [`RULES`] that answers undecided, the stack
+/// whose size could not be read beside the stack of an unread kind, and
+/// what a caller says where [`Facts::of`] gives no facts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Undecided {
     /// The item is in PoE2, for which no trade site was read (T4).
     Realm,
@@ -114,11 +118,15 @@ pub enum Undecided {
     /// The item is in a substash whose tab is not a unique tab with a
     /// valid price in its name.
     Substash,
+    /// No listing state covers the item's place: no frame takes it, or no
+    /// listing of its tab was received.
+    Uncovered,
 }
 
 impl Undecided {
-    /// Every reason, in the order of the rows that give them.
-    pub const ALL: [Undecided; 11] = [
+    /// Every reason, in the order of the rows that give them, the one no
+    /// row gives last.
+    pub const ALL: [Undecided; 12] = [
         Undecided::Realm,
         Undecided::Stack,
         Undecided::StackUnread,
@@ -130,6 +138,7 @@ impl Undecided {
         Undecided::TabSkip,
         Undecided::TabInvalid,
         Undecided::Substash,
+        Undecided::Uncovered,
     ];
 
     /// The reason in a player's words.
@@ -161,6 +170,9 @@ impl Undecided {
             }
             Undecided::Substash => {
                 "the item is in a page of a special tab, and the item search was read only for a unique tab priced in its name"
+            }
+            Undecided::Uncovered => {
+                "no stash or character list received lists where the item lies, so whether its tab is public is not known"
             }
         }
     }

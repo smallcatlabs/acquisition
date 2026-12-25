@@ -15,7 +15,7 @@ use crate::common;
 
 use std::collections::BTreeSet;
 
-use acquisition_search::price::SiteGap;
+use acquisition_search::price::{SiteGap, site_hint};
 use acquisition_search::{Request, describe, parse_query};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
@@ -1962,7 +1962,7 @@ fn a_stack_whose_class_is_not_established_is_undecided_for_that_alone() {
             .collect()
     };
     let one = (Undecided::StackClassUnread, SiteGap::StackClassUnread);
-    let one = vec![(json!(one.0.reason()), json!(one.1.hint()))];
+    let one = vec![(json!(one.0.reason()), json!(site_hint(one.1)))];
     for id in &all {
         let said = why(&site, id).into_iter();
         let said: Vec<_> = said
@@ -2100,7 +2100,7 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
         );
     }
     let site = why("undecided(site)", "unlisted");
-    assert_eq!(site["hint"], SiteGap::Uncovered.hint(), "{site}");
+    assert_eq!(site["hint"], site_hint(SiteGap::Uncovered), "{site}");
 }
 
 /// C117: a listing that arrives for a tab fetched before it settles
@@ -2127,7 +2127,7 @@ fn a_listing_received_later_settles_the_flag_and_no_more() {
         open["rows"][0]["matched"][0]["shows"][0]["undecided"].clone()
     };
     let before = why(&s);
-    assert_eq!(before["hint"], SiteGap::Uncovered.hint(), "{before}");
+    assert_eq!(before["hint"], site_hint(SiteGap::Uncovered), "{before}");
     list_tabs(
         &mut s,
         "pc",
@@ -2138,7 +2138,7 @@ fn a_listing_received_later_settles_the_flag_and_no_more() {
     assert_eq!(ids(&asked(&s, "pc", "tab.public=true")), ["pile"]);
     let after = why(&s);
     assert_eq!(after["problem"], Undecided::Stack.reason(), "{after}");
-    assert_eq!(after["hint"], SiteGap::Stack.hint(), "{after}");
+    assert_eq!(after["hint"], site_hint(SiteGap::Stack), "{after}");
 }
 
 /// A row sorted by a total named one line (`total_ele_res: 32` beside the

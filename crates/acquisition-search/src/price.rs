@@ -107,7 +107,7 @@ use acquisition_plan::listing::{
     Container, Effective, Frame, GameSide, Listing, ListingError, Obstacle, Visibility, resolve,
 };
 use acquisition_plan::price::PriceTarget;
-use acquisition_plan::site::{self, Classes, Site, Stack, Undecided};
+use acquisition_plan::site::{self, Classes, Site, Stack};
 use acquisition_store::corpus::LocationRow;
 use acquisition_store::{AnnotationRow, Annotations, Store, UnreadableRow};
 use serde::Serialize;
@@ -174,72 +174,35 @@ impl PriceGap {
 /// Why what the item search shows of an item is not established (C117,
 /// C93's closed list): the plan's rule's reasons, and an item no listing
 /// state covers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SiteGap {
-    Realm,
-    Stack,
-    StackUnread,
-    StackClassUnread,
-    NoteUnread,
-    NoteRatio,
-    NoteSkip,
-    TabRatio,
-    TabSkip,
-    TabInvalid,
-    Substash,
-    /// No listing state covers the item's place.
-    Uncovered,
-}
+pub use acquisition_plan::site::Undecided as SiteGap;
 
-impl SiteGap {
-    /// The rule's reason as the search's kind of one.
-    fn of(why: Undecided) -> SiteGap {
-        match why {
-            Undecided::Realm => SiteGap::Realm,
-            Undecided::Stack => SiteGap::Stack,
-            Undecided::StackUnread => SiteGap::StackUnread,
-            Undecided::StackClassUnread => SiteGap::StackClassUnread,
-            Undecided::NoteUnread => SiteGap::NoteUnread,
-            Undecided::NoteRatio => SiteGap::NoteRatio,
-            Undecided::NoteSkip => SiteGap::NoteSkip,
-            Undecided::TabRatio => SiteGap::TabRatio,
-            Undecided::TabSkip => SiteGap::TabSkip,
-            Undecided::TabInvalid => SiteGap::TabInvalid,
-            Undecided::Substash => SiteGap::Substash,
+/// What was unread, as a reason and a tally name it (`eval::reason`).
+pub(crate) const SITE_UNREAD: &str = "what the trade site's item search shows";
+
+/// What might resolve a [`SiteGap`] — never a guarantee (C93): the body for
+/// what it could not read; for a place no listing state covers, the one
+/// fact a stash list supplies, whether the tab is public, with no
+/// verdict promised; for a stack whose class is not established, the
+/// class's own hint, never one of its own; and for the rest nothing
+/// the store holds.
+pub fn site_hint(gap: SiteGap) -> &'static str {
+    match gap {
+        SiteGap::StackUnread | SiteGap::NoteUnread => crate::eval::UNREAD_HINT,
+        SiteGap::StackClassUnread => {
+            "the rule reads a stack by its class, so what would establish the class comes first"
         }
-    }
-
-    /// What was unread, as a reason and a tally name it (`eval::reason`).
-    pub fn unread(self) -> &'static str {
-        "what the trade site's item search shows"
-    }
-
-    /// What might resolve it — never a guarantee (C93): the body for what
-    /// it could not read; for a place no listing state covers, the one
-    /// fact a stash list supplies, whether the tab is public, with no
-    /// verdict promised; for a stack whose class is not established, the
-    /// class's own hint, never one of its own; and for the rest nothing
-    /// the store holds.
-    pub fn hint(self) -> &'static str {
-        match self {
-            SiteGap::StackUnread | SiteGap::NoteUnread => crate::eval::UNREAD_HINT,
-            SiteGap::StackClassUnread => {
-                "the rule reads a stack by its class, so what would establish the class comes first"
-            }
-            SiteGap::Uncovered => {
-                "a refresh of the realm's stash list may say whether the item's tab is public, one fact the answer needs; the rest of the rule still decides"
-            }
-            SiteGap::Realm
-            | SiteGap::Stack
-            | SiteGap::NoteRatio
-            | SiteGap::NoteSkip
-            | SiteGap::TabRatio
-            | SiteGap::TabSkip
-            | SiteGap::TabInvalid
-            | SiteGap::Substash => {
-                "a refresh will not help: the captured evidence does not establish what the site's item search shows of such an item"
-            }
+        SiteGap::Uncovered => {
+            "a refresh of the realm's stash list may say whether the item's tab is public, one fact the answer needs; the rest of the rule still decides"
+        }
+        SiteGap::Realm
+        | SiteGap::Stack
+        | SiteGap::NoteRatio
+        | SiteGap::NoteSkip
+        | SiteGap::TabRatio
+        | SiteGap::TabSkip
+        | SiteGap::TabInvalid
+        | SiteGap::Substash => {
+            "a refresh will not help: the captured evidence does not establish what the site's item search shows of such an item"
         }
     }
 }
@@ -248,11 +211,6 @@ impl SiteGap {
 /// does: the price's hint where that decides it, and `tab.public`'s.
 pub(crate) const TAB_PUBLIC_HINT: &str =
     "a refresh of the realm's stash list may say whether the item's tab is public";
-
-/// Why `site` is undecided where no listing state covers the item: no
-/// frame takes its place, or no listing of its tab was received, so
-/// whether the tab is public is not known.
-const UNCOVERED: &str = "no stash or character list received lists where the item lies, so whether its tab is public is not known";
 
 /// What the seller's item search on the trade site shows of an item
 /// (C117), as the plan's rule answered: `search`, `none`, undecided with
@@ -284,13 +242,13 @@ impl Sited {
         }
     }
 
-    fn open(gap: SiteGap, problem: &str) -> Sited {
-        Sited::Open(Unread::new(Part::Site(gap), problem))
+    fn open(gap: SiteGap) -> Sited {
+        Sited::Open(Unread::new(Part::Site(gap), gap.reason()))
     }
 
     /// An item no listing state covers.
     pub(crate) fn uncovered() -> Sited {
-        Sited::open(SiteGap::Uncovered, UNCOVERED)
+        Sited::open(SiteGap::Uncovered)
     }
 
     /// The plan's rule over `facts`, or uncovered where the listing state
@@ -299,7 +257,7 @@ impl Sited {
         match facts.map(|facts| site::of(&facts).site) {
             Some(Site::Search) => Sited::Search,
             Some(Site::None) => Sited::None,
-            Some(Site::Undecided(why)) => Sited::open(SiteGap::of(why), why.reason()),
+            Some(Site::Undecided(why)) => Sited::open(why),
             None => Sited::uncovered(),
         }
     }
@@ -1301,11 +1259,7 @@ pub(crate) fn sites() -> &'static [&'static str] {
 /// Every reason `site` is undecided, as a row says it: the plan's rule's,
 /// then an item no listing state covers.
 pub(crate) fn site_reasons() -> Vec<&'static str> {
-    Undecided::ALL
-        .iter()
-        .map(|why| why.reason())
-        .chain([UNCOVERED])
-        .collect()
+    SiteGap::ALL.map(SiteGap::reason).to_vec()
 }
 
 /// Whether the currency table loads, said as `bind.rs` says it of a closed
