@@ -14,11 +14,11 @@ use acquisition_store::{SavedQuery, Selector};
 use acquisition_verbs::onward::{self, Offered};
 use acquisition_verbs::refusal::{Arguments, Way};
 use acquisition_verbs::saved::{self, SavedRow, SavedSearches, SavedWritten, Set};
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use crate::cli::SavedSetArgs;
 use crate::run::Ctx;
-use crate::terminal::{Terminal, emit, option_words, printed_line, way_words};
+use crate::terminal::{Terminal, emit, option_words, printed_line, read_input, way_words};
 use acquisition_search::words::plural;
 
 /// `acq saved list`: ten, `--limit` that many, `--expand` every one.
@@ -61,15 +61,7 @@ pub fn set(cx: &Ctx, typed: SavedSetArgs, json: bool) -> Result<()> {
     };
     let trade = match (typed.trade, &typed.trade_file) {
         (Some(trade), _) => Some(trade),
-        (None, Some(path)) if path == "-" => {
-            let mut text = String::new();
-            std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
-            Some(text)
-        }
-        (None, Some(path)) => Some(
-            std::fs::read_to_string(path)
-                .with_context(|| format!("reading the site search from {path}"))?,
-        ),
+        (None, Some(path)) => Some(read_input(path, "site search")?),
         (None, None) => None,
     };
     let query = match (typed.query, trade) {

@@ -10,7 +10,7 @@ use crate::printed::Printed as _;
 
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::Fault;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use serde::Serialize;
 use serde_json::json;
 
@@ -35,6 +35,15 @@ pub(crate) fn emit<T: Serialize>(
 pub(crate) fn print_json(document: &impl Serialize) -> Result<()> {
     println!("{}", serde_json::to_string_pretty(document)?);
     Ok(())
+}
+
+/// What the file at `path` holds, or stdin where it is `-`; `what` names it
+/// where the file cannot be read.
+pub(crate) fn read_input(path: &str, what: &str) -> Result<String> {
+    if path == "-" {
+        return Ok(std::io::read_to_string(std::io::stdin())?);
+    }
+    std::fs::read_to_string(path).with_context(|| format!("reading the {what} from {path}"))
 }
 
 /// The failure was already printed in the command's own output format (a
@@ -172,7 +181,7 @@ pub(crate) fn failure_words(e: &anyhow::Error) -> String {
 /// that lists every account. Every text path that reports such a refusal
 /// prints it: main's, and `search --request`'s own. Nothing for any other
 /// refusal.
-pub(crate) fn ready_accounts(e: &anyhow::Error, surface: &Terminal) -> String {
+fn ready_accounts(e: &anyhow::Error, surface: &Terminal) -> String {
     let picking = e.chain().any(|c| {
         matches!(
             c.downcast_ref::<Fault>(),
@@ -210,7 +219,7 @@ pub(crate) fn ready_accounts(e: &anyhow::Error, surface: &Terminal) -> String {
 /// prints (`refusal::document`, never a second construction), a line
 /// each, what it is and then its command, as a search refusal's ways
 /// print. Nothing for any other refusal.
-pub(crate) fn ready_ways(e: &anyhow::Error, surface: &Terminal) -> String {
+fn ready_ways(e: &anyhow::Error, surface: &Terminal) -> String {
     let said = acquisition_plan::pricing::Refused::find(e).is_some()
         || e.chain()
             .any(|c| c.is::<acquisition_verbs::refusal::Pointed>());
@@ -248,6 +257,18 @@ fn offered_command(offered: &serde_json::Value) -> Option<String> {
         request.query.text = Some(request.bind().ok()?.text());
     }
     Some(request.command())
+}
+
+/// A failure as this terminal says it: `--json`'s document (C11), or its
+/// words and under them the ready commands `surface` offers.
+pub(crate) fn report_failure(e: &anyhow::Error, json: bool, surface: &Terminal) {
+    if json {
+        println!("{}", acquisition_verbs::refusal::document(e, surface));
+    } else {
+        eprintln!("Error: {}", failure_words(e));
+        eprint!("{}", ready_accounts(e, surface));
+        eprint!("{}", ready_ways(e, surface));
+    }
 }
 
 /// A failure's `--json` document (C11): the one refusal shape every

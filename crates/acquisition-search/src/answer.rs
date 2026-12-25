@@ -640,12 +640,13 @@ impl Membership {
         }
     }
 
-    /// A request's or a terminal's word for one, or none where it is no
-    /// membership.
-    pub fn parse(word: &str) -> Option<Membership> {
+    /// A request's or a terminal's word for one, a word that is none of
+    /// the three refused in [`Membership::unknown`]'s words.
+    pub fn parse(word: &str) -> Result<Membership, SearchError> {
         [Membership::Live, Membership::All, Membership::Removed]
             .into_iter()
             .find(|m| m.as_str() == word)
+            .ok_or_else(|| SearchError::scope("membership_unknown", Membership::unknown(word)))
     }
 
     /// What a word that is no membership is refused in, wherever it was
@@ -669,7 +670,7 @@ impl Membership {
 impl<'de> Deserialize<'de> for Membership {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Membership, D::Error> {
         let word = String::deserialize(d)?;
-        Membership::parse(&word).ok_or_else(|| serde::de::Error::custom(Membership::unknown(&word)))
+        Membership::parse(&word).map_err(serde::de::Error::custom)
     }
 }
 

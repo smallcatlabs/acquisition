@@ -54,7 +54,6 @@
 //!   revision (C98). Nothing is written to it.
 
 use crate::printed::Printed as _;
-use std::io::Read as _;
 
 use acquisition_search::answer::{
     Answer, Asked, Context, Count, Membership, Request, RowField, Rows, Scope, Shape, TradeOut,
@@ -66,10 +65,10 @@ use acquisition_search::describe::Describe;
 use acquisition_search::show::Shown;
 use acquisition_search::{Priced, SearchError, answer, describe, not_built, show};
 use acquisition_store::Store;
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use crate::run::Ctx;
-use crate::terminal::emit;
+use crate::terminal::{AlreadyReported, Terminal, emit, read_input, report_failure};
 
 use acquisition_search::answer::trade_realm;
 use acquisition_search::describe::{asks_totals, describe_list};
@@ -339,6 +338,11 @@ fn fail(e: SearchError, json: bool) -> anyhow::Error {
     crate::terminal::AlreadyReported.into()
 }
 
+/// A refusal this adapter makes of what was typed, on the search's path.
+fn refused(kind: &'static str, message: impl Into<String>, json: bool) -> anyhow::Error {
+    fail(SearchError::scope(kind, message), json)
+}
+
 /// A search refusal's words: its message, then each reading on a line of
 /// its own — what a terminal prints after `Error:`.
 pub(crate) fn search_error_text(e: &SearchError) -> String {
@@ -402,9 +406,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         Some(text) => RowField::list(text).map_err(|e| fail(e.into(), json))?,
         None => Vec::new(),
     };
-    // a continuation and a request read are whole: what else was typed
-    // has nowhere to stand
-    let typed = [
+    let scope_and_query = [
         ("a query", args.query.is_some()),
         ("--query-file", args.query_file.is_some()),
         ("--trade", args.trade.is_some()),
@@ -412,6 +414,8 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         ("--realm", args.realm.is_some()),
         ("--place", !args.place.is_empty()),
         ("--membership", args.membership.is_some()),
+    ];
+    let the_rest = [
         ("--sort", args.sort.is_some()),
         ("--value", !args.value.is_empty()),
         ("--fields", args.fields.is_some()),
@@ -426,14 +430,14 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         ("--next", args.next.is_some() && args.request.is_some()),
         ("--limit", args.limit.is_some() && args.request.is_some()),
     ];
-    let whole = |flag: &str, names: &str| -> Result<()> {
+    // a continuation, a request read and a saved search are whole: what
+    // else was typed of what they hold has nowhere to stand
+    let typed = [&scope_and_query[..], &the_rest[..]].concat();
+    let whole = |typed: &[(&str, bool)], flag: &str, names: &str| -> Result<()> {
         match typed.iter().find(|(_, typed)| *typed) {
-            Some((beside, _)) => Err(fail(
-                SearchError::Scope {
-                    kind: "view",
-                    message: format!("`{flag}` {names}: {beside} has nowhere to stand beside it"),
-                    offers: Vec::new(),
-                },
+            Some((beside, _)) => Err(refused(
+                "view",
+                format!("`{flag}` {names}: {beside} has nowhere to stand beside it"),
                 json,
             )),
             None => Ok(()),
@@ -441,27 +445,13 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
     };
     if let Some(path) = &args.request {
         whole(
+            &typed,
             "--request",
             "runs a request whole, its scope, its query and its view",
         )?;
-        let text = if path == "-" {
-            let mut text = String::new();
-            std::io::stdin().read_to_string(&mut text)?;
-            text
-        } else {
-            std::fs::read_to_string(path)
-                .with_context(|| format!("reading the request from {path}"))?
-        };
-        let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
-            fail(
-                SearchError::Scope {
-                    kind: "tree",
-                    message: format!("the request is no JSON: {e}"),
-                    offers: Vec::new(),
-                },
-                json,
-            )
-        })?;
+        let text = read_input(path, "request")?;
+        let value: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|e| refused("tree", format!("the request is no JSON: {e}"), json))?;
         let mut asked = Asked::read(&value).map_err(|e| fail(e.into(), json))?;
         asked.request.view.routes |= args.routes;
         asked.request.check().map_err(|e| fail(e.into(), json))?;
@@ -485,6 +475,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
     }
     if let Some(token) = &args.next {
         whole(
+            &typed,
             "--next",
             "continues an answer whole, the token naming its query, its view and its order",
         )?;
@@ -502,7 +493,11 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
     }
     if let Some(names) = &args.describe {
         if args.print_request {
-            whole_describe(json)?;
+            return Err(refused(
+                "view",
+                "`--print-request` prints the request a search would run: --describe has nowhere to stand beside it",
+                json,
+            ));
         }
         // the list as typed: the search crate reads it, bare the index and
         // `all` every entry whole, in text and in JSON alike (C53)
@@ -511,31 +506,14 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         let totals = asks_totals(&names);
         return emit(&described, json, |d| describe_text(d, totals));
     }
-    // a saved search is its scope and its query whole, as a continuation
-    // is: a word of either beside it has nowhere to stand; the view and the
-    // account are this command's
+    // a saved search is its scope and its query; the view and the account
+    // are this command's
     if let Some(saved) = args.saved.take() {
-        let beside = [
-            ("a query", args.query.is_some()),
-            ("--query-file", args.query_file.is_some()),
-            ("--trade", args.trade.is_some()),
-            ("--trade-file", args.trade_file.is_some()),
-            ("--realm", args.realm.is_some()),
-            ("--place", !args.place.is_empty()),
-            ("--membership", args.membership.is_some()),
-        ];
-        if let Some((word, _)) = beside.iter().find(|(_, typed)| *typed) {
-            return Err(fail(
-                SearchError::Scope {
-                    kind: "view",
-                    message: format!(
-                        "`--saved` runs a saved search whole, its scope and its query: {word} has nowhere to stand beside it"
-                    ),
-                    offers: Vec::new(),
-                },
-                json,
-            ));
-        }
+        whole(
+            &scope_and_query,
+            "--saved",
+            "runs a saved search whole, its scope and its query",
+        )?;
         let request =
             acquisition_verbs::saved::request_of(&cx.frontend, &saved, cx.account.as_deref())?;
         // the row's source as asked (C194): a text, or a site search,
@@ -549,22 +527,13 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
             .filter(|_| args.trade.as_deref().and_then(trade_realm).is_none());
         args.membership = Some(request.scope.membership.as_str().to_string());
     }
-    let read = |path: &str, what: &str| -> Result<String> {
-        if path == "-" {
-            let mut text = String::new();
-            std::io::stdin().read_to_string(&mut text)?;
-            Ok(text)
-        } else {
-            std::fs::read_to_string(path).with_context(|| format!("reading the {what} from {path}"))
-        }
-    };
     let text = match &args.query_file {
-        Some(path) => read(path, "query")?,
+        Some(path) => read_input(path, "query")?,
         None => args.query.clone().unwrap_or_default(),
     };
     let trade = match (&args.trade, &args.trade_file) {
         (Some(trade), _) => Some(trade.clone()),
-        (None, Some(path)) => Some(read(path, "site search")?),
+        (None, Some(path)) => Some(read_input(path, "site search")?),
         (None, None) => None,
     };
     // a URL's realm is the scope (C113): the flag beside one naming the same
@@ -578,14 +547,11 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         // the realm as parsed, as the request will read it: `PC` is `pc`
         && Realm::parse(word).is_ok_and(|asked| asked.as_str() == url)
     {
-        return Err(fail(
-            SearchError::Scope {
-                kind: "trade",
-                message: format!(
-                    "`--realm {word}` beside a trade URL says its realm again: the URL's realm, `{url}`, is the search's scope — leave `--realm` out, or give the search's id, which names no realm"
-                ),
-                offers: Vec::new(),
-            },
+        return Err(refused(
+            "trade",
+            format!(
+                "`--realm {word}` beside a trade URL says its realm again: the URL's realm, `{url}`, is the search's scope — leave `--realm` out, or give the search's id, which names no realm"
+            ),
             json,
         ));
     }
@@ -593,34 +559,19 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         Some(word) => Some(Realm::parse(word).map_err(|e| fail(e, json))?),
         None => None,
     };
-    let keys = |raw: Option<&str>| -> Result<Option<Vec<String>>> {
-        raw.map(|raw| {
-            acquisition_search::counts::count_keys(raw).map_err(|message| {
-                fail(
-                    SearchError::Scope {
-                        kind: "view",
-                        message,
-                        offers: Vec::new(),
-                    },
-                    json,
-                )
-            })
-        })
-        .transpose()
+    // each `--count` is a list of its own, read apart and joined
+    let keys = |list: &str| {
+        acquisition_search::counts::count_keys(list).map_err(|said| refused("view", said, json))
     };
+    let counts = args
+        .count
+        .iter()
+        .map(|list| keys(list))
+        .collect::<Result<Vec<_>>>()?
+        .concat();
     let shape = Shape::of(
-        // each `--count` is a list of its own, read apart and joined
-        match args.count.as_slice() {
-            [] => None,
-            lists => {
-                let mut all = Vec::new();
-                for list in lists {
-                    all.extend(keys(Some(list))?.unwrap_or_default());
-                }
-                Some(all)
-            }
-        },
-        keys(args.cross.as_deref())?,
+        (!args.count.is_empty()).then_some(counts),
+        args.cross.as_deref().map(keys).transpose()?,
         args.sum.clone(),
         args.explain.clone(),
         Rows {
@@ -643,35 +594,14 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
     };
     let membership = match args.membership.as_deref() {
         None => Membership::Live,
-        Some(word) => match Membership::parse(word) {
-            Some(membership) => membership,
-            None => {
-                return Err(fail(
-                    SearchError::Scope {
-                        kind: "membership_unknown",
-                        message: Membership::unknown(word),
-                        offers: Vec::new(),
-                    },
-                    json,
-                ));
-            }
-        },
+        Some(word) => Membership::parse(word).map_err(|e| fail(e, json))?,
     };
     let places = args
         .place
         .iter()
         .map(|word| crate::printed::read_place(word))
         .collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(|message| {
-            fail(
-                SearchError::Scope {
-                    kind: "tree",
-                    message,
-                    offers: Vec::new(),
-                },
-                json,
-            )
-        })?;
+        .map_err(|said| refused("tree", said, json))?;
     let mut request = Request {
         scope: Scope {
             realm,
@@ -717,19 +647,6 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
     let counted = !args.count.is_empty() || args.cross.is_some();
     let limit_beside_count = args.limit.filter(|_| counted);
     emit(&answered, json, |a| answer_text_of(a, limit_beside_count))
-}
-
-/// `--print-request` prints the request the words typed make, and
-/// `--describe` makes none.
-fn whole_describe(json: bool) -> Result<()> {
-    Err(fail(
-        SearchError::Scope {
-            kind: "view",
-            message: "`--print-request` prints the request a search would run: --describe has nowhere to stand beside it".to_string(),
-            offers: Vec::new(),
-        },
-        json,
-    ))
 }
 
 pub fn show_item(cx: &Ctx, args: ShowArgs, json: bool) -> Result<()> {
@@ -805,27 +722,8 @@ fn open_as_asked(
             Ok(opened)
         })
         .map_err(|e| {
-            if json {
-                println!(
-                    "{}",
-                    acquisition_verbs::refusal::document(
-                        &e,
-                        &crate::terminal::Terminal::asking(sent.clone())
-                    )
-                );
-            } else {
-                eprintln!("Error: {}", crate::terminal::failure_words(&e));
-                // the ready commands: the request the JSON offers, rebound
-                // to each account
-                eprint!(
-                    "{}",
-                    crate::terminal::ready_accounts(
-                        &e,
-                        &crate::terminal::Terminal::asking(sent.clone())
-                    )
-                );
-            }
-            anyhow::Error::from(crate::terminal::AlreadyReported)
+            report_failure(&e, json, &Terminal::asking(sent.clone()));
+            anyhow::Error::from(AlreadyReported)
         })?;
     Ok((opened.facts, opened.intent))
 }

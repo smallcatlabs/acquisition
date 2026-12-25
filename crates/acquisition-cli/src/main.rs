@@ -36,8 +36,7 @@ use clap::Parser;
 use crate::cli::Cli;
 use crate::run::run;
 use crate::terminal::{
-    AlreadyReported, Terminal, error_report, failure_words, pasted_shell_hint, ready_accounts,
-    ready_ways, refuse_usage,
+    AlreadyReported, Terminal, failure_words, pasted_shell_hint, refuse_usage, report_failure,
 };
 
 /// Remember that this command started the daemon it talks to (C3).
@@ -117,13 +116,7 @@ async fn command() {
     let json = cli.json;
     if let Err(e) = run(cli).await.map_err(noting_the_spawn) {
         if e.downcast_ref::<AlreadyReported>().is_none() {
-            if json {
-                println!("{}", error_report(&e));
-            } else {
-                eprintln!("Error: {}", failure_words(&e));
-                eprint!("{}", ready_accounts(&e, &Terminal::this_command()));
-                eprint!("{}", ready_ways(&e, &Terminal::this_command()));
-            }
+            report_failure(&e, json, &Terminal::this_command());
         }
         if !json && let Some(hint) = pasted_shell_hint() {
             eprintln!("{hint}");

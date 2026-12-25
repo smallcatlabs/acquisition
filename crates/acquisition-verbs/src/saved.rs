@@ -1167,15 +1167,7 @@ fn realm_word(word: &str) -> anyhow::Result<String> {
 
 /// A membership word as a search's scope reads it, refused in its words.
 fn membership_word(word: &str) -> anyhow::Result<String> {
-    match Membership::parse(word) {
-        Some(membership) => Ok(membership.as_str().to_string()),
-        None => Err(SearchError::Scope {
-            kind: "membership_unknown",
-            message: Membership::unknown(word),
-            offers: Vec::new(),
-        }
-        .into()),
-    }
+    Ok(Membership::parse(word)?.as_str().to_string())
 }
 
 /// An id is twelve hex characters, as the list prints it.

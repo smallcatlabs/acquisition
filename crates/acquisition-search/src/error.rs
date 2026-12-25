@@ -236,7 +236,8 @@ pub(crate) fn realm_needed_words(held: usize, offered: &[&Realm], narrowed: bool
 }
 
 impl SearchError {
-    pub(crate) fn scope(kind: &'static str, message: impl Into<String>) -> SearchError {
+    /// A request refused by its scope or its shape, with no way on offered.
+    pub fn scope(kind: &'static str, message: impl Into<String>) -> SearchError {
         SearchError::Scope {
             kind,
             message: message.into(),
