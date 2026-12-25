@@ -23,14 +23,10 @@
 //!
 //! # As built
 //!
-//! - **A socket word is GGG's letter** ([`SOCKET_WORDS`]): `red` is `R`,
-//!   `green` `G`, `blue` `B`, `white` `W`, `abyssal` `A`, matched in any
+//! - **A socket word is GGG's letter** ([`SOCKET_WORDS`]), matched in any
 //!   case as every closed word is (B1); a socket's letter is compared as
 //!   GGG spelled it. A word outside the table is an authoring error
-//!   offering every one. The table is the one list of the words: the
-//!   binder's fields, a link group's counts, the help, the trade site's
-//!   keys beside them (`trade/translate.rs`) and the search form's boxes
-//!   each read it.
+//!   offering every one, and the table is the one list of the words.
 //! - **A count is an interval** ([`Counted`]): what was read is its floor,
 //!   and each socket that may or may not add to it — an element that was
 //!   no socket, a socket whose colour or group could not be read — widens
@@ -45,9 +41,8 @@
 //!   and by a socket whose group is unread, which may sit in any group or
 //!   make one of its own ([`Groups`]). A socket whose group is unread is
 //!   a socket still: it adds to its own colour's ceiling and to no other,
-//!   it makes a link group exist, and alone — no group known, no element
-//!   unread — it is a group of one, exactly. A colour a socket's group
-//!   could turn is a reason a `linked( … )` is open.
+//!   and it makes a link group exist. A colour a socket's group could turn
+//!   is a reason a `linked( … )` is open.
 //! - **Present and absent** (C93): an item whose body carries no `sockets`
 //!   lacks every count, so `sockets>=1` is false on a ring and `-has:sockets`
 //!   finds it. An item whose collection is present holds `sockets` and

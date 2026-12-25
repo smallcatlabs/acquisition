@@ -6,81 +6,53 @@
 //! count, `show` and the help all ask it.
 //!
 //! What reference data admits, and the admission test both tables passed,
-//! is the crate's doc (C106 — what reference data admits, and the
-//! test), cited and not restated. The class is `class.rs`'s
-//! and the buckets of a count are `counts.rs`'s (C105).
+//! is the crate's doc (C106). The class is `class.rs`'s and the buckets of
+//! a count are `counts.rs`'s (C105).
 //!
 //! # Rulings held here
 //!
 //! **C106** (category, as reference data): the rules below are
-//! `search/LEDGER.md`, "Holes ruled", the 9d rows (J1–J4, J9–J22).
+//! `search/LEDGER.md`'s, "Holes ruled", the 9d rows (J1–J4, J9–J23), which
+//! hold the reasons.
 //!
-//! - **A term names the trade site's category id as spelled** — the ids
-//!   of the site's filter as the owner captured it 2026-11-17, in the
+//! - **A term names the trade site's category id as spelled**, in the
 //!   site's order, each with the site's text for it. The word is the trade
 //!   site's and the help says so (V1).
 //! - **A leaf is a class's, or a class's with a rule on the base name.**
 //!   An item of the class has the leaf; where a name rule of that class
 //!   holds the item's base, it has the rule's leaf in place of the
 //!   class's own (an Awakened support gem is `gem.supportgemplus` and not
-//!   `gem.supportgem`). A name rule is one clause on a name within one
-//!   class; a case one clause cannot say is an exception row citing its
-//!   capture, never a second clause — none is needed today, and the
+//!   `gem.supportgem`; J3, J23). A name rule is one clause on a name within
+//!   one class, or a closed list of names, `among`, which the generator
+//!   writes from a tag the game's export gives each base; a case one
+//!   clause cannot say is an exception row citing its capture, and the
 //!   generator stops on a base that holds a leaf's word and misses its
-//!   rule unless the miss is named with its reason (one:
-//!   `Fossilised Delirium Orb`). The Maven's Invitation leaf holds a base
-//!   named for the Maven, and every other invitation takes `map`, the
-//!   second half not asked of the site (J3). A Stackable Currency base
-//!   whose name holds the word `Tattoo` is `currency.tattoo`, the site
-//!   listing Honoured and Journey tattoos there and the answer extended
-//!   to the word for the families not asked (J23). A class no id is keyed
-//!   by gives none: a quest-frame invitation, whose class is Quest Items,
-//!   has no id, its class deciding (J19). A clause may be a closed list
-//!   of names, `among`, which the generator writes from a tag the game's
-//!   export gives each base: the four Viscera leaves split the one class
-//!   Viscera by the export's `viscera_head`, `viscera_arm`,
-//!   `viscera_body` and `viscera_leg`, as the site does (z05 to z09,
-//!   2026-11-17: each listing under a leaf carries its tag). A base is
-//!   listed again after each size word the class table's generator names,
-//!   `Lesser ` and `Greater `. The test says of itself its count and its
-//!   tag, never the list.
+//!   rule. A class no id is keyed by gives none (J19). Growing Wombgift is
+//!   `wombgift` by its class (J14, J20).
 //! - **A parent matches the classes the site puts at it and every id
-//!   under it by the dot** (J2): `map` holds Inscribed Ultimatums of its
-//!   own and its children's scarabs and breachstones alike. The dot is in
-//!   the ids themselves; `map` and `currency` are a parent and a class's
-//!   own id at once.
+//!   under it by the dot** (J2): `map` and `currency` are a parent and a
+//!   class's own id at once.
 //! - **A grouping** — `weapon.one` and the six others, whose members no
 //!   dot names — **is a term over reviewed members**, each row citing what
-//!   answered it, Fishing Rods outside two-handed melee (J4). It holds its
-//!   reviewed members alone, a leaf nothing places being out (J12).
+//!   answered it (J4). It holds its reviewed members alone, a leaf nothing
+//!   places being out (J12).
 //! - **A captured beast, known by its bestiary line, is `monster.beast`,
-//!   and its colour leaf is the row of the colour table** (J1): reference
-//!   data under clause (a) of the admission test, generated from the
-//!   sittings' captures, 250 yellow, 79 red, 32 unknown, each row citing
-//!   its capture. A name the table lacks or marks unknown is undecided
-//!   with that reason and the hint that the site may list it. The count
-//!   of bestiary mods is the track's check and reads nothing at run time.
-//! - **A beast's class gives it no id** (J10): the class is the game's
-//!   word, Stackable Currency (J9, `class.rs`), and the beast is under
-//!   `monster.beast` and its colour leaf, never `currency`.
+//!   and its colour leaf is the row of the colour table** (J1). A name the
+//!   table lacks or marks unknown is undecided with that reason and the
+//!   hint that the site may list it. Its class, Stackable Currency (J9),
+//!   gives it no id (J10).
 //! - **A count by category lists an item under its most specific id**
-//!   (J11): the ids that hold with no id beneath them holding — a
-//!   breachstone, `map` twice over, under `map.breachstone`. An item of
-//!   two leaves not nested is listed under each, as a count by class lists
-//!   it (J16); a beast of undecided colour under `monster.beast` (J15);
-//!   an item whose class is open under the most specific id that holds
-//!   (J21).
+//!   (J11): the ids that hold with no id beneath them holding. An item of
+//!   two leaves not nested is listed under each (J16); a beast of
+//!   undecided colour under `monster.beast` (J15); an item whose class is
+//!   open under the most specific id that holds (J21).
 //! - **What is undecided, and what is known absence** (C93, C105). An id
-//!   every candidate class gives holds while the class is open (J17): a
-//!   resonator with no frame is `currency.resonator`, both its classes
-//!   giving it. A base the class table cannot class — the grafts among
-//!   them, whose class the export prints no name for (J13) — leaves every
-//!   id a class could give undecided, and the three beast ids false, the
-//!   item carrying no bestiary line. In a realm with no table every id is
-//!   undecided on every item, the beast ids among them (J18, J22). An item
-//!   whose class gives no id lacks a category: `none`.
-//! - **Growing Wombgift is `wombgift`** by its class, which `class.rs`
-//!   reads as Wombgifts (J14, J20).
+//!   every candidate class gives holds while the class is open (J17). A
+//!   base the class table cannot class (J13) leaves every id a class could
+//!   give undecided, and the three beast ids false, the item carrying no
+//!   bestiary line. In a realm with no table every id is undecided on
+//!   every item, the beast ids among them (J18, J22). An item whose class
+//!   gives no id lacks a category: `none`.
 //!
 //! # As built
 //!
@@ -92,41 +64,19 @@
 //!   the realms being the class table's, every class named being a class
 //!   of the class table and under one id alone, every member a leaf, one
 //!   beast id, two colour leaves; its error is [`CategoryTableError`].
-//! - **An id brings others** (`Tables::brings`): an item that has an id
-//!   has every id over it by the dot, every grouping it is a member of,
-//!   and the id its row names `under`. What an item has of its own is its
-//!   class's leaf, or `monster.beast` and its colour leaf; what holds is
-//!   what those bring. One id is *beneath* another where it brings it,
-//!   which is all "most specific" means.
+//! - **An id brings others** (`Tables::brings`): every id over it by the
+//!   dot, every grouping it is a member of, and the id its row names
+//!   `under`. One id is *beneath* another where it brings it, which is all
+//!   "most specific" means.
 //! - **The question, once** ([`Tables::of`], [`Category`]): each way the
 //!   item may be read — one for an established class, one for each
 //!   candidate where the class is open, the beast's beside them where the
 //!   bestiary line could not be read — gives the ids that hold under it;
 //!   an id holds where every reading gives it, fails where none does, and
-//!   is undecided otherwise. Unknown is said at that grain (rule 8 of the
-//!   crate): an unknown colour leaves the two colour leaves open and
-//!   `monster.beast` true.
-//! - **The reasons are the class's reading's or the colour's** (`unread`,
-//!   below): an id left open by how the item is read is explained by what
-//!   that reading rests on and could not read (`class::rests_on`: the
-//!   table's gap, or the deriver's unread base, frame or bestiary line),
-//!   never by a second reason made here — a beast whose name is unread
-//!   has its colour open by that unread name, with the deriver's hint,
-//!   and a stack of orbs whose bestiary line is unread has `currency`
-//!   open by that line while its class, which both readings give, is
-//!   established. The one reason made here is the colour, [`Part::Colour`],
-//!   with its own hint: the colour table asked, and giving none.
-//! - **`has:category`, `-has:category`, `undecided(category)`** are the
-//!   three buckets of a count (C105; `eval.rs`): an id holds; no id holds
-//!   and none is open; no id holds and one is open. An item listed under
-//!   an id with another id open — the frameless breachstone under `map` —
-//!   has a category, and `show` says which ids stay open and why.
-//! - **A bucket's term selects what the bucket lists** (`Tables::listed_under`;
-//!   invariant 4 of the surface): a leaf's is `category=<id>`; an id with
-//!   ids beneath it is listed only where none of those is known to hold,
-//!   which its term says — `category=map (-category~"…" or
-//!   undecided(category~"…"))`, the pattern picking exactly the ids
-//!   beneath.
+//!   is undecided otherwise, at that grain (rule 8 of the crate).
+//! - **The one reason made here is the colour's**, [`Part::Colour`]; every
+//!   other is what the class's reading rests on and could not read
+//!   (`unread`).
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -1200,12 +1150,11 @@ impl Category {
 
 /// What left these ids open on the item — every id, where none is named:
 /// what the class's reading rests on that could not be read, where that
-/// leaves one of them open (`class::rests_on`: the table's gap, the
+/// leaves one of them open (`class::rests_on`: the table's gap, or the
 /// deriver's unread base, frame or bestiary line — a beast's unread name
-/// among them, which leaves its colour open), and the colour table's own
-/// reason where the table was asked and gave none. One maker
-/// (rule 10 of the crate): a term's reasons, a count's tally and `show`
-/// read this.
+/// among them), and the colour table's own reason where the table was
+/// asked and gave none. One maker (rule 10 of the crate): a term's
+/// reasons, a count's tally and `show` read this.
 pub(crate) fn unread<'a>(
     item: BodyRef<'a>,
     class: &'a Classed,

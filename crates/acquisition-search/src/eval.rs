@@ -72,14 +72,10 @@
 //!   satisfies `X`, failed otherwise: the class is
 //!   not established, but the term's truth is. `reqlevel` is the
 //!   deriver's number.
-//! - **A category term asks the ids it picked** (`category.rs`): matched
-//!   where one holds, undecided where none holds and one is open, lacked
-//!   where the item has no category at all, failed otherwise; its
-//!   reasons are those of the ids it picked. `has:category` is an id
-//!   holding, and `undecided(category)` no id holding with one open — so
-//!   an item listed under an id has a category whatever stays open beside
-//!   it, the one field whose `undecided( … )` is not "something it reads
-//!   was unread". A row shows the ids a count lists the item under.
+//! - **A category term asks the ids it picked** (`category.rs`), and its
+//!   reasons are those of the ids it picked. `category` is the one field
+//!   whose `undecided( … )` is not "something it reads was unread": an
+//!   item listed under an id has a category whatever stays open beside it.
 //! - **Outcomes are computed for every term on every item, and nothing
 //!   else is**: what a row shows ([`evidence`]) is worked out only for the
 //!   items an answer prints, and why an item is undecided at the root
@@ -87,64 +83,35 @@
 //!   entry per kind of reason (V8). An `undecided( … )` that matched shows
 //!   the reasons of what it asked about ([`why`]), so an undecided count's
 //!   route returns its members with why.
-//! - **An item's outcomes are made in one place** ([`asked`]): every term
-//!   in the order it was bound, for an answer's counts and for `show
-//!   --against` alike. What `--against` shows of a term ([`against`]) is
-//!   what a row shows of it where it matched ([`evidence`]), why where it
-//!   is undecided ([`why`]), and where it failed what the item has that
-//!   failed — the occurrences a line's group selected, the value a
-//!   comparison read — bounded as a row is; a term lacked shows nothing.
+//! - **An item's outcomes are made in one place** ([`asked`]), for an
+//!   answer's counts and for `show --against` alike; what `--against`
+//!   shows of a term is [`against`]'s.
 //! - **A sum** adds the named slot — as decimals, exactly and the same in
 //!   any order (`exact.rs`) — over the occurrences that satisfy its
 //!   group; an occurrence that names no such slot adds nothing; a sum of
 //!   nothing is zero; with a possible contributor unread it is an
 //!   incomplete subtotal, and a comparison on it is undecided whatever
 //!   the subtotal already reaches.
-//! - **A sum of several values** (C215; [`weighed`]) adds each term's own
-//!   value as that term's sort scalar reads it — a line's sum, a field, a
-//!   computed value, a sum inside it first — under its weight, exactly in
-//!   units: a term the item lacks adds nothing, so the sum is lacked only
-//!   where every term is, and incomplete, at what was read, where one is.
-//!   A weighed sum is a number a query reads (`exact::query_reads`, ten
-//!   whole digits) or the item is undecided: a product the units cannot
-//!   hold, or a product or a sum past ten whole digits, leaves it so with
-//!   a reason of its own (`Part::Weight`), never a rounded number, and so
-//!   a float compares what is decided as `exact.rs`'s doc says. Its
-//!   comparison is decided from that scalar (`Atom::Scalar`), so its four
-//!   outcomes, a sort, a row's value and `--sum` are one judgement; a row
-//!   names it by its own text, then shows each term's value and what it
-//!   read, an occurrence an earlier term showed once.
+//! - **A sum of several values** (C215) adds each term's own scalar under
+//!   its weight ([`weighed`]); its comparison is decided from its own
+//!   scalar (`Atom::Scalar`), so its four outcomes, a sort, a row's value
+//!   ([`weighed_shown`]) and `--sum` are one judgement.
 //! - **The sort scalar** of `line(P).<slot>` is the largest value of the
 //!   slot over the occurrences that satisfy `P`, in either direction; an
-//!   item with none has no scalar and sorts last either way. So does one
-//!   whose largest is not established — a source `P` admits is unread, or
-//!   an occurrence `P` may select holds a larger number — with what was
-//!   readable shown and its status beside it, as an incomplete sum is.
-//! - **A socket count** (`sockets.rs`; C101) is an interval of what was
-//!   read: a comparison on it is decided where the whole interval agrees
-//!   and undecided otherwise, so a socket whose colour could not be read
-//!   leaves `sockets.red>=2` open only where it could turn it; the value
-//!   is established when the interval is one number, which is when it
-//!   sorts as a value and its probe is false. `linked( … )` is asked of
-//!   each link group the item may have, three-valued (`group::Linked`):
-//!   a group that holds is a witness; none known and none possible is
-//!   lacked; a group known and none holding is failed.
-//! - **A computed value** (`pseudo.rs`; C94, C101) is asked as a sum is:
-//!   complete, its comparison is decided; an incomplete subtotal, or a
-//!   total with no definition for the realm, is undecided; a derived
-//!   field whose input the item lacks is lacked. What a comparison and
-//!   `has:` make of one is `pseudo.rs`'s, a count of totals left open
-//!   among it. Its sort scalar and its
-//!   reasons are the same functions', and a total's arithmetic is this
-//!   module's own sum over each row's group.
-//! - **The price** (`price.rs`; C81, C100) is read as the listing state
-//!   answered it: `has:priced` is a witness where the effective statement
-//!   carries a price, known absence where it resolved to none, no price
-//!   or skip, and undecided — with the listing state's own reason — where
-//!   a statement that could decide is not known; `price.amount`,
-//!   `price.currency` and `price.lot` are that price's parts, lacked with
-//!   it, and open with it. A price term shows the price as printed, the
-//!   side that decided and the target it came from.
+//!   item with none has no scalar and sorts last either way, and so does
+//!   one whose largest is not established ([`Scalar::Incomplete`]), what
+//!   was readable shown and its status beside it.
+//! - **A socket count** is an interval of what was read (`sockets.rs`;
+//!   C101), and `linked( … )` is asked of each link group the item may
+//!   have, three-valued (`group::Linked`): a group that holds is a
+//!   witness; none known and none possible is lacked; a group known and
+//!   none holding is failed.
+//! - **A computed value** is asked as a sum is (`pseudo.rs`; C94, C101): a
+//!   total with no definition for the realm is undecided, a derived field
+//!   whose input the item lacks is lacked.
+//! - **The price** is read as the listing state answered it (`price.rs`;
+//!   C81, C100), undecided with that state's own reason where a statement
+//!   that could decide is not known.
 
 use std::borrow::Cow;
 

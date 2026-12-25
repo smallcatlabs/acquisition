@@ -3,35 +3,26 @@
 //!
 //! # As built: decode
 //!
-//! - **A URL is a request** (C113). `/trade/search/<league>/<id>` names the
-//!   pc realm; `/trade/search/(xbox|sony)/<league>/<id>` that console. The
-//!   realm is the scope and the league a term — both leave here as words,
-//!   for the translation to place. The path is what stands between the
-//!   host and the first `?` or `#`, read segment by segment: an empty
-//!   segment inside it is refused, never skipped, so a doubled slash can
-//!   never move a realm into the league's place; one trailing slash is
-//!   nothing; the site's `/live` suffix is its live view of the same
-//!   search and is dropped. The league is percent-decoded, and an escape
-//!   that is no two hex digits, or a decoding that is no UTF-8, is refused
-//!   rather than altered — a league is a term, and a changed one would
-//!   answer nothing with no word why. A `/trade2/` URL, or the `poe2`
-//!   realm, is refused by name before anything decodes: inbound is PoE1
-//!   only (C113).
+//! - **A URL is a request** (C113): its realm is the scope and its league
+//!   a term, and both leave here as words, for the translation to place.
+//!   Inbound is PoE1 only: a `/trade2/` URL, or the `poe2` realm, is
+//!   refused by name before anything decodes. An empty path segment is
+//!   refused, never skipped, so a doubled slash can never move a realm
+//!   into the league's place; the site's `/live` suffix is its live view
+//!   of the same search and is dropped.
 //! - **The id is the query object**, gzipped and base64url-encoded without
-//!   padding (S56; the eight captured ids, `tests/trade_decode.rs`). A
-//!   bare id decodes the same way. The id's text is bounded before it is
-//!   decoded ([`MAX_ID`]) and what it inflates to after ([`MAX_INFLATED`]),
-//!   so a pasted id can fill neither the decoder nor the inflater; the
-//!   bytes must be exactly one gzip member with nothing after it, so a
-//!   second member or trailing junk is refused, never dropped. A
-//!   malformed id — not base64, not gzip, not one member, not JSON, not an
-//!   object — is a structured error of kind `trade` (C47).
+//!   padding (S56). It is bounded before it is decoded and after it
+//!   inflates, so a pasted id can fill neither the decoder nor the
+//!   inflater, and is exactly one gzip member, so trailing junk is
+//!   refused, never dropped.
 //! - **The JSON is what the site posts**: the envelope — `query`, with
-//!   `sort`, `league` and `defences` beside it — or the query object alone. A sort is carried out for the report and
-//!   never applied (C113), and any other key of the envelope carried out
-//!   beside it, for the report to name. Neither an id nor JSON fills a
-//!   scope: a [`Decoded`] from either carries no realm. The JSON text is
-//!   the caller's and is not bounded here.
+//!   `sort`, `league` and `defences` beside it — or the query object
+//!   alone. A sort is carried out for the report and never applied (C113),
+//!   as is any other key of the envelope. The JSON text is the caller's
+//!   and is not bounded here.
+//! - **What cannot be read is refused, never altered**, by an error of
+//!   kind `trade` (C47): a changed league would answer nothing with no
+//!   word why.
 //! - **C141, a league beside the query** (retired, its rule and reason at
 //!   `tests/trade_decode.rs`): the envelope's `league` is decoded as a
 //!   URL's league is, into [`Decoded`]'s `league`; its `realm` is a key
@@ -44,22 +35,15 @@
 //! # As built: the link
 //!
 //! - **C195, the search goes back as asked**: [`link`] runs the decode's
-//!   rule backwards. The id is the query object's text as `serde_json`
-//!   writes it, in the order it was read, gzipped and base64url-encoded
-//!   without padding; the URL is the site's search page,
-//!   `/trade/search/<league>/<id>` for pc and
-//!   `/trade/search/(xbox|sony)/<league>/<id>` for a console, the league
-//!   percent-encoded but for the letters, the digits and `-._~`. Its input
-//!   is the [`Decoded`] as read, before the translation drops a null, so
-//!   the site is asked what it was asked; and the realm the search runs
-//!   in, since an id or a JSON names none. Nothing pins the bytes: the
-//!   site took an id of another encoder's deflate blocks, header and key
-//!   order (T39, `docs/design/trade-ground-truth.md`).
-//! - **No link** where the site could not be asked the search: it names
-//!   no league; it runs over every realm, or in PoE2; or its link would
-//!   not decode here, its id longer than [`MAX_ID`] or its query past
-//!   [`MAX_INFLATED`]. Each is one sentence ([`link`]'s error). Nothing
-//!   opens or checks a link: a person opens it (C79).
+//!   rule backwards. Its input is the [`Decoded`] as read, before the
+//!   translation drops a null, so the site is asked what it was asked; and
+//!   the realm the search runs in, since an id or a JSON names none.
+//!   Nothing pins the bytes: the site took an id of another encoder's
+//!   deflate blocks, header and key order (T39,
+//!   `docs/design/trade-ground-truth.md`). Where the site could not be
+//!   asked the search, or the link would not decode here, there is no link
+//!   and one sentence says why. Nothing opens or checks a link: a person
+//!   opens it (C79).
 //! - Nothing here reads the vocabulary or writes a word of the
 //!   language: that is the translation, [`translate`], which consumes
 //!   a [`Decoded`] and reads the stat table, [`stats`], for the

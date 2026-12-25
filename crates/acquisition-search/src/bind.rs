@@ -9,103 +9,48 @@
 //!
 //! # As built
 //!
-//! - **One closed list of what is not built** ([`NOT_BUILT`]): a construct
-//!   of the language and the step that builds it. A query, a sort or a
-//!   flag that uses one is refused before anything is evaluated, by an
-//!   error of its own kind ([`ErrorKind::NotBuilt`]) that names the
-//!   construct — never the unknown-name error, never undecided, never an
-//!   empty answer. `--describe` prints this list, and
-//!   `tests/refusal.rs` walks it.
+//! - **What is not built is one closed list** ([`NOT_BUILT`]): a query, a
+//!   sort or a flag that uses a construct of it is refused before anything
+//!   is evaluated, by an error of its own kind ([`ErrorKind::NotBuilt`])
+//!   that names the construct — never the unknown-name error, never
+//!   undecided, never an empty answer.
 //! - **Every text comparison is one matcher, in any case.** `:` contains,
 //!   `=` the whole value, `~` a pattern (Rust regex syntax, unanchored);
-//!   each compiles to a regex, so `rarity=rare` finds GGG's `Rare` and
-//!   `name="kaom's heart"` finds `Kaom's Heart` by the same rule. A pattern
-//!   may turn case back on for itself: `(?-i)`.
-//! - **A closed set is a list here**: `rarity`, `frame`, the `is:` words,
-//!   a line's `source` and its flags — GGG's own spellings, as the census
-//!   of 2026-09-13 met them (22,721 items), matched in any case — and
-//!   `class`, whose list is the class table's names (`class.rs`, C106).
-//!   `=` names one value, `:` and `~` pick among the legal ones, and a
-//!   word that picks none is an authoring error with the near ones
+//!   each compiles to a regex, so `rarity=rare` finds GGG's `Rare`. A
+//!   pattern may turn case back on for itself: `(?-i)`.
+//! - **A closed set is a list here**, GGG's own spellings, or the names of
+//!   a table (`class.rs`, `category.rs`, C106; the currency table's tags,
+//!   C68). `=` names one value, `:` and `~` pick among the legal ones, and
+//!   a word that picks none is an authoring error with the near ones
 //!   offered — a plural the game spells otherwise among them — and, with
 //!   none near, the list inline where it is short and behind `--describe
 //!   <field>` where it is not. A flag or a source GGG adds is derived and
 //!   shown the day it appears and cannot be asked for until its list
-//!   gains it. A name the language knows is known in any case, a computed
+//!   gains it.
+//! - **A name the language knows is known in any case**, a computed
 //!   value's too, and a computed value is near a misspelt one, behind
 //!   `has:` as anywhere. A slot word behind a ranged total under `has:`
 //!   is a slot word where none is taken (`ErrorKind::SlotUnknown`) and
 //!   offers `has:` of the total (`pseudo.rs`).
-//! - **`category` is a closed set too** (`category.rs`, C106): its list
-//!   the trade site's ids, in the site's order. An id with a dot is a
-//!   value of more than a word and is quoted, as the grammar has every
-//!   such value — `category="armour.boots"` — and printed so.
-//! - **`reqlevel` is a number** the deriver reads from the `Level`
-//!   requirement: `reqlevel=..30`, `-has:reqlevel`.
-//! - **`id:` takes any id an answer printed, whole**: the item's own, or
-//!   its tab's, substash's or character's, which finds what is in it.
-//!   `:` and `=` mean the same. `acq show` takes an item's id.
+//! - **What a field means is its `what`** (`FIELDS`). `tab.type` is text
+//!   and embeds no list, since GGG adds a type with a league (C108);
+//!   `tab.public` and `tab.remove_only` are lacked by an item on a
+//!   character, never false (C93), and neither says what the site would
+//!   list, which `site` does (C117); `priced` is presence alone, so a
+//!   comparison on it or a count by it is refused toward `has:priced` or
+//!   `price.currency` (C81, C100).
 //! - **Atomic terms are numbered by path** (`tree.rs`), as the answer's
 //!   terms block prints them (C93).
-//! - **A line's group is bound in `group.rs`**, the one module that reads
-//!   a group's tree for what it means: its selector, the sources it admits,
-//!   its together bound, its template tests.
-//! - **A bare word's closed-set readings** arrive here: the parser offers
-//!   `"rare"` and `line(template:rare)`, and [`parse_query`] puts
-//!   `rarity=rare` before them.
-//! - **A computed value is bound by name** (`pseudo.rs`): a total of the
-//!   table or a derived field, in any case, with its slot word checked
-//!   against what it is — a ranged total takes `low`, `high` or `avg` and
-//!   with none is its `avg`, nothing else takes one. A name nothing
-//!   defines is an unknown name with the near ones offered, with a slot
-//!   word or without.
-//! - **The sockets are numbers** (`sockets.rs`, C101): `sockets`, `links`
-//!   and `sockets.<word>` for each socket word (`sockets::SOCKET_WORDS`)
-//!   are fields of `Kind::Number`, so a comparison, `has:`, a sort, a sum
-//!   and a count's key take them as they take `ilvl`; a word outside the
-//!   table is an authoring error offering every one. A link group, `linked( … )`, is
-//!   bound in `group.rs` beside a line's.
-//! - **A tab's type is the place field `tab.type`** (V10): GGG's `type`
-//!   verbatim from the store's read (C108, `corpus::Place`), text like
-//!   the other place fields, so `tab.type=MapStash` and `tab.type:map`
-//!   find everything in a map tab whatever it is called; no list is
-//!   embedded, since GGG adds a type with a league, and `--count
-//!   tab.type` reads what the store holds.
-//! - **GGG's facts about a tab are fields, and the side of a price**
-//!   (C117): `tab.public` — the listing's `metadata.public` as the
-//!   listing state reads it, joined with the price (`price.rs`), a
-//!   substash's its tab's — and `tab.remove_only` — the ` (Remove-only)`
-//!   mark GGG ends the name with (N47) — are closed sets of `true` and
-//!   `false`, which an item on a character lacks (C93: lacked, never
-//!   false); `price.side` is `game` or `manual`, the listing state's word
-//!   (`Effective::side_word`), lacked where no price applies. None of the
-//!   three says what the site would list: `site` does.
-//! - **What the seller's item search shows of an item is `site`** (C117):
-//!   a closed set of `search` and `none`, the plan's rule's answer joined
-//!   with the price (`price.rs`), undecided with its reason where the rule
-//!   is (C93), and lacked by a removed item, which no listing state lists.
-//! - **The price is four names** (`price.rs`, C81, C100): `priced` is
-//!   presence alone — `has:priced`, `-has:priced`, `undecided(priced)` —
-//!   and a comparison on it or a count by it is an authoring error that
-//!   offers those, or `price.currency`; `price.amount` and `price.lot` are
-//!   numbers, and `price.currency` a closed set whose legal values are the
-//!   currency table's tags (C68), so a tag outside the table is an
-//!   authoring error with the near ones offered.
 //!
 //! # The owner's words (verbatim but for spelling)
 //!
-//! - `~`: "Using ~ for regex makes sense". Two notes for the help: patterns
-//!   are for words and comparisons for numbers; a `sum` over
-//!   pattern-selected lines is the user's arithmetic, never a reviewed
-//!   total (the all-elemental line counts once there, three times in
-//!   `pseudo.total_res`). It has no trade equivalent, so it is the
-//!   translation's remainder (C99). Its cost over all displayed text was
-//!   measured at the first surface: 9 ms an ask over 22,623 items (M4).
+//! - `~`: "Using ~ for regex makes sense". Patterns are for words and
+//!   comparisons for numbers; a `sum` over pattern-selected lines is the
+//!   user's arithmetic, never a reviewed total. It has no trade
+//!   equivalent, so it is the translation's remainder (C99).
 //! - On the case of `=`: "i agree with any-case everywhere after this
-//!   investigation." Six pairs of the census's 6,549 templates differ only
-//!   by capitals, each a line GGG has spelled two ways; an exact `=` would
-//!   find 209 items of one such line and miss the 2 spelled the other way,
-//!   with no sign of it.
+//!   investigation." GGG spells some lines two ways, and an exact `=`
+//!   would miss the other spelling with no sign of it.
 
 use std::sync::{Arc, OnceLock};
 
@@ -1492,8 +1437,7 @@ pub(crate) fn closed(
     if !picked.is_empty() {
         return Ok(picked);
     }
-    // the near names first, and a long list behind `--describe`, never
-    // all of them inline (`class:staff` once answered with 82 names)
+    // the near names first; a long list is `--describe`'s, never inline
     let near = near(word, list);
     let (message, offered) = if !near.is_empty() {
         (format!("`{word}` is no `{name}`; near it:"), near)

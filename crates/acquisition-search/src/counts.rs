@@ -55,28 +55,22 @@
 //!   labelled with it, and its route is scoped to it (C96, C97). Under
 //!   one realm the value alone is the key.
 //! - **A league the matches are not in has no bucket, and the table
-//!   names it** (else three buckets beside eight leagues in scope say
-//!   nothing of the other five). A bucket is a value an item holds, so a
-//!   table keyed by `league`, or a cross with `league` among its keys,
-//!   lists in `unmatched_leagues` the scope's leagues (`scope.leagues`)
-//!   that no match is in, under any realm, and is silent where every one
-//!   has a bucket. Counted over every value, the cut ones too.
+//!   names it** in `unmatched_leagues`: a bucket is a value an item holds,
+//!   so a table keyed by `league`, or a cross with `league` among its
+//!   keys, lists there the scope's leagues (`scope.leagues`) that no match
+//!   is in, under any realm. Counted over every value, the cut ones too.
 //! - **`tab` is counted by the tab, never by its name.** An item in a
 //!   substash is in its tab's bucket. A name is no identity — two leagues
 //!   each have a `Dump` — and `tab=` tests a substash's name beside its
 //!   tab's, so a name's term would return what other buckets counted. Nor
 //!   is an id alone: a tab is its full coordinate, realm, league and id
-//!   (C54, C58), and the store has held one id under two realms. The
-//!   bucket is that coordinate, its route `id:<id> league=<league>` over
-//!   its realm, and its label carries all three.
+//!   (C54, C58), so its route is `id:<id> league=<league>` over its realm.
 //! - **`=` is any-case, so a value spelled two ways is two buckets with two
 //!   terms.** Where the corpus holds another spelling of a value the term
-//!   is a pattern that turns case back on, `name~"(?-i)^…$"`, which selects
-//!   that spelling alone (the owner, on templates; one rule for every
-//!   text). Spellings are told apart by the matcher's own fold
-//!   (`bind::folded`), over the whole held corpus and not only the matches,
-//!   so a term pasted into another query still selects its row. A closed
-//!   set is counted by its legal value, which its `=` matches in any case.
+//!   is a pattern that turns case back on, `name~"(?-i)^…$"`. Spellings
+//!   are told apart by the matcher's own fold (`bind::folded`), over the
+//!   whole held corpus and not only the matches, so a term pasted into
+//!   another query still selects its row.
 //! - **A value outside a closed list has a count and no route**, and says
 //!   what it needs: a rarity, a source or a flag GGG adds is derived and
 //!   counted the day it appears and cannot be asked for until the list
@@ -106,33 +100,26 @@
 //!   `undecided(line( … ))` of the narrowing — no line read that it selects
 //!   and a part unread that could hold one — so an item with a line read
 //!   *and* an array unread is in its rows and not in `undecided`: the
-//!   language has no term for "its lines could not all be read" (C105;
-//!   E3 accepted, `search/LEDGER.md`). A source or flag beneath a row is counted by
-//!   its legal spelling, which the evaluator matches in any case (B2), so
-//!   the kind's route returns what it counted; a spelling outside the list
-//!   is counted and has no route. The vocabulary lists beside its
-//!   templates the computed values whose name or own definition its
-//!   narrowing matches — a total's rows and its limit, never the rule
-//!   every total's definition prints of what no total reads (J29; the
-//!   owner: "i approve your recommendation") — none under
-//!   `line` alone (T5, `search/LEDGER.md`,
-//!   "Holes ruled"; `pseudo::matching`), marked computed,
-//!   each with the count of the
-//!   matches carrying it — its value established, as `has:` of it asks —
-//!   its route, and the sum beside it; ranked by that count, then by
-//!   name, and cut by the same limit, the rest counted apart from the
-//!   templates (`computed`, `computed_left_out`), since a computed value
-//!   is no value the items carry.
+//!   language has no term for "its lines could not all be read" (C105). A
+//!   source or flag beneath a row is counted by its legal spelling, which the
+//!   evaluator matches in any case (B2), so the kind's route returns what it
+//!   counted; a spelling outside the list is counted and has no route. The
+//!   vocabulary lists beside its templates the computed values whose name or
+//!   own definition its narrowing matches — a total's rows and its limit,
+//!   never the rule every total's definition prints of what no total reads
+//!   (J29) — none under `line` alone (T5; `pseudo::matching`), marked
+//!   computed, each with the count of the matches carrying it — its value
+//!   established, as `has:` of it asks — its route, and the sum beside it;
+//!   ranked by that count, then by name, and cut by the same limit, the rest
+//!   counted apart from the templates (`computed`, `computed_left_out`),
+//!   since a computed value is no value the items carry.
 //! - **The sum** (C95) adds one number of each item of a bucket, exactly
-//!   (`exact.rs`): an item lacking the thing adds nothing and is counted as
-//!   lacking; one whose number could not be read adds what was readable of
-//!   it and marks the subtotal incomplete, never a total; nothing sums to
-//!   zero.
+//!   (`exact.rs`); nothing sums to zero. What lacks the thing or could not
+//!   be read is counted beside it ([`Summed`]).
 //! - **Beneath `undecided`, a tally by what was unread** — a diagnostic,
 //!   never a partition: an item unread twice counts twice (C105). A
 //!   crossed table gains at most one `none` and one `undecided` row or
-//!   column per key, and the tally once per table; a part that left both
-//!   keys open is one part.
+//!   column per key, and the tally once per table.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -731,13 +718,11 @@ fn spelled_as(field: &str, text: &str, twinned: bool) -> Node {
 /// The terms that select one place's items, a `tab` bucket's and the
 /// places document's (`places.rs`) alike: `id:<id>`, which an item in
 /// the place or in a page of it holds, and for a tab or a page the
-/// league it is listed under. `=` is any-case, so where another spelling
-/// of the league folds to this one (`twinned`) the term names this
-/// spelling alone (else one id held under `Standard` and `standard` is
-/// two buckets, each route returning both). The twins are the caller's:
-/// a bucket reads them from the items its corpus holds, a place from its
-/// realm's listings. Where a spelling is listed and holds no item, the
-/// two texts differ and select the same items, since the spelling the
+/// league it is listed under, in this spelling alone where another folds to
+/// it (`twinned`), else each spelling's route returns both. The twins are the
+/// caller's: a bucket reads them from the items its corpus holds, a place
+/// from its realm's listings. Where a spelling is listed and holds no item,
+/// the two texts differ and select the same items, since the spelling the
 /// place sets apart holds none (`seat_faults.rs` pins it).
 pub(crate) fn place_terms(id: &str, league: Option<&str>, twinned: bool) -> Vec<Node> {
     let mut terms = vec![Node::Test {
