@@ -310,10 +310,8 @@ pub fn scope_words(scope: &crate::answer::ScopeOut) -> String {
     )
 }
 
-/// The scope's never-fetched locations by type and the lists' age. An
-/// age over several lists names the set it is the oldest of
-/// (else `location list seen 57d ago` reads as the stash list's, 53 days
-/// old, when it is a character list's).
+/// The scope's never-fetched locations by type and the lists' age; an
+/// age over several lists says it is the oldest.
 pub fn never_fetched_words(scope: &crate::answer::ScopeOut, now: i64) -> String {
     format!(
         "{}{} · {}",
@@ -403,12 +401,9 @@ pub fn total_words(a: &Answer, now: i64) -> String {
     if let Some(span) = &a.total.span
         && let (Some(oldest), Some(newest)) = (span.oldest_fetch, span.newest_fetch)
     {
-        // the matches' ages, not the scope's: the scope's oldest fetch
-        // reads as the matches'. Each age is one location's last fetch
-        // (C146: "newest 4d ago" names no location); a row's place carries
-        // its own age, which the line need not say again (a line carries
-        // its counts, not an instruction); each names its location as a
-        // row's place does, league first, and one location is named once
+        // the matches' span, not the scope's (C146): each age is one
+        // location's last fetch, named as a row's place is, and one
+        // location is named once
         total.push_str(&format!(
             " ({})",
             span_words(span, ago(now, Some(oldest)), ago(now, Some(newest)))
@@ -594,12 +589,8 @@ pub enum RowPiece {
 /// `acq show` line). A row that carries the
 /// item whole says no "more": every line stands in its item.
 pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<String>) {
-    // each part of the row — the sort, each term — shows a set of the
-    // item's occurrences, so a line printed twice by one part is two
-    // occurrences: the row prints each line as many times as the part
-    // that shows it most, in the order the parts show it, whichever
-    // order the terms were written in (else a total of 40 shows
-    // contributors of 10 and 20 alone)
+    // each line as many times as the part that shows it most, in the order
+    // the parts show it, whichever order the terms were written in
     let mut parts: Vec<Vec<RowPiece>> = Vec::new();
     // each value as it is said bare, `name number`: a term's own
     // evidence of the same number is said once, by the value
@@ -790,9 +781,7 @@ pub fn capped_words(rows: &crate::answer::RowsOut) -> Option<String> {
 /// Every count an answer carries, each with the words that name it
 /// ("term 1 undecided", "clause stats.0.0 read the other way, drops"):
 /// those a next step hangs on first — the undecided, the together, a
-/// stake, what a count could not place — and the rest after. The one
-/// enumeration both renderers read: the text prints the routes among
-/// them, and both say how many carry none ([`Counted::unrouted`]).
+/// stake, what a count could not place — and the rest after.
 pub struct Counted<'a> {
     pub first: Vec<(String, &'a Count)>,
     pub rest: Vec<(String, &'a Count)>,
@@ -1056,8 +1045,7 @@ pub fn label_text(label: &Label, all_realms: bool) -> String {
 
 /// A sum says what it covers (C146, a count says what it counts): with
 /// items lacking the value, the sum is over the items that have it and
-/// the rest are counted beside it, where `sum 0 · 3 lacking` read as a
-/// measured zero over every item.
+/// the rest are counted beside it.
 pub fn summed_text(sum: &Summed) -> String {
     let mut out = sum.value.to_string();
     if sum.lacking > 0 {
