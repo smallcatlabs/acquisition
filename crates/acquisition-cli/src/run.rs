@@ -10,7 +10,7 @@ use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ErrorKind, KeyringOutcome, Request, Response};
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::jobs::{job_account, result_live, session_account, submit};
-use acquisition_verbs::onward::{self, Offered, Offers};
+use acquisition_verbs::onward::{self, Offered};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{Account, Asks, DaemonReport, Fault, Frontend, Jobs};
 use anyhow::{Result, bail};
@@ -614,91 +614,72 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                         // a login that went with the daemon is a person's to make again
                         let again = (!sessions.is_empty())
                             .then(|| cx.frontend.act(acquisition_verbs::frontend::Act::LogIn));
+                        // not seen gone, nothing is said to have ended: the
+                        // sessions it held end when it exits. The empty
+                        // `sessions_ended` is kept for a reader that
+                        // requires it.
+                        let gone = matches!(stopped, Stopped::Gone);
+                        let (ended, ending, ways) = match gone {
+                            true => (sessions.as_slice(), &[][..], Vec::new()),
+                            false => (&[][..], sessions.as_slice(), onward::daemon()),
+                        };
+                        let document = Offered::with(
+                            json!({
+                                "stopped": true,
+                                "exit_confirmed": gone,
+                                "pid": found.pid(),
+                                "version": found.version(),
+                                "provider": found.provider(),
+                                "compatible": found.is_ours(),
+                                "socket": found.socket(),
+                                "sessions_ended": ended,
+                                "sessions_ending": ending,
+                            }),
+                            ways,
+                            &Terminal::writing(),
+                        )
+                        .next(again);
                         match stopped {
-                            Stopped::Gone => {
-                                if cli.json {
+                            _ if cli.json => println!("{}", serde_json::to_string(&document)?),
+                            Stopped::Gone if found.is_ours() => {
+                                println!("daemon stopped (pid {})", found.pid());
+                                if !sessions.is_empty() {
                                     println!(
-                                        "{}",
-                                        serde_json::to_string(
-                                            &Offered::plain(json!({
-                                                "stopped": true,
-                                                "exit_confirmed": true,
-                                                "pid": found.pid(),
-                                                "version": found.version(),
-                                                "provider": found.provider(),
-                                                "compatible": found.is_ours(),
-                                                "socket": found.socket(),
-                                                "sessions_ended": sessions,
-                                                "sessions_ending": [],
-                                            }))
-                                            .next(again)
-                                        )?
+                                        "logged out with it: {} — not in the keyring, so \
+                                         the session lived in that daemon alone; `acq auth` \
+                                         logs in again",
+                                        sessions.join(", ")
                                     );
-                                } else if found.is_ours() {
-                                    println!("daemon stopped (pid {})", found.pid());
-                                    if !sessions.is_empty() {
-                                        println!(
-                                            "logged out with it: {} — not in the keyring, so \
-                                             the session lived in that daemon alone; `acq auth` \
-                                             logs in again",
-                                            sessions.join(", ")
-                                        );
-                                    }
-                                } else {
-                                    println!("stopped: {found}");
                                 }
                             }
+                            Stopped::Gone => println!("stopped: {found}"),
                             // Acknowledged and not seen gone: said as such, in
                             // the replace path's words, and the command fails.
-                            // Nothing is said to have ended: the sessions it
-                            // held end when it exits.
                             Stopped::Acknowledged { within } => {
-                                let standing = Offers::of(onward::daemon(), &Terminal::writing());
-                                if cli.json {
-                                    println!(
-                                        "{}",
-                                        serde_json::to_string(&Offered {
-                                            offers: standing,
-                                            next: again,
-                                            answer: json!({
-                                                "stopped": true,
-                                                "exit_confirmed": false,
-                                                "pid": found.pid(),
-                                                "version": found.version(),
-                                                "provider": found.provider(),
-                                                "compatible": found.is_ours(),
-                                                "socket": found.socket(),
-                                                // Kept so a reader that requires
-                                                // it reads this answer too; empty,
-                                                // for nothing is confirmed ended.
-                                                "sessions_ended": [],
-                                                "sessions_ending": sessions,
-                                            })
-                                        })?
-                                    );
+                                let daemon = if found.is_ours() {
+                                    format!("the daemon (pid {})", found.pid())
                                 } else {
-                                    let daemon = if found.is_ours() {
-                                        format!("the daemon (pid {})", found.pid())
-                                    } else {
-                                        found.to_string()
-                                    };
+                                    found.to_string()
+                                };
+                                eprintln!(
+                                    "{daemon} {}: `{}` says whether it is",
+                                    unconfirmed_exit(within),
+                                    document
+                                        .offers
+                                        .line(|way| matches!(way, Way::Daemon))
+                                        .unwrap_or_default()
+                                );
+                                if !sessions.is_empty() {
                                     eprintln!(
-                                        "{daemon} {}: `{}` says whether it is",
-                                        unconfirmed_exit(within),
-                                        standing
-                                            .line(|way| matches!(way, Way::Daemon))
-                                            .unwrap_or_default()
+                                        "its logins not in the keyring end when it exits: \
+                                         {} — `acq auth` logs in again once it has gone",
+                                        sessions.join(", ")
                                     );
-                                    if !sessions.is_empty() {
-                                        eprintln!(
-                                            "its logins not in the keyring end when it exits: \
-                                             {} — `acq auth` logs in again once it has gone",
-                                            sessions.join(", ")
-                                        );
-                                    }
                                 }
-                                return Err(AlreadyReported.into());
                             }
+                        }
+                        if !gone {
+                            return Err(AlreadyReported.into());
                         }
                     }
                     None => {
