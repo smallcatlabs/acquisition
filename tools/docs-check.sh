@@ -229,7 +229,7 @@ find crates tools .claude/skills -type f -not -path '*/target/*' | sed 's|^|/|' 
 missing=0
 for doc in AGENTS.md README.md GLOSSARY.md REVIEW-CHECKLIST.md .claude/skills/*/SKILL.md; do
   # backticked tokens without spaces, then the shapes worth checking
-  grep -o '`[^` ]\{3,\}`' "$doc" | tr -d '`' | sort -u | while read -r tok; do
+  while read -r tok; do
     path=0
     case "$tok" in
       *::*)                      needle=${tok##*::} ;;                # Store::record → record
@@ -240,8 +240,6 @@ for doc in AGENTS.md README.md GLOSSARY.md REVIEW-CHECKLIST.md .claude/skills/*/
       *)                         [[ $tok =~ ^[A-Z][a-z]+[A-Z][A-Za-z0-9]*$ ]] || continue; needle=$tok ;;
     esac
     needle=${needle%\(\)}
-    # observed GGG data values quoted in rulings, not code
-    case "$needle" in BodyArmour|DefaultAttackSkills|SkillSlots) continue ;; esac
     [[ -n $needle ]] || continue
     if ((path)); then
       awk -v t="/$needle" 'substr($0, length($0) - length(t) + 1) == t { f = 1; exit } END { exit !f }' "$paths" && continue
@@ -249,13 +247,9 @@ for doc in AGENTS.md README.md GLOSSARY.md REVIEW-CHECKLIST.md .claude/skills/*/
       grep -qF -- "$needle" "$hay" && continue
     fi
     printf 'STALE   %-18s `%s`\n' "$doc" "$tok"
-    echo x >>"$hay.miss"
-  done
+    missing=$((missing + 1))
+  done < <(grep -o '`[^` ]\{3,\}`' "$doc" | tr -d '`' | sort -u)
 done
-if [[ -f "$hay.miss" ]]; then
-  missing=$(wc -l <"$hay.miss" | tr -d ' ')
-  rm -f "$hay.miss"
-fi
 if ((missing > 0)); then
   echo "$missing stale identifier(s)"
   fail=1
