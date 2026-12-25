@@ -43,9 +43,9 @@ pub const SYNC_POLICY_KIND: &str = "sync-policy";
 pub const SYNC_POLICY_SCOPE: &str = "account";
 pub const SYNC_POLICY_KEY: &str = "";
 
-/// The stash listing this snapshot's tab set derives from — the fact
-/// basis a plan cites. Strict on parse (it is embedded in serialized
-/// plan envelopes, which refuse unknown fields whole).
+/// The response a listing landed in — the fact basis a plan cites. Strict
+/// on parse (it is embedded in serialized plan envelopes, which refuse
+/// unknown fields whole).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ListingBasis {
@@ -157,11 +157,7 @@ pub struct CharacterSnapshot {
 /// response rows (C111, spent by response): the response it landed in,
 /// and that response's own time — never the target's current location's,
 /// which a retired or revived row no longer carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Fetched {
-    pub response_id: i64,
-    pub fetched_at: i64,
-}
+pub type Fetched = ListingBasis;
 
 /// A named snapshot of one (realm, league)'s refresh facts — the stash
 /// listing and its tabs, the realm's character listing and this league's

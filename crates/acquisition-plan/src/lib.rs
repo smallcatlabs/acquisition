@@ -219,7 +219,7 @@ use acquisition_protocol::job::{JobId, JobInfo, MAX_429_RETRIES};
 use acquisition_protocol::protocol::Quote;
 use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::{
-    AnnotationError, AnnotationRow, Annotations, CharacterSnapshot, Endpoint, Fetched, IntentValue,
+    AnnotationError, AnnotationRow, Annotations, CharacterSnapshot, Endpoint, IntentValue,
     LeagueListings, ListingBasis, Provenance, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
     SYNC_POLICY_SCOPE, TabSnapshot, ValueError, check_value,
 };
@@ -1580,18 +1580,8 @@ impl RefreshPlan {
             // basis, a fetch's from the response rows, never the target's
             // current location, which a retired row no longer carries
             let landed = match action {
-                RefreshAction::ListStashes { .. } => {
-                    snapshot.stash_listing.as_ref().map(|l| Fetched {
-                        response_id: l.response_id,
-                        fetched_at: l.fetched_at,
-                    })
-                }
-                RefreshAction::ListCharacters { .. } => {
-                    snapshot.character_listing.as_ref().map(|l| Fetched {
-                        response_id: l.response_id,
-                        fetched_at: l.fetched_at,
-                    })
-                }
+                RefreshAction::ListStashes { .. } => snapshot.stash_listing,
+                RefreshAction::ListCharacters { .. } => snapshot.character_listing,
                 RefreshAction::FetchTab { .. }
                 | RefreshAction::FetchSubstash { .. }
                 | RefreshAction::FetchCharacter { .. } => {
@@ -2019,7 +2009,7 @@ fn select_tabs(
             .iter()
             .any(|t| t.id == id && matches!(t.r#type.as_str(), "MapStash" | "UniqueStash"))
     };
-    for (index, tab) in snapshot.tabs.iter().enumerate() {
+    for tab in &snapshot.tabs {
         let page_of = tab.parent.as_deref().filter(|p| container(p));
         let named = match page_of {
             // a page is named by its tab, under deep, or by its own id
@@ -2041,7 +2031,7 @@ fn select_tabs(
         } else {
             // C42: a selection fetches what it names however fresh, and
             // ranks it by the same reading a policy plan does
-            let rank = Evidence::of_tab(tab).rank(Of::Tabs, index);
+            let rank = Evidence::of_tab(tab).rank();
             fetch_action(realm, snapshot, tab, FetchReason::Selected).map(|a| (rank, a))
         };
         match verdict {
@@ -2080,7 +2070,7 @@ fn select_characters(
             ListingReason::Selected
         },
     });
-    for (index, c) in snapshot.characters.iter().enumerate() {
+    for c in &snapshot.characters {
         if !ids.contains(&c.id) {
             continue;
         }
@@ -2094,7 +2084,7 @@ fn select_characters(
             Err(CharacterSkipReason::Expired)
         } else {
             Ok((
-                Evidence::of_character(c).rank(Of::Characters, index),
+                Evidence::of_character(c).rank(),
                 RefreshAction::FetchCharacter {
                     realm,
                     league: snapshot.league.clone(),
@@ -2221,8 +2211,8 @@ impl<S> Facet<S> {
 /// stash listing, then the character listing, then every fetch of both
 /// facets together, ranked: first those a listing newer than their fetch
 /// disputes, then those never fetched, then the rest; within each, the
-/// oldest fetch first; then tabs before characters; then the snapshot's
-/// order. A disputed target is proof of change, and one never fetched
+/// oldest fetch first; then as `fetches` has them, tabs before characters
+/// and each in the snapshot's order, for the sort is stable. A disputed target is proof of change, and one never fetched
 /// holds nothing at all; the oldest fetch has had the longest to drift.
 /// A budget keeps the first actions of this order, so what it keeps is
 /// what most likely changed.
@@ -2263,39 +2253,15 @@ fn cut(
     )
 }
 
-/// Where a fetch stands in [`ranked`]'s order: its fields compare in
-/// that order, so the derived ordering is the rule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Rank {
-    class: Class,
-    /// The fetch the target's facts hold; none for one never fetched,
-    /// the one class it is the same for.
-    fetched_at: Option<i64>,
-    of: Of,
-    /// The target's place in the snapshot's list of its facet.
-    index: usize,
-}
-
-/// What the facts say of a target, in [`ranked`]'s order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Class {
-    Disputed,
-    NeverFetched,
-    Fetched,
-}
-
-/// The facet a fetch is of, tabs first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Of {
-    Tabs,
-    Characters,
-}
+/// Where a fetch stands in [`ranked`]'s order: disputed, never fetched or
+/// fetched at a time, then the fetch its target's facts hold.
+type Rank = (u8, Option<i64>);
 
 /// C42: the one reading of the evidence that gives a fetch its reason
 /// and its rank, of a tab or a character the checks before it let
 /// through (a folder, an empty page, a character deleted, expired or of
-/// no league stand first). A listing newer than the target's fetch
-/// disagrees with it (a tab's count; a character's experience, else its
+/// no league stand first). A listing newer than the target's fetch (one as
+/// old, or of the same second, says nothing of it) disagrees with it (a tab's count; a character's experience, else its
 /// league), or it was never fetched, or it was fetched at a time. A
 /// policy plan fetches the first two and judges the third by its window
 /// ([`Evidence::by_window`]); a selection fetches all three, ranked the
@@ -2317,7 +2283,7 @@ impl Evidence {
         let Some(fetched_at) = tab.fetched_at else {
             return Evidence::NeverFetched;
         };
-        if listing_is_newer(tab.listed_at, tab.fetched_at)
+        if tab.listed_at.is_some_and(|at| at > fetched_at)
             && let Some(listed) = tab.metadata.get("items").and_then(Value::as_i64)
             && listed != tab.item_count
         {
@@ -2340,7 +2306,7 @@ impl Evidence {
         let Some(fetched_at) = c.fetched_at else {
             return Evidence::NeverFetched;
         };
-        if listing_is_newer(c.listed_at, c.fetched_at) {
+        if c.listed_at.is_some_and(|at| at > fetched_at) {
             if let (Some(listed), Some(held)) = (
                 c.listed.get("experience").and_then(Value::as_i64),
                 c.fetched.get("experience").and_then(Value::as_i64),
@@ -2368,18 +2334,11 @@ impl Evidence {
         Evidence::FetchedAt(fetched_at)
     }
 
-    /// Where the target stands in [`ranked`]'s order.
-    fn rank(&self, of: Of, index: usize) -> Rank {
-        let (class, fetched_at) = match self {
-            Evidence::Disputed { fetched_at, .. } => (Class::Disputed, Some(*fetched_at)),
-            Evidence::NeverFetched => (Class::NeverFetched, None),
-            Evidence::FetchedAt(at) => (Class::Fetched, Some(*at)),
-        };
-        Rank {
-            class,
-            fetched_at,
-            of,
-            index,
+    fn rank(&self) -> Rank {
+        match self {
+            Evidence::Disputed { fetched_at, .. } => (0, Some(*fetched_at)),
+            Evidence::NeverFetched => (1, None),
+            Evidence::FetchedAt(at) => (2, Some(*at)),
         }
     }
 
@@ -2428,7 +2387,7 @@ fn compile_tabs(
             reason,
         }
     });
-    for (index, tab) in snapshot.tabs.iter().enumerate() {
+    for tab in &snapshot.tabs {
         if !covers_tab(selection, tab) {
             continue;
         }
@@ -2440,7 +2399,7 @@ fn compile_tabs(
             Err(SkipReason::EmptyStub)
         } else {
             let evidence = Evidence::of_tab(tab);
-            let rank = evidence.rank(Of::Tabs, index);
+            let rank = evidence.rank();
             evidence
                 .by_window(max_age, now)
                 .map_err(|age| SkipReason::Fresh { age_seconds: age })
@@ -2477,7 +2436,7 @@ fn compile_characters(
     let listing_alone = snapshot.character_listing.is_none();
     facet.listing = listing_verdict(snapshot.character_listing.as_ref(), max_age, now)
         .map(|reason| RefreshAction::ListCharacters { realm, reason });
-    for (index, c) in snapshot.characters.iter().enumerate() {
+    for c in &snapshot.characters {
         if !selection.covers_id(&c.id) {
             continue;
         }
@@ -2491,7 +2450,7 @@ fn compile_characters(
             Err(CharacterSkipReason::Expired)
         } else {
             let evidence = Evidence::of_character(c);
-            let rank = evidence.rank(Of::Characters, index);
+            let rank = evidence.rank();
             evidence
                 .by_window(max_age, now)
                 .map_err(|age| CharacterSkipReason::Fresh { age_seconds: age })
@@ -2558,13 +2517,6 @@ fn is_empty_substash(snapshot: &RefreshSnapshot, tab: &TabSnapshot) -> bool {
 pub(crate) fn past_window(at: i64, window: i64, now: i64) -> Result<i64, i64> {
     let age = now.saturating_sub(at).max(0);
     if age > window { Ok(age) } else { Err(age) }
-}
-
-/// Whether a listing is *newer* than the fetch it is being read against.
-/// The heuristics only read forward: a listing older than (or racing,
-/// same-second) our fetch says nothing about the fetch's contents.
-fn listing_is_newer(listed_at: Option<i64>, fetched_at: Option<i64>) -> bool {
-    matches!((listed_at, fetched_at), (Some(l), Some(f)) if l > f)
 }
 
 /// A fetch action for `tab`: under its parent when the parent is a

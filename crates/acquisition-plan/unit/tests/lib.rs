@@ -1,5 +1,5 @@
 use super::*;
-use acquisition_store::{Annotations, Endpoint, FactsWriter, SYNC_POLICY_KIND, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Fetched, SYNC_POLICY_KIND, Store};
 
 fn item(id: &str) -> Value {
     json!({ "id": id, "name": "Foo", "typeLine": "Imperial Bow", "baseType": "Imperial Bow", "x": 0, "y": 0 })
