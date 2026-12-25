@@ -398,7 +398,7 @@ const AGAIN_AFTER_A_FAULT: u64 = 5;
 
 /// All a page is handed of a [`SignIn`]: each key absent where it has
 /// nothing to say, the texts in the order a page draws them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct SignInDocument {
     /// Whether the login still waits, so whether a click starts one.
     pub pending: bool,
@@ -537,13 +537,7 @@ impl SignIn {
     pub fn document(&self, spelling: &dyn Spelling) -> Option<SignInDocument> {
         let mut said = SignInDocument {
             pending: self.pending(),
-            link: None,
-            handed: None,
-            waiting: None,
-            fault: None,
-            ended: None,
-            note: None,
-            again: None,
+            ..SignInDocument::default()
         };
         let words = |fault: &Fault| crate::ways::fault_words(fault, spelling);
         match &self.state {

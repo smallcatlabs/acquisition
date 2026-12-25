@@ -184,24 +184,22 @@ pub async fn reading(
 ) -> Result<Reading, Fault> {
     let job = client.status(id).await.map_err(Fault::from_client)?;
     let terminal = job.state.is_terminal();
-    let mut unread = None;
+    let children = match progress {
+        Some(_) => children_of(client, &job).await?,
+        None => None,
+    };
+    let (mut closures, mut halt, mut unread) = (Vec::new(), None, None);
+    if !terminal {
+        match rails(client).await {
+            Ok(rails) => (closures, halt) = (rails.closures, rails.halted),
+            Err(fault) => unread = Some(fault),
+        }
+    }
     if let Some(report) = progress {
-        let children = children_of(client, &job).await?;
-        let closures = if terminal {
-            Vec::new()
-        } else {
-            match rails(client).await {
-                Ok(rails) => of_account(rails.closures, job.account.as_deref()),
-                Err(fault) => {
-                    unread = Some(fault);
-                    Vec::new()
-                }
-            }
-        };
         report(&Progress {
+            closures: of_account(closures, job.account.as_deref()),
             job,
             children,
-            closures,
         });
     }
     if terminal {
@@ -211,13 +209,7 @@ pub async fn reading(
             unread,
         });
     }
-    let stranded = match rails(client).await {
-        Ok(rails) => stranded(client, id, rails.halted).await?,
-        Err(fault) => {
-            unread.get_or_insert(fault);
-            None
-        }
-    };
+    let stranded = stranded(client, id, halt).await?;
     Ok(Reading {
         outcome: None,
         stranded,
@@ -235,7 +227,7 @@ pub struct Reading {
     pub stranded: Option<String>,
     /// The daemon's status, where the reading could not read it and went
     /// on without it (no closures on the line, no halt judged): its
-    /// fault, the first where both reads missed. The wait goes on as it
+    /// fault. The wait goes on as it
     /// always has, its next reading on the same connection failing where
     /// the connection stalled; a round, which reads each time on a
     /// connection of its own, shows it.
@@ -1029,78 +1021,41 @@ pub struct SkippedChild {
 
 /// The words for a child confirmed absent — the daemon does not know
 /// its id, or the ledger holds no row for it — and for nothing else: a
-/// read that failed for another reason says why (`child_error`).
+/// read that failed for another reason says why (`child_said`).
 pub const NO_RESULT: &str = "no result retained for this job";
 
-/// The failed ids a result details, the first ten of the tally's.
-fn detailed(outcome: &Outcome) -> &[u64] {
+/// The tally a parent's outcome carries: a failure's own, or the one in a
+/// success's payload, which lists no failed child.
+fn tally_of(outcome: &Outcome) -> Children {
     match outcome {
-        Outcome::Failure {
-            children: Some(children),
-            ..
-        } => {
-            let ids = &children.failed_ids;
-            &ids[..ids.len().min(FAILED_CHILDREN_DETAILED)]
-        }
-        _ => &[],
-    }
-}
-
-/// The skipped ids a result details, the first ten of the tally's: a
-/// failure's typed tally, or the one a success carries in its payload.
-fn skipped_detailed(outcome: &Outcome) -> Vec<u64> {
-    let tally = match outcome {
-        Outcome::Failure {
-            children: Some(children),
-            ..
-        } => Some(children.clone()),
+        Outcome::Failure { children, .. } => children.clone(),
         Outcome::Success { payload } => payload
             .get("children")
-            .and_then(|tally| serde_json::from_value::<Children>(tally.clone()).ok()),
+            .and_then(|tally| serde_json::from_value(tally.clone()).ok()),
         _ => None,
-    };
-    let mut ids = tally.map(|tally| tally.skipped_ids).unwrap_or_default();
-    ids.truncate(FAILED_CHILDREN_DETAILED);
-    ids
-}
-
-/// A skipped child's reason from the read of its outcome, as
-/// [`child_error`] reads a failed one's.
-fn child_reason(read: Result<Outcome, Fault>) -> String {
-    let theirs =
-        |own: &str| format!("the parent's tally lists it skipped, but its own outcome is {own}");
-    match read {
-        Ok(Outcome::Skipped { reason }) => reason,
-        Ok(Outcome::Success { .. }) => theirs("a success"),
-        Ok(Outcome::Failure { .. }) => theirs("a failure"),
-        Ok(Outcome::Cancelled) => theirs("a cancellation"),
-        Err(Fault::Daemon(e)) if e.kind == ErrorKind::UnknownJob => NO_RESULT.into(),
-        Err(Fault::NoJobOnDisk { .. }) => NO_RESULT.into(),
-        Err(fault) => format!("its result could not be read: {fault}"),
     }
+    .unwrap_or_default()
 }
 
-/// A failed child's error from the read of its outcome, never a guess:
-/// its own error; a tally that disagrees with the child's own outcome,
-/// said; [`NO_RESULT`] for confirmed absence alone (the daemon's
+/// What a child its parent's tally lists as `listed` (`failed` or
+/// `skipped`) says of itself, from the read of its outcome, never a guess:
+/// its own error or reason; a tally that disagrees with the child's own
+/// outcome, said; [`NO_RESULT`] for confirmed absence alone (the daemon's
 /// `unknown_job`, the ledger's missing row); any other failed read with
 /// its cause.
-fn child_error(read: Result<Outcome, Fault>) -> String {
-    match read {
-        Ok(Outcome::Failure { error, .. }) => error,
-        Ok(Outcome::Success { .. }) => {
-            "the parent's tally lists it failed, but its own outcome is a success".into()
-        }
-        Ok(Outcome::Cancelled) => {
-            "the parent's tally lists it failed, but its own outcome is a cancellation".into()
-        }
-        Ok(Outcome::Skipped { .. }) => {
-            "the parent's tally lists it failed, but its own outcome is skipped".into()
-        }
-        Err(Fault::Daemon(e)) if e.kind == ErrorKind::UnknownJob => NO_RESULT.into(),
-        Err(Fault::NoJobOnDisk { .. }) => NO_RESULT.into(),
-        Err(fault) => format!("its result could not be read: {fault}"),
-    }
+fn child_said(listed: &str, read: Result<Outcome, Fault>) -> String {
+    let own = match read {
+        Ok(Outcome::Failure { error, .. }) if listed == "failed" => return error,
+        Ok(Outcome::Skipped { reason }) if listed == "skipped" => return reason,
+        Ok(Outcome::Success { .. }) => "a success",
+        Ok(Outcome::Failure { .. }) => "a failure",
+        Ok(Outcome::Cancelled) => "a cancellation",
+        Ok(Outcome::Skipped { .. }) => "skipped",
+        Err(Fault::Daemon(e)) if e.kind == ErrorKind::UnknownJob => return NO_RESULT.into(),
+        Err(Fault::NoJobOnDisk { .. }) => return NO_RESULT.into(),
+        Err(fault) => return format!("its result could not be read: {fault}"),
+    };
+    format!("the parent's tally lists it {listed}, but its own outcome is {own}")
 }
 
 /// A ledger row's outcome as the child reader takes it: none recorded,
@@ -1212,8 +1167,7 @@ pub async fn result_live(client: &mut Client, id: u64) -> Result<JobResult, Faul
     // A previous lifetime's job has no status; its outcome stands alone.
     let job = client.status(id).await.ok();
     let account = job.as_ref().and_then(|job| job.account.clone());
-    let failed_children = failed_children_live(client, &outcome).await;
-    let skipped_children = skipped_children_live(client, &outcome).await;
+    let (failed_children, skipped_children) = children_live(client, &outcome).await;
     let way_on = way_on(
         &outcome,
         id,
@@ -1235,47 +1189,44 @@ pub async fn result_live(client: &mut Client, id: u64) -> Result<JobResult, Faul
     })
 }
 
-/// C23 and C45: a parent failure's first failed children, read through
-/// the daemon, never the ledger while it answers — their results across
-/// restarts, their kind and target while it still holds them. Empty for
-/// any other outcome.
-pub async fn failed_children_live(client: &mut Client, outcome: &Outcome) -> Vec<FailedChild> {
-    let mut rows = Vec::new();
-    for &cid in detailed(outcome) {
-        let error = child_error(outcome_live(client, cid).await);
-        let (kind, target) = match client.status(cid).await {
-            Ok(job) => (job.kind.clone(), job.target()),
-            Err(_) => (String::new(), String::new()),
-        };
-        rows.push(FailedChild {
-            job_id: cid,
+/// C23, C231 and C45: a parent's first failed children and its first
+/// skipped ones, read through the daemon, never the ledger while it
+/// answers: their results across restarts, their kind and target while it
+/// still holds them.
+pub async fn children_live(
+    client: &mut Client,
+    outcome: &Outcome,
+) -> (Vec<FailedChild>, Vec<SkippedChild>) {
+    let tally = tally_of(outcome);
+    let (mut failed, mut skipped) = (Vec::new(), Vec::new());
+    for &job_id in tally.failed_ids.iter().take(FAILED_CHILDREN_DETAILED) {
+        let (kind, target, error) = child_live(client, job_id, "failed").await;
+        failed.push(FailedChild {
+            job_id,
             kind,
             target,
             error,
         });
     }
-    rows
-}
-
-/// C231 and C45: a parent's first skipped children, read through the
-/// daemon as [`failed_children_live`] reads the failed. Empty for an
-/// outcome whose tally counts none.
-pub async fn skipped_children_live(client: &mut Client, outcome: &Outcome) -> Vec<SkippedChild> {
-    let mut rows = Vec::new();
-    for cid in skipped_detailed(outcome) {
-        let reason = child_reason(outcome_live(client, cid).await);
-        let (kind, target) = match client.status(cid).await {
-            Ok(job) => (job.kind.clone(), job.target()),
-            Err(_) => (String::new(), String::new()),
-        };
-        rows.push(SkippedChild {
-            job_id: cid,
+    for &job_id in tally.skipped_ids.iter().take(FAILED_CHILDREN_DETAILED) {
+        let (kind, target, reason) = child_live(client, job_id, "skipped").await;
+        skipped.push(SkippedChild {
+            job_id,
             kind,
             target,
             reason,
         });
     }
-    rows
+    (failed, skipped)
+}
+
+/// A child's kind, its target and what it says of itself ([`child_said`]).
+async fn child_live(client: &mut Client, id: u64, listed: &str) -> (String, String, String) {
+    let said = child_said(listed, outcome_live(client, id).await);
+    match client.status(id).await {
+        Ok(job) => (job.kind.clone(), job.target(), said),
+        Err(_) => (String::new(), String::new(), said),
+    }
 }
 
 /// C4: a terminal job's outcome from the daemon alone; a job not yet
@@ -1395,44 +1346,29 @@ impl Frontend {
                 "job {id}'s outcome on disk does not parse: {e}"
             ))
         })?;
-        let failed_children: Vec<FailedChild> = detailed(&outcome)
-            .iter()
-            .map(|&cid| match self.record(cid) {
-                Ok(child) => FailedChild {
-                    job_id: cid,
-                    target: target_of(&child.job.kind, &child.job.params),
-                    kind: child.job.kind,
-                    error: match disk_outcome(child.outcome) {
-                        Ok(outcome) => child_error(Ok(outcome)),
-                        Err(said) => said,
-                    },
-                },
-                Err(fault) => FailedChild {
-                    job_id: cid,
-                    kind: String::new(),
-                    target: String::new(),
-                    error: child_error(Err(fault)),
-                },
+        let tally = tally_of(&outcome);
+        let failed_children: Vec<FailedChild> = (tally.failed_ids.iter())
+            .take(FAILED_CHILDREN_DETAILED)
+            .map(|&job_id| {
+                let (kind, target, error) = self.child_on_disk(job_id, "failed");
+                FailedChild {
+                    job_id,
+                    kind,
+                    target,
+                    error,
+                }
             })
             .collect();
-        let skipped_children: Vec<SkippedChild> = skipped_detailed(&outcome)
-            .into_iter()
-            .map(|cid| match self.record(cid) {
-                Ok(child) => SkippedChild {
-                    job_id: cid,
-                    target: target_of(&child.job.kind, &child.job.params),
-                    kind: child.job.kind,
-                    reason: match disk_outcome(child.outcome) {
-                        Ok(outcome) => child_reason(Ok(outcome)),
-                        Err(said) => said,
-                    },
-                },
-                Err(fault) => SkippedChild {
-                    job_id: cid,
-                    kind: String::new(),
-                    target: String::new(),
-                    reason: child_reason(Err(fault)),
-                },
+        let skipped_children: Vec<SkippedChild> = (tally.skipped_ids.iter())
+            .take(FAILED_CHILDREN_DETAILED)
+            .map(|&job_id| {
+                let (kind, target, reason) = self.child_on_disk(job_id, "skipped");
+                SkippedChild {
+                    job_id,
+                    kind,
+                    target,
+                    reason,
+                }
             })
             .collect();
         let job = record.job.aged(acquisition_store::now());
@@ -1455,6 +1391,21 @@ impl Frontend {
             way_on,
             kind: Some(job.kind),
         })
+    }
+
+    /// [`child_live`] from the ledger.
+    fn child_on_disk(&self, id: u64, listed: &str) -> (String, String, String) {
+        match self.record(id) {
+            Ok(child) => {
+                let said = match disk_outcome(child.outcome) {
+                    Ok(outcome) => child_said(listed, Ok(outcome)),
+                    Err(said) => said,
+                };
+                let target = target_of(&child.job.kind, &child.job.params);
+                (child.job.kind, target, said)
+            }
+            Err(fault) => (String::new(), String::new(), child_said(listed, Err(fault))),
+        }
     }
 
     /// C45: the ledger's open rows in this world, `None` when it has no

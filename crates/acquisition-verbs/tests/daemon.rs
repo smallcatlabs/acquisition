@@ -3232,7 +3232,9 @@ async fn a_failed_child_the_daemon_does_not_know_is_no_result_live() {
         }),
         payload: None,
     };
-    let rows = acquisition_verbs::jobs::failed_children_live(&mut client, &outcome).await;
+    let rows = acquisition_verbs::jobs::children_live(&mut client, &outcome)
+        .await
+        .0;
     assert_eq!(rows.len(), 1);
     assert_eq!(
         (rows[0].job_id, rows[0].error.as_str()),
