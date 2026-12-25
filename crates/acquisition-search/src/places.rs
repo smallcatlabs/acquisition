@@ -75,7 +75,7 @@ use crate::bind::Query;
 use crate::corpus::{Basis, Corpus, Holder, Id, ItemRef, Realm, moved, reread};
 use crate::error::SearchError;
 use crate::tabs::TabCounts;
-use crate::tree::Node;
+use crate::tree::{Node, grouped};
 
 /// A league's places, counted, then listed whole.
 #[derive(Debug, Clone, Serialize)]
@@ -693,7 +693,7 @@ fn tallied(
                     // an item whose own id is the place's, lying elsewhere
                     let mut by_id = 0;
                     if let Some(items) = named.get(&Id::Text(id)) {
-                        let bound = crate::bind::bind(&node(terms(&place.row)))?;
+                        let bound = crate::bind::bind(&grouped(terms(&place.row), Node::All))?;
                         by_id = items
                             .iter()
                             .filter(|held| {
@@ -779,19 +779,11 @@ fn steady<T>(
     })
 }
 
-/// Terms as one node: one alone, several and-ed.
-fn node(mut terms: Vec<Node>) -> Node {
-    match terms.len() {
-        1 => terms.remove(0),
-        _ => Node::All(terms),
-    }
-}
-
 /// The request that lists a place's items: its terms over its realm, the
 /// live items; under a query, the query's terms and the place's, and-ed.
 fn request(realm: &str, query: Option<&Query>, terms: Vec<Node>) -> Request {
     let node = match query.map(|q| q.tree().clone()) {
-        None => node(terms),
+        None => grouped(terms, Node::All),
         Some(Node::All(mut and)) => {
             and.extend(terms);
             Node::All(and)

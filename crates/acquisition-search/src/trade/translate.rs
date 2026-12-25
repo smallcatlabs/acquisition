@@ -2388,10 +2388,7 @@ impl Translator<'_> {
             }
             nodes.push(piece.node);
         }
-        let root = match nodes.len() {
-            1 => nodes.remove(0),
-            _ => Node::All(nodes),
-        };
+        let root = tree::grouped(nodes, Node::All);
         let text = print::print(&root);
         let read = bind::parse_query(&text).map_err(|e| {
             trade(format!(
@@ -2530,12 +2527,7 @@ fn compose(
     };
     Ok(match kind {
         "not" => {
-            let mut nodes = each()?;
-            let inner = if nodes.len() == 1 {
-                nodes.remove(0)
-            } else {
-                Node::Any(nodes)
-            };
+            let inner = tree::grouped(each()?, Node::Any);
             Ok(vec![Node::Not(Box::new(inner))])
         }
         "count" => match count_bounds(min, max) {
@@ -2548,7 +2540,7 @@ fn compose(
         },
         "count_none" => Ok(active.iter().map(|_| Node::Const(true)).collect()),
         "present" => {
-            let mut presences = active
+            let presences = active
                 .iter()
                 .map(|r| {
                     r.presence
@@ -2556,11 +2548,7 @@ fn compose(
                         .ok_or_else(|| trade(format!("`{}` runs and writes no presence", r.at)))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            Ok(vec![if presences.len() == 1 {
-                presences.remove(0)
-            } else {
-                Node::Any(presences)
-            }])
+            Ok(vec![tree::grouped(presences, Node::Any)])
         }
         // per stat: not on the item, or on it within its bounds; a stat
         // with none is the site's own no-op
@@ -2751,11 +2739,7 @@ fn weighted(
     if !admits_zero(min, max) {
         return Ok(Ok(compare));
     }
-    let guard = if guards.len() == 1 {
-        guards.remove(0)
-    } else {
-        Node::Any(guards)
-    };
+    let guard = tree::grouped(guards, Node::Any);
     Ok(Ok(Node::All(vec![guard, compare])))
 }
 

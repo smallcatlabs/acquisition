@@ -54,6 +54,7 @@ use std::sync::LazyLock;
 use acquisition_search::corpus::Realm;
 use acquisition_search::sockets::SOCKET_WORDS;
 use acquisition_search::trade::catalogue::{self, FILTERS_JSON};
+use acquisition_search::tree::grouped;
 use acquisition_search::{ErrorKind, LanguageError, NUMBER_RULE, Node, Number, Op, Value};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
@@ -618,7 +619,7 @@ pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
                     op: Op::Contains,
                     value: Value::Text(words.to_string()),
                 });
-                trees.push(Node::Any(any.collect()));
+                trees.push(grouped(any.collect(), Node::Any));
             }
             Asks::Flag(term) => {
                 let (Some(input), Some(text)) = (line.inputs.first(), texts.typed(&line.name))
@@ -800,11 +801,8 @@ fn slip(name: &str, text: &str, kind: ErrorKind, takes: &str) -> Refusal {
 /// The lines' trees as one query, bound: none, the empty query; one,
 /// itself; more, an and of them in order. A whole the search does not
 /// bind (the depth bound) is the query box's refusal.
-fn joined(mut trees: Vec<Node>) -> Result<Meant, Refusal> {
-    let root = match trees.len() {
-        1 => trees.remove(0),
-        _ => Node::All(trees),
-    };
+fn joined(trees: Vec<Node>) -> Result<Meant, Refusal> {
+    let root = grouped(trees, Node::All);
     match acquisition_search::bind(&root) {
         Ok(_) => Ok(Meant {
             text: acquisition_search::print(&root),

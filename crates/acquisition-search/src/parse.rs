@@ -1700,18 +1700,14 @@ fn combine<T: Clone>(
     all: fn(Vec<T>) -> T,
     any: fn(Vec<T>) -> T,
 ) -> Result<Option<T>, (T, T)> {
-    let group = |mut run: Vec<T>, make: fn(Vec<T>) -> T| match run.len() {
-        1 => run.remove(0),
-        _ => make(run),
-    };
     if terms.is_empty() {
         return Ok(None);
     }
     if conns.iter().all(|c| *c == Conn::And) {
-        return Ok(Some(group(terms, all)));
+        return Ok(Some(tree::grouped(terms, all)));
     }
     if conns.iter().all(|c| *c == Conn::Or) {
-        return Ok(Some(group(terms, any)));
+        return Ok(Some(tree::grouped(terms, any)));
     }
     let split = |at: Conn, inner: fn(Vec<T>) -> T, outer: fn(Vec<T>) -> T| {
         let mut runs: Vec<Vec<T>> = vec![Vec::new()];
@@ -1723,10 +1719,8 @@ fn combine<T: Clone>(
                 run.push(term.clone());
             }
         }
-        group(
-            runs.into_iter().map(|run| group(run, inner)).collect(),
-            outer,
-        )
+        let runs = runs.into_iter().map(|run| tree::grouped(run, inner));
+        tree::grouped(runs.collect(), outer)
     };
     Err((split(Conn::Or, all, any), split(Conn::And, any, all)))
 }

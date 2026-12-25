@@ -904,17 +904,10 @@ pub(crate) fn row(
         op: Op::Eq,
         value: Value::Text(text.to_string()),
     };
-    let all = |mut members: Vec<Member>| {
-        if members.len() == 1 {
-            members.remove(0)
-        } else {
-            Member::All(members)
-        }
-    };
     let mut members = vec![test("template", template)];
     members.extend(source.map(|source| test("source", source)));
     members.extend(flag.map(|flag| Member::Is(flag.to_string())));
-    let written = all(members.clone());
+    let written = tree::grouped(members.clone(), Member::All);
     let node = Node::Members {
         of: Collection::Lines,
         where_: Box::new(written),
@@ -926,7 +919,7 @@ pub(crate) fn row(
             .iter()
             .map(|source| Member::Not(Box::new(test("source", source)))),
     );
-    let group = Group::bind(&all(members))?;
+    let group = Group::bind(&tree::grouped(members, Member::All))?;
     Ok((node, group))
 }
 

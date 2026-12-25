@@ -262,6 +262,14 @@ pub fn sum_of(mut terms: Vec<Weighed>) -> ValueRef {
     ValueRef::WeighedSum(terms)
 }
 
+/// Nodes as one: one alone is itself, any other number `group` of them.
+pub fn grouped<T>(mut of: Vec<T>, group: fn(Vec<T>) -> T) -> T {
+    match of.len() {
+        1 => of.remove(0),
+        _ => group(of),
+    }
+}
+
 // ---- names ---------------------------------------------------------------
 
 /// Words the grammar keeps: a name is never one of them.

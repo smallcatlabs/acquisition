@@ -376,7 +376,7 @@ use crate::group;
 use crate::readings::{self, Readings};
 use crate::trade::translate::{Clause, Fidelity, Reading, Status, Translation};
 use crate::trade::{self, Decoded, Source};
-use crate::tree::{Collection, Node, Op, Probe, Value, ValueRef};
+use crate::tree::{Collection, Node, Op, Probe, Value, ValueRef, grouped};
 use crate::{json, parse, print};
 
 /// The register's wording for a line the search cannot name (C102, S107).
@@ -3943,10 +3943,6 @@ fn conjunct_at<'a>(root: &'a Node, path: &str) -> Option<&'a Node> {
 /// The query with the conjunct at a path replaced by the nodes given,
 /// each a conjunct in its place (invariant 7: the grouping alone moves).
 fn replaced(root: &Node, path: &str, with: Vec<Node>) -> Node {
-    let one = |mut with: Vec<Node>| match with.len() {
-        1 => with.remove(0),
-        _ => Node::All(with),
-    };
     match root {
         Node::All(children) if !path.is_empty() => {
             let at = path.parse::<usize>().unwrap_or(usize::MAX);
@@ -3961,7 +3957,7 @@ fn replaced(root: &Node, path: &str, with: Vec<Node>) -> Node {
                     .collect(),
             )
         }
-        _ => one(with),
+        _ => grouped(with, Node::All),
     }
 }
 
@@ -3975,21 +3971,17 @@ fn parted(conjunct: &Node, reading: &Node) -> (Option<Vec<Node>>, Option<Vec<Nod
         Node::Not(inner) => (**inner).clone(),
         other => Node::Not(Box::new(other.clone())),
     };
-    let rest = |members: &[Node], or: bool| {
-        let mut rest: Vec<Node> = members.iter().filter(|m| *m != conjunct).cloned().collect();
-        match (rest.len(), or) {
-            (1, _) => rest.remove(0),
-            (_, true) => Node::Any(rest),
-            (_, false) => Node::All(rest),
-        }
+    let rest = |members: &[Node], group: fn(Vec<Node>) -> Node| {
+        let rest = members.iter().filter(|m| *m != conjunct).cloned();
+        grouped(rest.collect(), group)
     };
     match reading {
         Node::Any(members) if members.contains(conjunct) => {
-            (Some(vec![rest(members, true), not(conjunct)]), None)
+            (Some(vec![rest(members, Node::Any), not(conjunct)]), None)
         }
         Node::All(members) if members.contains(conjunct) => (
             None,
-            Some(vec![conjunct.clone(), not(&rest(members, false))]),
+            Some(vec![conjunct.clone(), not(&rest(members, Node::All))]),
         ),
         _ => (
             Some(vec![reading.clone(), not(conjunct)]),
@@ -4183,11 +4175,7 @@ impl Router<'_> {
             root => vec![root.clone()],
         };
         all.extend(terms);
-        let node = if all.len() == 1 {
-            all.remove(0)
-        } else {
-            Node::All(all)
-        };
+        let node = grouped(all, Node::All);
         Count {
             count: n,
             route: (n > 0).then(|| self.route(&node, realm)),
@@ -4328,7 +4316,7 @@ fn routes(term: &Term) -> Routes {
 /// number of it, as a computed value's own route asks — or of each term of
 /// a sum inside it, any of them; none where a term is a line's sum.
 fn had(terms: &[crate::tree::Weighed]) -> Option<Node> {
-    let mut each = terms
+    let each = terms
         .iter()
         .map(|term| match &term.value {
             ValueRef::Field(name) => Some(Node::Has(name.clone())),
@@ -4337,10 +4325,7 @@ fn had(terms: &[crate::tree::Weighed]) -> Option<Node> {
             ValueRef::Sum { .. } | ValueRef::Projection { .. } => None,
         })
         .collect::<Option<Vec<Node>>>()?;
-    Some(match each.len() {
-        1 => each.remove(0),
-        _ => Node::Any(each),
-    })
+    Some(grouped(each, Node::Any))
 }
 
 // ---- what a selector resolved to ------------------------------------------------------------
