@@ -333,7 +333,7 @@ pub fn translated(line: &Line) -> bool {
 /// [`value_of`]: crate::trade::vocabulary::value_of
 fn trade_value(line: &Line) -> Option<crate::tree::ValueRef> {
     let stat = site_stats(line).into_iter().next()?;
-    let one = crate::trade::vocabulary::compared_of(crate::trade::vocabulary::Valued::Stat(&stat))?;
+    let one = crate::trade::vocabulary::compared_of(&stat)?;
     slots_summed(&one.value)?;
     Some(one.value)
 }

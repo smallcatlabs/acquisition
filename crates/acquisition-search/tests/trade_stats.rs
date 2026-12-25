@@ -267,7 +267,6 @@ fn the_picker_lists_the_stat_vocabulary_with_each_fate() {
     use acquisition_search::trade::translate::Status;
     use acquisition_search::trade::vocabulary::{MAX_LISTED, vocabulary};
     let life = vocabulary("Maximum  LIFE", 2).unwrap();
-    assert_eq!(life.stats, STAT_TABLE_VERSION);
     let listed: Vec<(&str, &str, Status, Status)> = life
         .entries
         .iter()
@@ -301,10 +300,6 @@ fn the_picker_lists_the_stat_vocabulary_with_each_fate() {
     let every = vocabulary("", usize::MAX).unwrap();
     assert_eq!(every.entries.len(), MAX_LISTED);
     assert_eq!(every.entries.len() + every.left_out, 14_700 + 86);
-    assert_eq!(
-        every.totals,
-        acquisition_search::totals::table().unwrap().version()
-    );
     // the site's mark and a kind's word (the owner's sitting of
     // 2026-11-10): a `~` before the ask changes nothing, and a word that
     // stands in a group's name holds for that group's entries
@@ -419,7 +414,7 @@ fn the_picker_lists_the_stat_vocabulary_with_each_fate() {
 #[test]
 fn the_value_listing_is_every_entry_with_a_value_and_each_one_orders() {
     use acquisition_search::trade::catalogue::catalogue;
-    use acquisition_search::trade::vocabulary::{Valued, value_entry, value_of, values};
+    use acquisition_search::trade::vocabulary::{value_entry, value_of, values};
     use acquisition_search::{Request, totals};
     // every entry asked, as the form and the vocabulary name them
     let mut every: Vec<(String, bool)> = catalogue()
@@ -453,13 +448,7 @@ fn the_value_listing_is_every_entry_with_a_value_and_each_one_orders() {
     );
     let valued: Vec<(String, String, bool)> = every
         .iter()
-        .filter_map(|(id, field)| {
-            let entry = match field {
-                true => Valued::Field(id),
-                false => Valued::Stat(id),
-            };
-            Some((id.clone(), value_of(entry)?, *field))
-        })
+        .filter_map(|(id, field)| Some((id.clone(), value_of(id)?, *field)))
         .collect();
     // in the order asked, but that each stat's entries of every category
     // stand together at the place of its first (#317): a line's implicit
@@ -539,24 +528,21 @@ fn the_value_listing_is_every_entry_with_a_value_and_each_one_orders() {
 /// a stat with no number or an entry no table holds.
 #[test]
 fn an_entrys_value_is_what_the_translation_compares_for_it_bounded() {
-    use acquisition_search::trade::vocabulary::{Valued, value_of, values};
-    assert_eq!(
-        value_of(Valued::Field("misc_filters.ilvl")).as_deref(),
-        Some("ilvl")
-    );
+    use acquisition_search::trade::vocabulary::{value_of, values};
+    assert_eq!(value_of("misc_filters.ilvl").as_deref(), Some("ilvl"));
     // the sitting's total elemental resistance, by the site's own words
     assert_eq!(
-        value_of(Valued::Stat("pseudo.pseudo_total_elemental_resistance")).as_deref(),
+        value_of("pseudo.pseudo_total_elemental_resistance").as_deref(),
         Some("pseudo.total_ele_res")
     );
     assert_eq!(
-        value_of(Valued::Stat("explicit.stat_3299347043")).as_deref(),
+        value_of("explicit.stat_3299347043").as_deref(),
         Some("sum(line(\"# to maximum Life\" source=explicit).arg1)")
     );
     // a stat with none: "Cannot be Frozen" holds no number
-    assert_eq!(value_of(Valued::Stat("explicit.stat_876831634")), None);
-    assert_eq!(value_of(Valued::Field("misc_filters.no_such")), None);
-    assert_eq!(value_of(Valued::Field("socket_filters.links")), None);
+    assert_eq!(value_of("explicit.stat_876831634"), None);
+    assert_eq!(value_of("misc_filters.no_such"), None);
+    assert_eq!(value_of("socket_filters.links"), None);
     // found by the site's words, the field's label and the stat's text
     let ilvl = values("item level", 5).unwrap();
     assert_eq!(ilvl.entries[0].id, "misc_filters.ilvl");

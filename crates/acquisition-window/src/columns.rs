@@ -64,7 +64,7 @@ use acquisition_search::answer::{
 };
 use acquisition_search::corpus::{Corpus, REALMS, Realm};
 use acquisition_search::price::Priced;
-use acquisition_search::trade::vocabulary::{ValueEntry, Valued, value_entry, value_in, value_of};
+use acquisition_search::trade::vocabulary::{ValueEntry, value_entry, value_in, value_of};
 use acquisition_search::words::Line;
 
 use crate::document::{ColumnHead, Ordered};
@@ -343,8 +343,8 @@ fn label(realm: &str, value: &str) -> Option<String> {
 /// compares it, the value that filter compares there; any other, itself.
 pub(crate) fn read_in(realm: &str, held: &str) -> String {
     let lines = form::groups().iter().flat_map(|group| &group.lines);
-    let mut filters = lines.map(|line| Valued::Field(&line.name));
-    let filter = filters.find(|filter| value_of(*filter).as_deref() == Some(held));
+    let mut filters = lines.map(|line| line.name.as_str());
+    let filter = filters.find(|filter| value_of(filter).as_deref() == Some(held));
     let read = filter.and_then(|filter| value_in(filter, &Realm::One(realm.to_string())));
     read.unwrap_or_else(|| held.to_string())
 }
@@ -362,7 +362,7 @@ fn stat_lines(search: &Search) -> Vec<(String, String)> {
         .collect();
     ids.iter()
         .zip(stats::offered(&ids))
-        .filter_map(|(id, entry)| Some((value_of(Valued::Stat(id))?, stats::label(&entry?))))
+        .filter_map(|(id, entry)| Some((value_of(id)?, stats::label(&entry?))))
         .collect()
 }
 
@@ -383,7 +383,7 @@ fn labels(realm: &str) -> HashMap<String, String> {
             if !matches!(line.asks, Asks::Site { .. }) || line.inputs.is_empty() {
                 continue;
             }
-            if let Some(value) = value_in(Valued::Field(&line.name), &realm) {
+            if let Some(value) = value_in(&line.name, &realm) {
                 labels.entry(value).or_insert_with(|| line.label.clone());
             }
         }
@@ -477,10 +477,8 @@ mod tests {
 
     #[test]
     fn a_value_a_site_line_compares_is_headed_by_its_label_and_any_other_by_its_text() {
-        let ilvl = acquisition_search::trade::vocabulary::value_of(
-            acquisition_search::trade::vocabulary::Valued::Field("misc_filters.ilvl"),
-        )
-        .expect("the item level filter compares a value");
+        let ilvl = acquisition_search::trade::vocabulary::value_of("misc_filters.ilvl")
+            .expect("the item level filter compares a value");
         assert!(
             label("pc", &ilvl).is_some_and(|l| l != ilvl),
             "headed by the line's label"
