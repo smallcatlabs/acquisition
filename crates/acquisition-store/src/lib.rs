@@ -284,46 +284,30 @@ const LIVE_INDEX: &str = "CREATE INDEX IF NOT EXISTS items_live
 CREATE INDEX IF NOT EXISTS items_live_at
     ON items (location_kind, location_id, realm, id) WHERE removed_at IS NULL;";
 
-/// A facts file written by a newer build than this one. Guessing at an
-/// unknown schema is how a file gets silently misread — refuse instead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SchemaTooNew {
-    pub found: i64,
-    pub supported: i64,
-}
-
-impl std::fmt::Display for SchemaTooNew {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "facts file uses schema v{}, newer than this build's v{}",
-            self.found, self.supported
-        )
-    }
-}
-
-impl std::error::Error for SchemaTooNew {}
-
-/// A facts file older than the released format (below
-/// `FACT_SCHEMA_FLOOR`), or one stamped 0 that holds tables: refused
-/// as found, never migrated. It names the file, since its remedy is to
-/// move it aside, by either door.
+/// C47: the writing door's refusal of the facts file at `path`, left as
+/// found and never migrated: a newer build's, or one older than the
+/// released format (or with content and no stamp), whose remedy is to move
+/// it aside.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SchemaTooOld {
-    pub found: i64,
+pub struct RefusedFactsFile {
+    pub why: Unwritable,
     pub path: PathBuf,
 }
 
-impl std::fmt::Display for SchemaTooOld {
+impl std::fmt::Display for RefusedFactsFile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let path = self.path.display();
-        match self.found {
-            0 => write!(
+        match self.why {
+            Unwritable::Newer { found } => write!(
+                f,
+                "facts file uses schema v{found}, newer than this build's v{FACT_SCHEMA_VERSION}"
+            ),
+            Unwritable::Unstamped => write!(
                 f,
                 "the facts file {path} has content but no schema version: \
                  {FACTS_BELOW_FLOOR_REMEDY}"
             ),
-            found => write!(
+            Unwritable::BelowFloor { found } => write!(
                 f,
                 "the facts file {path} uses schema v{found}, older than the released format \
                  v{FACT_SCHEMA_FLOOR}: {FACTS_BELOW_FLOOR_REMEDY}"
@@ -332,7 +316,7 @@ impl std::fmt::Display for SchemaTooOld {
     }
 }
 
-impl std::error::Error for SchemaTooOld {}
+impl std::error::Error for RefusedFactsFile {}
 
 /// C124 (a read never migrates): a read-only open met a file stamped at
 /// another schema version than this build's — older, newer, or none.
@@ -437,26 +421,14 @@ pub enum Unwritable {
 }
 
 impl Unwritable {
-    /// The writer's refusal of the file at `path`, in its words:
-    /// [`SchemaTooNew`] or [`SchemaTooOld`], which a caller downcasts to.
+    /// The writer's refusal of the file at `path`, in its words
+    /// ([`RefusedFactsFile`]).
     pub fn refusal(self, path: &Path) -> anyhow::Error {
-        match self {
-            Unwritable::Newer { found } => SchemaTooNew {
-                found,
-                supported: FACT_SCHEMA_VERSION,
-            }
-            .into(),
-            Unwritable::Unstamped => SchemaTooOld {
-                found: 0,
-                path: path.to_path_buf(),
-            }
-            .into(),
-            Unwritable::BelowFloor { found } => SchemaTooOld {
-                found,
-                path: path.to_path_buf(),
-            }
-            .into(),
+        RefusedFactsFile {
+            why: self,
+            path: path.to_path_buf(),
         }
+        .into()
     }
 }
 

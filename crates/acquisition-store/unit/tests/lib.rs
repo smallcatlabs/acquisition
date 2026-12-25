@@ -1541,10 +1541,10 @@ fn a_current_file_opens_while_a_writer_holds_the_lock() {
         "a migrating open took no lock"
     );
     assert_eq!(
-        opened.unwrap_err().downcast_ref::<SchemaTooNew>(),
-        Some(&SchemaTooNew {
-            found: 99,
-            supported: FACT_SCHEMA_VERSION
+        opened.unwrap_err().downcast_ref::<RefusedFactsFile>(),
+        Some(&RefusedFactsFile {
+            why: Unwritable::Newer { found: 99 },
+            path: path.clone()
         })
     );
 }
@@ -1769,29 +1769,25 @@ fn a_file_this_build_refuses_is_refused_before_its_journal_mode_is_touched() {
         }
         let before = file_hash(&path);
         let refused = FactsWriter::open(&path).map(drop).unwrap_err();
-        match stamp {
-            99 => assert_eq!(
-                refused.downcast_ref::<SchemaTooNew>(),
-                Some(&SchemaTooNew {
-                    found: 99,
-                    supported: FACT_SCHEMA_VERSION
-                })
-            ),
-            found => {
-                assert_eq!(
-                    refused.downcast_ref::<SchemaTooOld>(),
-                    Some(&SchemaTooOld {
-                        found,
-                        path: path.clone()
-                    })
-                );
-                // the file to delete, named, and the remedy
-                assert!(
-                    refused.to_string().contains(&path.display().to_string())
-                        && refused.to_string().contains(FACTS_BELOW_FLOOR_REMEDY),
-                    "{refused}"
-                );
-            }
+        let why = match stamp {
+            99 => Unwritable::Newer { found: 99 },
+            0 => Unwritable::Unstamped,
+            found => Unwritable::BelowFloor { found },
+        };
+        assert_eq!(
+            refused.downcast_ref::<RefusedFactsFile>(),
+            Some(&RefusedFactsFile {
+                why,
+                path: path.clone()
+            })
+        );
+        if stamp != 99 {
+            // the file to delete, named, and the remedy
+            assert!(
+                refused.to_string().contains(&path.display().to_string())
+                    && refused.to_string().contains(FACTS_BELOW_FLOOR_REMEDY),
+                "{refused}"
+            );
         }
         assert!(refused.to_string().contains(says), "v{stamp}: {refused}");
         assert_eq!(
@@ -2958,9 +2954,9 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
     let before = file_hash(&populated);
     let err = Store::open_read_only(&populated).err().unwrap();
     assert_eq!(
-        err.downcast_ref::<SchemaTooOld>(),
-        Some(&SchemaTooOld {
-            found: 0,
+        err.downcast_ref::<RefusedFactsFile>(),
+        Some(&RefusedFactsFile {
+            why: Unwritable::Unstamped,
             path: populated.clone()
         })
     );
