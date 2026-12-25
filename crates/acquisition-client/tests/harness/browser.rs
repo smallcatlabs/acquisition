@@ -947,6 +947,12 @@ pub fn start_browser(profile: &Path) -> Browser {
     start_browser_at(&exe, profile).unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// How long a started browser has to say where its debugging protocol
+/// listens, which one in order does in under a second: a browser that
+/// hangs as it starts is said by name with what it wrote, well inside the
+/// runner's own limit, which ends a test with none of its words.
+const LISTENS_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// `exe` started headless on `profile`, under the one isolation list,
 /// and its endpoint read from the line it writes to its standard error
 /// when its debugging protocol listens: no wait but the hang ceiling
@@ -989,24 +995,43 @@ pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
         .map_err(|e| format!("starting the browser {}: {e}", exe.display()))?;
     let mut proc = Proc(child, exe.to_path_buf());
     let mut stderr = std::io::BufReader::new(proc.0.stderr.take().expect("piped stderr"));
+    // its lines come through a thread, so the wait for the one that names
+    // the endpoint has an end; past that line the thread drains what the
+    // browser writes, so a full pipe never stalls it
+    let (lines, read) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        while stderr.read_line(&mut line).unwrap_or(0) > 0 {
+            let _ = lines.send(std::mem::take(&mut line));
+        }
+    });
+    let deadline = std::time::Instant::now() + LISTENS_WITHIN;
     let mut said = String::new();
     let endpoint = loop {
-        let mut line = String::new();
-        let read = stderr.read_line(&mut line).unwrap_or(0);
-        if read == 0 {
-            let status = proc.0.wait().map(|s| s.to_string()).unwrap_or_default();
-            return Err(format!(
-                "the browser {} exited before its debugging protocol listened ({status}); it \
-                 wrote:\n{said}",
-                exe.display()
-            ));
-        }
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let line = match read.recv_timeout(left) {
+            Ok(line) => line,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                let status = proc.0.wait().map(|s| s.to_string()).unwrap_or_default();
+                return Err(format!(
+                    "the browser {} exited before its debugging protocol listened ({status}); it \
+                     wrote:\n{said}",
+                    exe.display()
+                ));
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                return Err(format!(
+                    "the browser {} was started and {} s on its debugging protocol does not \
+                     listen; it wrote:\n{said}",
+                    exe.display(),
+                    LISTENS_WITHIN.as_secs()
+                ));
+            }
+        };
         if let Some(url) = line.trim().strip_prefix("DevTools listening on ") {
             break url.to_string();
         }
         said.push_str(&line);
     };
-    // the rest of what it writes is drained, so a full pipe never stalls it
-    std::thread::spawn(move || std::io::copy(&mut stderr, &mut std::io::sink()));
     Ok(Browser { proc, endpoint })
 }
