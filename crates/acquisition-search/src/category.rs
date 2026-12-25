@@ -87,6 +87,7 @@ use crate::class::{self, Captured, Classed};
 use crate::corpus::BodyRef;
 use crate::corpus::REALMS;
 use crate::derive::{Item, Part, Unread};
+use crate::group::Truth;
 use crate::tree::{Node, Op, Probe, Value};
 
 pub const CATEGORY_TABLE_TOML: &str = include_str!("../reference/categories-v1.toml");
@@ -1075,17 +1076,6 @@ pub struct Category {
     listed: Ids,
 }
 
-/// What a set of ids answers of an item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Holds {
-    /// One of them holds.
-    Yes,
-    /// None holds, and one is open.
-    Open,
-    /// None holds and none is open.
-    No,
-}
-
 /// What a category owns beyond its size: its colour's reason.
 impl crate::corpus::form::Owns for Category {
     fn owned(&self) -> usize {
@@ -1111,14 +1101,15 @@ impl Category {
         self.open_by_class.with(self.open_by_colour)
     }
 
-    /// The one question: do these ids hold on the item.
-    pub(crate) fn asked(&self, picked: Ids) -> Holds {
+    /// The one question: does one of these ids hold on the item; undecided
+    /// where none does and one is open.
+    pub(crate) fn asked(&self, picked: Ids) -> Truth {
         if self.yes.meets(picked) {
-            Holds::Yes
+            Truth::True
         } else if self.open().meets(picked) {
-            Holds::Open
+            Truth::Undecided
         } else {
-            Holds::No
+            Truth::False
         }
     }
 

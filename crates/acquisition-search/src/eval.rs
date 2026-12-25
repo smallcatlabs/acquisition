@@ -119,14 +119,13 @@ use acquisition_plan::listing::Visibility;
 use serde::Serialize;
 
 use crate::bind::{Atom, BProbe, Bound, NumTest, SortKey, Term, Thing, WeighedKey};
-use crate::category::Holds;
 use crate::corpus::{ItemRef, LineRef, Where};
 use crate::derive::{NumberAt, Part, Slot, Unread};
 use crate::exact::Exact;
 pub(crate) use crate::group::Truth;
 use crate::group::{Asked, Group, all_of, any_of, negated};
 use crate::price::TabPublic;
-use crate::pseudo::{self, Valued};
+use crate::pseudo;
 use crate::readings::Readings;
 use crate::sockets::{self, Counted};
 use crate::tree::Number;
@@ -899,10 +898,10 @@ pub(crate) fn outcome<'q>(
             // lacked where the item has no category at all
             if *thing == Thing::Category {
                 return match held.category().asked(*ids) {
-                    Holds::Yes => Outcome::Matched,
-                    Holds::Open => Outcome::Undecided,
-                    Holds::No if held.category().bucket() == "none" => Outcome::Lacked,
-                    Holds::No => Outcome::Failed,
+                    Truth::True => Outcome::Matched,
+                    Truth::Undecided => Outcome::Undecided,
+                    Truth::False if held.category().bucket() == "none" => Outcome::Lacked,
+                    Truth::False => Outcome::Failed,
                 };
             }
             // a base under several classes keeps its candidates (`class.rs`),
@@ -1875,11 +1874,7 @@ pub(crate) fn scalar(key: &SortKey, held: ItemRef<'_>, readings: &mut Readings) 
             (subtotal, false) => Scalar::Incomplete(Some(subtotal)),
         },
         SortKey::Pseudo { named, slot, .. } => {
-            match pseudo::value(*named, slot.as_deref(), held, readings) {
-                Valued::Value(n) => Scalar::Value(n),
-                Valued::Incomplete(n) => Scalar::Incomplete(n),
-                Valued::Lacked => Scalar::None,
-            }
+            pseudo::value(*named, slot.as_deref(), held, readings)
         }
         // each term's own scalar, an inner sum's first (`weighed`)
         SortKey::WeighedSum { text, terms } => weighed(text, terms, held, readings).0,

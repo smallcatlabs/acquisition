@@ -188,7 +188,7 @@
 //!   category's own reasons for the id asked (`category::unread`, the one
 //!   maker a category term reads; [`unread_of`]). What a row shows of a
 //!   total is the lines of the rows that count on the item.
-//! - **A value has the sum's three statuses** ([`Valued`]; *A sum's
+//! - **A value has the sum's three statuses** ([`Scalar`]; *A sum's
 //!   status*, above): complete, an incomplete subtotal, or lacked — a
 //!   derived field whose input the item lacks, a total whose lines sum
 //!   to nothing. Unavailable, a total with no definition for the
@@ -304,7 +304,7 @@ use crate::defences::{self, Base, Defence, Does, PercentileGap};
 use crate::derive::{Part, Unread};
 use crate::describe::Named as Entry;
 use crate::error::{ErrorKind, LanguageError};
-use crate::eval::{self, Evidence, Outcome, Truth};
+use crate::eval::{self, Evidence, Outcome, Scalar, Truth};
 use crate::exact::{Exact, Ratio};
 use crate::properties;
 use crate::readings::Readings;
@@ -505,26 +505,16 @@ pub(crate) fn names() -> &'static [&'static str] {
     &NAMES
 }
 
-/// The value of a computed value on one item (the module doc).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Valued {
-    Value(Exact),
-    /// A subtotal, never a total; none readable where the total is
-    /// unavailable or a derived field's input could not be read.
-    Incomplete(Option<Exact>),
-    /// Known absence: a derived field whose input the item lacks, a
-    /// total whose lines sum to nothing — no line a row names, or lines
-    /// that cancel (C94) — a count of no total, a least one of whose
-    /// totals is nothing.
-    Lacked,
-}
-
+/// The value of a computed value on one item (the module doc). None is
+/// known absence: a derived field whose input the item lacks, a total
+/// whose lines sum to nothing — no line a row names, or lines that cancel
+/// (C94) — a count of no total, a least one of whose totals is nothing.
 pub(crate) fn value(
     named: Named,
     slot: Option<&str>,
     held: ItemRef<'_>,
     readings: &mut Readings,
-) -> Valued {
+) -> Scalar {
     read(named, slot, held, readings).0
 }
 
@@ -536,7 +526,7 @@ fn read(
     slot: Option<&str>,
     held: ItemRef<'_>,
     readings: &mut Readings,
-) -> (Valued, Option<(usize, usize)>) {
+) -> (Scalar, Option<(usize, usize)>) {
     match named {
         Named::Total { table, total } => (total_of(table, total, slot, held, readings), None),
         Named::Reading { table, reading } => match reading.kind {
@@ -563,10 +553,10 @@ pub(crate) fn compared(
             Truth::False => Outcome::Failed,
             Truth::Undecided => Outcome::Undecided,
         },
-        (Valued::Value(n), _) if test.holds(n.as_f64()) => Outcome::Matched,
-        (Valued::Value(_), _) => Outcome::Failed,
-        (Valued::Incomplete(_), _) => Outcome::Undecided,
-        (Valued::Lacked, _) => Outcome::Lacked,
+        (Scalar::Value(n), _) if test.holds(n.as_f64()) => Outcome::Matched,
+        (Scalar::Value(_), _) => Outcome::Failed,
+        (Scalar::Incomplete(_), _) => Outcome::Undecided,
+        (Scalar::None, _) => Outcome::Lacked,
     }
 }
 
@@ -576,9 +566,9 @@ pub(crate) fn compared(
 /// one of whose totals is; what is unread leaves it open.
 pub(crate) fn present(named: Named, held: ItemRef<'_>, readings: &mut Readings) -> Outcome {
     match read(named, named.ranged().then_some("avg"), held, readings) {
-        (Valued::Value(_), _) | (_, Some(_)) => Outcome::Matched,
-        (Valued::Incomplete(_), _) => Outcome::Undecided,
-        (Valued::Lacked, _) => Outcome::Lacked,
+        (Scalar::Value(_), _) | (_, Some(_)) => Outcome::Matched,
+        (Scalar::Incomplete(_), _) => Outcome::Undecided,
+        (Scalar::None, _) => Outcome::Lacked,
     }
 }
 
@@ -588,8 +578,8 @@ pub(crate) fn present(named: Named, held: ItemRef<'_>, readings: &mut Readings) 
 pub(crate) fn printed(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> serde_json::Value {
     match read(named, slot, held, &mut Readings::afresh()) {
         (_, Some((low, high))) => serde_json::Value::from(format!("{low}..{high}")),
-        (Valued::Value(n) | Valued::Incomplete(Some(n)), _) => eval::number_json(n.as_f64()),
-        (Valued::Incomplete(None) | Valued::Lacked, _) => serde_json::Value::Null,
+        (Scalar::Value(n) | Scalar::Incomplete(Some(n)), _) => eval::number_json(n.as_f64()),
+        (Scalar::Incomplete(None) | Scalar::None, _) => serde_json::Value::Null,
     }
 }
 
@@ -602,8 +592,8 @@ pub(crate) fn unread_of(named: Named, held: ItemRef<'_>) -> Vec<Cow<'_, Unread>>
         // all the same: a least one of whose totals is nothing
         Named::Reading { table, reading } => {
             match value(named, None, held, &mut Readings::afresh()) {
-                Valued::Incomplete(_) => unread_of_totals(table, table.read_by(reading), held),
-                Valued::Value(_) | Valued::Lacked => Vec::new(),
+                Scalar::Incomplete(_) => unread_of_totals(table, table.read_by(reading), held),
+                Scalar::Value(_) | Scalar::None => Vec::new(),
             }
         }
         Named::Derived(derived) => match read_derived(derived, held) {
@@ -705,11 +695,11 @@ pub(crate) fn pieces(named: Named, held: ItemRef<'_>) -> Vec<eval::Piece<'_>> {
             .read_by(reading)
             .filter_map(
                 |total| match total_of(table, total, None, held, &mut Readings::afresh()) {
-                    Valued::Value(n) => Some(Piece::Other(Evidence::Value {
+                    Scalar::Value(n) => Some(Piece::Other(Evidence::Value {
                         name: format!("pseudo.{}", total.name),
                         value: eval::number_json(n.as_f64()),
                     })),
-                    Valued::Incomplete(_) | Valued::Lacked => None,
+                    Scalar::Incomplete(_) | Scalar::None => None,
                 },
             )
             .collect(),
@@ -761,9 +751,9 @@ fn total_of<'q>(
     slot: Option<&str>,
     held: ItemRef<'_>,
     readings: &mut Readings<'q>,
-) -> Valued {
+) -> Scalar {
     if table.unavailable(held.body().realm()).is_some() {
-        return Valued::Incomplete(None);
+        return Scalar::Incomplete(None);
     }
     // what each row reads of the item's lines, each line's part found
     // once an ask (`readings.rs`), in the worker's buffer; nothing where
@@ -820,11 +810,11 @@ fn total_of<'q>(
     readings.rows_back(read);
     if !complete {
         // what could not be read may be what makes it something
-        Valued::Incomplete(Some(value))
+        Scalar::Incomplete(Some(value))
     } else if low == nothing && high == nothing {
-        Valued::Lacked
+        Scalar::None
     } else {
-        Valued::Value(value)
+        Scalar::Value(value)
     }
 }
 
@@ -936,26 +926,26 @@ fn count_of(
     reading: &'static Reading,
     held: ItemRef<'_>,
     readings: &mut Readings,
-) -> (Valued, Option<(usize, usize)>) {
+) -> (Scalar, Option<(usize, usize)>) {
     let (mut low, mut high) = (0, 0);
     for total in table.read_by(reading) {
         match total_of(table, total, None, held, readings) {
-            Valued::Value(_) => {
+            Scalar::Value(_) => {
                 low += 1;
                 high += 1;
             }
             // what could not be read may be what makes it something
-            Valued::Incomplete(_) => high += 1,
-            Valued::Lacked => {}
+            Scalar::Incomplete(_) => high += 1,
+            Scalar::None => {}
         }
     }
     let shown = Exact::of(low as f64);
     match (low, high) {
-        (_, 0) => (Valued::Lacked, None),
-        (low, high) if low == high => (Valued::Value(shown), None),
+        (_, 0) => (Scalar::None, None),
+        (low, high) if low == high => (Scalar::Value(shown), None),
         // none established: the count may be none
-        (0, _) => (Valued::Incomplete(None), None),
-        (low, high) => (Valued::Incomplete(Some(shown)), Some((low, high))),
+        (0, _) => (Scalar::Incomplete(None), None),
+        (low, high) => (Scalar::Incomplete(Some(shown)), Some((low, high))),
     }
 }
 
@@ -967,19 +957,19 @@ fn least_of(
     reading: &'static Reading,
     held: ItemRef<'_>,
     readings: &mut Readings,
-) -> Valued {
+) -> Scalar {
     let mut least: Option<Exact> = None;
     let mut complete = true;
     for total in table.read_by(reading) {
         match total_of(table, total, None, held, readings) {
-            Valued::Value(n) => least = Some(least.map_or(n, |least| least.min(n))),
-            Valued::Incomplete(_) => complete = false,
-            Valued::Lacked => return Valued::Lacked,
+            Scalar::Value(n) => least = Some(least.map_or(n, |least| least.min(n))),
+            Scalar::Incomplete(_) => complete = false,
+            Scalar::None => return Scalar::None,
         }
     }
     match least {
-        Some(least) if complete => Valued::Value(least),
-        least => Valued::Incomplete(least),
+        Some(least) if complete => Scalar::Value(least),
+        least => Scalar::Incomplete(least),
     }
 }
 
@@ -1031,11 +1021,11 @@ fn read_derived(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<
     }
 }
 
-fn derived_of(derived: Derived, held: ItemRef<'_>) -> Valued {
+fn derived_of(derived: Derived, held: ItemRef<'_>) -> Scalar {
     match read_derived(derived, held) {
-        Ok(read) => Valued::Value(read.value),
-        Err(Inputs::Lacked) => Valued::Lacked,
-        Err(Inputs::Unread(_)) => Valued::Incomplete(None),
+        Ok(read) => Scalar::Value(read.value),
+        Err(Inputs::Lacked) => Scalar::None,
+        Err(Inputs::Unread(_)) => Scalar::Incomplete(None),
     }
 }
 
@@ -1843,15 +1833,16 @@ pub(crate) fn provenance() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Derived, Named, Valued};
+    use super::{Derived, Named};
     use crate::class::Classed;
     use crate::corpus::Lone;
     use crate::derive::{Facts, derive};
+    use crate::eval::Scalar;
     use crate::readings::Readings;
     use crate::totals::TotalsTable;
 
     /// The value, each line read afresh.
-    fn value(named: Named, slot: Option<&str>, held: crate::corpus::ItemRef<'_>) -> Valued {
+    fn value(named: Named, slot: Option<&str>, held: crate::corpus::ItemRef<'_>) -> Scalar {
         super::value(named, slot, held, &mut Readings::afresh())
     }
 
@@ -1895,9 +1886,9 @@ mod tests {
         }
     }
 
-    fn f64_of(valued: Valued) -> Option<f64> {
+    fn f64_of(valued: Scalar) -> Option<f64> {
         match valued {
-            Valued::Value(n) | Valued::Incomplete(Some(n)) => Some(n.as_f64()),
+            Scalar::Value(n) | Scalar::Incomplete(Some(n)) => Some(n.as_f64()),
             _ => None,
         }
     }
@@ -1916,14 +1907,14 @@ mod tests {
         );
         assert_eq!(
             value(named(t, "total_life"), None, plate.item()),
-            Valued::Value(crate::exact::Exact::of(94.5))
+            Scalar::Value(crate::exact::Exact::of(94.5))
         );
         // a total of nothing is lacked, no line a row names or lines that
         // cancel; a realm the table does not cover has no total, never zero
         let bare = held("pc", r#"{"explicitMods": ["+20 to maximum Mana"]}"#);
         assert_eq!(
             value(named(t, "total_life"), None, bare.item()),
-            Valued::Lacked
+            Scalar::None
         );
         let cancels = held(
             "pc",
@@ -1931,12 +1922,12 @@ mod tests {
         );
         assert_eq!(
             value(named(t, "total_life"), None, cancels.item()),
-            Valued::Lacked
+            Scalar::None
         );
         let poe2 = held("poe2", r#"{"explicitMods": ["+90 to maximum Life"]}"#);
         assert_eq!(
             value(named(t, "total_life"), None, poe2.item()),
-            Valued::Incomplete(None)
+            Scalar::Incomplete(None)
         );
         assert_eq!(
             super::unread_of(named(t, "total_life"), poe2.item())[0].problem,
@@ -1949,7 +1940,7 @@ mod tests {
         );
         assert_eq!(
             value(named(t, "total_life"), None, open.item()),
-            Valued::Incomplete(Some(crate::exact::Exact::of(90.0)))
+            Scalar::Incomplete(Some(crate::exact::Exact::of(90.0)))
         );
         assert_eq!(
             super::unread_of(named(t, "total_life"), open.item())[0].problem,
@@ -1975,11 +1966,11 @@ mod tests {
             "pc",
             r#"{"explicitMods": ["+10000000000% to Fire Resistance"]}"#,
         );
-        assert_eq!(value(reading("both"), None, open.item()), Valued::Lacked);
+        assert_eq!(value(reading("both"), None, open.item()), Scalar::None);
         assert!(super::unread_of(reading("both"), open.item()).is_empty());
         assert_eq!(
             value(reading("either"), None, open.item()),
-            Valued::Incomplete(None)
+            Scalar::Incomplete(None)
         );
         let why = super::unread_of(reading("either"), open.item());
         assert_eq!(why.len(), 1);
@@ -1988,14 +1979,14 @@ mod tests {
         let unread = held("pc", r#"{"explicitMods": "no"}"#);
         assert_eq!(
             value(reading("both"), None, unread.item()),
-            Valued::Incomplete(None)
+            Scalar::Incomplete(None)
         );
         assert_eq!(super::unread_of(reading("both"), unread.item()).len(), 1);
         let poe2 = held("poe2", r#"{"explicitMods": ["+9% to Fire Resistance"]}"#);
         for name in ["both", "either"] {
             assert_eq!(
                 value(reading(name), None, poe2.item()),
-                Valued::Incomplete(None)
+                Scalar::Incomplete(None)
             );
             assert_eq!(
                 super::unread_of(reading(name), poe2.item())[0].problem,
@@ -2067,7 +2058,7 @@ mod tests {
         let ring = held("pc", r#"{"explicitMods": ["+90 to maximum Life"]}"#);
         assert_eq!(
             value(Named::Derived(Derived::Dps), None, ring.item()),
-            Valued::Lacked
+            Scalar::None
         );
         let wand = held(
             "pc",
@@ -2077,7 +2068,7 @@ mod tests {
         );
         assert_eq!(
             value(Named::Derived(Derived::Pdps), None, wand.item()),
-            Valued::Lacked
+            Scalar::None
         );
         assert_eq!(
             f64_of(value(Named::Derived(Derived::Dps), None, wand.item())),
@@ -2108,7 +2099,7 @@ mod tests {
             );
             assert_eq!(
                 value(Named::Derived(Derived::Pdps), None, odd.item()),
-                Valued::Incomplete(None)
+                Scalar::Incomplete(None)
             );
             assert_eq!(
                 super::unread_of(Named::Derived(Derived::Pdps), odd.item())[0].problem,
@@ -2131,7 +2122,7 @@ mod tests {
         );
         assert_eq!(
             value(Named::Derived(Derived::Dps), None, quality.item()),
-            Valued::Incomplete(None)
+            Scalar::Incomplete(None)
         );
         let nameless = held(
             "pc",
@@ -2141,7 +2132,7 @@ mod tests {
         );
         assert_eq!(
             value(Named::Derived(Derived::Pdps), None, nameless.item()),
-            Valued::Incomplete(None)
+            Scalar::Incomplete(None)
         );
         let odd = held(
             "pc",
@@ -2151,7 +2142,7 @@ mod tests {
         );
         assert_eq!(
             value(Named::Derived(Derived::Pdps), None, odd.item()),
-            Valued::Incomplete(None)
+            Scalar::Incomplete(None)
         );
         assert_eq!(
             super::unread_of(Named::Derived(Derived::Pdps), odd.item())[0].problem,
@@ -2160,7 +2151,7 @@ mod tests {
         let unread = held("pc", r#"{"properties": 7}"#);
         assert_eq!(
             value(Named::Derived(Derived::Dps), None, unread.item()),
-            Valued::Incomplete(None)
+            Scalar::Incomplete(None)
         );
         assert_eq!(
             super::unread_of(Named::Derived(Derived::Dps), unread.item())[0].problem,

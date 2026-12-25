@@ -128,11 +128,11 @@ use std::sync::{Arc, LazyLock};
 use serde::{Deserialize, Serialize};
 
 use crate::bind::SOURCES;
-use crate::category::{self, Category, Holds, Ids};
+use crate::category::{self, Category, Ids};
 use crate::corpus::REALMS;
 use crate::derive::{Part, Unread};
 use crate::error::LanguageError;
-use crate::group::{self, Group, Truth};
+use crate::group::{self, Group, Truth, negated};
 use crate::tree::{self, Node};
 use crate::{print, template};
 
@@ -295,11 +295,7 @@ impl Row {
     pub(crate) fn counts_on(&self, category: &Category) -> Truth {
         match &self.not_on {
             None => Truth::True,
-            Some(not_on) => match category.asked(not_on.ids) {
-                Holds::Yes => Truth::False,
-                Holds::No => Truth::True,
-                Holds::Open => Truth::Undecided,
-            },
+            Some(not_on) => negated(category.asked(not_on.ids)),
         }
     }
 
