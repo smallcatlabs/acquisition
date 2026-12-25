@@ -1,296 +1,296 @@
-pseudo,pseudo_text,template,weight_tested,agree,disagree,items,caveat
-pseudo.pseudo_adds_chaos_damage,Adds # to # Chaos Damage,Adds # to # Chaos Damage (Local),0,11,0,e021[0];e021[1];e021[2];e021[3];e021[4];e021[5];e021[6];e021[7];e021[8];e021[9];v001[7],
-pseudo.pseudo_adds_chaos_damage_to_attacks,Adds # to # Chaos Damage to Attacks,Adds # to # Chaos Damage,1,11,0,d23[0];d23[1];d23[2];d23[3];d23[4];d23[5];d23[6];d23[7];d23[8];d23[9];v001[7],
-pseudo.pseudo_adds_chaos_damage_to_attacks,Adds # to # Chaos Damage to Attacks,Adds # to # Chaos Damage to Attacks,1,20,0,v002[0];v002[1];v002[2];v002[3];v002[4];v002[5];v002[6];v002[7];v002[8];v002[9];v003[0];v003[1];v003[2];v003[3];v003[4];v003[5];v003[6];v003[7];v003[8];v003[9],
-pseudo.pseudo_adds_chaos_damage_to_attacks,Adds # to # Chaos Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Chaos Damage to Attacks",1,14,0,e022[1];e022[3];e022[8];e022[9];f054[0];f054[1];f054[2];f054[3];f054[4];f054[5];f054[6];f054[7];f054[8];f054[9],
-pseudo.pseudo_adds_chaos_damage_to_attacks,Adds # to # Chaos Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Chaos Damage to Attacks",1,6,0,e022[0];e022[2];e022[4];e022[5];e022[6];e022[7],
-pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,Adds # to # Chaos Damage,1,10,0,d24[0];d24[1];d24[2];d24[3];d24[4];d24[5];d24[6];d24[7];d24[8];d24[9],
-pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,Adds # to # Chaos Damage (Local),0,1,0,v001[7],
-pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,Adds # to # Chaos Damage to Spells,1,20,0,v004[0];v004[1];v004[2];v004[3];v004[4];v004[5];v004[6];v004[7];v004[8];v004[9];v005[0];v005[1];v005[2];v005[3];v005[4];v005[5];v005[6];v005[7];v005[8];v005[9],
-pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Chaos Damage to Spells",1,11,0,e024[6];f068[0];f068[1];f068[2];f068[3];f068[4];f068[5];f068[6];f068[7];f068[8];f068[9],
-pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Chaos Damage to Spells",1,9,0,e024[0];e024[1];e024[2];e024[3];e024[4];e024[5];e024[7];e024[8];e024[9],
-pseudo.pseudo_adds_cold_damage,Adds # to # Cold Damage,Adds # to # Cold Damage,1,20,0,n11[0];n11[1];n11[2];n11[3];n11[4];n11[5];n11[6];n11[7];n11[8];n11[9];n14[0];n14[1];n14[2];n14[3];n14[4];n14[5];n14[6];n14[7];n14[8];n14[9],
-pseudo.pseudo_adds_cold_damage,Adds # to # Cold Damage,Adds # to # Cold Damage (Local),0,47,0,e006[0];e006[1];e006[2];e006[3];e006[4];e006[5];e006[6];e006[7];e006[8];e006[9];i07[0];i07[2];i07[4];i07[9];v006[1];v006[3];v006[6];v007[0];v007[1];v007[2];v007[3];v007[4];v007[5];v007[6];v007[7];v007[8];v007[9];v008[0];v008[1];v008[2];v008[3];v008[4];v008[5];v008[6];v008[7];v008[8];v008[9];v009[0];v009[1];v009[2];v009[3];v009[4];v009[5];v009[6];v009[7];v009[8];v009[9],
-pseudo.pseudo_adds_cold_damage_to_attacks,Adds # to # Cold Damage to Attacks,Adds # to # Cold Damage,1,13,0,d14[0];d14[1];d14[2];d14[3];d14[4];d14[5];d14[6];d14[7];d14[8];d14[9];v006[1];v006[3];v006[6],
-pseudo.pseudo_adds_cold_damage_to_attacks,Adds # to # Cold Damage to Attacks,Adds # to # Cold Damage to Attacks,1,20,0,v010[0];v010[1];v010[2];v010[3];v010[4];v010[5];v010[6];v010[7];v010[8];v010[9];v011[0];v011[1];v011[2];v011[3];v011[4];v011[5];v011[6];v011[7];v011[8];v011[9],
-pseudo.pseudo_adds_cold_damage_to_attacks,Adds # to # Cold Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Attacks",1,11,0,e007[8];f050[0];f050[1];f050[2];f050[3];f050[4];f050[5];f050[6];f050[7];f050[8];f050[9],
-pseudo.pseudo_adds_cold_damage_to_attacks,Adds # to # Cold Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Attacks",1,9,0,e007[0];e007[1];e007[2];e007[3];e007[4];e007[5];e007[6];e007[7];e007[9],
-pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,Adds # to # Cold Damage,1,1,0,d15[4],
-pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,Adds # to # Cold Damage (Local),0,4,0,v006[1];v006[3];v006[6];v012[2],
-pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,Adds # to # Cold Damage to Spells,1,43,0,v012[0];v012[1];v012[2];v012[3];v012[4];v012[5];v012[6];v012[7];v012[8];v012[9];v013[9];v014[0];v014[1];v014[2];v014[3];v014[4];v014[5];v014[6];v014[7];v014[8];v014[9];v015[0];v015[1];v015[2];v015[3];v015[4];v015[5];v015[6];v015[7];v015[8];v015[9];v016[2];v016[8];x10[0];x10[1];x10[2];x10[3];x10[4];x10[5];x10[6];x10[7];x10[8];x10[9],
-pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,Adds # to # Cold Damage to Spells and Attacks,1,21,0,d15[0];d15[1];d15[2];d15[3];d15[5];d15[6];d15[7];d15[8];d15[9];v013[3];v013[8];v016[0];v016[1];v016[2];v016[3];v016[4];v016[5];v016[6];v016[7];v016[8];v016[9],
-pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Spells",1,10,0,f064[0];f064[1];f064[2];f064[3];f064[4];f064[5];f064[6];f064[7];f064[8];f064[9],
-pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Spells",1,10,0,e009[0];e009[1];e009[2];e009[3];e009[4];e009[5];e009[6];e009[7];e009[8];e009[9],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Chaos Damage,1,7,0,d10[2];d10[3];d10[4];d10[5];d10[6];d10[8];d10[9],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Chaos Damage (Local),0,1,0,v001[7],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Cold Damage,1,1,0,d10[0],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Cold Damage (Local),0,11,0,e033[2];e033[8];e033[9];v001[5];v001[9];v006[1];v006[3];v006[6];v029[1];v029[4];v041[1],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Fire Damage,1,2,0,d10[0];d10[1],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Fire Damage (Local),0,10,0,v001[2];v001[9];v006[5];v029[2];v029[6];v040[0];v040[5];v040[7];v041[2];v041[5],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Fire Damage to Spells,0,1,0,e033[8],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Lightning Damage,1,2,0,d10[0];d10[7],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Lightning Damage (Local),0,6,0,e033[7];v001[0];v001[1];v001[9];v006[6];v040[2],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Lightning Damage to Spells,0,2,0,v029[7];v040[3],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Lightning Damage to Spells and Attacks,0,1,0,v029[7],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Physical Damage (Local),0,16,0,e033[0];e033[1];e033[3];e033[4];e033[5];e033[6];e033[9];v001[3];v001[5];v006[2];v006[5];v029[3];v029[4];v040[0];v040[5];v041[7],
-pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Physical Damage to Attacks per # Dexterity,0,1,0,v041[7],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Chaos Damage,1,1,0,v001[7],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Cold Damage,1,11,0,d11[0];d11[3];d11[6];v001[5];v001[9];v006[1];v006[3];v006[6];v029[1];v029[4];v041[1],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Fire Damage,1,10,0,v001[2];v001[9];v006[5];v029[2];v029[6];v040[0];v040[5];v040[7];v041[2];v041[5],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Fire Damage to Attacks,1,1,0,d11[2],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Lightning Damage,1,6,0,d11[1];v001[0];v001[1];v001[9];v006[6];v040[2],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Lightning Damage to Attacks,1,3,0,d11[5];d11[8];d11[9],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Lightning Damage to Spells and Attacks,1,1,0,v029[7],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Physical Damage,1,11,0,d11[3];d11[4];v001[3];v001[5];v006[2];v006[5];v029[3];v029[4];v040[0];v040[5];v041[7],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Physical Damage to Attacks,1,1,0,d11[7],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Physical Damage to Attacks per # Dexterity,0,1,0,v041[7],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Chaos Damage to Attacks",1,5,0,e034[8];f058[0];f058[2];f058[5];f058[7],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Attacks",1,1,0,f058[9],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Attacks",1,4,0,e034[9];f058[1];f058[4];f058[8],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Physical Damage to Attacks",1,2,0,f058[3];f058[6],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Chaos Damage to Attacks",1,1,0,e034[7],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Attacks",1,2,0,e034[3];e034[4],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Attacks",1,2,0,e034[2];e034[5],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Attacks",1,1,0,e034[6],
-pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Physical Damage to Attacks",1,2,0,e034[0];e034[1],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Chaos Damage (Local),0,1,0,v001[7],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Cold Damage (Local),0,10,0,v001[5];v001[9];v006[1];v006[3];v006[6];v023[3];v029[1];v029[4];v041[1];v049[6],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Cold Damage to Spells,1,6,0,d12[0];d12[2];v013[9];v023[5];v036[0];v049[0],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Cold Damage to Spells and Attacks,1,3,0,v013[3];v013[8];v049[3],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Fire Damage (Local),0,14,0,d12[1];d12[3];v001[2];v001[9];v006[5];v023[7];v029[2];v029[6];v036[8];v040[0];v040[5];v040[7];v041[2];v041[5],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Fire Damage to Spells,1,8,0,d12[1];d12[2];d12[3];d12[5];d12[6];v036[5];v049[2];v049[5],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Fire Damage to Spells and Attacks,1,3,0,d12[8];v036[0];v049[4],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Lightning Damage (Local),0,10,0,v001[0];v001[1];v001[9];v006[6];v013[3];v013[5];v013[6];v023[0];v023[3];v040[2],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Lightning Damage to Spells,1,9,0,d12[2];d12[9];v013[2];v013[4];v029[7];v036[1];v036[4];v040[3];v049[1],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Lightning Damage to Spells and Attacks,1,3,0,d12[4];d12[7];v029[7],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Physical Damage (Local),0,10,0,v001[3];v001[5];v006[2];v006[5];v029[3];v029[4];v036[7];v040[0];v040[5];v041[7],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Chaos Damage to Spells",1,1,0,f072[5],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Spells",1,4,0,f072[0];f072[2];f072[4];f072[9],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Spells",1,1,0,f072[8],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Physical Damage to Spells",1,4,0,f072[1];f072[3];f072[6];f072[7],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Spells",1,3,0,e036[7];e036[8];e036[9],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Spells",1,2,0,e036[2];e036[3],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Spells",1,3,0,e036[0];e036[1];e036[4],
-pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Physical Damage to Spells",1,2,0,e036[5];e036[6],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Cold Damage,1,7,0,d07[1];d07[2];d07[3];d07[5];d07[6];d07[7];d07[8],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Cold Damage (Local),0,9,0,e027[3];e027[5];e027[7];e027[9];v006[1];v006[3];v006[6];v029[1];v029[4],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Fire Damage,1,6,0,d07[0];d07[1];d07[4];d07[5];d07[6];d07[8],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Fire Damage (Local),0,3,0,v006[5];v029[2];v029[6],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage,1,7,0,d07[0];d07[3];d07[4];d07[6];d07[7];d07[8];d07[9],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage (Local),0,8,0,e027[0];e027[1];e027[2];e027[4];e027[6];e027[8];e027[9];v006[6],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage to Attacks,0,2,0,d07[3];d07[7],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage to Spells,0,1,0,v029[7],
-pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage to Spells and Attacks,0,1,0,v029[7],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Cold Damage,1,5,0,v006[1];v006[3];v006[6];v029[1];v029[4],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Cold Damage to Attacks,1,2,0,d08[0];d08[1],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Fire Damage,1,5,0,d08[5];d08[8];v006[5];v029[2];v029[6],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Fire Damage to Attacks,1,2,0,d08[4];d08[7],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Lightning Damage,1,3,0,d08[2];d08[3];v006[6],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Lightning Damage to Attacks,1,2,0,d08[6];d08[9],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Lightning Damage to Spells and Attacks,1,1,0,v029[7],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Attacks",1,5,0,f056[2];f056[5];f056[6];f056[8];f056[9],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Attacks",1,4,0,e028[6];f056[0];f056[1];f056[3],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Attacks",1,2,0,f056[4];f056[7],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Attacks",1,3,0,e028[1];e028[2];e028[9],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Attacks",1,4,0,e028[0];e028[3];e028[5];e028[8],
-pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Attacks",1,2,0,e028[4];e028[7],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Cold Damage (Local),0,8,0,d09[6];d09[8];v006[1];v006[3];v006[6];v023[3];v029[1];v029[4],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Cold Damage to Spells,1,6,0,d09[0];d09[4];d09[8];v013[9];v023[5];v036[0],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Cold Damage to Spells and Attacks,1,4,0,d09[3];d09[9];v013[3];v013[8],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Fire Damage (Local),0,6,0,d09[7];v006[5];v023[7];v029[2];v029[6];v036[8],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Fire Damage to Spells,1,4,0,d09[4];d09[5];d09[7];v036[5],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Fire Damage to Spells and Attacks,1,3,0,d09[2];d09[9];v036[0],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Lightning Damage (Local),0,7,0,d09[6];v006[6];v013[3];v013[5];v013[6];v023[0];v023[3],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Lightning Damage to Spells,1,8,0,d09[1];d09[4];d09[6];v013[2];v013[4];v029[7];v036[1];v036[4],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Lightning Damage to Spells and Attacks,1,2,0,d09[9];v029[7],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Spells",1,1,0,f070[9],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Spells",1,6,0,f070[0];f070[1];f070[2];f070[4];f070[5];f070[6],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Spells",1,3,0,f070[3];f070[7];f070[8],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Spells",1,4,0,e030[1];e030[4];e030[5];e030[7],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Spells",1,2,0,e030[3];e030[6],
-pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Spells",1,4,0,e030[0];e030[2];e030[8];e030[9],
-pseudo.pseudo_adds_fire_damage,Adds # to # Fire Damage,Adds # to # Fire Damage,1,10,0,v017[0];v017[1];v017[2];v017[3];v017[4];v017[5];v017[6];v017[7];v017[8];v017[9],
-pseudo.pseudo_adds_fire_damage,Adds # to # Fire Damage,Adds # to # Fire Damage (Local),0,41,0,e001[0];e001[1];e001[2];e001[3];e001[4];e001[5];e001[6];e001[7];e001[8];e001[9];i07[6];v018[0];v018[1];v018[2];v018[3];v018[4];v018[5];v018[6];v018[7];v018[8];v018[9];v019[0];v019[1];v019[2];v019[3];v019[4];v019[5];v019[6];v019[7];v019[8];v019[9];v020[0];v020[1];v020[2];v020[3];v020[4];v020[5];v020[6];v020[7];v020[8];v020[9],
-pseudo.pseudo_adds_fire_damage,Adds # to # Fire Damage,Adds # to # Fire Damage to Spells,0,5,0,i07[6];n05[7];v018[8];v020[4];v020[7],
-pseudo.pseudo_adds_fire_damage_to_attacks,Adds # to # Fire Damage to Attacks,Adds # to # Fire Damage,1,10,0,d05[0];d05[1];d05[2];d05[3];d05[4];d05[5];d05[6];d05[7];d05[8];d05[9],
-pseudo.pseudo_adds_fire_damage_to_attacks,Adds # to # Fire Damage to Attacks,Adds # to # Fire Damage to Attacks,1,10,0,v021[0];v021[1];v021[2];v021[3];v021[4];v021[5];v021[6];v021[7];v021[8];v021[9],
-pseudo.pseudo_adds_fire_damage_to_attacks,Adds # to # Fire Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Attacks",1,12,0,e002[5];e002[7];f052[0];f052[1];f052[2];f052[3];f052[4];f052[5];f052[6];f052[7];f052[8];f052[9],
-pseudo.pseudo_adds_fire_damage_to_attacks,Adds # to # Fire Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Attacks",1,8,0,e002[0];e002[1];e002[2];e002[3];e002[4];e002[6];e002[8];e002[9],
-pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,Adds # to # Fire Damage (Local),0,7,0,v022[6];v023[7];v025[9];v026[1];v026[6];v026[8];v028[1],
-pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,Adds # to # Fire Damage to Spells,1,58,0,v022[0];v022[1];v022[2];v022[3];v022[4];v022[5];v022[6];v022[7];v022[8];v022[9];v024[0];v024[1];v024[2];v024[3];v024[4];v024[5];v024[6];v024[7];v024[8];v024[9];v025[0];v025[1];v025[2];v025[3];v025[4];v025[5];v025[6];v025[7];v025[8];v025[9];v026[0];v026[1];v026[2];v026[3];v026[4];v026[5];v026[6];v026[7];v026[8];v026[9];v027[1];v027[2];v027[7];v028[1];v028[3];v028[5];v028[6];v028[7];x11[0];x11[1];x11[2];x11[3];x11[4];x11[5];x11[6];x11[7];x11[8];x11[9],
-pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,Adds # to # Fire Damage to Spells and Attacks,1,34,0,d06[0];d06[1];d06[2];d06[3];d06[4];d06[5];d06[6];d06[7];d06[8];d06[9];v022[7];v024[8];v024[9];v025[7];v027[0];v027[1];v027[2];v027[3];v027[4];v027[5];v027[6];v027[7];v027[8];v027[9];v028[0];v028[1];v028[2];v028[3];v028[4];v028[5];v028[6];v028[7];v028[8];v028[9],
-pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Spells",1,11,0,e004[8];f066[0];f066[1];f066[2];f066[3];f066[4];f066[5];f066[6];f066[7];f066[8];f066[9],
-pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Spells",1,9,0,e004[0];e004[1];e004[2];e004[3];e004[4];e004[5];e004[6];e004[7];e004[9],
-pseudo.pseudo_adds_lightning_damage,Adds # to # Lightning Damage,Adds # to # Lightning Damage (Local),0,31,0,e011[0];e011[1];e011[2];e011[3];e011[4];e011[5];e011[6];e011[7];e011[8];e011[9];i07[8];v030[0];v030[1];v030[2];v030[3];v030[4];v030[5];v030[6];v030[7];v030[8];v030[9];v031[0];v031[1];v031[2];v031[3];v031[4];v031[5];v031[6];v031[7];v031[8];v031[9],
-pseudo.pseudo_adds_lightning_damage,Adds # to # Lightning Damage,Adds # to # Lightning Damage to Spells,0,1,0,v029[7],
-pseudo.pseudo_adds_lightning_damage,Adds # to # Lightning Damage,Adds # to # Lightning Damage to Spells and Attacks,0,2,0,v029[7];v030[8],
-pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,Adds # to # Lightning Damage,1,8,0,d17[1];d17[2];d17[3];d17[4];d17[5];d17[7];d17[8];d17[9],
-pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,Adds # to # Lightning Damage to Attacks,1,30,0,v032[0];v032[1];v032[2];v032[3];v032[4];v032[5];v032[6];v032[7];v032[8];v032[9];v033[0];v033[1];v033[2];v033[3];v033[4];v033[5];v033[6];v033[7];v033[8];v033[9];v034[0];v034[1];v034[2];v034[3];v034[4];v034[5];v034[6];v034[7];v034[8];v034[9],
-pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,Adds # to # Lightning Damage to Spells and Attacks,1,3,0,d17[0];d17[6];v029[7],
-pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Attacks",1,10,0,f048[0];f048[1];f048[2];f048[3];f048[4];f048[5];f048[6];f048[7];f048[8];f048[9],
-pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Attacks",1,10,0,e012[0];e012[1];e012[2];e012[3];e012[4];e012[5];e012[6];e012[7];e012[8];e012[9],
-pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,Adds # to # Lightning Damage (Local),0,14,0,v037[1];v037[2];v037[6];v038[3];v038[5];v038[6];v038[7];v038[8];v039[0];v039[1];v039[3];v039[7];v039[8];v039[9],
-pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,Adds # to # Lightning Damage to Spells,1,24,0,v029[7];v035[0];v035[1];v035[2];v035[3];v035[4];v035[5];v035[6];v035[7];v035[8];v035[9];v036[1];v036[4];v037[0];v037[1];v037[2];v037[3];v037[4];v037[5];v037[6];v037[7];v037[8];v037[9];v039[5],
-pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,Adds # to # Lightning Damage to Spells and Attacks,1,32,0,d18[0];d18[1];d18[2];d18[3];d18[4];d18[5];d18[6];d18[7];d18[8];d18[9];v029[7];v037[5];v038[0];v038[1];v038[2];v038[3];v038[4];v038[5];v038[6];v038[7];v038[8];v038[9];v039[0];v039[1];v039[2];v039[3];v039[4];v039[5];v039[6];v039[7];v039[8];v039[9],
-pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Spells",1,10,0,f062[0];f062[1];f062[2];f062[3];f062[4];f062[5];f062[6];f062[7];f062[8];f062[9],
-pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Spells",1,10,0,e014[0];e014[1];e014[2];e014[3];e014[4];e014[5];e014[6];e014[7];e014[8];e014[9],
-pseudo.pseudo_adds_physical_damage,Adds # to # Physical Damage,Adds # to # Physical Damage (Local),0,39,0,e016[0];e016[1];e016[2];e016[3];e016[4];e016[5];e016[6];e016[7];e016[8];e016[9];i07[1];i07[3];i07[4];i07[5];i07[7];i07[9];v040[0];v040[5];v041[7];v042[0];v042[1];v042[2];v042[3];v042[4];v042[5];v042[6];v042[7];v042[8];v042[9];v043[0];v043[1];v043[2];v043[3];v043[4];v043[5];v043[6];v043[7];v043[8];v043[9],
-pseudo.pseudo_adds_physical_damage,Adds # to # Physical Damage,Adds # to # Physical Damage to Attacks per # Dexterity,0,1,0,v041[7],
-pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,Adds # to # Physical Damage,1,13,0,d20[0];d20[1];d20[2];d20[3];d20[4];d20[5];d20[6];d20[7];d20[8];d20[9];v040[0];v040[5];v041[7],
-pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,Adds # to # Physical Damage to Attacks,1,30,0,v044[0];v044[1];v044[2];v044[3];v044[4];v044[5];v044[6];v044[7];v044[8];v044[9];v045[0];v045[1];v045[2];v045[3];v045[4];v045[5];v045[6];v045[7];v045[8];v045[9];v046[0];v046[1];v046[2];v046[3];v046[4];v046[5];v046[6];v046[7];v046[8];v046[9],
-pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,Adds # to # Physical Damage to Attacks per # Dexterity,0,1,0,v041[7],
-pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Physical Damage to Attacks",1,11,0,e017[3];e017[7];f046[0];f046[1];f046[2];f046[3];f046[4];f046[5];f046[6];f046[7];f046[8],
-pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Physical Damage to Attacks",1,8,0,e017[0];e017[1];e017[2];e017[4];e017[5];e017[6];e017[8];e017[9],
-pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,Adds # to # Physical Damage,1,10,0,d21[0];d21[1];d21[2];d21[3];d21[4];d21[5];d21[6];d21[7];d21[8];d21[9],
-pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,Adds # to # Physical Damage (Local),0,3,0,v040[0];v040[5];v041[7],
-pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,Adds # to # Physical Damage to Spells,1,20,0,v047[0];v047[1];v047[2];v047[3];v047[4];v047[5];v047[6];v047[7];v047[8];v047[9];v048[0];v048[1];v048[2];v048[3];v048[4];v048[5];v048[6];v048[7];v048[8];v048[9],
-pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Physical Damage to Spells",1,11,0,e019[6];f060[0];f060[1];f060[2];f060[3];f060[4];f060[5];f060[6];f060[7];f060[8];f060[9],
-pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Physical Damage to Spells",1,9,0,e019[0];e019[1];e019[2];e019[3];e019[4];e019[5];e019[7];e019[8];e019[9],
-pseudo.pseudo_critical_strike_chance_for_spells,+#% total Critical Strike Chance for Spells,"While a Pinnacle Atlas Boss is in your Presence, #% increased Spell Critical Strike Chance",1,10,0,f028[0];f028[1];f028[2];f028[3];f028[4];f028[5];f028[6];f028[7];f028[8];f028[9],
-pseudo.pseudo_critical_strike_chance_for_spells,+#% total Critical Strike Chance for Spells,"While a Unique Enemy is in your Presence, #% increased Spell Critical Strike Chance",1,10,0,e062[0];e062[1];e062[2];e062[3];e062[4];e062[5];e062[6];e062[7];e062[8];e062[9],
-pseudo.pseudo_global_critical_strike_chance,+#% Global Critical Strike Chance,#% increased Global Critical Strike Chance,1,10,0,g010[0];g010[1];g010[2];g010[3];g010[4];g010[5];g010[6];g010[7];g010[8];g010[9],
-pseudo.pseudo_global_critical_strike_chance,+#% Global Critical Strike Chance,#% reduced Global Critical Strike Chance,-1,10,0,h052[0];h052[1];h052[2];h052[3];h052[4];h052[5];h052[6];h052[7];h052[8];h052[9],
-pseudo.pseudo_global_critical_strike_multiplier,+#% Global Critical Strike Multiplier,#% to Global Critical Strike Multiplier,1,10,0,g011[0];g011[1];g011[2];g011[3];g011[4];g011[5];g011[6];g011[7];g011[8];g011[9],
-pseudo.pseudo_increased_burning_damage,#% increased Burning Damage,#% increased Elemental Damage,1,5,0,g035[0];g035[1];g035[2];g035[5];g035[9],
-pseudo.pseudo_increased_burning_damage,#% increased Burning Damage,#% increased Fire Damage,1,5,0,g035[3];g035[4];g035[6];g035[7];g035[8],
-pseudo.pseudo_increased_burning_damage,#% increased Burning Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Fire Damage",1,10,0,h033[0];h033[1];h033[2];h033[3];h033[4];h033[5];h033[6];h033[7];h033[8];h033[9],
-pseudo.pseudo_increased_cold_damage,#% increased Cold Damage,#% increased Elemental Damage,1,10,0,g016[0];g016[1];g016[2];g016[3];g016[4];g016[5];g016[6];g016[7];g016[8];g016[9],
-pseudo.pseudo_increased_cold_damage,#% increased Cold Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Cold Damage",1,10,0,h015[0];h015[1];h015[2];h015[3];h015[4];h015[5];h015[6];h015[7];h015[8];h015[9],
-pseudo.pseudo_increased_cold_damage_with_attack_skills,#% increased Cold Damage with Attack Skills,#% increased Cold Damage,1,1,0,g027[9],
-pseudo.pseudo_increased_cold_damage_with_attack_skills,#% increased Cold Damage with Attack Skills,#% increased Elemental Damage,1,5,0,g027[1];g027[3];g027[5];g027[7];g027[8],
-pseudo.pseudo_increased_cold_damage_with_attack_skills,#% increased Cold Damage with Attack Skills,#% increased Elemental Damage with Attack Skills,1,4,0,g027[0];g027[2];g027[4];g027[6],
-pseudo.pseudo_increased_cold_damage_with_attack_skills,#% increased Cold Damage with Attack Skills,"While a Pinnacle Atlas Boss is in your Presence, #% increased Cold Damage",1,10,0,h027[0];h027[1];h027[2];h027[3];h027[4];h027[5];h027[6];h027[7];h027[8];h027[9],
-pseudo.pseudo_increased_cold_spell_damage,#% increased Cold Spell Damage,#% increased Elemental Damage,1,2,0,g023[0];g023[2],
-pseudo.pseudo_increased_cold_spell_damage,#% increased Cold Spell Damage,#% increased Spell Damage,1,9,0,g023[1];g023[2];g023[3];g023[4];g023[5];g023[6];g023[7];g023[8];g023[9],
-pseudo.pseudo_increased_cold_spell_damage,#% increased Cold Spell Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Cold Damage",1,2,0,h021[1];h021[8],
-pseudo.pseudo_increased_cold_spell_damage,#% increased Cold Spell Damage,"While a Unique Enemy is in your Presence, #% increased Spell Damage",1,8,0,h021[0];h021[2];h021[3];h021[4];h021[5];h021[6];h021[7];h021[9],
-pseudo.pseudo_increased_elemental_damage_with_attack_skills,#% increased Elemental Damage with Attack Skills,#% increased Elemental Damage,1,10,0,g031[0];g031[1];g031[2];g031[3];g031[4];g031[5];g031[6];g031[7];g031[8];g031[9],
-pseudo.pseudo_increased_energy_shield,#% total increased maximum Energy Shield,#% increased maximum Energy Shield,1,9,0,g007[0];g007[1];g007[2];g007[3];g007[4];g007[5];g007[6];g007[7];g007[8],
-pseudo.pseudo_increased_energy_shield,#% total increased maximum Energy Shield,#% reduced maximum Energy Shield,-1,1,0,g007[9],
-pseudo.pseudo_increased_energy_shield,#% total increased maximum Energy Shield,"While a Unique Enemy is in your Presence, #% increased maximum Energy Shield",1,10,0,h007[0];h007[1];h007[2];h007[3];h007[4];h007[5];h007[6];h007[7];h007[8];h007[9],
-pseudo.pseudo_increased_fire_damage,#% increased Fire Damage,#% increased Elemental Damage,1,10,0,g018[0];g018[1];g018[2];g018[3];g018[4];g018[5];g018[6];g018[7];g018[8];g018[9],
-pseudo.pseudo_increased_fire_damage,#% increased Fire Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Fire Damage",1,10,0,h017[0];h017[1];h017[2];h017[3];h017[4];h017[5];h017[6];h017[7];h017[8];h017[9],
-pseudo.pseudo_increased_fire_damage_with_attack_skills,#% increased Fire Damage with Attack Skills,#% increased Elemental Damage,1,1,0,g029[6],
-pseudo.pseudo_increased_fire_damage_with_attack_skills,#% increased Fire Damage with Attack Skills,#% increased Elemental Damage with Attack Skills,1,6,0,g029[0];g029[1];g029[2];g029[3];g029[5];g029[9],
-pseudo.pseudo_increased_fire_damage_with_attack_skills,#% increased Fire Damage with Attack Skills,#% increased Fire Damage,1,3,0,g029[4];g029[7];g029[8],
-pseudo.pseudo_increased_fire_damage_with_attack_skills,#% increased Fire Damage with Attack Skills,"While a Pinnacle Atlas Boss is in your Presence, #% increased Fire Damage",1,10,0,h029[0];h029[1];h029[2];h029[3];h029[4];h029[5];h029[6];h029[7];h029[8];h029[9],
-pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,#% increased Elemental Damage,1,2,0,g024[2];g024[7],
-pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,#% increased Fire Damage,1,2,0,g024[5];g024[6],
-pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,#% increased Spell Damage,1,7,0,g024[0];g024[1];g024[3];g024[4];g024[5];g024[8];g024[9],
-pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Fire Damage",1,2,0,h023[2];h023[3],
-pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,"While a Unique Enemy is in your Presence, #% increased Spell Damage",1,8,0,h023[0];h023[1];h023[4];h023[5];h023[6];h023[7];h023[8];h023[9],
-pseudo.pseudo_increased_lightning_damage,#% increased Lightning Damage,#% increased Elemental Damage,1,10,0,g014[0];g014[1];g014[2];g014[3];g014[4];g014[5];g014[6];g014[7];g014[8];g014[9],
-pseudo.pseudo_increased_lightning_damage,#% increased Lightning Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Lightning Damage",1,10,0,h013[0];h013[1];h013[2];h013[3];h013[4];h013[5];h013[6];h013[7];h013[8];h013[9],
-pseudo.pseudo_increased_lightning_damage_with_attack_skills,#% increased Lightning Damage with Attack Skills,#% increased Elemental Damage,1,6,0,g025[3];g025[4];g025[5];g025[6];g025[7];g025[8],
-pseudo.pseudo_increased_lightning_damage_with_attack_skills,#% increased Lightning Damage with Attack Skills,#% increased Elemental Damage with Attack Skills,1,2,0,g025[1];g025[2],
-pseudo.pseudo_increased_lightning_damage_with_attack_skills,#% increased Lightning Damage with Attack Skills,#% increased Lightning Damage,1,2,0,g025[0];g025[9],
-pseudo.pseudo_increased_lightning_damage_with_attack_skills,#% increased Lightning Damage with Attack Skills,"While a Pinnacle Atlas Boss is in your Presence, #% increased Lightning Damage",1,10,0,h025[0];h025[1];h025[2];h025[3];h025[4];h025[5];h025[6];h025[7];h025[8];h025[9],
-pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,#% increased Elemental Damage,1,1,0,g022[5],
-pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,#% increased Lightning Damage,1,3,0,g022[1];g022[2];g022[4],
-pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,#% increased Spell Damage,1,9,0,g022[0];g022[1];g022[2];g022[3];g022[4];g022[6];g022[7];g022[8];g022[9],
-pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Lightning Damage",1,3,0,h019[1];h019[4];h019[8],
-pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,"While a Unique Enemy is in your Presence, #% increased Spell Damage",1,7,0,h019[0];h019[2];h019[3];h019[5];h019[6];h019[7];h019[9],
-pseudo.pseudo_increased_mana_regen,#% increased Mana Regeneration Rate,#% reduced Mana Regeneration Rate,-1,10,0,h050[0];h050[1];h050[2];h050[3];h050[4];h050[5];h050[6];h050[7];h050[8];h050[9],
-pseudo.pseudo_increased_mana_regen,#% increased Mana Regeneration Rate,"While a Unique Enemy is in your Presence, #% increased Mana Regeneration Rate",1,10,0,g043[0];g043[1];g043[2];g043[3];g043[4];g043[5];g043[6];g043[7];g043[8];g043[9],
-pseudo.pseudo_increased_movement_speed,#% increased Movement Speed,#% reduced Movement Speed,-1,10,0,h048[0];h048[1];h048[2];h048[3];h048[4];h048[5];h048[6];h048[7];h048[8];h048[9],
-pseudo.pseudo_increased_movement_speed,#% increased Movement Speed,"While a Pinnacle Atlas Boss is in your Presence, #% increased Movement Speed",1,10,0,g008[0];g008[1];g008[2];g008[3];g008[4];g008[5];g008[6];g008[7];g008[8];g008[9],
-pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,#% increased Physical Damage,1,3,0,f026[0];f026[4];h046[2],
-pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,#% increased Physical Damage taken,0,3,0,h046[2];h047[4];h047[5],
-pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,#% reduced Global Physical Damage,-1,9,0,h046[0];h046[1];h046[3];h046[4];h046[5];h046[6];h046[7];h046[8];h046[9],
-pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Global Physical Damage",1,8,0,f026[1];f026[2];f026[3];f026[5];f026[6];f026[7];f026[8];f026[9],
-pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,"While a Unique Enemy is in your Presence, #% increased Global Physical Damage",1,10,0,e060[0];e060[1];e060[2];e060[3];e060[4];e060[5];e060[6];e060[7];e060[8];e060[9],
-pseudo.pseudo_increased_rarity,#% increased Rarity of Items found,#% increased Rarity of Items found,1,1,0,g034[0],
-pseudo.pseudo_increased_rarity,#% increased Rarity of Items found,#% reduced Rarity of Items found,-1,1,0,g034[0],
-pseudo.pseudo_increased_rarity,#% increased Rarity of Items found,#% to Item Rarity,1,20,0,z02[0];z02[1];z02[2];z02[3];z02[4];z02[5];z02[6];z02[7];z02[8];z02[9];z04[0];z04[1];z04[2];z04[3];z04[4];z04[5];z04[6];z04[7];z04[8];z04[9],
-pseudo.pseudo_increased_spell_damage,#% increased Spell Damage,#% increased Spell Damage,1,10,0,n19[0];n19[1];n19[2];n19[3];n19[4];n19[5];n19[6];n19[7];n19[8];n19[9],
-pseudo.pseudo_increased_spell_damage,#% increased Spell Damage,"While a Unique Enemy is in your Presence, #% increased Spell Damage",1,10,0,g020[0];g020[1];g020[2];g020[3];g020[4];g020[5];g020[6];g020[7];g020[8];g020[9],
-pseudo.pseudo_percent_life_regen,#% of Life Regenerated per Second,Regenerate #% of Life per second,1,10,0,g038[0];g038[1];g038[2];g038[3];g038[4];g038[5];g038[6];g038[7];g038[8];g038[9],
-pseudo.pseudo_total_all_attributes,+# total to all Attributes,# to all Attributes,1,20,0,g004[0];g004[1];g004[2];g004[3];g004[4];g004[5];g004[6];g004[7];g004[8];g004[9];h002[0];h002[1];h002[2];h002[3];h002[4];h002[5];h002[6];h002[7];h002[8];h002[9],
-pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack Speed with Staves,0,1,0,p2[8],
-pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack Speed with Swords,0,1,0,p2[3],
-pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack Speed with Two Handed Melee Weapons,0,1,0,p2[8],
-pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack and Cast Speed,0,10,0,p2[0];p2[1];p2[2];p2[3];p2[4];p2[5];p2[6];p2[7];p2[8];p2[9],
-pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack and Cast Speed while Focused,0,2,0,d03[2];e038[2],
-pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% reduced Attack Speed,-1,10,0,h042[0];h042[1];h042[2];h042[3];h042[4];h042[5];h042[6];h042[7];h042[8];h042[9],
-pseudo.pseudo_total_attack_speed,+#% total Attack Speed,"While a Pinnacle Atlas Boss is in your Presence, #% increased Attack Speed",1,20,0,d03[0];d03[1];d03[2];d03[3];d03[4];d03[5];d03[6];d03[7];d03[8];d03[9];e038[0];e038[1];e038[2];e038[3];e038[4];e038[5];e038[6];e038[7];e038[8];e038[9],
-pseudo.pseudo_total_attack_speed,+#% total Attack Speed,"While a Unique Enemy is in your Presence, #% increased Attack Speed",1,10,0,c6[0];c6[1];c6[2];c6[3];c6[4];c6[5];c6[6];c6[7];c6[8];c6[9],
-pseudo.pseudo_total_cast_speed,+#% total Cast Speed,#% increased Attack and Cast Speed,0,10,0,p2[0];p2[1];p2[2];p2[3];p2[4];p2[5];p2[6];p2[7];p2[8];p2[9],
-pseudo.pseudo_total_cast_speed,+#% total Cast Speed,#% increased Cast Speed with Cold Skills,0,1,0,p2[2],
-pseudo.pseudo_total_cast_speed,+#% total Cast Speed,#% reduced Cast Speed,-1,10,0,h044[0];h044[1];h044[2];h044[3];h044[4];h044[5];h044[6];h044[7];h044[8];h044[9],
-pseudo.pseudo_total_cast_speed,+#% total Cast Speed,"While a Pinnacle Atlas Boss is in your Presence, #% increased Cast Speed",1,11,0,e058[3];f024[0];f024[1];f024[2];f024[3];f024[4];f024[5];f024[6];f024[7];f024[8];f024[9],
-pseudo.pseudo_total_cast_speed,+#% total Cast Speed,"While a Unique Enemy is in your Presence, #% increased Cast Speed",1,9,0,e058[0];e058[1];e058[2];e058[4];e058[5];e058[6];e058[7];e058[8];e058[9],
-pseudo.pseudo_total_chaos_resistance,+#% total to Chaos Resistance,#% to All Resistances,1,1,0,e048[1],
-pseudo.pseudo_total_chaos_resistance,+#% total to Chaos Resistance,#% to Chaos Resistance,1,20,0,h040[0];h040[1];h040[2];h040[3];h040[4];h040[5];h040[6];h040[7];h040[8];h040[9];v083[0];v083[1];v083[2];v083[3];v083[4];v083[5];v083[6];v083[7];v083[8];v083[9],
-pseudo.pseudo_total_chaos_resistance,+#% total to Chaos Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Chaos Resistance",1,11,0,e048[9];f014[0];f014[1];f014[2];f014[3];f014[4];f014[5];f014[6];f014[7];f014[8];f014[9],
-pseudo.pseudo_total_chaos_resistance,+#% total to Chaos Resistance,"While a Unique Enemy is in your Presence, #% to Chaos Resistance",1,8,0,e048[0];e048[2];e048[3];e048[4];e048[5];e048[6];e048[7];e048[8],
-pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to Cold Resistance,1,43,0,c5[0];c5[1];c5[2];c5[3];c5[4];c5[5];c5[6];c5[7];c5[8];c5[9];v083[1];v083[2];v083[3];v083[4];v083[6];v083[8];v083[9];v086[0];v086[1];v086[2];v086[3];v086[4];v086[5];v086[6];v086[7];v086[8];v086[9];zh15[0];zh15[1];zh15[2];zh15[3];zh15[4];zh15[5];zh15[6];zh15[7];zh15[9];zh16[2];zh16[9];zh17[2];zh17[4];zh17[6];zh18[5];zh18[6],
-pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to Cold and Lightning Resistances,1,2,0,zh17[0];zh17[3],
-pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to Fire and Cold Resistances,1,12,0,v083[5];zh16[1];zh17[0];zh17[1];zh17[2];zh17[3];zh17[4];zh17[5];zh17[6];zh17[7];zh17[8];zh17[9],
-pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to all Elemental Resistances,1,19,0,c5[8];v083[0];v083[5];v083[7];zh15[8];zh15[9];zh16[0];zh16[1];zh16[2];zh16[3];zh16[4];zh16[5];zh16[6];zh16[7];zh16[8];zh16[9];zh17[1];zh17[2];zh17[8],
-pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to maximum Cold Resistance,0,2,0,e040[4];f001[2],
-pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Cold Resistance",1,2,0,e040[3];f001[1],
-pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,"While a Unique Enemy is in your Presence, #% to Cold Resistance",1,4,0,e040[1];e040[2];e040[8];e040[9],
-pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",1,14,0,e040[0];e040[4];e040[5];e040[6];e040[7];f001[0];f001[2];f001[3];f001[4];f001[5];f001[6];f001[7];f001[8];f001[9],
-pseudo.pseudo_total_dexterity,+# total to Dexterity,Dexterity from Passives in Radius is Transformed to Strength,0,1,0,v087[8],
-pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,#% to Cold Resistance,1,20,0,f011[0];f011[1];f011[2];f011[3];f011[4];f011[5];f011[6];f011[7];f011[8];f011[9];f012[0];f012[1];f012[2];f012[3];f012[4];f012[5];f012[6];f012[7];f012[8];f012[9],
-pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,#% to Fire Resistance,1,20,0,f011[0];f011[1];f011[2];f011[3];f011[4];f011[5];f011[6];f011[7];f011[8];f011[9];f012[0];f012[1];f012[2];f012[3];f012[4];f012[5];f012[6];f012[7];f012[8];f012[9],
-pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,#% to Lightning Resistance,1,12,0,f011[0];f011[2];f012[0];f012[1];f012[2];f012[3];f012[4];f012[5];f012[6];f012[7];f012[8];f012[9],
-pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,#% to maximum Cold Resistance,0,2,0,e046[3];f010[1],
-pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Cold Resistance",1,2,0,e046[2];f010[0],
-pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,"While a Unique Enemy is in your Presence, #% to Cold Resistance",1,2,0,e046[1];e046[8],
-pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,"While a Unique Enemy is in your Presence, #% to Fire Resistance",1,2,0,e046[0];e046[4],
-pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",3,14,0,e046[3];e046[5];e046[6];e046[7];e046[9];f010[1];f010[2];f010[3];f010[4];f010[5];f010[6];f010[7];f010[8];f010[9],
-pseudo.pseudo_total_energy_shield,+# total maximum Energy Shield,# to maximum Energy Shield,1,10,0,g006[0];g006[1];g006[2];g006[3];g006[4];g006[5];g006[6];g006[7];g006[8];g006[9],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to All Resistances,1,1,0,e042[3],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to Fire Resistance,1,92,0,c5[0];c5[1];c5[2];c5[3];c5[4];c5[5];c5[6];c5[7];c5[8];c5[9];e043[0];f005[0];p2[0];p2[1];p2[2];p2[3];p2[4];p2[5];p2[6];p2[7];p2[8];p2[9];v083[1];v083[2];v083[3];v083[4];v083[6];v083[8];v083[9];v085[0];v085[1];v085[2];v085[3];v085[4];v085[5];v085[6];v085[7];v085[8];v085[9];v086[0];v086[1];v086[2];v086[3];v086[4];v086[5];v086[6];v086[7];v086[8];v086[9];zh15[0];zh15[1];zh15[2];zh15[3];zh15[4];zh15[5];zh15[7];zh15[9];zh16[2];zh17[0];zh17[3];zh17[4];zh17[7];zh18[0];zh18[1];zh18[2];zh18[3];zh18[4];zh18[5];zh18[6];zh18[7];zh18[8];zh18[9];zh19[0];zh19[1];zh19[2];zh19[3];zh19[4];zh19[5];zh19[6];zh19[7];zh19[8];zh19[9];zh20[0];zh20[1];zh20[2];zh20[3];zh20[4];zh20[5];zh20[6];zh20[7];zh20[8];zh20[9],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to Fire and Cold Resistances,1,12,0,v083[5];zh16[1];zh17[0];zh17[1];zh17[2];zh17[3];zh17[4];zh17[5];zh17[6];zh17[7];zh17[8];zh17[9],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to Fire and Lightning Resistances,1,1,0,R1[4],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to all Elemental Resistances,1,30,0,R1[0];R1[1];R1[2];R1[3];R1[4];R1[5];R1[6];R1[7];R1[8];R1[9];c5[8];v083[0];v083[5];v083[7];zh15[8];zh15[9];zh16[0];zh16[1];zh16[2];zh16[3];zh16[4];zh16[5];zh16[6];zh16[7];zh16[8];zh16[9];zh17[1];zh17[2];zh17[8];zh20[8],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Fire Resistance",1,1,0,f004[9],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to all Elemental Resistances",1,3,0,e042[1];e042[2];e042[9],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,"While a Unique Enemy is in your Presence, #% to Fire Resistance",1,2,0,e042[0];e042[6],
-pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",1,13,0,e042[4];e042[5];e042[7];e042[8];f004[0];f004[1];f004[2];f004[3];f004[4];f004[5];f004[6];f004[7];f004[8],
-pseudo.pseudo_total_intelligence,+# total to Intelligence,# to Strength and Intelligence,1,10,0,zf16[0];zf16[1];zf16[2];zf16[3];zf16[4];zf16[5];zf16[6];zf16[7];zf16[8];zf16[9],
-pseudo.pseudo_total_intelligence,+# total to Intelligence,# to Strength and Intelligence [explicit.stat_2543977012],0,10,0,e057[0];e057[1];e057[2];e057[3];e057[4];e057[5];e057[6];e057[7];e057[8];e057[9],
-pseudo.pseudo_total_life,+# total maximum Life,# to Strength,0.5,5,0,c3[2];c3[9];n17[2];n17[4];n17[6],
-pseudo.pseudo_total_life,+# total maximum Life,# to Strength and Dexterity,0.5,2,0,n17[2];p1[0],
-pseudo.pseudo_total_life,+# total maximum Life,# to Strength and Intelligence,0.5,31,0,c3[6];p1[0];p1[1];p1[2];p1[3];p1[4];p1[5];p1[6];p1[7];p1[8];p1[9];zf08[0];zf08[1];zf08[2];zf08[3];zf08[4];zf08[5];zf08[6];zf08[7];zf08[8];zf08[9];zf16[0];zf16[1];zf16[2];zf16[3];zf16[4];zf16[5];zf16[6];zf16[7];zf16[8];zf16[9],
-pseudo.pseudo_total_life,+# total maximum Life,# to Strength and Intelligence [explicit.stat_2543977012],0,15,0,c3[0];c3[1];c3[4];c3[5];c3[7];d02[0];d02[1];d02[2];d02[3];d02[4];d02[5];d02[6];d02[7];d02[8];d02[9],
-pseudo.pseudo_total_life,+# total maximum Life,# to all Attributes,0.5,13,0,c2[0];c2[1];c2[2];c2[3];c2[4];c2[5];c2[6];c2[7];c2[8];c2[9];c3[6];n17[5];p1[7],
-pseudo.pseudo_total_life,+# total maximum Life,# to maximum Life,1,12,0,c3[3];c3[8];c3[9];d01[0];n17[0];n17[1];n17[2];n17[3];n17[7];n17[8];n17[9];p1[3],
-pseudo.pseudo_total_life,+# total maximum Life,#% increased maximum Life,0,9,0,c4[0];c4[1];c4[2];c4[4];c4[6];c4[7];c4[8];c4[9];p1[1],
-pseudo.pseudo_total_life,+# total maximum Life,#% reduced maximum Life,0,2,0,c4[3];c4[5],
-pseudo.pseudo_total_life_regen,# Life Regenerated per Second,Regenerate # Life per second,1,10,0,g037[0];g037[1];g037[2];g037[3];g037[4];g037[5];g037[6];g037[7];g037[8];g037[9],
-pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,#% to All Resistances,1,1,0,e044[4],
-pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,#% to Lightning Resistance,1,7,0,v083[1];v083[2];v083[3];v083[4];v083[6];v083[8];v083[9],
-pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,#% to all Elemental Resistances,1,3,0,v083[0];v083[5];v083[7],
-pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Lightning Resistance",1,1,0,f007[8],
-pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to all Elemental Resistances",1,2,0,e044[0];e044[2],
-pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,"While a Unique Enemy is in your Presence, #% to Lightning Resistance",1,2,0,e044[1];e044[5],
-pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",1,14,0,e044[3];e044[6];e044[7];e044[8];e044[9];f007[0];f007[1];f007[2];f007[3];f007[4];f007[5];f007[6];f007[7];f007[9],
-pseudo.pseudo_total_mana,+# total maximum Mana,# to Intelligence,0.5,3,0,g005[1];g005[2];g005[3],
-pseudo.pseudo_total_mana,+# total maximum Mana,# to Strength and Intelligence,0.5,11,0,g005[7];zf16[0];zf16[1];zf16[2];zf16[3];zf16[4];zf16[5];zf16[6];zf16[7];zf16[8];zf16[9],
-pseudo.pseudo_total_mana,+# total maximum Mana,# to Strength and Intelligence [explicit.stat_2543977012],0,10,0,h004[0];h004[1];h004[2];h004[3];h004[4];h004[5];h004[6];h004[7];h004[8];h004[9],
-pseudo.pseudo_total_mana,+# total maximum Mana,# to all Attributes,0.5,1,0,g005[5],
-pseudo.pseudo_total_mana,+# total maximum Mana,# to maximum Mana,1,5,0,g005[0];g005[4];g005[6];g005[8];g005[9],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to Chaos Resistance,1,11,0,f019[0];f019[1];f019[2];f019[3];f019[4];f019[5];f019[6];f019[7];f019[8];f019[9];n22[2],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to Cold Resistance,1,32,0,f017[0];f017[1];f017[2];f017[3];f017[4];f017[5];f017[6];f017[7];f017[8];f017[9];f018[0];f018[1];f018[2];f018[3];f018[4];f018[5];f018[6];f018[7];f018[8];f018[9];f019[3];n20[1];n21[1];n21[4];n21[7];n21[8];n23[0];n23[1];n23[2];n23[5];n23[8];n23[9],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to Cold and Chaos Resistances,2,1,0,n23[6],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to Cold and Lightning Resistances,2,1,0,n21[6],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to Fire Resistance,1,30,0,f017[0];f017[1];f017[2];f017[3];f017[4];f017[5];f017[6];f017[7];f017[8];f017[9];f018[0];f018[1];f018[2];f018[3];f018[4];f018[5];f018[6];f018[7];f018[8];f018[9];f019[2];f019[5];f019[6];n20[0];n20[1];n21[8];n23[2];n23[4];n23[8];n23[9],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to Fire and Chaos Resistances,2,4,0,n22[0];n22[1];n22[2];n23[3],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to Fire and Cold Resistances,2,1,0,n21[4],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to Lightning Resistance,1,26,0,f017[0];f017[2];f017[7];f017[8];f018[0];f018[1];f018[2];f018[3];f018[4];f018[5];f018[6];f018[7];f018[8];f018[9];f019[4];n20[1];n21[0];n21[1];n21[2];n21[3];n21[6];n21[9];n23[1];n23[2];n23[4];n23[9],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to all Elemental Resistances,3,11,0,f019[0];f019[1];f019[3];f019[7];f019[8];f019[9];n21[4];n21[5];n22[0];n22[1];n23[7],
-pseudo.pseudo_total_resistance,+#% total Resistance,#% to maximum Cold Resistance,0,2,0,e050[5];f016[1],
-pseudo.pseudo_total_resistance,+#% total Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Chaos Resistance",1,2,0,e050[7];f016[5],
-pseudo.pseudo_total_resistance,+#% total Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Cold Resistance",1,2,0,e050[4];f016[0],
-pseudo.pseudo_total_resistance,+#% total Resistance,"While a Unique Enemy is in your Presence, #% to Chaos Resistance",1,4,0,e050[0];e050[2];e050[8];e050[9],
-pseudo.pseudo_total_resistance,+#% total Resistance,"While a Unique Enemy is in your Presence, #% to Cold Resistance",1,1,0,e050[3],
-pseudo.pseudo_total_resistance,+#% total Resistance,"While a Unique Enemy is in your Presence, #% to Fire Resistance",1,2,0,e050[1];e050[6],
-pseudo.pseudo_total_resistance,+#% total Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",3,9,0,e050[5];f016[1];f016[2];f016[3];f016[4];f016[6];f016[7];f016[8];f016[9],
-pseudo.pseudo_total_strength,+# total to Strength,# to Strength,1,10,0,v087[0];v087[1];v087[2];v087[3];v087[4];v087[5];v087[6];v087[7];v087[8];v087[9],
-pseudo.pseudo_total_strength,+# total to Strength,# to Strength and Intelligence,1,10,0,zf16[0];zf16[1];zf16[2];zf16[3];zf16[4];zf16[5];zf16[6];zf16[7];zf16[8];zf16[9],
-pseudo.pseudo_total_strength,+# total to Strength,# to Strength and Intelligence [explicit.stat_2543977012],0,10,0,e053[0];e053[1];e053[2];e053[3];e053[4];e053[5];e053[6];e053[7];e053[8];e053[9],
-pseudo.pseudo_total_strength,+# total to Strength,#% to all Elemental Resistances while you have at least # Strength,0,1,0,v087[7],
-pseudo.pseudo_total_strength,+# total to Strength,Dexterity from Passives in Radius is Transformed to Strength,0,1,0,v087[8],
+pseudo,pseudo_text,template,weight_tested,agree,disagree,items
+pseudo.pseudo_adds_chaos_damage,Adds # to # Chaos Damage,Adds # to # Chaos Damage (Local),0,11,0,e021[0];e021[1];e021[2];e021[3];e021[4];e021[5];e021[6];e021[7];e021[8];e021[9];v001[7]
+pseudo.pseudo_adds_chaos_damage_to_attacks,Adds # to # Chaos Damage to Attacks,Adds # to # Chaos Damage,1,11,0,d23[0];d23[1];d23[2];d23[3];d23[4];d23[5];d23[6];d23[7];d23[8];d23[9];v001[7]
+pseudo.pseudo_adds_chaos_damage_to_attacks,Adds # to # Chaos Damage to Attacks,Adds # to # Chaos Damage to Attacks,1,20,0,v002[0];v002[1];v002[2];v002[3];v002[4];v002[5];v002[6];v002[7];v002[8];v002[9];v003[0];v003[1];v003[2];v003[3];v003[4];v003[5];v003[6];v003[7];v003[8];v003[9]
+pseudo.pseudo_adds_chaos_damage_to_attacks,Adds # to # Chaos Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Chaos Damage to Attacks",1,14,0,e022[1];e022[3];e022[8];e022[9];f054[0];f054[1];f054[2];f054[3];f054[4];f054[5];f054[6];f054[7];f054[8];f054[9]
+pseudo.pseudo_adds_chaos_damage_to_attacks,Adds # to # Chaos Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Chaos Damage to Attacks",1,6,0,e022[0];e022[2];e022[4];e022[5];e022[6];e022[7]
+pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,Adds # to # Chaos Damage,1,10,0,d24[0];d24[1];d24[2];d24[3];d24[4];d24[5];d24[6];d24[7];d24[8];d24[9]
+pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,Adds # to # Chaos Damage (Local),0,1,0,v001[7]
+pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,Adds # to # Chaos Damage to Spells,1,20,0,v004[0];v004[1];v004[2];v004[3];v004[4];v004[5];v004[6];v004[7];v004[8];v004[9];v005[0];v005[1];v005[2];v005[3];v005[4];v005[5];v005[6];v005[7];v005[8];v005[9]
+pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Chaos Damage to Spells",1,11,0,e024[6];f068[0];f068[1];f068[2];f068[3];f068[4];f068[5];f068[6];f068[7];f068[8];f068[9]
+pseudo.pseudo_adds_chaos_damage_to_spells,Adds # to # Chaos Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Chaos Damage to Spells",1,9,0,e024[0];e024[1];e024[2];e024[3];e024[4];e024[5];e024[7];e024[8];e024[9]
+pseudo.pseudo_adds_cold_damage,Adds # to # Cold Damage,Adds # to # Cold Damage,1,20,0,n11[0];n11[1];n11[2];n11[3];n11[4];n11[5];n11[6];n11[7];n11[8];n11[9];n14[0];n14[1];n14[2];n14[3];n14[4];n14[5];n14[6];n14[7];n14[8];n14[9]
+pseudo.pseudo_adds_cold_damage,Adds # to # Cold Damage,Adds # to # Cold Damage (Local),0,47,0,e006[0];e006[1];e006[2];e006[3];e006[4];e006[5];e006[6];e006[7];e006[8];e006[9];i07[0];i07[2];i07[4];i07[9];v006[1];v006[3];v006[6];v007[0];v007[1];v007[2];v007[3];v007[4];v007[5];v007[6];v007[7];v007[8];v007[9];v008[0];v008[1];v008[2];v008[3];v008[4];v008[5];v008[6];v008[7];v008[8];v008[9];v009[0];v009[1];v009[2];v009[3];v009[4];v009[5];v009[6];v009[7];v009[8];v009[9]
+pseudo.pseudo_adds_cold_damage_to_attacks,Adds # to # Cold Damage to Attacks,Adds # to # Cold Damage,1,13,0,d14[0];d14[1];d14[2];d14[3];d14[4];d14[5];d14[6];d14[7];d14[8];d14[9];v006[1];v006[3];v006[6]
+pseudo.pseudo_adds_cold_damage_to_attacks,Adds # to # Cold Damage to Attacks,Adds # to # Cold Damage to Attacks,1,20,0,v010[0];v010[1];v010[2];v010[3];v010[4];v010[5];v010[6];v010[7];v010[8];v010[9];v011[0];v011[1];v011[2];v011[3];v011[4];v011[5];v011[6];v011[7];v011[8];v011[9]
+pseudo.pseudo_adds_cold_damage_to_attacks,Adds # to # Cold Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Attacks",1,11,0,e007[8];f050[0];f050[1];f050[2];f050[3];f050[4];f050[5];f050[6];f050[7];f050[8];f050[9]
+pseudo.pseudo_adds_cold_damage_to_attacks,Adds # to # Cold Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Attacks",1,9,0,e007[0];e007[1];e007[2];e007[3];e007[4];e007[5];e007[6];e007[7];e007[9]
+pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,Adds # to # Cold Damage,1,1,0,d15[4]
+pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,Adds # to # Cold Damage (Local),0,4,0,v006[1];v006[3];v006[6];v012[2]
+pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,Adds # to # Cold Damage to Spells,1,43,0,v012[0];v012[1];v012[2];v012[3];v012[4];v012[5];v012[6];v012[7];v012[8];v012[9];v013[9];v014[0];v014[1];v014[2];v014[3];v014[4];v014[5];v014[6];v014[7];v014[8];v014[9];v015[0];v015[1];v015[2];v015[3];v015[4];v015[5];v015[6];v015[7];v015[8];v015[9];v016[2];v016[8];x10[0];x10[1];x10[2];x10[3];x10[4];x10[5];x10[6];x10[7];x10[8];x10[9]
+pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,Adds # to # Cold Damage to Spells and Attacks,1,21,0,d15[0];d15[1];d15[2];d15[3];d15[5];d15[6];d15[7];d15[8];d15[9];v013[3];v013[8];v016[0];v016[1];v016[2];v016[3];v016[4];v016[5];v016[6];v016[7];v016[8];v016[9]
+pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Spells",1,10,0,f064[0];f064[1];f064[2];f064[3];f064[4];f064[5];f064[6];f064[7];f064[8];f064[9]
+pseudo.pseudo_adds_cold_damage_to_spells,Adds # to # Cold Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Spells",1,10,0,e009[0];e009[1];e009[2];e009[3];e009[4];e009[5];e009[6];e009[7];e009[8];e009[9]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Chaos Damage,1,7,0,d10[2];d10[3];d10[4];d10[5];d10[6];d10[8];d10[9]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Chaos Damage (Local),0,1,0,v001[7]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Cold Damage,1,1,0,d10[0]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Cold Damage (Local),0,11,0,e033[2];e033[8];e033[9];v001[5];v001[9];v006[1];v006[3];v006[6];v029[1];v029[4];v041[1]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Fire Damage,1,2,0,d10[0];d10[1]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Fire Damage (Local),0,10,0,v001[2];v001[9];v006[5];v029[2];v029[6];v040[0];v040[5];v040[7];v041[2];v041[5]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Fire Damage to Spells,0,1,0,e033[8]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Lightning Damage,1,2,0,d10[0];d10[7]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Lightning Damage (Local),0,6,0,e033[7];v001[0];v001[1];v001[9];v006[6];v040[2]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Lightning Damage to Spells,0,2,0,v029[7];v040[3]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Lightning Damage to Spells and Attacks,0,1,0,v029[7]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Physical Damage (Local),0,16,0,e033[0];e033[1];e033[3];e033[4];e033[5];e033[6];e033[9];v001[3];v001[5];v006[2];v006[5];v029[3];v029[4];v040[0];v040[5];v041[7]
+pseudo.pseudo_adds_damage,Adds # to # Damage,Adds # to # Physical Damage to Attacks per # Dexterity,0,1,0,v041[7]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Chaos Damage,1,1,0,v001[7]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Cold Damage,1,11,0,d11[0];d11[3];d11[6];v001[5];v001[9];v006[1];v006[3];v006[6];v029[1];v029[4];v041[1]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Fire Damage,1,10,0,v001[2];v001[9];v006[5];v029[2];v029[6];v040[0];v040[5];v040[7];v041[2];v041[5]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Fire Damage to Attacks,1,1,0,d11[2]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Lightning Damage,1,6,0,d11[1];v001[0];v001[1];v001[9];v006[6];v040[2]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Lightning Damage to Attacks,1,3,0,d11[5];d11[8];d11[9]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Lightning Damage to Spells and Attacks,1,1,0,v029[7]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Physical Damage,1,11,0,d11[3];d11[4];v001[3];v001[5];v006[2];v006[5];v029[3];v029[4];v040[0];v040[5];v041[7]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Physical Damage to Attacks,1,1,0,d11[7]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,Adds # to # Physical Damage to Attacks per # Dexterity,0,1,0,v041[7]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Chaos Damage to Attacks",1,5,0,e034[8];f058[0];f058[2];f058[5];f058[7]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Attacks",1,1,0,f058[9]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Attacks",1,4,0,e034[9];f058[1];f058[4];f058[8]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Physical Damage to Attacks",1,2,0,f058[3];f058[6]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Chaos Damage to Attacks",1,1,0,e034[7]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Attacks",1,2,0,e034[3];e034[4]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Attacks",1,2,0,e034[2];e034[5]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Attacks",1,1,0,e034[6]
+pseudo.pseudo_adds_damage_to_attacks,Adds # to # Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Physical Damage to Attacks",1,2,0,e034[0];e034[1]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Chaos Damage (Local),0,1,0,v001[7]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Cold Damage (Local),0,10,0,v001[5];v001[9];v006[1];v006[3];v006[6];v023[3];v029[1];v029[4];v041[1];v049[6]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Cold Damage to Spells,1,6,0,d12[0];d12[2];v013[9];v023[5];v036[0];v049[0]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Cold Damage to Spells and Attacks,1,3,0,v013[3];v013[8];v049[3]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Fire Damage (Local),0,14,0,d12[1];d12[3];v001[2];v001[9];v006[5];v023[7];v029[2];v029[6];v036[8];v040[0];v040[5];v040[7];v041[2];v041[5]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Fire Damage to Spells,1,8,0,d12[1];d12[2];d12[3];d12[5];d12[6];v036[5];v049[2];v049[5]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Fire Damage to Spells and Attacks,1,3,0,d12[8];v036[0];v049[4]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Lightning Damage (Local),0,10,0,v001[0];v001[1];v001[9];v006[6];v013[3];v013[5];v013[6];v023[0];v023[3];v040[2]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Lightning Damage to Spells,1,9,0,d12[2];d12[9];v013[2];v013[4];v029[7];v036[1];v036[4];v040[3];v049[1]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Lightning Damage to Spells and Attacks,1,3,0,d12[4];d12[7];v029[7]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,Adds # to # Physical Damage (Local),0,10,0,v001[3];v001[5];v006[2];v006[5];v029[3];v029[4];v036[7];v040[0];v040[5];v041[7]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Chaos Damage to Spells",1,1,0,f072[5]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Spells",1,4,0,f072[0];f072[2];f072[4];f072[9]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Spells",1,1,0,f072[8]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Physical Damage to Spells",1,4,0,f072[1];f072[3];f072[6];f072[7]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Spells",1,3,0,e036[7];e036[8];e036[9]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Spells",1,2,0,e036[2];e036[3]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Spells",1,3,0,e036[0];e036[1];e036[4]
+pseudo.pseudo_adds_damage_to_spells,Adds # to # Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Physical Damage to Spells",1,2,0,e036[5];e036[6]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Cold Damage,1,7,0,d07[1];d07[2];d07[3];d07[5];d07[6];d07[7];d07[8]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Cold Damage (Local),0,9,0,e027[3];e027[5];e027[7];e027[9];v006[1];v006[3];v006[6];v029[1];v029[4]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Fire Damage,1,6,0,d07[0];d07[1];d07[4];d07[5];d07[6];d07[8]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Fire Damage (Local),0,3,0,v006[5];v029[2];v029[6]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage,1,7,0,d07[0];d07[3];d07[4];d07[6];d07[7];d07[8];d07[9]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage (Local),0,8,0,e027[0];e027[1];e027[2];e027[4];e027[6];e027[8];e027[9];v006[6]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage to Attacks,0,2,0,d07[3];d07[7]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage to Spells,0,1,0,v029[7]
+pseudo.pseudo_adds_elemental_damage,Adds # to # Elemental Damage,Adds # to # Lightning Damage to Spells and Attacks,0,1,0,v029[7]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Cold Damage,1,5,0,v006[1];v006[3];v006[6];v029[1];v029[4]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Cold Damage to Attacks,1,2,0,d08[0];d08[1]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Fire Damage,1,5,0,d08[5];d08[8];v006[5];v029[2];v029[6]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Fire Damage to Attacks,1,2,0,d08[4];d08[7]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Lightning Damage,1,3,0,d08[2];d08[3];v006[6]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Lightning Damage to Attacks,1,2,0,d08[6];d08[9]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,Adds # to # Lightning Damage to Spells and Attacks,1,1,0,v029[7]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Attacks",1,5,0,f056[2];f056[5];f056[6];f056[8];f056[9]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Attacks",1,4,0,e028[6];f056[0];f056[1];f056[3]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Attacks",1,2,0,f056[4];f056[7]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Attacks",1,3,0,e028[1];e028[2];e028[9]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Attacks",1,4,0,e028[0];e028[3];e028[5];e028[8]
+pseudo.pseudo_adds_elemental_damage_to_attacks,Adds # to # Elemental Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Attacks",1,2,0,e028[4];e028[7]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Cold Damage (Local),0,8,0,d09[6];d09[8];v006[1];v006[3];v006[6];v023[3];v029[1];v029[4]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Cold Damage to Spells,1,6,0,d09[0];d09[4];d09[8];v013[9];v023[5];v036[0]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Cold Damage to Spells and Attacks,1,4,0,d09[3];d09[9];v013[3];v013[8]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Fire Damage (Local),0,6,0,d09[7];v006[5];v023[7];v029[2];v029[6];v036[8]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Fire Damage to Spells,1,4,0,d09[4];d09[5];d09[7];v036[5]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Fire Damage to Spells and Attacks,1,3,0,d09[2];d09[9];v036[0]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Lightning Damage (Local),0,7,0,d09[6];v006[6];v013[3];v013[5];v013[6];v023[0];v023[3]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Lightning Damage to Spells,1,8,0,d09[1];d09[4];d09[6];v013[2];v013[4];v029[7];v036[1];v036[4]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,Adds # to # Lightning Damage to Spells and Attacks,1,2,0,d09[9];v029[7]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Cold Damage to Spells",1,1,0,f070[9]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Spells",1,6,0,f070[0];f070[1];f070[2];f070[4];f070[5];f070[6]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Spells",1,3,0,f070[3];f070[7];f070[8]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Cold Damage to Spells",1,4,0,e030[1];e030[4];e030[5];e030[7]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Spells",1,2,0,e030[3];e030[6]
+pseudo.pseudo_adds_elemental_damage_to_spells,Adds # to # Elemental Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Spells",1,4,0,e030[0];e030[2];e030[8];e030[9]
+pseudo.pseudo_adds_fire_damage,Adds # to # Fire Damage,Adds # to # Fire Damage,1,10,0,v017[0];v017[1];v017[2];v017[3];v017[4];v017[5];v017[6];v017[7];v017[8];v017[9]
+pseudo.pseudo_adds_fire_damage,Adds # to # Fire Damage,Adds # to # Fire Damage (Local),0,41,0,e001[0];e001[1];e001[2];e001[3];e001[4];e001[5];e001[6];e001[7];e001[8];e001[9];i07[6];v018[0];v018[1];v018[2];v018[3];v018[4];v018[5];v018[6];v018[7];v018[8];v018[9];v019[0];v019[1];v019[2];v019[3];v019[4];v019[5];v019[6];v019[7];v019[8];v019[9];v020[0];v020[1];v020[2];v020[3];v020[4];v020[5];v020[6];v020[7];v020[8];v020[9]
+pseudo.pseudo_adds_fire_damage,Adds # to # Fire Damage,Adds # to # Fire Damage to Spells,0,5,0,i07[6];n05[7];v018[8];v020[4];v020[7]
+pseudo.pseudo_adds_fire_damage_to_attacks,Adds # to # Fire Damage to Attacks,Adds # to # Fire Damage,1,10,0,d05[0];d05[1];d05[2];d05[3];d05[4];d05[5];d05[6];d05[7];d05[8];d05[9]
+pseudo.pseudo_adds_fire_damage_to_attacks,Adds # to # Fire Damage to Attacks,Adds # to # Fire Damage to Attacks,1,10,0,v021[0];v021[1];v021[2];v021[3];v021[4];v021[5];v021[6];v021[7];v021[8];v021[9]
+pseudo.pseudo_adds_fire_damage_to_attacks,Adds # to # Fire Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Attacks",1,12,0,e002[5];e002[7];f052[0];f052[1];f052[2];f052[3];f052[4];f052[5];f052[6];f052[7];f052[8];f052[9]
+pseudo.pseudo_adds_fire_damage_to_attacks,Adds # to # Fire Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Attacks",1,8,0,e002[0];e002[1];e002[2];e002[3];e002[4];e002[6];e002[8];e002[9]
+pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,Adds # to # Fire Damage (Local),0,7,0,v022[6];v023[7];v025[9];v026[1];v026[6];v026[8];v028[1]
+pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,Adds # to # Fire Damage to Spells,1,58,0,v022[0];v022[1];v022[2];v022[3];v022[4];v022[5];v022[6];v022[7];v022[8];v022[9];v024[0];v024[1];v024[2];v024[3];v024[4];v024[5];v024[6];v024[7];v024[8];v024[9];v025[0];v025[1];v025[2];v025[3];v025[4];v025[5];v025[6];v025[7];v025[8];v025[9];v026[0];v026[1];v026[2];v026[3];v026[4];v026[5];v026[6];v026[7];v026[8];v026[9];v027[1];v027[2];v027[7];v028[1];v028[3];v028[5];v028[6];v028[7];x11[0];x11[1];x11[2];x11[3];x11[4];x11[5];x11[6];x11[7];x11[8];x11[9]
+pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,Adds # to # Fire Damage to Spells and Attacks,1,34,0,d06[0];d06[1];d06[2];d06[3];d06[4];d06[5];d06[6];d06[7];d06[8];d06[9];v022[7];v024[8];v024[9];v025[7];v027[0];v027[1];v027[2];v027[3];v027[4];v027[5];v027[6];v027[7];v027[8];v027[9];v028[0];v028[1];v028[2];v028[3];v028[4];v028[5];v028[6];v028[7];v028[8];v028[9]
+pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Fire Damage to Spells",1,11,0,e004[8];f066[0];f066[1];f066[2];f066[3];f066[4];f066[5];f066[6];f066[7];f066[8];f066[9]
+pseudo.pseudo_adds_fire_damage_to_spells,Adds # to # Fire Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Fire Damage to Spells",1,9,0,e004[0];e004[1];e004[2];e004[3];e004[4];e004[5];e004[6];e004[7];e004[9]
+pseudo.pseudo_adds_lightning_damage,Adds # to # Lightning Damage,Adds # to # Lightning Damage (Local),0,31,0,e011[0];e011[1];e011[2];e011[3];e011[4];e011[5];e011[6];e011[7];e011[8];e011[9];i07[8];v030[0];v030[1];v030[2];v030[3];v030[4];v030[5];v030[6];v030[7];v030[8];v030[9];v031[0];v031[1];v031[2];v031[3];v031[4];v031[5];v031[6];v031[7];v031[8];v031[9]
+pseudo.pseudo_adds_lightning_damage,Adds # to # Lightning Damage,Adds # to # Lightning Damage to Spells,0,1,0,v029[7]
+pseudo.pseudo_adds_lightning_damage,Adds # to # Lightning Damage,Adds # to # Lightning Damage to Spells and Attacks,0,2,0,v029[7];v030[8]
+pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,Adds # to # Lightning Damage,1,8,0,d17[1];d17[2];d17[3];d17[4];d17[5];d17[7];d17[8];d17[9]
+pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,Adds # to # Lightning Damage to Attacks,1,30,0,v032[0];v032[1];v032[2];v032[3];v032[4];v032[5];v032[6];v032[7];v032[8];v032[9];v033[0];v033[1];v033[2];v033[3];v033[4];v033[5];v033[6];v033[7];v033[8];v033[9];v034[0];v034[1];v034[2];v034[3];v034[4];v034[5];v034[6];v034[7];v034[8];v034[9]
+pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,Adds # to # Lightning Damage to Spells and Attacks,1,3,0,d17[0];d17[6];v029[7]
+pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Attacks",1,10,0,f048[0];f048[1];f048[2];f048[3];f048[4];f048[5];f048[6];f048[7];f048[8];f048[9]
+pseudo.pseudo_adds_lightning_damage_to_attacks,Adds # to # Lightning Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Attacks",1,10,0,e012[0];e012[1];e012[2];e012[3];e012[4];e012[5];e012[6];e012[7];e012[8];e012[9]
+pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,Adds # to # Lightning Damage (Local),0,14,0,v037[1];v037[2];v037[6];v038[3];v038[5];v038[6];v038[7];v038[8];v039[0];v039[1];v039[3];v039[7];v039[8];v039[9]
+pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,Adds # to # Lightning Damage to Spells,1,24,0,v029[7];v035[0];v035[1];v035[2];v035[3];v035[4];v035[5];v035[6];v035[7];v035[8];v035[9];v036[1];v036[4];v037[0];v037[1];v037[2];v037[3];v037[4];v037[5];v037[6];v037[7];v037[8];v037[9];v039[5]
+pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,Adds # to # Lightning Damage to Spells and Attacks,1,32,0,d18[0];d18[1];d18[2];d18[3];d18[4];d18[5];d18[6];d18[7];d18[8];d18[9];v029[7];v037[5];v038[0];v038[1];v038[2];v038[3];v038[4];v038[5];v038[6];v038[7];v038[8];v038[9];v039[0];v039[1];v039[2];v039[3];v039[4];v039[5];v039[6];v039[7];v039[8];v039[9]
+pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Lightning Damage to Spells",1,10,0,f062[0];f062[1];f062[2];f062[3];f062[4];f062[5];f062[6];f062[7];f062[8];f062[9]
+pseudo.pseudo_adds_lightning_damage_to_spells,Adds # to # Lightning Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Lightning Damage to Spells",1,10,0,e014[0];e014[1];e014[2];e014[3];e014[4];e014[5];e014[6];e014[7];e014[8];e014[9]
+pseudo.pseudo_adds_physical_damage,Adds # to # Physical Damage,Adds # to # Physical Damage (Local),0,39,0,e016[0];e016[1];e016[2];e016[3];e016[4];e016[5];e016[6];e016[7];e016[8];e016[9];i07[1];i07[3];i07[4];i07[5];i07[7];i07[9];v040[0];v040[5];v041[7];v042[0];v042[1];v042[2];v042[3];v042[4];v042[5];v042[6];v042[7];v042[8];v042[9];v043[0];v043[1];v043[2];v043[3];v043[4];v043[5];v043[6];v043[7];v043[8];v043[9]
+pseudo.pseudo_adds_physical_damage,Adds # to # Physical Damage,Adds # to # Physical Damage to Attacks per # Dexterity,0,1,0,v041[7]
+pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,Adds # to # Physical Damage,1,13,0,d20[0];d20[1];d20[2];d20[3];d20[4];d20[5];d20[6];d20[7];d20[8];d20[9];v040[0];v040[5];v041[7]
+pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,Adds # to # Physical Damage to Attacks,1,30,0,v044[0];v044[1];v044[2];v044[3];v044[4];v044[5];v044[6];v044[7];v044[8];v044[9];v045[0];v045[1];v045[2];v045[3];v045[4];v045[5];v045[6];v045[7];v045[8];v045[9];v046[0];v046[1];v046[2];v046[3];v046[4];v046[5];v046[6];v046[7];v046[8];v046[9]
+pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,Adds # to # Physical Damage to Attacks per # Dexterity,0,1,0,v041[7]
+pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Physical Damage to Attacks",1,11,0,e017[3];e017[7];f046[0];f046[1];f046[2];f046[3];f046[4];f046[5];f046[6];f046[7];f046[8]
+pseudo.pseudo_adds_physical_damage_to_attacks,Adds # to # Physical Damage to Attacks,"While a Unique Enemy is in your Presence, Adds # to # Physical Damage to Attacks",1,8,0,e017[0];e017[1];e017[2];e017[4];e017[5];e017[6];e017[8];e017[9]
+pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,Adds # to # Physical Damage,1,10,0,d21[0];d21[1];d21[2];d21[3];d21[4];d21[5];d21[6];d21[7];d21[8];d21[9]
+pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,Adds # to # Physical Damage (Local),0,3,0,v040[0];v040[5];v041[7]
+pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,Adds # to # Physical Damage to Spells,1,20,0,v047[0];v047[1];v047[2];v047[3];v047[4];v047[5];v047[6];v047[7];v047[8];v047[9];v048[0];v048[1];v048[2];v048[3];v048[4];v048[5];v048[6];v048[7];v048[8];v048[9]
+pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,"While a Pinnacle Atlas Boss is in your Presence, Adds # to # Physical Damage to Spells",1,11,0,e019[6];f060[0];f060[1];f060[2];f060[3];f060[4];f060[5];f060[6];f060[7];f060[8];f060[9]
+pseudo.pseudo_adds_physical_damage_to_spells,Adds # to # Physical Damage to Spells,"While a Unique Enemy is in your Presence, Adds # to # Physical Damage to Spells",1,9,0,e019[0];e019[1];e019[2];e019[3];e019[4];e019[5];e019[7];e019[8];e019[9]
+pseudo.pseudo_critical_strike_chance_for_spells,+#% total Critical Strike Chance for Spells,"While a Pinnacle Atlas Boss is in your Presence, #% increased Spell Critical Strike Chance",1,10,0,f028[0];f028[1];f028[2];f028[3];f028[4];f028[5];f028[6];f028[7];f028[8];f028[9]
+pseudo.pseudo_critical_strike_chance_for_spells,+#% total Critical Strike Chance for Spells,"While a Unique Enemy is in your Presence, #% increased Spell Critical Strike Chance",1,10,0,e062[0];e062[1];e062[2];e062[3];e062[4];e062[5];e062[6];e062[7];e062[8];e062[9]
+pseudo.pseudo_global_critical_strike_chance,+#% Global Critical Strike Chance,#% increased Global Critical Strike Chance,1,10,0,g010[0];g010[1];g010[2];g010[3];g010[4];g010[5];g010[6];g010[7];g010[8];g010[9]
+pseudo.pseudo_global_critical_strike_chance,+#% Global Critical Strike Chance,#% reduced Global Critical Strike Chance,-1,10,0,h052[0];h052[1];h052[2];h052[3];h052[4];h052[5];h052[6];h052[7];h052[8];h052[9]
+pseudo.pseudo_global_critical_strike_multiplier,+#% Global Critical Strike Multiplier,#% to Global Critical Strike Multiplier,1,10,0,g011[0];g011[1];g011[2];g011[3];g011[4];g011[5];g011[6];g011[7];g011[8];g011[9]
+pseudo.pseudo_increased_burning_damage,#% increased Burning Damage,#% increased Elemental Damage,1,5,0,g035[0];g035[1];g035[2];g035[5];g035[9]
+pseudo.pseudo_increased_burning_damage,#% increased Burning Damage,#% increased Fire Damage,1,5,0,g035[3];g035[4];g035[6];g035[7];g035[8]
+pseudo.pseudo_increased_burning_damage,#% increased Burning Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Fire Damage",1,10,0,h033[0];h033[1];h033[2];h033[3];h033[4];h033[5];h033[6];h033[7];h033[8];h033[9]
+pseudo.pseudo_increased_cold_damage,#% increased Cold Damage,#% increased Elemental Damage,1,10,0,g016[0];g016[1];g016[2];g016[3];g016[4];g016[5];g016[6];g016[7];g016[8];g016[9]
+pseudo.pseudo_increased_cold_damage,#% increased Cold Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Cold Damage",1,10,0,h015[0];h015[1];h015[2];h015[3];h015[4];h015[5];h015[6];h015[7];h015[8];h015[9]
+pseudo.pseudo_increased_cold_damage_with_attack_skills,#% increased Cold Damage with Attack Skills,#% increased Cold Damage,1,1,0,g027[9]
+pseudo.pseudo_increased_cold_damage_with_attack_skills,#% increased Cold Damage with Attack Skills,#% increased Elemental Damage,1,5,0,g027[1];g027[3];g027[5];g027[7];g027[8]
+pseudo.pseudo_increased_cold_damage_with_attack_skills,#% increased Cold Damage with Attack Skills,#% increased Elemental Damage with Attack Skills,1,4,0,g027[0];g027[2];g027[4];g027[6]
+pseudo.pseudo_increased_cold_damage_with_attack_skills,#% increased Cold Damage with Attack Skills,"While a Pinnacle Atlas Boss is in your Presence, #% increased Cold Damage",1,10,0,h027[0];h027[1];h027[2];h027[3];h027[4];h027[5];h027[6];h027[7];h027[8];h027[9]
+pseudo.pseudo_increased_cold_spell_damage,#% increased Cold Spell Damage,#% increased Elemental Damage,1,2,0,g023[0];g023[2]
+pseudo.pseudo_increased_cold_spell_damage,#% increased Cold Spell Damage,#% increased Spell Damage,1,9,0,g023[1];g023[2];g023[3];g023[4];g023[5];g023[6];g023[7];g023[8];g023[9]
+pseudo.pseudo_increased_cold_spell_damage,#% increased Cold Spell Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Cold Damage",1,2,0,h021[1];h021[8]
+pseudo.pseudo_increased_cold_spell_damage,#% increased Cold Spell Damage,"While a Unique Enemy is in your Presence, #% increased Spell Damage",1,8,0,h021[0];h021[2];h021[3];h021[4];h021[5];h021[6];h021[7];h021[9]
+pseudo.pseudo_increased_elemental_damage_with_attack_skills,#% increased Elemental Damage with Attack Skills,#% increased Elemental Damage,1,10,0,g031[0];g031[1];g031[2];g031[3];g031[4];g031[5];g031[6];g031[7];g031[8];g031[9]
+pseudo.pseudo_increased_energy_shield,#% total increased maximum Energy Shield,#% increased maximum Energy Shield,1,9,0,g007[0];g007[1];g007[2];g007[3];g007[4];g007[5];g007[6];g007[7];g007[8]
+pseudo.pseudo_increased_energy_shield,#% total increased maximum Energy Shield,#% reduced maximum Energy Shield,-1,1,0,g007[9]
+pseudo.pseudo_increased_energy_shield,#% total increased maximum Energy Shield,"While a Unique Enemy is in your Presence, #% increased maximum Energy Shield",1,10,0,h007[0];h007[1];h007[2];h007[3];h007[4];h007[5];h007[6];h007[7];h007[8];h007[9]
+pseudo.pseudo_increased_fire_damage,#% increased Fire Damage,#% increased Elemental Damage,1,10,0,g018[0];g018[1];g018[2];g018[3];g018[4];g018[5];g018[6];g018[7];g018[8];g018[9]
+pseudo.pseudo_increased_fire_damage,#% increased Fire Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Fire Damage",1,10,0,h017[0];h017[1];h017[2];h017[3];h017[4];h017[5];h017[6];h017[7];h017[8];h017[9]
+pseudo.pseudo_increased_fire_damage_with_attack_skills,#% increased Fire Damage with Attack Skills,#% increased Elemental Damage,1,1,0,g029[6]
+pseudo.pseudo_increased_fire_damage_with_attack_skills,#% increased Fire Damage with Attack Skills,#% increased Elemental Damage with Attack Skills,1,6,0,g029[0];g029[1];g029[2];g029[3];g029[5];g029[9]
+pseudo.pseudo_increased_fire_damage_with_attack_skills,#% increased Fire Damage with Attack Skills,#% increased Fire Damage,1,3,0,g029[4];g029[7];g029[8]
+pseudo.pseudo_increased_fire_damage_with_attack_skills,#% increased Fire Damage with Attack Skills,"While a Pinnacle Atlas Boss is in your Presence, #% increased Fire Damage",1,10,0,h029[0];h029[1];h029[2];h029[3];h029[4];h029[5];h029[6];h029[7];h029[8];h029[9]
+pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,#% increased Elemental Damage,1,2,0,g024[2];g024[7]
+pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,#% increased Fire Damage,1,2,0,g024[5];g024[6]
+pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,#% increased Spell Damage,1,7,0,g024[0];g024[1];g024[3];g024[4];g024[5];g024[8];g024[9]
+pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Fire Damage",1,2,0,h023[2];h023[3]
+pseudo.pseudo_increased_fire_spell_damage,#% increased Fire Spell Damage,"While a Unique Enemy is in your Presence, #% increased Spell Damage",1,8,0,h023[0];h023[1];h023[4];h023[5];h023[6];h023[7];h023[8];h023[9]
+pseudo.pseudo_increased_lightning_damage,#% increased Lightning Damage,#% increased Elemental Damage,1,10,0,g014[0];g014[1];g014[2];g014[3];g014[4];g014[5];g014[6];g014[7];g014[8];g014[9]
+pseudo.pseudo_increased_lightning_damage,#% increased Lightning Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Lightning Damage",1,10,0,h013[0];h013[1];h013[2];h013[3];h013[4];h013[5];h013[6];h013[7];h013[8];h013[9]
+pseudo.pseudo_increased_lightning_damage_with_attack_skills,#% increased Lightning Damage with Attack Skills,#% increased Elemental Damage,1,6,0,g025[3];g025[4];g025[5];g025[6];g025[7];g025[8]
+pseudo.pseudo_increased_lightning_damage_with_attack_skills,#% increased Lightning Damage with Attack Skills,#% increased Elemental Damage with Attack Skills,1,2,0,g025[1];g025[2]
+pseudo.pseudo_increased_lightning_damage_with_attack_skills,#% increased Lightning Damage with Attack Skills,#% increased Lightning Damage,1,2,0,g025[0];g025[9]
+pseudo.pseudo_increased_lightning_damage_with_attack_skills,#% increased Lightning Damage with Attack Skills,"While a Pinnacle Atlas Boss is in your Presence, #% increased Lightning Damage",1,10,0,h025[0];h025[1];h025[2];h025[3];h025[4];h025[5];h025[6];h025[7];h025[8];h025[9]
+pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,#% increased Elemental Damage,1,1,0,g022[5]
+pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,#% increased Lightning Damage,1,3,0,g022[1];g022[2];g022[4]
+pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,#% increased Spell Damage,1,9,0,g022[0];g022[1];g022[2];g022[3];g022[4];g022[6];g022[7];g022[8];g022[9]
+pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Lightning Damage",1,3,0,h019[1];h019[4];h019[8]
+pseudo.pseudo_increased_lightning_spell_damage,#% increased Lightning Spell Damage,"While a Unique Enemy is in your Presence, #% increased Spell Damage",1,7,0,h019[0];h019[2];h019[3];h019[5];h019[6];h019[7];h019[9]
+pseudo.pseudo_increased_mana_regen,#% increased Mana Regeneration Rate,#% reduced Mana Regeneration Rate,-1,10,0,h050[0];h050[1];h050[2];h050[3];h050[4];h050[5];h050[6];h050[7];h050[8];h050[9]
+pseudo.pseudo_increased_mana_regen,#% increased Mana Regeneration Rate,"While a Unique Enemy is in your Presence, #% increased Mana Regeneration Rate",1,10,0,g043[0];g043[1];g043[2];g043[3];g043[4];g043[5];g043[6];g043[7];g043[8];g043[9]
+pseudo.pseudo_increased_movement_speed,#% increased Movement Speed,#% reduced Movement Speed,-1,10,0,h048[0];h048[1];h048[2];h048[3];h048[4];h048[5];h048[6];h048[7];h048[8];h048[9]
+pseudo.pseudo_increased_movement_speed,#% increased Movement Speed,"While a Pinnacle Atlas Boss is in your Presence, #% increased Movement Speed",1,10,0,g008[0];g008[1];g008[2];g008[3];g008[4];g008[5];g008[6];g008[7];g008[8];g008[9]
+pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,#% increased Physical Damage,1,3,0,f026[0];f026[4];h046[2]
+pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,#% increased Physical Damage taken,0,3,0,h046[2];h047[4];h047[5]
+pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,#% reduced Global Physical Damage,-1,9,0,h046[0];h046[1];h046[3];h046[4];h046[5];h046[6];h046[7];h046[8];h046[9]
+pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,"While a Pinnacle Atlas Boss is in your Presence, #% increased Global Physical Damage",1,8,0,f026[1];f026[2];f026[3];f026[5];f026[6];f026[7];f026[8];f026[9]
+pseudo.pseudo_increased_physical_damage,#% total increased Physical Damage,"While a Unique Enemy is in your Presence, #% increased Global Physical Damage",1,10,0,e060[0];e060[1];e060[2];e060[3];e060[4];e060[5];e060[6];e060[7];e060[8];e060[9]
+pseudo.pseudo_increased_rarity,#% increased Rarity of Items found,#% increased Rarity of Items found,1,1,0,g034[0]
+pseudo.pseudo_increased_rarity,#% increased Rarity of Items found,#% reduced Rarity of Items found,-1,1,0,g034[0]
+pseudo.pseudo_increased_rarity,#% increased Rarity of Items found,#% to Item Rarity,1,20,0,z02[0];z02[1];z02[2];z02[3];z02[4];z02[5];z02[6];z02[7];z02[8];z02[9];z04[0];z04[1];z04[2];z04[3];z04[4];z04[5];z04[6];z04[7];z04[8];z04[9]
+pseudo.pseudo_increased_spell_damage,#% increased Spell Damage,#% increased Spell Damage,1,10,0,n19[0];n19[1];n19[2];n19[3];n19[4];n19[5];n19[6];n19[7];n19[8];n19[9]
+pseudo.pseudo_increased_spell_damage,#% increased Spell Damage,"While a Unique Enemy is in your Presence, #% increased Spell Damage",1,10,0,g020[0];g020[1];g020[2];g020[3];g020[4];g020[5];g020[6];g020[7];g020[8];g020[9]
+pseudo.pseudo_percent_life_regen,#% of Life Regenerated per Second,Regenerate #% of Life per second,1,10,0,g038[0];g038[1];g038[2];g038[3];g038[4];g038[5];g038[6];g038[7];g038[8];g038[9]
+pseudo.pseudo_total_all_attributes,+# total to all Attributes,# to all Attributes,1,20,0,g004[0];g004[1];g004[2];g004[3];g004[4];g004[5];g004[6];g004[7];g004[8];g004[9];h002[0];h002[1];h002[2];h002[3];h002[4];h002[5];h002[6];h002[7];h002[8];h002[9]
+pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack Speed with Staves,0,1,0,p2[8]
+pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack Speed with Swords,0,1,0,p2[3]
+pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack Speed with Two Handed Melee Weapons,0,1,0,p2[8]
+pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack and Cast Speed,0,10,0,p2[0];p2[1];p2[2];p2[3];p2[4];p2[5];p2[6];p2[7];p2[8];p2[9]
+pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% increased Attack and Cast Speed while Focused,0,2,0,d03[2];e038[2]
+pseudo.pseudo_total_attack_speed,+#% total Attack Speed,#% reduced Attack Speed,-1,10,0,h042[0];h042[1];h042[2];h042[3];h042[4];h042[5];h042[6];h042[7];h042[8];h042[9]
+pseudo.pseudo_total_attack_speed,+#% total Attack Speed,"While a Pinnacle Atlas Boss is in your Presence, #% increased Attack Speed",1,20,0,d03[0];d03[1];d03[2];d03[3];d03[4];d03[5];d03[6];d03[7];d03[8];d03[9];e038[0];e038[1];e038[2];e038[3];e038[4];e038[5];e038[6];e038[7];e038[8];e038[9]
+pseudo.pseudo_total_attack_speed,+#% total Attack Speed,"While a Unique Enemy is in your Presence, #% increased Attack Speed",1,10,0,c6[0];c6[1];c6[2];c6[3];c6[4];c6[5];c6[6];c6[7];c6[8];c6[9]
+pseudo.pseudo_total_cast_speed,+#% total Cast Speed,#% increased Attack and Cast Speed,0,10,0,p2[0];p2[1];p2[2];p2[3];p2[4];p2[5];p2[6];p2[7];p2[8];p2[9]
+pseudo.pseudo_total_cast_speed,+#% total Cast Speed,#% increased Cast Speed with Cold Skills,0,1,0,p2[2]
+pseudo.pseudo_total_cast_speed,+#% total Cast Speed,#% reduced Cast Speed,-1,10,0,h044[0];h044[1];h044[2];h044[3];h044[4];h044[5];h044[6];h044[7];h044[8];h044[9]
+pseudo.pseudo_total_cast_speed,+#% total Cast Speed,"While a Pinnacle Atlas Boss is in your Presence, #% increased Cast Speed",1,11,0,e058[3];f024[0];f024[1];f024[2];f024[3];f024[4];f024[5];f024[6];f024[7];f024[8];f024[9]
+pseudo.pseudo_total_cast_speed,+#% total Cast Speed,"While a Unique Enemy is in your Presence, #% increased Cast Speed",1,9,0,e058[0];e058[1];e058[2];e058[4];e058[5];e058[6];e058[7];e058[8];e058[9]
+pseudo.pseudo_total_chaos_resistance,+#% total to Chaos Resistance,#% to All Resistances,1,1,0,e048[1]
+pseudo.pseudo_total_chaos_resistance,+#% total to Chaos Resistance,#% to Chaos Resistance,1,20,0,h040[0];h040[1];h040[2];h040[3];h040[4];h040[5];h040[6];h040[7];h040[8];h040[9];v083[0];v083[1];v083[2];v083[3];v083[4];v083[5];v083[6];v083[7];v083[8];v083[9]
+pseudo.pseudo_total_chaos_resistance,+#% total to Chaos Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Chaos Resistance",1,11,0,e048[9];f014[0];f014[1];f014[2];f014[3];f014[4];f014[5];f014[6];f014[7];f014[8];f014[9]
+pseudo.pseudo_total_chaos_resistance,+#% total to Chaos Resistance,"While a Unique Enemy is in your Presence, #% to Chaos Resistance",1,8,0,e048[0];e048[2];e048[3];e048[4];e048[5];e048[6];e048[7];e048[8]
+pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to Cold Resistance,1,43,0,c5[0];c5[1];c5[2];c5[3];c5[4];c5[5];c5[6];c5[7];c5[8];c5[9];v083[1];v083[2];v083[3];v083[4];v083[6];v083[8];v083[9];v086[0];v086[1];v086[2];v086[3];v086[4];v086[5];v086[6];v086[7];v086[8];v086[9];zh15[0];zh15[1];zh15[2];zh15[3];zh15[4];zh15[5];zh15[6];zh15[7];zh15[9];zh16[2];zh16[9];zh17[2];zh17[4];zh17[6];zh18[5];zh18[6]
+pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to Cold and Lightning Resistances,1,2,0,zh17[0];zh17[3]
+pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to Fire and Cold Resistances,1,12,0,v083[5];zh16[1];zh17[0];zh17[1];zh17[2];zh17[3];zh17[4];zh17[5];zh17[6];zh17[7];zh17[8];zh17[9]
+pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to all Elemental Resistances,1,19,0,c5[8];v083[0];v083[5];v083[7];zh15[8];zh15[9];zh16[0];zh16[1];zh16[2];zh16[3];zh16[4];zh16[5];zh16[6];zh16[7];zh16[8];zh16[9];zh17[1];zh17[2];zh17[8]
+pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,#% to maximum Cold Resistance,0,2,0,e040[4];f001[2]
+pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Cold Resistance",1,2,0,e040[3];f001[1]
+pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,"While a Unique Enemy is in your Presence, #% to Cold Resistance",1,4,0,e040[1];e040[2];e040[8];e040[9]
+pseudo.pseudo_total_cold_resistance,+#% total to Cold Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",1,14,0,e040[0];e040[4];e040[5];e040[6];e040[7];f001[0];f001[2];f001[3];f001[4];f001[5];f001[6];f001[7];f001[8];f001[9]
+pseudo.pseudo_total_dexterity,+# total to Dexterity,Dexterity from Passives in Radius is Transformed to Strength,0,1,0,v087[8]
+pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,#% to Cold Resistance,1,20,0,f011[0];f011[1];f011[2];f011[3];f011[4];f011[5];f011[6];f011[7];f011[8];f011[9];f012[0];f012[1];f012[2];f012[3];f012[4];f012[5];f012[6];f012[7];f012[8];f012[9]
+pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,#% to Fire Resistance,1,20,0,f011[0];f011[1];f011[2];f011[3];f011[4];f011[5];f011[6];f011[7];f011[8];f011[9];f012[0];f012[1];f012[2];f012[3];f012[4];f012[5];f012[6];f012[7];f012[8];f012[9]
+pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,#% to Lightning Resistance,1,12,0,f011[0];f011[2];f012[0];f012[1];f012[2];f012[3];f012[4];f012[5];f012[6];f012[7];f012[8];f012[9]
+pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,#% to maximum Cold Resistance,0,2,0,e046[3];f010[1]
+pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Cold Resistance",1,2,0,e046[2];f010[0]
+pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,"While a Unique Enemy is in your Presence, #% to Cold Resistance",1,2,0,e046[1];e046[8]
+pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,"While a Unique Enemy is in your Presence, #% to Fire Resistance",1,2,0,e046[0];e046[4]
+pseudo.pseudo_total_elemental_resistance,+#% total Elemental Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",3,14,0,e046[3];e046[5];e046[6];e046[7];e046[9];f010[1];f010[2];f010[3];f010[4];f010[5];f010[6];f010[7];f010[8];f010[9]
+pseudo.pseudo_total_energy_shield,+# total maximum Energy Shield,# to maximum Energy Shield,1,10,0,g006[0];g006[1];g006[2];g006[3];g006[4];g006[5];g006[6];g006[7];g006[8];g006[9]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to All Resistances,1,1,0,e042[3]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to Fire Resistance,1,92,0,c5[0];c5[1];c5[2];c5[3];c5[4];c5[5];c5[6];c5[7];c5[8];c5[9];e043[0];f005[0];p2[0];p2[1];p2[2];p2[3];p2[4];p2[5];p2[6];p2[7];p2[8];p2[9];v083[1];v083[2];v083[3];v083[4];v083[6];v083[8];v083[9];v085[0];v085[1];v085[2];v085[3];v085[4];v085[5];v085[6];v085[7];v085[8];v085[9];v086[0];v086[1];v086[2];v086[3];v086[4];v086[5];v086[6];v086[7];v086[8];v086[9];zh15[0];zh15[1];zh15[2];zh15[3];zh15[4];zh15[5];zh15[7];zh15[9];zh16[2];zh17[0];zh17[3];zh17[4];zh17[7];zh18[0];zh18[1];zh18[2];zh18[3];zh18[4];zh18[5];zh18[6];zh18[7];zh18[8];zh18[9];zh19[0];zh19[1];zh19[2];zh19[3];zh19[4];zh19[5];zh19[6];zh19[7];zh19[8];zh19[9];zh20[0];zh20[1];zh20[2];zh20[3];zh20[4];zh20[5];zh20[6];zh20[7];zh20[8];zh20[9]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to Fire and Cold Resistances,1,12,0,v083[5];zh16[1];zh17[0];zh17[1];zh17[2];zh17[3];zh17[4];zh17[5];zh17[6];zh17[7];zh17[8];zh17[9]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to Fire and Lightning Resistances,1,1,0,R1[4]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,#% to all Elemental Resistances,1,30,0,R1[0];R1[1];R1[2];R1[3];R1[4];R1[5];R1[6];R1[7];R1[8];R1[9];c5[8];v083[0];v083[5];v083[7];zh15[8];zh15[9];zh16[0];zh16[1];zh16[2];zh16[3];zh16[4];zh16[5];zh16[6];zh16[7];zh16[8];zh16[9];zh17[1];zh17[2];zh17[8];zh20[8]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Fire Resistance",1,1,0,f004[9]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to all Elemental Resistances",1,3,0,e042[1];e042[2];e042[9]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,"While a Unique Enemy is in your Presence, #% to Fire Resistance",1,2,0,e042[0];e042[6]
+pseudo.pseudo_total_fire_resistance,+#% total to Fire Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",1,13,0,e042[4];e042[5];e042[7];e042[8];f004[0];f004[1];f004[2];f004[3];f004[4];f004[5];f004[6];f004[7];f004[8]
+pseudo.pseudo_total_intelligence,+# total to Intelligence,# to Strength and Intelligence,1,10,0,zf16[0];zf16[1];zf16[2];zf16[3];zf16[4];zf16[5];zf16[6];zf16[7];zf16[8];zf16[9]
+pseudo.pseudo_total_intelligence,+# total to Intelligence,# to Strength and Intelligence [explicit.stat_2543977012],0,10,0,e057[0];e057[1];e057[2];e057[3];e057[4];e057[5];e057[6];e057[7];e057[8];e057[9]
+pseudo.pseudo_total_life,+# total maximum Life,# to Strength,0.5,5,0,c3[2];c3[9];n17[2];n17[4];n17[6]
+pseudo.pseudo_total_life,+# total maximum Life,# to Strength and Dexterity,0.5,2,0,n17[2];p1[0]
+pseudo.pseudo_total_life,+# total maximum Life,# to Strength and Intelligence,0.5,31,0,c3[6];p1[0];p1[1];p1[2];p1[3];p1[4];p1[5];p1[6];p1[7];p1[8];p1[9];zf08[0];zf08[1];zf08[2];zf08[3];zf08[4];zf08[5];zf08[6];zf08[7];zf08[8];zf08[9];zf16[0];zf16[1];zf16[2];zf16[3];zf16[4];zf16[5];zf16[6];zf16[7];zf16[8];zf16[9]
+pseudo.pseudo_total_life,+# total maximum Life,# to Strength and Intelligence [explicit.stat_2543977012],0,15,0,c3[0];c3[1];c3[4];c3[5];c3[7];d02[0];d02[1];d02[2];d02[3];d02[4];d02[5];d02[6];d02[7];d02[8];d02[9]
+pseudo.pseudo_total_life,+# total maximum Life,# to all Attributes,0.5,13,0,c2[0];c2[1];c2[2];c2[3];c2[4];c2[5];c2[6];c2[7];c2[8];c2[9];c3[6];n17[5];p1[7]
+pseudo.pseudo_total_life,+# total maximum Life,# to maximum Life,1,12,0,c3[3];c3[8];c3[9];d01[0];n17[0];n17[1];n17[2];n17[3];n17[7];n17[8];n17[9];p1[3]
+pseudo.pseudo_total_life,+# total maximum Life,#% increased maximum Life,0,9,0,c4[0];c4[1];c4[2];c4[4];c4[6];c4[7];c4[8];c4[9];p1[1]
+pseudo.pseudo_total_life,+# total maximum Life,#% reduced maximum Life,0,2,0,c4[3];c4[5]
+pseudo.pseudo_total_life_regen,# Life Regenerated per Second,Regenerate # Life per second,1,10,0,g037[0];g037[1];g037[2];g037[3];g037[4];g037[5];g037[6];g037[7];g037[8];g037[9]
+pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,#% to All Resistances,1,1,0,e044[4]
+pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,#% to Lightning Resistance,1,7,0,v083[1];v083[2];v083[3];v083[4];v083[6];v083[8];v083[9]
+pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,#% to all Elemental Resistances,1,3,0,v083[0];v083[5];v083[7]
+pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Lightning Resistance",1,1,0,f007[8]
+pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to all Elemental Resistances",1,2,0,e044[0];e044[2]
+pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,"While a Unique Enemy is in your Presence, #% to Lightning Resistance",1,2,0,e044[1];e044[5]
+pseudo.pseudo_total_lightning_resistance,+#% total to Lightning Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",1,14,0,e044[3];e044[6];e044[7];e044[8];e044[9];f007[0];f007[1];f007[2];f007[3];f007[4];f007[5];f007[6];f007[7];f007[9]
+pseudo.pseudo_total_mana,+# total maximum Mana,# to Intelligence,0.5,3,0,g005[1];g005[2];g005[3]
+pseudo.pseudo_total_mana,+# total maximum Mana,# to Strength and Intelligence,0.5,11,0,g005[7];zf16[0];zf16[1];zf16[2];zf16[3];zf16[4];zf16[5];zf16[6];zf16[7];zf16[8];zf16[9]
+pseudo.pseudo_total_mana,+# total maximum Mana,# to Strength and Intelligence [explicit.stat_2543977012],0,10,0,h004[0];h004[1];h004[2];h004[3];h004[4];h004[5];h004[6];h004[7];h004[8];h004[9]
+pseudo.pseudo_total_mana,+# total maximum Mana,# to all Attributes,0.5,1,0,g005[5]
+pseudo.pseudo_total_mana,+# total maximum Mana,# to maximum Mana,1,5,0,g005[0];g005[4];g005[6];g005[8];g005[9]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to Chaos Resistance,1,11,0,f019[0];f019[1];f019[2];f019[3];f019[4];f019[5];f019[6];f019[7];f019[8];f019[9];n22[2]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to Cold Resistance,1,32,0,f017[0];f017[1];f017[2];f017[3];f017[4];f017[5];f017[6];f017[7];f017[8];f017[9];f018[0];f018[1];f018[2];f018[3];f018[4];f018[5];f018[6];f018[7];f018[8];f018[9];f019[3];n20[1];n21[1];n21[4];n21[7];n21[8];n23[0];n23[1];n23[2];n23[5];n23[8];n23[9]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to Cold and Chaos Resistances,2,1,0,n23[6]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to Cold and Lightning Resistances,2,1,0,n21[6]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to Fire Resistance,1,30,0,f017[0];f017[1];f017[2];f017[3];f017[4];f017[5];f017[6];f017[7];f017[8];f017[9];f018[0];f018[1];f018[2];f018[3];f018[4];f018[5];f018[6];f018[7];f018[8];f018[9];f019[2];f019[5];f019[6];n20[0];n20[1];n21[8];n23[2];n23[4];n23[8];n23[9]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to Fire and Chaos Resistances,2,4,0,n22[0];n22[1];n22[2];n23[3]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to Fire and Cold Resistances,2,1,0,n21[4]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to Lightning Resistance,1,26,0,f017[0];f017[2];f017[7];f017[8];f018[0];f018[1];f018[2];f018[3];f018[4];f018[5];f018[6];f018[7];f018[8];f018[9];f019[4];n20[1];n21[0];n21[1];n21[2];n21[3];n21[6];n21[9];n23[1];n23[2];n23[4];n23[9]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to all Elemental Resistances,3,11,0,f019[0];f019[1];f019[3];f019[7];f019[8];f019[9];n21[4];n21[5];n22[0];n22[1];n23[7]
+pseudo.pseudo_total_resistance,+#% total Resistance,#% to maximum Cold Resistance,0,2,0,e050[5];f016[1]
+pseudo.pseudo_total_resistance,+#% total Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Chaos Resistance",1,2,0,e050[7];f016[5]
+pseudo.pseudo_total_resistance,+#% total Resistance,"While a Pinnacle Atlas Boss is in your Presence, #% to Cold Resistance",1,2,0,e050[4];f016[0]
+pseudo.pseudo_total_resistance,+#% total Resistance,"While a Unique Enemy is in your Presence, #% to Chaos Resistance",1,4,0,e050[0];e050[2];e050[8];e050[9]
+pseudo.pseudo_total_resistance,+#% total Resistance,"While a Unique Enemy is in your Presence, #% to Cold Resistance",1,1,0,e050[3]
+pseudo.pseudo_total_resistance,+#% total Resistance,"While a Unique Enemy is in your Presence, #% to Fire Resistance",1,2,0,e050[1];e050[6]
+pseudo.pseudo_total_resistance,+#% total Resistance,"While a Unique Enemy is in your Presence, #% to all Elemental Resistances",3,9,0,e050[5];f016[1];f016[2];f016[3];f016[4];f016[6];f016[7];f016[8];f016[9]
+pseudo.pseudo_total_strength,+# total to Strength,# to Strength,1,10,0,v087[0];v087[1];v087[2];v087[3];v087[4];v087[5];v087[6];v087[7];v087[8];v087[9]
+pseudo.pseudo_total_strength,+# total to Strength,# to Strength and Intelligence,1,10,0,zf16[0];zf16[1];zf16[2];zf16[3];zf16[4];zf16[5];zf16[6];zf16[7];zf16[8];zf16[9]
+pseudo.pseudo_total_strength,+# total to Strength,# to Strength and Intelligence [explicit.stat_2543977012],0,10,0,e053[0];e053[1];e053[2];e053[3];e053[4];e053[5];e053[6];e053[7];e053[8];e053[9]
+pseudo.pseudo_total_strength,+# total to Strength,#% to all Elemental Resistances while you have at least # Strength,0,1,0,v087[7]
+pseudo.pseudo_total_strength,+# total to Strength,Dexterity from Passives in Radius is Transformed to Strength,0,1,0,v087[8]

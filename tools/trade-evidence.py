@@ -47,9 +47,6 @@ CAPTURES = TRACK / "data" / "captures.json"
 CANDIDATES = TRACK / "data" / "candidates.csv"
 OUT = TRACK / "data" / "evidence.csv"
 
-# What limits a search's answer, said once and carried to every row it feeds.
-CAVEATS = {}
-
 NUMBER = r"[+-]?\d+(?:\.\d+)?"
 
 # The arrays no total reads: a crucible node's lines, a flask's own lines. A
@@ -228,9 +225,8 @@ def main():
     with OUT.open("w", newline="") as out:
         sheet = csv.writer(out, lineterminator="\n")
         sheet.writerow(["pseudo", "pseudo_text", "template", "weight_tested", "agree",
-                        "disagree", "items", "caveat"])
+                        "disagree", "items"])
         for (pseudo, t), seen in sorted(pairs.items()):
-            searches = {i.split("[")[0] for i in seen["agree"] + seen["disagree"]}
             sheet.writerow([
                 pseudo,
                 texts[pseudo],
@@ -239,7 +235,6 @@ def main():
                 len(seen["agree"]),
                 len(seen["disagree"]),
                 ";".join(seen["agree"] + seen["disagree"]),
-                "; ".join(CAVEATS[s] for s in sorted(searches) if s in CAVEATS),
             ])
             print(f"{texts[pseudo]!r} · {t!r} at {table.plain(seen['weight'])}: "
                   f"{len(seen['agree'])} agree, {len(seen['disagree'])} disagree")
