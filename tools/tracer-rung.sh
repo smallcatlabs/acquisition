@@ -79,12 +79,9 @@ while [ $# -gt 0 ]; do
     --league) LEAGUE=${2:?--league needs a value}; shift 2 ;;
     --cycles) CYCLES=${2:?--cycles needs a value}; shift 2 ;;
     --at-most) AT_MOST=${2:?--at-most needs a value}; shift 2 ;;
-    --tabs | --characters | --max-age)
-        echo "refusing: $1 names coverage, and this driver writes no policy: it applies the stored one. Narrow it first with \`acq policy set\`, whose \`--json\` answer carries the command that puts the prior policy back (\`.undo.request\`)." >&2
-        exit 2 ;;
-    -*) echo "$usage" >&2; exit 2 ;;
     *)
-        echo "refusing: '$1' is no flag. This driver takes no selection and writes no policy: it applies the stored one (\`acq policy set\` narrows it)." >&2
+        echo "$usage" >&2
+        echo "refusing: '$1'. This driver takes no selection and writes no policy: it applies the stored one (\`acq policy set\` narrows it)." >&2
         exit 2 ;;
     esac
 done
@@ -503,14 +500,9 @@ for c in $(seq 1 "$CYCLES"); do
             done < <(jq -r '.skipped_children[]?.target | strings | select(. != "")' "$RUN_DIR/result-$tag.json" 2>/dev/null || true)
         fi
         unnamed=$((skipped_n - named))
-        skipped_words="$skipped_n skipped"
-        if [ "$named" != 0 ] && [ "$unnamed" -gt 0 ]; then
-            skipped_words="$skipped_n skipped ($names; $unnamed not named)"
-        elif [ "$named" != 0 ]; then
-            skipped_words="$skipped_n skipped ($names)"
-        elif [ "$unnamed" -gt 0 ]; then
-            skipped_words="$skipped_n skipped ($unnamed not named)"
-        fi
+        detail=$names
+        if [ "$unnamed" -gt 0 ]; then detail="${detail:+$detail; }$unnamed not named"; fi
+        skipped_words="$skipped_n skipped${detail:+ ($detail)}"
         counted="$done_n done, $skipped_words, $failed_n failed, $cancelled_n cancelled"
     fi
     # Said before the requests and the sends are judged, so a stop at
