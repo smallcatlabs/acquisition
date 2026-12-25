@@ -742,13 +742,12 @@ async fn apply_round(
     let mut slot = None;
     let applied = match sent.as_deref_mut() {
         Some(sent) => opened.apply_next(&plan, &mut slot, sent).await,
-        None => opened.apply_to_land(&plan, &mut slot).await,
+        None => opened.apply(&plan, &mut slot).await,
     };
     if let Some(client) = &slot {
         crate::note_spawn(client);
     }
-    let (applied, before) = applied?;
-    let submitted = match applied {
+    let submitted = match applied? {
         Apply::Submitted(submitted) => submitted,
         // a strict subset of zero actions is satisfied by doing nothing: a
         // plan can be empty for reasons besides freshness, which its own
@@ -786,9 +785,6 @@ async fn apply_round(
     let Some(mut client) = slot else {
         bail!("the apply was submitted on no connection this command holds");
     };
-    let Some(before) = before else {
-        bail!("the apply was submitted with no store watermark to say what landed from");
-    };
     if !json {
         println!(
             "{}",
@@ -807,7 +803,6 @@ async fn apply_round(
             &mut client,
             &plan,
             submitted,
-            before,
             (!json).then_some(&mut report as &mut (dyn FnMut(&acquisition_verbs::Progress) + Send)),
             Some("jobs"),
         )

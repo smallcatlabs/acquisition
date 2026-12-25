@@ -388,13 +388,11 @@ async fn a_plan_applied_twice_is_spent_the_second_time() {
         .unwrap();
     assert!(!plan.actions.is_empty(), "{plan:?}");
     let mut slot = None;
-    let (Apply::Submitted(submitted), Some(before)) =
-        opened.apply_to_land(&plan, &mut slot).await.unwrap()
-    else {
+    let Apply::Submitted(submitted) = opened.apply(&plan, &mut slot).await.unwrap() else {
         panic!("the first apply sent nothing")
     };
     let landed = opened
-        .landed(&mut client, &plan, submitted, before, None, None)
+        .landed(&mut client, &plan, submitted, None, None)
         .await
         .unwrap();
     assert!(
@@ -708,7 +706,7 @@ async fn a_request_another_job_holds_is_not_sent_by_a_refresh_to_its_end() {
         .expect("another's job");
 
     let mut sent = acquisition_verbs::refresh::Sent::default();
-    let (applied, _) = opened
+    let applied = opened
         .apply_next(&plan, &mut Some(client), &mut sent)
         .await
         .unwrap();
@@ -2945,13 +2943,11 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     // none.
     plan.quote = None;
     let mut slot = None;
-    let (Apply::Submitted(submitted), Some(before)) =
-        opened.apply_to_land(&plan, &mut slot).await.unwrap()
-    else {
+    let Apply::Submitted(submitted) = opened.apply(&plan, &mut slot).await.unwrap() else {
         panic!("nothing sent")
     };
     let landed = opened
-        .landed(&mut client, &plan, submitted, before, None, None)
+        .landed(&mut client, &plan, submitted, None, None)
         .await
         .unwrap();
     let Outcome::Failure { children, .. } = &landed.result.outcome else {

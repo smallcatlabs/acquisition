@@ -1172,7 +1172,6 @@ mod tests {
             refused_latest_at: None,
             refused_latest_at_age: None,
             granted_skills: 8,
-            last_event: 9,
             league_list_latest: Default::default(),
             facts: Default::default(),
         };

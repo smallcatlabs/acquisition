@@ -1046,6 +1046,19 @@ pub(crate) fn league_list_in(conn: &Connection) -> Result<Option<LeagueList>> {
     }))
 }
 
+/// Where the store's recording stands: what a later read's changes are
+/// measured from ([`Store::mark`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Mark {
+    /// The responses recorded.
+    pub responses: i64,
+    /// The greatest `item_events.id`, 0 for none, which the events
+    /// committed since are read after ([`Store::events_after`]). The id is
+    /// a rowid that only grows (nothing deletes from `item_events`), where
+    /// `at` is whole seconds and two ingests in one second share it.
+    pub last_event: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EventRow {
     pub at: i64,
@@ -1119,14 +1132,6 @@ pub struct Status {
     /// as items; the field's name is the contract (C53), its words these
     /// (C146).
     pub granted_skills: i64,
-    /// The greatest `item_events.id`, 0 for none: a watermark, so a
-    /// later read asks for the events committed after this status was
-    /// taken ([`Store::events_after`]). The id is a rowid that only
-    /// grows (nothing deletes from `item_events`), where `at` is whole
-    /// seconds and two ingests in one second share it. Not a count, so
-    /// not printed with the counts.
-    #[serde(skip)]
-    pub last_event: i64,
     /// How old the facts are over every realm and league the store holds
     /// (C162, the one derivation every answer's facts take,
     /// `coverage::of`): the locations fetched and never fetched, by type
@@ -2459,7 +2464,6 @@ impl Store {
             )?,
             unlifted_items,
             next_fetch_items,
-            last_event: count("SELECT COALESCE(MAX(id), 0) FROM item_events")?,
             facts: corpus::coverage_in(&tx, None, None, false, now)?,
         })
     }
@@ -2623,6 +2627,15 @@ impl Store {
         Ok(leagues)
     }
 
+    /// Where the recording stands now, in one read.
+    pub fn mark(&self) -> Result<Mark> {
+        Ok(self.conn.query_row(
+            "SELECT (SELECT count(*) FROM responses), (SELECT COALESCE(MAX(id), 0) FROM item_events)",
+            [],
+            |r| Ok(Mark { responses: r.get(0)?, last_event: r.get(1)? }),
+        )?)
+    }
+
     /// Item events since `since` (unix seconds), newest first, so a
     /// bounded read is the recent ones (oldest first, a request for the
     /// recent events would get the oldest).
@@ -2633,9 +2646,9 @@ impl Store {
         )
     }
 
-    /// Item events committed after the event `id` (a [`Status::last_event`]
+    /// Item events committed after the event `id` (a [`Mark::last_event`]
     /// watermark), oldest first, at most `limit`: what landed since a
-    /// status was taken, the same second's earlier events excluded, which
+    /// mark was taken, the same second's earlier events excluded, which
     /// a read by `at` cannot tell apart.
     pub fn events_after(&self, id: i64, limit: usize) -> Result<Vec<EventRow>> {
         self.events("e.id > ?1 ORDER BY e.id", params![id, sql_limit(limit)])

@@ -1326,6 +1326,7 @@ mod tests {
             spent,
             skipped: crate::Skipped::of(&plan),
             left_out,
+            since: Default::default(),
         };
         assert_eq!(
             applying_line(&submitted(Vec::new(), Some(4)), &plan, 2_000, ""),

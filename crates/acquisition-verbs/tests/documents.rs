@@ -1961,12 +1961,12 @@ fn two_applies_in_one_second_do_not_count_each_others_events() {
             )
             .unwrap();
     };
-    let first = opened.facts.status().unwrap();
+    let first = opened.facts.mark().unwrap();
     fetch(&mut ingest(&opened.account), "t1", 2);
-    let second = opened.facts.status().unwrap();
+    let second = opened.facts.mark().unwrap();
     fetch(&mut ingest(&opened.account), "t2", 3);
 
-    let changes = StoreChanges::since(&opened.facts, &second).unwrap();
+    let changes = StoreChanges::since(&opened.facts, second).unwrap();
     assert_eq!(
         (changes.added, changes.locations, changes.responses),
         (3, 1, 1),
@@ -1974,7 +1974,7 @@ fn two_applies_in_one_second_do_not_count_each_others_events() {
     );
     // The first apply still counts what landed while it ran, the second
     // ingest included: the watermark excludes the past, never a neighbour.
-    let changes = StoreChanges::since(&opened.facts, &first).unwrap();
+    let changes = StoreChanges::since(&opened.facts, first).unwrap();
     assert_eq!((changes.added, changes.locations), (5, 2), "{changes:?}");
 }
 

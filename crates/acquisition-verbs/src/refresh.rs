@@ -18,7 +18,7 @@ use acquisition_plan::{
 use acquisition_protocol::job::{JobInfo, Outcome};
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
 use acquisition_protocol::realm::Realm;
-use acquisition_store::{RefreshSnapshot, Selector, Status, Store};
+use acquisition_store::{Mark, RefreshSnapshot, Selector, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -434,16 +434,11 @@ pub struct Submitted {
     /// budget.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out: Option<u64>,
+    /// Where the store stood just before the submit, which the changes
+    /// said at its end are measured from ([`StoreChanges::since`]).
+    #[serde(skip)]
+    pub since: Mark,
 }
-
-/// The store's status just before an apply's submit, its event watermark
-/// included: what [`Opened::landed`] measures the apply's changes from,
-/// since what changed is a difference of two statuses. Taken only by
-/// [`Opened::apply_to_land`] and [`Opened::apply_next`], for the caller
-/// that will ask what landed (#214: a full status read on every apply
-/// would serve no surface but the CLI's); its one reader is `landed`.
-#[derive(Debug)]
-pub struct Watermark(Box<Status>);
 
 /// The requests a refresh to its end (`acq refresh --apply --to-end`) has
 /// submitted, over its applies: the one rule of what it sends and what is
@@ -528,8 +523,8 @@ impl StoreChanges {
     /// and the store now, and the item events committed after `before`
     /// was taken: by its event watermark, never by the clock, whose whole
     /// seconds let two applies in one second count each other's events.
-    pub fn since(store: &Store, before: &Status) -> Result<StoreChanges, Fault> {
-        let after = store.status().map_err(Fault::Other)?;
+    pub fn since(store: &Store, before: Mark) -> Result<StoreChanges, Fault> {
+        let after = store.mark().map_err(Fault::Other)?;
         let events = store
             .events_after(before.last_event, 1_000_000)
             .map_err(Fault::Other)?;
@@ -873,56 +868,18 @@ impl Opened {
         plan: &RefreshPlan,
         client: &mut Option<Client>,
     ) -> Result<Apply, Fault> {
-        let sent = &mut Sent::default();
-        Ok(self.applying(plan, client, false, sent).await?.0)
+        self.apply_next(plan, client, &mut Sent::default()).await
     }
 
-    /// [`Opened::apply`], for a caller that will wait and say what landed:
-    /// the store's [`Watermark`] is read just before the submit and
-    /// returned beside an [`Apply::Submitted`], for [`Opened::landed`];
-    /// none beside the other arms, which submit nothing.
-    pub async fn apply_to_land(
-        &mut self,
-        plan: &RefreshPlan,
-        client: &mut Option<Client>,
-    ) -> Result<(Apply, Option<Watermark>), Fault> {
-        self.applying(plan, client, true, &mut Sent::default())
-            .await
-    }
-
-    /// [`Opened::apply_to_land`], one apply of a refresh to its end: of
-    /// `plan`, what `sent` does not hold (a subset, C38), and what was
-    /// submitted added to it.
+    /// [`Opened::apply`], one apply of a refresh to its end: of `plan`,
+    /// what `sent` does not hold (a subset, C38), and what was submitted
+    /// added to it.
     pub async fn apply_next(
         &mut self,
         plan: &RefreshPlan,
         client: &mut Option<Client>,
         sent: &mut Sent,
-    ) -> Result<(Apply, Option<Watermark>), Fault> {
-        self.applying(plan, client, true, sent).await
-    }
-
-    /// The plan after `landed`, an apply of a refresh to its end that
-    /// succeeded: its league's, compiled now; none where it holds no
-    /// request `sent` does not, the refresh's end.
-    pub fn plan_after(
-        &self,
-        landed: &RefreshPlan,
-        sent: &Sent,
-    ) -> Result<Option<RefreshPlan>, Fault> {
-        let now = acquisition_store::now();
-        let plan = self.compile(landed.realm, &landed.league, now, None)?;
-        let goes_on = sent.unsent(&plan).next().is_some();
-        Ok(goes_on.then_some(plan))
-    }
-
-    async fn applying(
-        &mut self,
-        plan: &RefreshPlan,
-        client: &mut Option<Client>,
-        watch: bool,
-        sent: &mut Sent,
-    ) -> Result<(Apply, Option<Watermark>), Fault> {
+    ) -> Result<Apply, Fault> {
         let frontend = self.account.frontend.clone();
         let username = self.account.entry.username.clone();
         plan.check_spendable(
@@ -947,16 +904,13 @@ impl Opened {
             // A strict subset of zero actions is satisfied by doing
             // nothing; the plan's own skipped and unknown reporting says
             // why it is empty.
-            return Ok((
-                Apply::Nothing {
-                    applied: false,
-                    requests: 0,
-                    note: NOTHING_TO_DO.into(),
-                    skipped,
-                    left_out: left_out(plan),
-                },
-                None,
-            ));
+            return Ok(Apply::Nothing {
+                applied: false,
+                requests: 0,
+                note: NOTHING_TO_DO.into(),
+                skipped,
+                left_out: left_out(plan),
+            });
         }
         let facts = self.snapshot(plan.realm, &plan.league)?;
         let (mut unspent, mut spent) = plan.unspent(&facts, &[]);
@@ -983,30 +937,21 @@ impl Opened {
                 // now would fetch still counts them: no remaining count.
                 let queued = spent.iter().any(|s| matches!(s.by, SpentBy::Queued { .. }));
                 let remaining_requests = if queued { None } else { self.remaining(plan) };
-                return Ok((
-                    Apply::Spent {
-                        applied: false,
-                        requests: 0,
-                        note: format!(
-                            "nothing to do: every request of this plan is spent — {}",
-                            spent_phrase(&spent, now)
-                        ),
-                        spent,
-                        skipped,
-                        left_out: left_out(plan),
-                        remaining_requests,
-                    },
-                    None,
-                ));
+                return Ok(Apply::Spent {
+                    applied: false,
+                    requests: 0,
+                    note: format!(
+                        "nothing to do: every request of this plan is spent — {}",
+                        spent_phrase(&spent, now)
+                    ),
+                    spent,
+                    skipped,
+                    left_out: left_out(plan),
+                    remaining_requests,
+                });
             }
         };
-        let before = if watch {
-            Some(Watermark(Box::new(
-                self.facts.status().map_err(Fault::Other)?,
-            )))
-        } else {
-            None
-        };
+        let since = self.facts.mark().map_err(Fault::Other)?;
         let job_id = submit(
             &frontend,
             connected,
@@ -1019,17 +964,29 @@ impl Opened {
         )
         .await?;
         sent.0.extend(unspent.iter().map(Sent::key));
-        Ok((
-            Apply::Submitted(Submitted {
-                job_id,
-                account: plan.account_uuid.clone(),
-                requests: unspent.len(),
-                spent,
-                skipped,
-                left_out: left_out(plan),
-            }),
-            before,
-        ))
+        Ok(Apply::Submitted(Submitted {
+            job_id,
+            account: plan.account_uuid.clone(),
+            requests: unspent.len(),
+            spent,
+            skipped,
+            left_out: left_out(plan),
+            since,
+        }))
+    }
+
+    /// The plan after `landed`, an apply of a refresh to its end that
+    /// succeeded: its league's, compiled now; none where it holds no
+    /// request `sent` does not, the refresh's end.
+    pub fn plan_after(
+        &self,
+        landed: &RefreshPlan,
+        sent: &Sent,
+    ) -> Result<Option<RefreshPlan>, Fault> {
+        let now = acquisition_store::now();
+        let plan = self.compile(landed.realm, &landed.league, now, None)?;
+        let goes_on = sent.unsent(&plan).next().is_some();
+        Ok(goes_on.then_some(plan))
     }
 
     /// C53 (the next action) and C34: wait for a submitted apply, then
@@ -1042,7 +999,6 @@ impl Opened {
         client: &mut Client,
         plan: &RefreshPlan,
         submitted: Submitted,
-        before: Watermark,
         progress: Option<&mut (dyn FnMut(&Progress) + Send)>,
         jobs: Option<&str>,
     ) -> Result<Landed, Fault> {
@@ -1050,24 +1006,23 @@ impl Opened {
         let result = result_live(client, submitted.job_id)
             .await?
             .acted(&self.account.frontend);
-        self.landing(plan, &submitted, &before, result)
+        self.landing(plan, &submitted, result)
     }
 
     /// What follows the wait in [`Opened::landed`], for a caller that read
     /// the end itself (a [`Round`]): `result`, the submitted apply's end
     /// as the daemon or the ledger gave it, said as the account it was
-    /// submitted as, then the store's changes since `before` and what the
+    /// submitted as, then the store's changes since its mark and what the
     /// plan's (realm, league) still wants.
     pub fn landing(
         &self,
         plan: &RefreshPlan,
         submitted: &Submitted,
-        before: &Watermark,
         mut result: JobResult,
     ) -> Result<Landed, Fault> {
         // the account the apply was submitted as, whatever the status says
         result.account = Some(submitted.account.clone());
-        let store_changes = StoreChanges::since(&self.facts, &before.0)?;
+        let store_changes = StoreChanges::since(&self.facts, submitted.since)?;
         Ok(Landed {
             result,
             store_changes,
@@ -1163,9 +1118,8 @@ enum Origin {
 struct Began {
     opened: Opened,
     plan: RefreshPlan,
+    /// The round's, its mark the first round's, whatever round this is.
     submitted: Submitted,
-    /// The first round's, whatever round this is.
-    before: Watermark,
     /// What a refresh to its end has submitted; none for one round alone,
     /// and once it is stopped.
     onward: Option<Sent>,
@@ -1248,25 +1202,18 @@ impl crate::frontend::Account {
         let plan = opened.compile(realm, league, acquisition_store::now(), None)?;
         let mut slot = None;
         let mut sent = Sent::default();
-        let (applied, before) = opened.apply_next(&plan, &mut slot, &mut sent).await?;
+        let applied = opened.apply_next(&plan, &mut slot, &mut sent).await?;
         drop(slot);
         let now = acquisition_store::now();
         let unsubmitted = crate::words::unsubmitted_said(&applied, &plan, now, "", None);
-        let (said, submitted) = match (applied, before) {
-            (Apply::Submitted(submitted), Some(before)) => (
+        let (said, submitted) = match applied {
+            Apply::Submitted(submitted) => (
                 crate::words::applying_line(&submitted, &plan, now, ""),
-                Some((submitted, before)),
+                Some(submitted),
             ),
-            (Apply::Submitted(_), None) => {
-                return Err(Fault::Other(anyhow::anyhow!(
-                    "the apply was submitted with no store watermark to say what landed from"
-                )));
-            }
-            (Apply::Spent { .. } | Apply::Nothing { .. }, _) => {
-                (unsubmitted.unwrap_or_default(), None)
-            }
+            Apply::Spent { .. } | Apply::Nothing { .. } => (unsubmitted.unwrap_or_default(), None),
         };
-        let watched = submitted.map(|(submitted, before)| Watched {
+        let watched = submitted.map(|submitted| Watched {
             job_id: submitted.job_id,
             watch: Watch::default(),
             absent: None,
@@ -1274,7 +1221,6 @@ impl crate::frontend::Account {
                 opened,
                 plan,
                 submitted,
-                before,
                 onward: to_end.then_some(sent),
             })),
         });
@@ -1456,9 +1402,9 @@ impl Round {
             return last;
         };
         let slot = &mut Some(client);
-        let (applied, _) = began.opened.apply_next(&plan, slot, sent).await?;
+        let applied = began.opened.apply_next(&plan, slot, sent).await?;
         let now = acquisition_store::now();
-        let submitted = match applied {
+        let mut submitted = match applied {
             Apply::Submitted(submitted) => submitted,
             nothing => {
                 let why = crate::words::unsubmitted_said(&nothing, &plan, now, "", None);
@@ -1472,6 +1418,8 @@ impl Round {
         watched.job_id = submitted.job_id;
         watched.watch = Watch::default();
         began.plan = plan;
+        // the changes said are of every round, so from the first one's mark
+        submitted.since = began.submitted.since;
         began.submitted = submitted;
         Ok(Onward::Submitted)
     }
@@ -1510,10 +1458,9 @@ impl Round {
         let succeeded = matches!(result.outcome, Outcome::Success { .. });
         let result = match &watched.origin {
             Origin::Submitted(began) => {
-                let landed =
-                    began
-                        .opened
-                        .landing(&began.plan, &began.submitted, &began.before, result)?;
+                let landed = began
+                    .opened
+                    .landing(&began.plan, &began.submitted, result)?;
                 let mut said = crate::words::changes_line(&landed.store_changes, None);
                 let left = || {
                     let remaining = landed.remaining_requests.filter(|_| succeeded);
