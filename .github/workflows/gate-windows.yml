@@ -48,10 +48,13 @@ jobs:
 
       # The self-hosted runner keeps its own target directory (CARGO_TARGET_DIR,
       # outside the checkout); only a hosted runner restores a cache.
+      # key: as the Linux gate's (`gate-linux.yml`): the root manifest,
+      # whose build profile the cache's own key does not read.
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
         with:
           workspaces: .
+          key: ${{ hashFiles('Cargo.toml') }}
 
       # The shell the printed commands are quoted for (C156): the tests run
       # them through `pwsh`, so a runner without PowerShell 7.3 or newer

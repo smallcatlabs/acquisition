@@ -59,7 +59,10 @@ jobs:
         with:
           tool: cargo-nextest@0.9.149,cargo-mutants@27.1.0
 
+      # key: as the Linux gate's (`gate-linux.yml`).
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('Cargo.toml') }}
 
       # In place: the runner's checkout is clean and thrown away. Exit 2 is
       # a missed mutant and 3 a timeout, read from the lists below; any
@@ -101,7 +104,10 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install
 
+      # key: as the Linux gate's (`gate-linux.yml`).
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('Cargo.toml') }}
 
       - name: Build the daemon
         run: cargo build --locked -p acquisition-daemon --bin acqd

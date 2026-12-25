@@ -35,7 +35,10 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.149
+      # key: as the Linux gate's (`gate-linux.yml`).
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('Cargo.toml') }}
       - name: The keyring round trip against the Keychain
         env:
           ACQ_KEYRING_ROUNDTRIP: "1"

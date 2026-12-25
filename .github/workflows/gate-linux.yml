@@ -54,10 +54,18 @@ jobs:
 
       # The self-hosted runner keeps its own target directory (CARGO_TARGET_DIR,
       # outside the checkout); only a hosted runner restores a cache.
+      # key: the cache's own key reads the lock and the members'
+      # dependencies, never the build profile, which is the root
+      # manifest's. A profile change moves every crate's fingerprint, so
+      # a cache restored on the old key was rebuilt whole by cargo on
+      # every run and never saved again (the hosted Windows build 7 m 35 s
+      # against 1 m 49 s, #663). The root manifest in the key moves it
+      # once, with the profile.
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
         with:
           workspaces: .
+          key: ${{ hashFiles('Cargo.toml') }}
 
       # cargo-deny over the locked graph (`deny.toml`): RustSec
       # advisories, the licences an archive may carry, bans and sources.
@@ -169,9 +177,11 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install
 
+      # key: as the gate job's.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: .
+          key: ${{ hashFiles('Cargo.toml') }}
 
       - name: The doc stage
         run: tools/gate.sh --only doc
