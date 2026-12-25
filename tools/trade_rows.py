@@ -163,22 +163,18 @@ DERIVED = {
                           "g003: 12 on an item of fire 45, cold 39 and lightning 12 that carries "
                           "no `#% to all Elemental Resistances`"),
 }
-# Round six (h001–h053). The count counts chaos: h040's ten items each carry
-# `#% to Chaos Resistance`, and the count is one more than the elemental count
-# on every one. The least-of reading holds on h039's ten items, none carrying
-# the line. And the attributes' pseudo is the same reading: its rows of round
-# five stay as the version h001 and h002 asked, and are not what it counts.
+# `count_res` counts chaos too (h040). The attributes' pseudo is the same
+# reading: its rows below stand as the version h001 and h002 asked, and are not
+# what it counts.
 DERIVED["total_all_attributes"] = (
     "least", ["total_str", "total_dex", "total_int"],
     "h001: 10,000 found without `# to all Attributes`, the ten fetched each showing the least of "
     "its three attribute totals; h002: 18 found carrying the line and no pseudo, each with one "
     "attribute's lines summing to nothing")
 
-# Round five's changes to the pseudos of OTHER, applied after the eldritch
-# forms so that the versions round five pinned stand; a row they add gains
-# its own eldritch forms in a version after. A row at a negative weight is a
-# line's `reduced` spelling, which the site lists under the `increased` one's
-# id and shows as a number below nothing.
+# Applied after the eldritch forms, so that the versions already pinned stand;
+# a row added here gains its own eldritch forms in a version after. A negative
+# weight is a line's `reduced` spelling, under the `increased` one's id.
 _E = "#% increased Elemental Damage"
 _S = "#% increased Spell Damage"
 _A = "#% increased Elemental Damage with Attack Skills"
@@ -302,12 +298,10 @@ ROUND_SIX_CHANGES = {
     }],
 }
 
-# Round six: a row's `reduced` spelling is the row, below nothing. Asked of
-# six pseudos with the pseudo required, each of ten items shows its total below
-# nothing (but Oro's Sacrifice, whose line under the id is `No Physical
-# Damage`, no row's); asked sound, five found nothing and the sixth only `No
-# Physical Damage`. So the rule is one, applied to every row that says
-# `increased`, as the eldritch forms' is.
+# The capture of each pseudo asked whether a row's `reduced` spelling counts
+# below nothing; every row that says `increased` gets one. The one line under
+# such an id that counts nothing is Oro's Sacrifice's `No Physical Damage`, a
+# text that is no row's.
 REDUCED_SEEN = {
     "total_attack_speed": "h042",
     "total_cast_speed": "h044",
@@ -372,10 +366,8 @@ def ranged_changes():
     return out
 
 
-# The seven attacks' totals of the ranged family: where both twins of the
-# unsuffixed line count toward a total at one weight, the total's row is the
-# line whatever the item is: a recommendation put to the owner and not
-# objected to.
+# The totals toward which both twins of the unsuffixed line count at one weight
+# (`pair_changes`).
 ATTACKS = [f"adds_{kind}_to_attacks" for kind in TYPES + ["elemental", "damage"]]
 
 
