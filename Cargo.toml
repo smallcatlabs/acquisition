@@ -44,16 +44,13 @@ tempfile = "3"
 # `decda84e`).
 # "packed" folds them into one .dSYM per executable at link time.
 split-debuginfo = "packed"
-# The workspace's own crates unoptimised, but for the four below: an
+# The workspace's own crates unoptimised, but for the three below: an
 # edit is rebuilt far more often than the whole suite is run. Against
 # opt-level 1 for all of them, medians of four on one 4-core machine
-# (#591), taken with the CLI
-# unoptimised too: a daemon test edit to its module's result 40 s to
-# 7.9 s, a store edit to every test binary 81 s to 38 s, a cold build
-# and its test binaries 455 s to 334 s; the whole test run 5 to 15%
-# slower, the same tests passing. With the CLI at level 1, one run
-# each: the store edit 41 s against 34 s, an edit to one of the CLI's
-# test files 7.5 s against 3.8 s, the daemon's unchanged.
+# (#591): a daemon test edit to its module's result 40 s to 7.9 s, a
+# store edit to every test binary 81 s to 38 s, a cold build and its
+# test binaries 455 s to 334 s; the whole test run 5 to 15% slower, the
+# same tests passing.
 #
 # Incremental on (the owner's ruling): the full gate after one store
 # touch takes 63 s wall against 146 to 168 s with it off.
@@ -92,14 +89,13 @@ opt-level = 1
 opt-level = 1
 [profile.dev.package.acquisition-plan]
 opt-level = 1
-# The CLI for another reason, its stack: unoptimized, the function clap
-# derives for its commands takes a 553 KB frame, and `acq search` calls
-# it again beneath 400 KB of its own, past the 1 MB a Windows program's
-# main thread has. At level 1 the whole suite passes with every spawned
-# program held to 640 KB (`ulimit -s 640` on Linux). Gate (Windows) is
-# what holds it.
-[profile.dev.package.acquisition-cli]
-opt-level = 1
+# The CLI is unoptimised with the rest. The stack its command tree
+# takes that way, 553 KB a frame, is the thread's its command runs on
+# (`COMMAND_STACK`, acquisition-cli's `main.rs`), never the optimiser's
+# to shrink. Against level 1 for the CLI, medians of six on one 10-core
+# machine (#663): an edit to one of the CLI's test files 4.2 s to 1.9 s,
+# a store edit to every test binary 26.9 s to 24.9 s; the CLI's tests
+# run in the same time.
 
 # Dependencies optimised and without debug info, the workspace's own
 # crates as above. Against dependencies unoptimised, measured from an

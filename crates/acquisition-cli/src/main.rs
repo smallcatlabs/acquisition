@@ -87,8 +87,32 @@ fn noting_the_spawn(e: anyhow::Error) -> anyhow::Error {
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+/// The stack the command runs on, on every platform. The command tree
+/// clap builds is one function whose frame, unoptimised, is over half a
+/// megabyte, and a refusal builds the tree again beneath the verb that
+/// refuses: more than the megabyte a Windows program's first thread has,
+/// where Linux and macOS give theirs eight. So the command runs on a
+/// thread of its own with the eight, whatever the first thread was given.
+const COMMAND_STACK: usize = 8 * 1024 * 1024;
+
+fn main() {
+    let ran = std::thread::Builder::new()
+        // a panic's report still names the thread `main`
+        .name("main".into())
+        .stack_size(COMMAND_STACK)
+        .spawn(command)
+        .unwrap_or_else(|e| {
+            eprintln!("Error: acq could not start the thread its command runs on: {e}");
+            std::process::exit(1);
+        })
+        .join();
+    if let Err(panic) = ran {
+        std::panic::resume_unwind(panic);
+    }
+}
+
 #[tokio::main]
-async fn main() {
+async fn command() {
     let cli = Cli::try_parse().unwrap_or_else(|e| refuse_usage(e));
     let json = cli.json;
     if let Err(e) = run(cli).await.map_err(noting_the_spawn) {

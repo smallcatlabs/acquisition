@@ -1174,6 +1174,29 @@ fn c11_a_failure_is_structured_and_a_later_steps_flag_is_refused_by_name() {
     );
 }
 
+/// The command runs on a stack of its own (`COMMAND_STACK`, `main.rs`), so
+/// it answers whatever the program's first thread was given: here half a
+/// megabyte, half of what a Windows program starts with and less than the
+/// frame of the function that builds the command tree, unoptimised. A
+/// refusal under `--json` is the deepest path, the tree built again
+/// beneath the verb that refuses.
+#[cfg(unix)]
+#[test]
+fn a_refusal_is_answered_on_a_first_thread_with_half_a_megabyte_of_stack() {
+    let scratch = harness::scratch("search-stack");
+    let base = scratch.0.clone();
+    written(&base);
+    let out = harness::offline_command_on_stack(&base, &["--json", "search", "rare"], 512)
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{out:?}: the refusal, and no end by a signal"
+    );
+    assert_eq!(sole_json(&out)["kind"], "bare_word");
+}
+
 /// At a terminal, one `--json` smoke for each of the three flags, and the text
 /// a function of it (C53): `--explain`, `--context corpus`, `show --against`,
 /// and a zero answer's offers printed as the commands they are.

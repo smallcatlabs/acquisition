@@ -79,9 +79,24 @@ pub fn offline_command(world: &Path, args: &[&str]) -> Command {
 /// account open at once fails under it, where one at a time does not.
 #[cfg(unix)]
 pub fn offline_command_capped(world: &Path, args: &[&str], files: u32) -> Command {
+    offline_command_under(world, args, &format!("-n {files}"))
+}
+
+/// [`offline_command`] with `kilobytes` of stack for the program's first
+/// thread (`sh`'s `ulimit -s`, which the binary inherits): what answers
+/// here with less than a megabyte answers on Windows, whose programs
+/// start with one.
+#[cfg(unix)]
+pub fn offline_command_on_stack(world: &Path, args: &[&str], kilobytes: u32) -> Command {
+    offline_command_under(world, args, &format!("-s {kilobytes}"))
+}
+
+/// [`offline_command`] started by `sh` under `ulimit <limit>`.
+#[cfg(unix)]
+fn offline_command_under(world: &Path, args: &[&str], limit: &str) -> Command {
     let mut cmd = Command::new("sh");
     cmd.arg("-c")
-        .arg(format!("ulimit -n {files} && exec \"$PROGRAM\" \"$@\""))
+        .arg(format!("ulimit {limit} && exec \"$PROGRAM\" \"$@\""))
         .arg("sh")
         .args(args)
         .env("PROGRAM", acq_exe());
