@@ -8,7 +8,7 @@
 #   3   stale identifiers
 #   4   the README's form
 #   5   the clone's hooks (C184): a note, never a failure
-#   6   document paths
+#   6   document paths, in 2b's walk
 #   7   goldens (C122)
 #   8   the gate's stages
 #   9   working papers (C178)
@@ -134,22 +134,44 @@ CITED_KINDS=(rs sh py md toml yml)
 # path as it is now may never have been. A token with no slash and no
 # extension is a name, and one with a placeholder (`<name>`, a glob) is a
 # pattern: neither is read.
+#
+# 6. Document paths, in the same walk. A backticked *.md name in the
+# governed files names a document that exists — from the root, from the
+# citing file's directory, or as the tail of a tracked path — unless it is
+# written as history. Not read: the roadmap, whose briefs and dated notes
+# tell deletions as their story, except its plan, `roadmap/README.md`; and
+# the search slice's ledger and digest, whose heads give the commit each
+# of their pointers is read at. Three names are of no file in this tree,
+# by design: RePoE's licence, a seat run's debrief, and a live run's
+# friction notes.
 if ! cites=$(python3 -I - "$AT_HASH" "${CITED_KINDS[*]}" "${governed[@]}" <<'PY'
 import os, re, subprocess, sys
 at, kinds, roots = sys.argv[1], tuple("." + k for k in sys.argv[2].split()), sys.argv[3:]
 LEAD = r"(?:\s|//[!/]?|#)*"   # a line break, and a comment's leader, may fall between
-cite = re.compile(r"`([^`\s]+)`,?" + LEAD + r"(?:whole" + LEAD + r")?(" + at + ")")
+at_commit = ",?" + LEAD + "(?:whole" + LEAD + ")?(" + at + ")"
+cite = re.compile(r"`([^`\s]+)`" + at_commit)
+document = re.compile(r"`([^`\s:]+\.md)`(?!" + at_commit + ")")
 written = re.compile(r"`([0-9a-f]{7,8})`|" + at)
 rev_of = lambda h: re.search(r"([0-9a-f]{7,40}\^?)`?$", h).group(1)   # the commit, `^` its parent
 hex_of = lambda h: rev_of(h).rstrip("^")
-def files():   # SKIP_ROADMAP's exclusions, as grep applies them: a directory named reviews, a file STATE-*.md
+DATED = {"search/LEDGER.md", "search/DIGEST.md"}
+NOT_HERE = {"LICENSE.md", "DEBRIEF.md", "friction.md"}
+def files():   # the roadmap's under SKIP_ROADMAP's exclusions
     for r in roots:
         if os.path.isfile(r): yield r; continue
+        plan = r == "roadmap"
         for d, ds, fs in os.walk(r):
-            ds[:] = sorted(x for x in ds if x not in ("target", "reviews"))
+            ds[:] = sorted(x for x in ds if x != "target" and not (plan and x == "reviews"))
             yield from (os.path.join(d, f) for f in sorted(fs)
-                        if f.endswith(kinds) and not re.fullmatch(r"STATE-.*\.md", f))
-commits = {}; found = []
+                        if f.endswith(kinds) and not (plan and re.fullmatch(r"STATE-.*\.md", f)))
+def names_documents(f):   # never a manifest, which names generated files
+    return f.endswith((".rs", ".sh", ".py", ".md")) and f not in DATED and (f == "roadmap/README.md" or not f.startswith("roadmap/"))
+# Tracked and present: `git ls-files` still lists a deletion not yet
+# staged.
+tracked = [t for t in subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
+           if os.path.exists(t)]
+tails = {"/".join(t.split("/")[i:]) for t in tracked for i in range(t.count("/") + 1)}
+commits = {}; found = []; documents = 0; lost = []
 for f in files():
     text = open(f, encoding="utf-8").read()
     line = lambda m: text.count("\n", 0, m.start()) + 1
@@ -159,6 +181,12 @@ for f in files():
         path, h = m.group(1).rstrip("/"), rev_of(m.group(2))
         if ("/" in path or re.search(r"\.\w+$", path)) and not re.search(r"[<>*{}$]", path):
             found.append((f, line(m), path, h))
+    for m in document.finditer(text) if names_documents(f) else ():
+        name = m.group(1)
+        if re.search(r"[<>*{}$]", name) or name in NOT_HERE: continue
+        documents += 1
+        if not (os.path.exists(name) or os.path.exists(os.path.join(os.path.dirname(f), name)) or name in tails):
+            lost.append((f, line(m), name))
 # A cited commit is an ancestor of HEAD.
 revs = subprocess.run(["git", "rev-list", "HEAD"], capture_output=True, text=True, check=True).stdout.split()
 dead = [(h, w) for h, w in sorted(commits.items()) if not any(r.startswith(h) for r in revs)]
@@ -175,7 +203,11 @@ for f, n, path, h in bad:
     print(f"CITE    {f}:{n} `{path}` is not at {h}: name the path as it was there")
 if not bad:
     print(f"ok      {'citations':<18} {len(found):5d} history citations, each path there at its commit")
-sys.exit(1 if dead or bad else 0)
+for f, n, name in lost:
+    print(f"PATH    {f}:{n} `{name}` names no document in this tree: point at its home, or cite it as `<path>` at `<commit>`")
+if not lost:
+    print(f"ok      {'paths':<13} {documents} document names, each one in this tree or cited at its commit")
+sys.exit(1 if dead or bad or lost else 0)
 PY
 ); then fail=1; fi
 printf '%s\n' "$cites"
@@ -280,54 +312,6 @@ if [[ $(git config --get core.hooksPath || true) == .githooks ]]; then
 else
   echo "note    hooks         core.hooksPath is not .githooks, so the commit hooks do not run: git config core.hooksPath .githooks (AGENTS.md)"
 fi
-
-# ---- 6. document paths -----------------------------------------------------
-# A backticked *.md name in the governed files names a document that
-# exists — from the root, from the citing file's directory, or as the
-# tail of a tracked path — unless it is written as history. Not read: the
-# roadmap, whose briefs and dated notes tell deletions as their story,
-# except its plan, `roadmap/README.md`; and the search slice's ledger and
-# digest, whose heads give the commit each of their pointers is read at.
-# Three names are of no file in this tree, by design: RePoE's licence, a
-# seat run's debrief, and a live run's friction notes.
-if ! paths=$(python3 -I - "$AT_HASH" "${governed[@]}" <<'PY'
-import os, re, subprocess, sys
-at, roots = sys.argv[1], sys.argv[2:]
-LEAD = r"(?:\s|//[!/]?|#)*"   # as 2b's citations
-tok = re.compile(r"`([^`\s:]+\.md)`")
-history = re.compile(r",?" + LEAD + r"(?:whole" + LEAD + r")?" + at)
-DATED = {"search/LEDGER.md", "search/DIGEST.md"}
-NOT_HERE = {"LICENSE.md", "DEBRIEF.md", "friction.md"}
-# Tracked and present: `git ls-files` still lists a deletion not yet
-# staged.
-tracked = [t for t in subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
-           if os.path.exists(t)]
-tails = {"/".join(t.split("/")[i:]) for t in tracked for i in range(t.count("/") + 1)}
-KINDS = (".rs", ".sh", ".py", ".md")   # this scan's own, never CITED_KINDS: a manifest names generated files
-def files():
-    for r in roots:
-        if r == "roadmap": yield "roadmap/README.md"; continue   # its plan alone (the header)
-        if r in DATED: continue
-        if os.path.isfile(r):
-            if r.endswith(KINDS): yield r
-            continue
-        for d, ds, fs in os.walk(r):
-            ds[:] = sorted(x for x in ds if x != "target")
-            yield from (os.path.join(d, f) for f in sorted(fs) if f.endswith(KINDS))
-n = 0; bad = []
-for f in files():
-    text = open(f, encoding="utf-8").read()
-    for m in tok.finditer(text):
-        name = m.group(1)
-        if history.match(text, m.end()) or re.search(r"[<>*{}$]", name) or name in NOT_HERE: continue
-        n += 1
-        if not (os.path.exists(name) or os.path.exists(os.path.join(os.path.dirname(f), name)) or name in tails):
-            bad.append(f"PATH    {f}:{text.count(chr(10), 0, m.start()) + 1} `{name}` names no document in this tree: point at its home, or cite it as `<path>` at `<commit>`")
-print("\n".join(bad) if bad else f"ok      {'paths':<13} {n} document names, each one in this tree or cited at its commit")
-sys.exit(1 if bad else 0)
-PY
-); then fail=1; fi
-printf '%s\n' "$paths"
 
 # ---- 7. goldens ------------------------------------------------------------
 # A golden is `<crate>/tests/goldens/<stem>/<name>.txt`, written by
