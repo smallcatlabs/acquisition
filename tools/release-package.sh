@@ -4,8 +4,8 @@
 # `acq`, `acqd`, `acq-mcp` and `acq-desktop` side by side (C82: the
 # daemon beside every frontend), both licences and the third-party
 # notices, under one directory named for the version and the target. A
-# `.tar.gz` on macOS and Linux, a `.zip` for Windows. Prints the
-# archive's path.
+# `.tar.gz` on macOS and Linux, a `.zip` for Windows, packed there.
+# Prints the archive's path.
 #
 #   tools/release-package.sh <target> <THIRD-PARTY-NOTICES.md> <out-dir>
 #
@@ -40,12 +40,8 @@ out=$(cd "$out" && pwd)
 if [ -n "$exe" ]; then
     archive=$out/$name.zip
     rm -f "$archive"
-    if command -v cygpath >/dev/null; then
-        powershell -NoProfile -Command \
-            "Compress-Archive -Path '$(cygpath -w "$stage/$name")' -DestinationPath '$(cygpath -w "$archive")'"
-    else
-        (cd "$stage" && zip -qr "$archive" "$name")
-    fi
+    powershell -NoProfile -Command \
+        "Compress-Archive -Path '$(cygpath -w "$stage/$name")' -DestinationPath '$(cygpath -w "$archive")'"
 else
     archive=$out/$name.tar.gz
     # COPYFILE_DISABLE: macOS's tar otherwise writes an AppleDouble `._`

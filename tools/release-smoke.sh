@@ -85,12 +85,9 @@ built=$(sed -E -n 's/^acquisition-(.+)-[a-z0-9_]+-(apple|pc|unknown)-[a-z0-9]+(-
 mkdir "$work/x"
 case "$archive" in
     *.zip)
-        if [ -n "$windows" ]; then
-            powershell -NoProfile -Command \
-                "Expand-Archive -LiteralPath '$(cygpath -w "$archive")' -DestinationPath '$(cygpath -w "$work/x")'"
-        else
-            unzip -q "$archive" -d "$work/x"
-        fi
+        [ -n "$windows" ] || fail "a Windows archive is smoked on Windows, where its programs run"
+        powershell -NoProfile -Command \
+            "Expand-Archive -LiteralPath '$(cygpath -w "$archive")' -DestinationPath '$(cygpath -w "$work/x")'"
         ;;
     *.tar.gz)
         tar -xzf "$archive" -C "$work/x"

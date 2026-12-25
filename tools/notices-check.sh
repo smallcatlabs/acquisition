@@ -4,19 +4,15 @@
 # over every target, and why this check exists). By name: a crate two
 # targets declare under one name may be listed at the other's version.
 #
-#   tools/notices-check.sh <THIRD-PARTY-NOTICES.md> [target ...]
+#   tools/notices-check.sh <THIRD-PARTY-NOTICES.md>
 #
-# The targets default to the five the release ships (`release.yml`).
+# The targets are every triple `release.yml` names, read as the gate's
+# `features` stage reads them (`release_targets`, `tools/gate.sh`).
 set -euo pipefail
-[ $# -ge 1 ] || { echo "usage: $0 <notices.md> [target ...]" >&2; exit 2; }
+[ $# -eq 1 ] || { echo "usage: $0 <notices.md>" >&2; exit 2; }
 notices=$1
-shift
-targets=("$@")
-[ ${#targets[@]} -gt 0 ] || targets=(
-    aarch64-apple-darwin x86_64-apple-darwin
-    x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
-    x86_64-pc-windows-msvc
-)
+targets=($(grep -oE '\b[a-z0-9_]+-(apple|pc|unknown)-[a-z0-9]+(-[a-z0-9]+)?\b' .github/workflows/release.yml | sort -u))
+[ ${#targets[@]} -gt 0 ] || { echo "notices-check: release.yml names no target triple, so nothing would be checked" >&2; exit 2; }
 missing=0
 for t in "${targets[@]}"; do
     crates=$(cargo tree --locked --workspace --all-features --target "$t" -e normal \
