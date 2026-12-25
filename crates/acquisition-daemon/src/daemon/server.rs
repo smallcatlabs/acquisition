@@ -740,10 +740,7 @@ impl Daemon {
                     leave(&self, driver.cut.take());
                     return;
                 }
-                events.extend(match effect {
-                    Effect::Begin => Some(driver.begin().await),
-                    effect => driver.perform(effect),
-                });
+                events.extend(driver.perform(effect).await);
             }
             let event = match events.pop_front() {
                 Some(event) => event,
@@ -817,29 +814,21 @@ struct Driver {
 }
 
 impl Driver {
-    /// C157, the timers as the driver runs them: how long each is given.
-    /// `Drain` is the exit's bound, which its absolute deadline was set
-    /// from at the swap. `Idle` is the knob's remainder after the last
-    /// activity, floored at the re-judge interval while a clause other
-    /// than time held the last verdict, and capped at a day.
-    fn duration(&self, timer: Timer) -> Duration {
-        match timer {
-            Timer::Drain => self.daemon.exit.bound,
-            Timer::Idle => {
-                let daemon = &self.daemon;
-                let since = daemon
-                    .choke
-                    .now()
-                    .saturating_duration_since(daemon.last_activity());
-                let left = self.knob.saturating_sub(since);
-                let left = if self.held {
-                    left.max(IDLE_REJUDGE)
-                } else {
-                    left
-                };
-                left.min(IDLE_CAP)
-            }
-        }
+    /// How long the idle timer is given: the knob's remainder after the
+    /// last activity, floored at the re-judge interval while a clause
+    /// other than time held the last verdict, and capped at a day.
+    fn idle_left(&self) -> Duration {
+        let choke = &self.daemon.choke;
+        let since = choke
+            .now()
+            .saturating_duration_since(self.daemon.last_activity());
+        let left = self.knob.saturating_sub(since);
+        let left = if self.held {
+            left.max(IDLE_REJUDGE)
+        } else {
+            left
+        };
+        left.min(IDLE_CAP)
     }
 
     /// C157, the idle cause's commit, by one rule: admission and the idle
@@ -879,35 +868,21 @@ impl Driver {
     }
 
     /// One effect performed; the event it answers at once, if any.
-    fn perform(&mut self, effect: Effect) -> Option<life::Event> {
+    async fn perform(&mut self, effect: Effect) -> Option<life::Event> {
         match effect {
+            Effect::Begin => return Some(self.begin().await),
+            // The first look at once, before any pause.
+            Effect::AwaitQuiet => return self.look(),
             Effect::Arm(Timer::Idle) => {
-                let now = self.daemon.choke.now();
-                self.idle = Some(
-                    now.checked_add(self.duration(Timer::Idle))
-                        .unwrap_or_else(|| now + IDLE_CAP),
-                );
-                None
+                self.idle = Some(self.daemon.choke.now() + self.idle_left());
             }
-            // The exit's own deadline, set by the swap at the ingress,
-            // never read again from now.
-            Effect::Arm(Timer::Drain) => {
-                self.drain =
-                    Some(
-                        self.daemon.exit.deadline.get().copied().unwrap_or_else(|| {
-                            self.daemon.choke.now() + self.duration(Timer::Drain)
-                        }),
-                    );
-                None
-            }
-            Effect::Cancel(Timer::Idle) => {
-                self.idle = None;
-                None
-            }
+            // The exit's own deadline, set by the swap at the ingress
+            // before the event that arms this, never read again from now.
+            Effect::Arm(Timer::Drain) => self.drain = self.daemon.exit.deadline.get().copied(),
+            Effect::Cancel(Timer::Idle) => self.idle = None,
             Effect::Cancel(Timer::Drain) => {
                 self.drain = None;
                 self.looking = None;
-                None
             }
             // The verdict takes `shared`: judged on a thread of its own,
             // answered when it returns, the loop's sources live meanwhile.
@@ -921,16 +896,8 @@ impl Driver {
                     }
                     daemon.judge(knob)
                 }));
-                None
             }
-            Effect::Begin => unreachable!("the driver's loop performs the idle commit"),
-            Effect::StopAdmitting(why) => {
-                self.daemon.stop_admitting(&why);
-                None
-            }
-            // The first look at once, as the drain always looked before
-            // it paused.
-            Effect::AwaitQuiet => self.look(),
+            Effect::StopAdmitting(why) => self.daemon.stop_admitting(&why),
             Effect::Cut => {
                 let cut = self.seen.take().unwrap_or_default();
                 self.daemon.log(&format!(
@@ -939,10 +906,10 @@ impl Driver {
                     cut.describe()
                 ));
                 self.cut = Some(cut);
-                None
             }
             Effect::Leave => unreachable!("the driver's loop performs the leave"),
         }
+        None
     }
 
     /// One look at what is in flight, never blocking on `shared`: quiet
@@ -974,36 +941,18 @@ impl Driver {
         &mut self,
         ingress: &mut tokio::sync::mpsc::UnboundedReceiver<life::Event>,
     ) -> life::Event {
-        let daemon = self.daemon.clone();
         loop {
-            let looking = until(&daemon, self.looking);
-            let drain = until(&daemon, self.drain);
-            let idle = until(&daemon, self.idle);
             let judging = self.judging.as_mut();
-            let judging = async move {
+            let judged = async {
                 match judging {
                     Some(judging) => judging.await,
                     None => std::future::pending().await,
                 }
             };
-            enum Turn {
-                Cause(life::Event),
-                Judged(Result<Judged, tokio::task::JoinError>),
-                Look,
-                Drain,
-                Idle,
-            }
-            let turn = tokio::select! {
+            tokio::select! {
                 biased;
-                Some(event) = ingress.recv() => Turn::Cause(event),
-                judged = judging => Turn::Judged(judged),
-                () = looking => Turn::Look,
-                () = drain => Turn::Drain,
-                () = idle => Turn::Idle,
-            };
-            match turn {
-                Turn::Cause(event) => return event,
-                Turn::Judged(judged) => {
+                Some(event) = ingress.recv() => return event,
+                judged = judged => {
                     self.judging = None;
                     let judged = judged.expect("the idle verdict's judge ran to its end");
                     self.held = judged.held;
@@ -1020,12 +969,12 @@ impl Driver {
                     }
                     return life::Event::Idle;
                 }
-                Turn::Look => {
+                () = until(&self.daemon, self.looking) => {
                     if let Some(quiet) = self.look() {
                         return quiet;
                     }
                 }
-                Turn::Drain => {
+                () = until(&self.daemon, self.drain) => {
                     self.drain = None;
                     if let Some(quiet) = self.look() {
                         return quiet;
@@ -1033,7 +982,7 @@ impl Driver {
                     self.looking = None;
                     return life::Event::Deadline(Timer::Drain);
                 }
-                Turn::Idle => {
+                () = until(&self.daemon, self.idle) => {
                     self.idle = None;
                     return life::Event::Deadline(Timer::Idle);
                 }
