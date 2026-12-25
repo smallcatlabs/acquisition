@@ -38,6 +38,15 @@ pub fn bounded<T>(mut rows: Vec<T>, limit: Option<usize>, expand: bool) -> (Vec<
     (rows, left_out)
 }
 
+/// C53 — names in a sentence: the first [`LISTED`], the rest counted.
+pub fn named(names: Vec<String>) -> String {
+    let (shown, left_out) = bounded(names, None, false);
+    match left_out {
+        0 => shown.join(", "),
+        n => format!("{}, and {n} more", shown.join(", ")),
+    }
+}
+
 #[cfg(test)]
 #[path = "../unit/tests/bound.rs"]
 mod tests;

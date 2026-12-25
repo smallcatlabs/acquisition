@@ -498,12 +498,7 @@ impl Places {
 
     /// `pc Standard, xbox Standard, and 3 more`.
     pub fn said(&self) -> String {
-        let (listed, left_out) = self.listed();
-        let said = listed.iter().map(Place::said).collect::<Vec<_>>();
-        match left_out {
-            0 => said.join(", "),
-            n => format!("{}, and {n} more", said.join(", ")),
-        }
+        acquisition_store::bound::named(self.0.iter().map(Place::said).collect())
     }
 }
 

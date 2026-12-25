@@ -389,16 +389,10 @@ pub fn places_words(scope: &crate::answer::ScopeOut) -> Option<String> {
     if scope.places.is_empty() {
         return None;
     }
-    let named: Vec<String> = scope.places.iter().map(scope_place_words).collect();
-    let (shown, left) = acquisition_store::bound::bounded(named, None, false);
     Some(format!(
-        "searched in {} alone: {}{}",
+        "searched in {} alone: {}",
         plural(scope.places.len(), "place", "places"),
-        shown.join(", "),
-        match left {
-            0 => String::new(),
-            n => format!(", and {n} more"),
-        }
+        acquisition_store::bound::named(scope.places.iter().map(scope_place_words).collect())
     ))
 }
 
@@ -408,19 +402,14 @@ pub fn places_not_held_words(scope: &crate::answer::ScopeOut) -> Option<String> 
     if scope.places_not_held.is_empty() {
         return None;
     }
-    let named: Vec<String> = scope
+    let named = scope
         .places_not_held
         .iter()
         .map(scope_place_words)
         .collect();
-    let (shown, left) = acquisition_store::bound::bounded(named, None, false);
     Some(format!(
-        "this store holds nothing at {}{}: no listing names {}",
-        shown.join(", "),
-        match left {
-            0 => String::new(),
-            n => format!(", and {n} more"),
-        },
+        "this store holds nothing at {}: no listing names {}",
+        acquisition_store::bound::named(named),
         match scope.places_not_held.len() {
             1 => "it",
             _ => "them",
