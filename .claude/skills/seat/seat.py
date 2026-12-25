@@ -186,15 +186,28 @@ def login(user, extra=(), task="login"):
     t0 = time.perf_counter()
     code, out, err = mock_world.ask_login(exe("acq"), env(extra), user, LOGIN_DEADLINE)
     code = "timeout" if code == 124 else code
+    record(task, list(extra) + ["auth", "--no-browser", "--json"], f"{' '.join(words)}   # login {user}", code, out, err, t0,
+           f"login {user}: the door approved the mock's page", ": the door approves at the mock\n")
+
+
+def record(task, argv, said, code, out, err, t0, note, more="\n"):
+    """Log a command and print it as the runner reads it; `more` is what its file says between the command and its output."""
     wall = round((time.perf_counter() - t0) * 1000)
     ob, eb = len(out.encode()), len(err.encode())
-    n = log([task, json.dumps(list(extra) + ["auth", "--no-browser", "--json"]), code, ob, eb, wall, "whole", f"login {user}: the door approved the mock's page"],
-            f"$ {' '.join(words)}   # login {user}: the door approves at the mock\n--- stdout\n{out}\n--- stderr\n{err}")
-    print(f"[call {n}] {' '.join(words)}   # login {user}\n[exit {code} · stdout {ob} bytes · stderr {eb} bytes · {wall} ms]")
-    if out.strip():
-        print("--- stdout\n" + out.rstrip("\n"))
-    if err.strip():
-        print("--- stderr\n" + err.rstrip("\n"))
+    whole = ob + eb <= SHOWN
+    n = log([task, json.dumps(argv), code, ob, eb, wall, "whole" if whole else "head", note],
+            f"$ {said}{more}--- stdout\n{out}\n--- stderr\n{err}")
+    print(f"[call {n}] {said}\n[exit {code} · stdout {ob} bytes · stderr {eb} bytes · {wall} ms]")
+    if whole:
+        if out:
+            print("--- stdout\n" + out.rstrip("\n"))
+        if err:
+            print("--- stderr\n" + err.rstrip("\n"))
+    else:
+        print(f"--- over {SHOWN} bytes; the door prints the first {HEAD} characters of stdout and of stderr")
+        print("--- stdout\n" + out[:HEAD])
+        if err:
+            print("--- stderr\n" + err[:HEAD])
 
 
 def log(row, text):
@@ -242,23 +255,7 @@ def run(a):
         os.makedirs(os.path.join(WORLD, "work"), exist_ok=True)
         with open(os.path.join(WORLD, "work", a.out), "w") as f:
             f.write(out)
-    wall = round((time.perf_counter() - t0) * 1000)
-    ob, eb = len(out.encode()), len(err.encode())
-    whole = ob + eb <= SHOWN
-    said = " ".join(a.env + ["acq"] + a.args)
-    n = log([a.t, json.dumps(a.env + a.args), code, ob, eb, wall, "whole" if whole else "head", a.note or ""],
-            f"$ {said}\n{inputs}--- stdout\n{out}\n--- stderr\n{err}")
-    print(f"[call {n}] {said}\n[exit {code} · stdout {ob} bytes · stderr {eb} bytes · {wall} ms]")
-    if whole:
-        if out:
-            print("--- stdout\n" + out.rstrip("\n"))
-        if err:
-            print("--- stderr\n" + err.rstrip("\n"))
-    else:
-        print(f"--- over {SHOWN} bytes; the door prints the first {HEAD} characters of stdout and of stderr")
-        print("--- stdout\n" + out[:HEAD])
-        if err:
-            print("--- stderr\n" + err[:HEAD])
+    record(a.t, a.env + a.args, " ".join(a.env + ["acq"] + a.args), code, out, err, t0, a.note or "", "\n" + inputs)
 
 
 def append(name, new, draft):
