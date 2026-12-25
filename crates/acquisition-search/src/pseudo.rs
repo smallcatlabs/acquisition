@@ -597,51 +597,44 @@ pub(crate) fn printed(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> se
 /// reason (rule 8 of the crate).
 pub(crate) fn unread_of(named: Named, held: ItemRef<'_>) -> Vec<Cow<'_, Unread>> {
     match named {
-        Named::Total { table, total } => {
-            if let Some(reason) = table.unavailable(held.body().realm()) {
-                return vec![Cow::Borrowed(reason)];
-            }
-            let mut unread: Vec<&Unread> = Vec::new();
-            unread_of_total(total, held, &mut unread);
-            unread.into_iter().map(Cow::Borrowed).collect()
-        }
+        Named::Total { table, total } => unread_of_totals(table, [total], held),
         // what leaves its totals open, and nothing where it is decided
         // all the same: a least one of whose totals is nothing
         Named::Reading { table, reading } => {
-            if let Some(reason) = table.unavailable(held.body().realm()) {
-                return vec![Cow::Borrowed(reason)];
+            match value(named, None, held, &mut Readings::afresh()) {
+                Valued::Incomplete(_) => unread_of_totals(table, table.read_by(reading), held),
+                Valued::Value(_) | Valued::Lacked => Vec::new(),
             }
-            if !matches!(
-                value(named, None, held, &mut Readings::afresh()),
-                Valued::Incomplete(_)
-            ) {
-                return Vec::new();
-            }
-            let mut unread: Vec<&Unread> = Vec::new();
-            for total in table.read_by(reading) {
-                unread_of_total(total, held, &mut unread);
-            }
-            unread.into_iter().map(Cow::Borrowed).collect()
         }
-        Named::Derived(Derived::DefencePct) => match percentile(held) {
-            Ok(_) | Err(Inputs::Lacked) => Vec::new(),
-            Err(Inputs::Unread(unread)) => unread,
-        },
-        Named::Derived(derived) => match inputs(derived, held) {
+        Named::Derived(derived) => match read_derived(derived, held) {
             Ok(_) | Err(Inputs::Lacked) => Vec::new(),
             Err(Inputs::Unread(unread)) => unread,
         },
     }
 }
 
-/// What leaves a total open on this item, each part once: what each row
-/// that counts on the item could not read, and — under a row that reads
-/// the item's category, where that is not established and the row names
-/// a line of the item — the category's own reasons, made where a
-/// category term's are (`category::unread`; rule 10 of the crate), and
-/// those alone: such a row is not summed, so a number or an array it
-/// would have read is no second reason for the one contribution lost
-/// (rule 8). A row that does not count on the item reads nothing of it.
+/// What leaves these totals open on this item, each part once: the one
+/// reason of a realm the table does not cover, or what each row that
+/// counts on the item could not read. A row whose count waits on the
+/// item's category has the category's own reasons
+/// (`category::unread`; rule 10 of the crate) and those alone: it is not
+/// summed ([`total_of`]), so a number or an array it would have read is
+/// no second reason for the one contribution lost (rule 8).
+fn unread_of_totals<'a>(
+    table: &'static TotalsTable,
+    totals: impl IntoIterator<Item = &'static Total>,
+    held: ItemRef<'a>,
+) -> Vec<Cow<'a, Unread>> {
+    if let Some(reason) = table.unavailable(held.body().realm()) {
+        return vec![Cow::Borrowed(reason)];
+    }
+    let mut unread: Vec<&Unread> = Vec::new();
+    for total in totals {
+        unread_of_total(total, held, &mut unread);
+    }
+    unread.into_iter().map(Cow::Borrowed).collect()
+}
+
 fn unread_of_total<'a>(total: &Total, held: ItemRef<'a>, unread: &mut Vec<&'a Unread>) {
     let mut push = |u: &'a Unread| {
         if !unread.iter().any(|seen| std::ptr::eq(*seen, u)) {
@@ -655,8 +648,6 @@ fn unread_of_total<'a>(total: &Total, held: ItemRef<'a>, unread: &mut Vec<&'a Un
                 category::unread(held.body(), held.class(), held.category(), row.asks())
                     .into_iter()
                     .for_each(&mut push);
-                // said once (rule 8): the row was not summed
-                // ([`total_of`]), so nothing else of it was asked
                 continue;
             }
             Truth::Undecided | Truth::True => {}
@@ -697,22 +688,18 @@ pub(crate) fn pieces(named: Named, held: ItemRef<'_>) -> Vec<eval::Piece<'_>> {
     use eval::Piece;
     match named {
         Named::Total { total, .. } => {
-            let mut lines: Vec<LineRef<'_>> = Vec::new();
             // the lines of the rows that count on the item: a weapon's
             // own line is no line of a row that means the other twin
-            for row in total
+            let rows: Vec<&totals::Row> = total
                 .rows
                 .iter()
                 .filter(|row| row.counts_on(held.category()) == Truth::True)
-            {
-                for line in eval::selected(held, &row.group) {
-                    if !lines.iter().any(|seen| seen.is(line)) {
-                        lines.push(line);
-                    }
-                }
-            }
-            lines.sort_by_key(|line| held.body().lines().position(|l| l.is(*line)));
-            lines.into_iter().map(Piece::Line).collect()
+                .collect();
+            held.body()
+                .lines()
+                .filter(|line| rows.iter().any(|row| row.group.selector.holds(*line)))
+                .map(Piece::Line)
+                .collect()
         }
         Named::Reading { table, reading } => table
             .read_by(reading)
@@ -727,20 +714,12 @@ pub(crate) fn pieces(named: Named, held: ItemRef<'_>) -> Vec<eval::Piece<'_>> {
             )
             .collect(),
         // the properties read, then the lines taken as the item's own
-        Named::Derived(Derived::DefencePct) => match percentile(held) {
+        Named::Derived(derived) => match read_derived(derived, held) {
             Ok(read) => read
                 .shown
                 .into_iter()
                 .map(|shown| Piece::Other(shown_evidence(shown)))
                 .chain(read.lines.into_iter().map(Piece::Line))
-                .collect(),
-            Err(_) => Vec::new(),
-        },
-        Named::Derived(derived) => match inputs(derived, held) {
-            Ok(read) => read
-                .shown
-                .into_iter()
-                .map(|shown| Piece::Other(shown_evidence(shown)))
                 .collect(),
             Err(_) => Vec::new(),
         },
@@ -827,42 +806,22 @@ fn total_of<'q>(
         complete &= whole;
         value.halved(row.halves)
     };
-    let (value, is_nothing) = if total.ranged {
-        let low = Exact::sum(
-            total
-                .rows
-                .iter()
-                .enumerate()
-                .map(|(at, row)| row_sum(0, at, row)),
-        );
-        let high = Exact::sum(
-            total
-                .rows
-                .iter()
-                .enumerate()
-                .map(|(at, row)| row_sum(1, at, row)),
-        );
-        let value = match slot {
-            Some("low") => low,
-            Some("high") => high,
-            _ => low.mid(high),
-        };
-        (value, low == nothing && high == nothing)
-    } else {
-        let value = Exact::sum(
-            total
-                .rows
-                .iter()
-                .enumerate()
-                .map(|(at, row)| row_sum(0, at, row)),
-        );
-        (value, value == nothing)
+    let mut sum = |part: usize| {
+        let rows = total.rows.iter().enumerate();
+        Exact::sum(rows.map(|(at, row)| row_sum(part, at, row)))
+    };
+    let low = sum(0);
+    let high = if total.ranged { sum(1) } else { low };
+    let value = match slot {
+        Some("low") => low,
+        Some("high") => high,
+        _ => low.mid(high),
     };
     readings.rows_back(read);
     if !complete {
         // what could not be read may be what makes it something
         Valued::Incomplete(Some(value))
-    } else if is_nothing {
+    } else if low == nothing && high == nothing {
         Valued::Lacked
     } else {
         Valued::Value(value)
@@ -978,9 +937,6 @@ fn count_of(
     held: ItemRef<'_>,
     readings: &mut Readings,
 ) -> (Valued, Option<(usize, usize)>) {
-    if table.unavailable(held.body().realm()).is_some() {
-        return (Valued::Incomplete(None), None);
-    }
     let (mut low, mut high) = (0, 0);
     for total in table.read_by(reading) {
         match total_of(table, total, None, held, readings) {
@@ -1012,9 +968,6 @@ fn least_of(
     held: ItemRef<'_>,
     readings: &mut Readings,
 ) -> Valued {
-    if table.unavailable(held.body().realm()).is_some() {
-        return Valued::Incomplete(None);
-    }
     let mut least: Option<Exact> = None;
     let mut complete = true;
     for total in table.read_by(reading) {
@@ -1024,10 +977,9 @@ fn least_of(
             Valued::Lacked => return Valued::Lacked,
         }
     }
-    match (complete, least) {
-        (true, Some(least)) => Valued::Value(least),
-        (true, None) => Valued::Lacked,
-        (false, least) => Valued::Incomplete(least),
+    match least {
+        Some(least) if complete => Valued::Value(least),
+        least => Valued::Incomplete(least),
     }
 }
 
@@ -1050,7 +1002,7 @@ const ELEMENTAL: [&str; 4] = [
     "Lightning Damage",
 ];
 /// The enchant under which quality raises no physical damage, so the q20
-/// damage is the display.
+/// damage is the display, as the site's own figure is (n03, n05, u100).
 const NO_QUALITY: &str = "Quality does not increase Physical Damage";
 const CHAOS: &str = "Chaos Damage";
 
@@ -1059,6 +1011,9 @@ struct Read<'a> {
     value: Exact,
     /// The properties read, in the item's order.
     shown: Vec<PropRef<'a>>,
+    /// The lines the percentile took as the item's own, the enchant among
+    /// them, in the item's order; a damage field reads none.
+    lines: Vec<LineRef<'a>>,
 }
 
 /// Why a derived field has no value.
@@ -1067,18 +1022,18 @@ enum Inputs<'a> {
     Unread(Vec<Cow<'a, Unread>>),
 }
 
+/// The one reading of a derived field, which its value, its reasons and
+/// what a row shows of it all ask.
+fn read_derived(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
+    match derived {
+        Derived::DefencePct => percentile(held),
+        _ => damage(derived, held),
+    }
+}
+
 fn derived_of(derived: Derived, held: ItemRef<'_>) -> Valued {
-    let read = match derived {
-        Derived::DefencePct => percentile(held).map(|read| read.value),
-        Derived::Dps
-        | Derived::Pdps
-        | Derived::Edps
-        | Derived::Cdps
-        | Derived::DpsQ20
-        | Derived::PdpsQ20 => inputs(derived, held).map(|read| read.value),
-    };
-    match read {
-        Ok(value) => Valued::Value(value),
+    match read_derived(derived, held) {
+        Ok(read) => Valued::Value(read.value),
         Err(Inputs::Lacked) => Valued::Lacked,
         Err(Inputs::Unread(_)) => Valued::Incomplete(None),
     }
@@ -1103,14 +1058,12 @@ fn damage_names(derived: Derived) -> &'static [&'static str] {
     }
 }
 
-/// The one reading of a damage field's inputs. What was unread of the
-/// properties leaves the field open where it may be a property the field
-/// reads (`properties::unread_under`); each property is the one so named
+/// A damage field's reading. What was unread of the properties leaves the
+/// field open where it may be a property the field reads
+/// (`properties::unread_under`); each property is the one so named
 /// (`properties::one`), and the attack speed is the `attacks_per_second`
 /// field's own reading, so the field and this cannot disagree (rule 10).
-/// A property displayed more than once, as no number and no range, or
-/// whose product the units cannot hold, is unread under `properties`.
-fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
+fn damage(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
     let item = held.body();
     let names = damage_names(derived);
     let unread = properties::unread_under(item, "properties", &|name| {
@@ -1222,7 +1175,11 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
     shown.extend(speed.map(|(_, aps)| aps));
     shown.extend(quality.and_then(|quality| quality.shown));
     shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
-    Ok(Read { value, shown })
+    Ok(Read {
+        value,
+        shown,
+        lines: Vec::new(),
+    })
 }
 
 // ---- the base defence percentile -------------------------------------------------------------------
@@ -1230,16 +1187,6 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
 /// The item's marks J8 reads: an eldritch item's, and a synthesised one's.
 const ELDRITCH: [&str; 2] = ["searing", "tangled"];
 const SYNTHESISED: &str = "synthesised";
-
-/// What the percentile read on an item.
-struct Percentile<'a> {
-    value: Exact,
-    /// The properties read, in the item's order.
-    shown: Vec<PropRef<'a>>,
-    /// The lines taken as the item's own, the enchant among them, in the
-    /// item's order.
-    lines: Vec<LineRef<'a>>,
-}
 
 /// What J8 reads of the item: which kind of item it is.
 enum Mark<'a> {
@@ -1310,7 +1257,7 @@ fn gap(gap: PercentileGap, problem: String) -> Cow<'static, Unread> {
 /// reason is of the first thing that could not be established: the
 /// realm's table, the properties, the base, the arrays, the side of each
 /// line and the quality where the enchant does not drop it, the rolls.
-fn percentile(held: ItemRef<'_>) -> Result<Percentile<'_>, Inputs<'_>> {
+fn percentile(held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
     let item = held.body();
     let table = match defences::table() {
         Ok(table) => table,
@@ -1628,16 +1575,12 @@ fn percentile(held: ItemRef<'_>) -> Result<Percentile<'_>, Inputs<'_>> {
         .chain(quality.ok().flatten().map(|(_, property)| property))
         .collect();
     shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
-    let mut lines: Vec<LineRef<'_>> = Vec::new();
-    for line in taken {
-        if !lines.iter().any(|seen| seen.is(line)) {
-            lines.push(line);
-        }
-    }
-    Ok(Percentile {
+    // a line read row by row is taken once a row
+    taken.dedup_by(|a, b| a.is(*b));
+    Ok(Read {
         value,
         shown,
-        lines,
+        lines: taken,
     })
 }
 
