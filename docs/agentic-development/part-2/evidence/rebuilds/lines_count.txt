@@ -1,0 +1,18 @@
+== b4e43fc5
+at b4e43fc5
+crates/acquisition-daemon/         production  17657  test  32970  other     0
+crates/acquisition-client/         production   3293  test   6670  other     0
+crates/acquisition-protocol/       production   1667  test   1236  other   153
+all                                production  22617  test  40876  other   153
+== 7899c2ae
+at 7899c2ae
+crates/acquisition-daemon/         production  17657  test  32970  other     0
+crates/acquisition-client/         production   3293  test   6670  other     0
+crates/acquisition-protocol/       production   1667  test   1236  other   153
+all                                production  22617  test  40876  other   153
+== 2db7dc95
+at 2db7dc95
+crates/acquisition-daemon/         production  17714  test  32982  other     0
+crates/acquisition-client/         production   3293  test   6713  other     0
+crates/acquisition-protocol/       production   1667  test   1236  other   153
+all                                production  22674  test  40931  other   153

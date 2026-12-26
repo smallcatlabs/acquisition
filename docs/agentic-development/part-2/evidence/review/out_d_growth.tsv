@@ -1,0 +1,418 @@
+key	round	date	file	p_add	p_del	t_add	t_del	o_add	o_del	lines_checked	survived
+102-queue-leftovers	1	2026-11-04	102-queue-leftovers-57b35a06.md	44	15	15	2	0	0	51	51
+102-sticky-delete	1	2026-11-05	102-sticky-delete-2e67eb24.md	40	15	49	0	0	0	72	60
+103	1	2026-10-28	103-4be1714d.md	20	33	108	6	0	0	101	84
+103	2	2026-10-28	103-fixes-1812c6e5.md	17	9	85	50	0	0	86	34
+103	3	2026-10-28	103-fixes-930084f8.md	0	0	21	6	0	0	18	1
+103	4	2026-10-28	103-fixes-371bb1bb.md	0	0	95	92	0	0	76	59
+104-schema-trim	1	2026-11-04	104-schema-trim-febf4667.md	0	0	39	3	0	0	32	25
+108-client-env	1	2026-11-04	108-client-env-d94fbe04.md	83	135	0	0	0	0	68	68
+115	1	2026-10-29	115-b468de95.md	0	0	135	64	0	0	120	99
+125	1	2026-10-29	125-7dff6442.md	33	9	25	9	0	0	49	38
+146	1	2026-10-31	146-0f6515da.md	362	101	410	139	0	0	611	517
+146	2	2026-10-31	146-fixes-1d18024a.md	76	31	153	3	0	0	174	144
+148	1	2026-11-01	148-8de554bf.md	71	40	232	0	0	0	239	236
+148	2	2026-11-01	148-fixes-41d09423.md	0	0	29	6	0	0	24	20
+151-component-waits	1	2026-11-03	151-component-waits-7aca867d.md	0	0	957	766	0	0	757	715
+151-stuck-verdict	1	2026-11-01	151-stuck-verdict-82ac4f4c.md	61	16	480	174	100	4	517	413
+151-stuck-verdict	2	2026-11-01	151-stuck-verdict-fixes-68cb9448.md	7	3	29	0	38	12	64	53
+155-coverage-fold	1	2026-11-03	155-coverage-fold-fb6c5c02.md	284	221	356	0	0	0	491	434
+155-subject-block	1	2026-11-03	155-subject-block-21a8a28c.md	196	79	889	140	0	0	798	660
+155-subject-block	2	2026-11-03	155-subject-block-fixes-2977ea2c.md	1	1	55	38	0	0	51	39
+156-facts-blocks	1	2026-11-04	156-facts-blocks-052e0fe4.md	503	94	385	14	0	0	717	604
+157-leagues-held	1	2026-11-04	157-leagues-held-a6c2b121.md	1175	145	1133	23	0	0	1716	1490
+157-leagues-held	2	2026-11-04	157-leagues-held-fixes-497575f5.md	112	49	138	1	0	0	199	183
+175-one-test-clock	1	2026-11-05	175-one-test-clock-96d75338.md	67	4	24	0	0	0	70	63
+175-one-test-clock	2	2026-11-05	175-one-test-clock-fixes-5d639cb1.md	0	0	199	322	42	0	229	211
+175-test-process-pin	1	2026-11-05	175-test-process-pin-469b9659.md	24	1	38	3	0	0	45	34
+175-test-process-pin	2	2026-11-05	175-test-process-pin-fixes-efa54ed0.md	0	0	44	4	0	0	32	30
+18-store-refused	1	2026-11-04	18-store-refused-c1af7364.md	53	10	62	0	0	0	91	51
+18-store-refused	2	2026-11-04	18-store-refused-fixes-4057b13f.md	49	8	35	2	0	0	70	23
+204-tls-stack	1	2026-11-09	204-tls-stack-d9d882a7.md	3	0	0	0	54	3		
+273	1	2026-11-12	273-4d0f824e.md	58	8	11	0	0	0		
+273	2	2026-11-12	273-fixes-270d3cb4.md	17	16	18	0	0	0		
+277-tables-and-bodies	1	2026-11-17	277-tables-and-bodies-f1e06eec.md	211	4	533	4	0	0		
+2a	1	2026-10-21	2a-fixes-1c22561f.md	277	99	47	16	0	0	247	82
+2a-fixes-2	1	2026-10-21	2a-fixes-2-1bc001f2.md	198	123	121	4	0	0	250	120
+2c	1	2026-10-21	2c-f38fa001.md	1659	33	1562	114	0	0	2109	1981
+2g-r1	1	2026-10-27	2g-r1-08c1c571.md	156	63	406	60	0	0	447	346
+2g-r2	1	2026-10-27	2g-r2-ae151de2.md	1213	694	491	2	0	0	1271	621
+2g-r2	2	2026-10-27	2g-r2-fixes-a01e748e.md	90	46	208	2	0	0	215	118
+2g-r2	3	2026-10-27	2g-r2-fixes-e7db898a.md	547	526	212	57	0	0	547	416
+2g-r3	1	2026-10-27	2g-r3-4b6f71f6.md	1095	288	693	62	45	28	1459	991
+2g-r3	2	2026-10-27	2g-r3-fixes-fcb4dc87.md	11	5	34	2	0	0	38	14
+2g-r4	1	2026-10-27	2g-r4-545ba68e.md	1016	201	641	43	0	0	1239	748
+2g-r4	2	2026-10-27	2g-r4-fixes-ec4c8166.md	240	98	276	5	0	0	398	220
+2g-r4	3	2026-10-27	2g-r4-fixes-8fe1bb69.md	100	32	255	0	0	0	263	201
+2g-r5	1	2026-10-27	2g-r5-a86158c1.md	930	155	535	11	0	0	1121	661
+2g-r5	2	2026-10-27	2g-r5-fixes-f8ffb1ec.md	200	17	0	0	0	0	146	43
+2g-r6	1	2026-10-27	2g-r6-14af3ebb.md	959	156	363	26	0	0	1059	676
+2g-r6	2	2026-10-27	2g-r6-fixes-b77a367b.md	29	4	77	0	0	0	80	56
+2g-r7	1	2026-10-28	2g-r7-e871a496.md	9	1	0	0	0	0	8	0
+2g-r7	2	2026-10-28	2g-r7-fixes-4d2a933c.md	27	28	44	59	1	1	69	49
+2g-r8	1	2026-10-28	2g-r8-f3dd7d84.md	0	0	0	0	0	0	0	0
+4-0-door	1	2026-10-31	4-0-door-a2f67417.md	1664	320	55	96	0	0	1213	1182
+4-0-life	1	2026-10-31	4-0-life-8b7b10f5.md	745	143	587	125	0	0	1000	891
+4-0-life	2	2026-10-31	4-0-life-fixes-d61997a9.md	72	8	78	25	0	0	124	88
+4-full-1-answer-build	1	2026-11-08	4-full-1-answer-build-7c1ce05a.md	1668	563	1210	330	0	0		
+4-full-1-cards-build	1	2026-11-08	4-full-1-cards-build-f562ca83.md	342	87	1013	147	0	0		
+4-full-1-form-abyssal	1	2026-11-23	4-full-1-form-abyssal-a8225297.md	278	117	476	49	0	0		
+4-full-1-form-editor	1	2026-11-21	4-full-1-form-editor-3d8d12ea.md	1631	312	1242	117	0	0		
+4-full-1-form-editor	2	2026-11-21	4-full-1-form-editor-fixes-310862a4.md	51	20	71	8	0	0		
+4-full-1-form-editor	3	2026-11-21	4-full-1-form-editor-fixes-a6acf78c.md	63	51	66	56	0	0		
+4-full-1-form-index	1	2026-11-23	4-full-1-form-index-13123a23.md	37	12	61	46	0	0		
+4-full-1-form-landing	1	2026-11-23	4-full-1-form-landing-86a63c9f.md	876	199	946	248	0	0		
+4-full-1-form-landing	2	2026-11-23	4-full-1-form-landing-fixes-c4550601.md	34	2	31	5	0	0		
+4-full-1-form-link	1	2026-11-23	4-full-1-form-link-19015729.md	264	19	339	6	0	0		
+4-full-1-form-link	2	2026-11-23	4-full-1-form-link-fixes-5c04b657.md	1	1	70	23	0	0		
+4-full-1-form-place	1	2026-11-23	4-full-1-form-place-0e3a1dc0.md	325	128	623	148	0	0		
+4-full-1-form-place	2	2026-11-23	4-full-1-form-place-fixes-f209f717.md	60	14	140	3	0	0		
+4-full-1-form-rides	1	2026-11-23	4-full-1-form-rides-02770e1f.md	369	105	820	534	0	0		
+4-full-1-form-rows	1	2026-11-23	4-full-1-form-rows-a17bec8a.md	617	217	709	132	0	0		
+4-full-1-form-rows	2	2026-11-23	4-full-1-form-rows-fixes-fb0b75b1.md	8	2	83	45	0	0		
+4-full-1-form-source	1	2026-11-21	4-full-1-form-source-01cdf862.md	594	180	743	96	0	0		
+4-full-1-form-source	2	2026-11-21	4-full-1-form-source-fixes-2fea4663.md	29	23	162	7	0	0		
+4-full-1-form-values	1	2026-11-23	4-full-1-form-values-911ed6eb.md	545	125	594	52	0	0		
+4-full-1-mcp	1	2026-11-07	4-full-1-mcp-cfb0f3aa.md	318	16	722	15	0	0	790	560
+4-full-1-pages	1	2026-11-07	4-full-1-pages-5429b5f5.md	908	63	1934	9	0	0		
+4-full-1-pages	2	2026-11-07	4-full-1-pages-fixes-17901bb4.md	48	29	94	44	0	0		
+4-full-1-saved	1	2026-11-07	4-full-1-saved-39f3b7dc.md	1830	30	1882	49	1	1	2739	2393
+4-full-1-saved	2	2026-11-07	4-full-1-saved-fixes-c0fb7673.md	151	53	353	0	0	0	372	334
+4-full-1-saved	3	2026-11-07	4-full-1-saved-fixes-0ca39d50.md	154	11	207	6	0	0	273	183
+4-full-1-sitting-round	1	2026-11-24	4-full-1-sitting-round-49c70542.md	653	160	1331	1475	0	0		
+4-full-1-step6-check	1	2026-11-12	4-full-1-step6-check-45f45de7.md	0	0	582	1	0	0		
+4-full-1-step6-count	1	2026-11-11	4-full-1-step6-count-c575460d.md	168	20	147	36	0	0		
+4-full-1-step6-count	2	2026-11-11	4-full-1-step6-count-fixes-5e5949e8.md	25	21	5	1	0	0		
+4-full-1-step6-driver	1	2026-11-12	4-full-1-step6-driver-c65ae22d.md	0	0	0	0	0	0		
+4-full-1-step6-grouped	1	2026-11-19	4-full-1-step6-grouped-f36033f5.md	1405	229	1205	187	0	0		
+4-full-1-step6-grouped	2	2026-11-19	4-full-1-step6-grouped-fixes-fc0f2f63.md	214	106	45	0	0	0		
+4-full-1-step6-grouped	3	2026-11-19	4-full-1-step6-grouped-fixes-e8e8374e.md	9	4	17	0	0	0		
+4-full-1-step6-plan-jobs	1	2026-11-18	4-full-1-step6-plan-jobs-d572f30a.md	1295	130	742	126	0	0		
+4-full-1-step6-plan-jobs	2	2026-11-18	4-full-1-step6-plan-jobs-fixes-5b6e8aca.md	82	26	105	6	0	0		
+4-full-1-step6-row	1	2026-11-19	4-full-1-step6-row-306e0abd.md	1210	231	1005	107	0	0		
+4-full-1-step6-row	2	2026-11-19	4-full-1-step6-row-fixes-daa10ea7.md	21	13	30	0	0	0		
+4-full-1-step6-sort	1	2026-11-12	4-full-1-step6-sort-4a1e21c3.md	725	78	768	179	0	0		
+4-full-1-step6-sort	2	2026-11-12	4-full-1-step6-sort-fixes-9fe51220.md	219	40	54	16	0	0		
+4-full-1-step6-sort	3	2026-11-12	4-full-1-step6-sort-fixes-a11786a1.md	215	71	29	2	0	0		
+4-full-1-step6-spike	1	2026-11-11	4-full-1-step6-spike-fb47e47b.md	0	0	0	0	0	0		
+4-full-1-step6-spike	2	2026-11-11	4-full-1-step6-spike-fixes-b72d84a6.md	0	0	0	0	0	0		
+4-full-1-step6-spike	3	2026-11-11	4-full-1-step6-spike-fixes-d7d109c3.md	0	0	0	0	0	0		
+4-full-1-step6-table	1	2026-11-12	4-full-1-step6-table-3675cc7b.md	467	59	658	49	0	0		
+4-full-1-step6-table	2	2026-11-12	4-full-1-step6-table-fixes-57713465.md	10	3	88	2	0	0		
+4-full-1-step6-values	1	2026-11-11	4-full-1-step6-values-1ab468eb.md	593	85	662	106	0	0		
+4-full-1-step6-values	2	2026-11-11	4-full-1-step6-values-fixes-849ccbab.md	72	19	162	4	0	0		
+4-full-1-step6-values	3	2026-11-11	4-full-1-step6-values-fixes-91eaf498.md	50	43	171	40	0	0		
+43-prune-ruling	1	2026-10-30	43-prune-ruling-042b3cc1.md	0	0	0	0	0	0	0	0
+44-folder-once	1	2026-11-04	44-folder-once-f635fed9.md	52	30	21	13	0	0	57	55
+52	1	2026-10-21	52-fixes-3795e6ec.md	99	15	0	0	0	0	82	17
+53	1	2026-10-28	53-0184ea48.md	0	0	0	0	4	1	4	4
+56-frame-internals	1	2026-11-04	56-frame-internals-51f79b81.md	263	115	11	17	0	0	224	210
+56-list-paging	1	2026-11-05	56-list-paging-fef5eadb.md	638	133	436	87	0	0	839	689
+56-list-paging	2	2026-11-05	56-list-paging-fixes-d9be0d31.md	290	90	302	61	0	0	492	461
+56-list-paging	3	2026-11-05	56-list-paging-fixes-60880f0b.md	42	16	29	1	0	0	60	52
+63	1	2026-10-28	63-7ce9e1e9.md	392	49	135	0	0	0	418	165
+63	2	2026-10-28	63-fixes-2c0ac2b9.md	634	129	0	0	0	0	518	220
+63	3	2026-10-28	63-fixes-1b4d5e85.md	303	117	0	0	0	0	235	97
+68	1	2026-10-28	68-ad4fd7c3.md	6	5	23	0	0	0	25	14
+68	2	2026-10-28	68-fixes-4f37d782.md	7	5	58	28	0	0	55	35
+70	1	2026-10-24	70-fixes-32769f72.md	104	26	0	0	0	0	81	62
+85	1	2026-10-28	85-def14c78.md	0	0	0	0	0	0	0	0
+85	2	2026-10-28	85-fixes-a7740c74.md	0	0	52	51	0	0	45	45
+86	1	2026-10-29	86-b24fc549.md	4	2	277	53	0	0	211	182
+86	2	2026-10-29	86-fixes-bfcecf74.md	0	0	65	0	0	0	45	44
+87	1	2026-10-28	87-5e05767c.md	0	0	72	63	262	2	272	207
+87	2	2026-10-28	87-fixes-71a4f084.md	0	0	0	0	15	11	15	14
+89	1	2026-10-29	89-bc52b4ba.md	0	0	0	0	0	0	0	0
+89	2	2026-10-29	89-fixes-6faeb2f8.md	1	1	0	0	29	14	30	20
+90	1	2026-10-28	90-cce02318.md	15	8	35	0	0	0	42	33
+91	1	2026-10-29	91-d01fe40b.md	166	73	165	26	85	5	323	226
+91	2	2026-10-29	91-fixes-8d5d97fe.md	26	18	59	19	59	12	122	41
+91	3	2026-10-29	91-fixes-ef683952.md	0	0	0	0	33	40	33	29
+94	1	2026-10-28	94-21e60379.md	101	44	114	19	0	0	189	160
+94	2	2026-10-28	94-fixes-3a0edbb9.md	50	9	87	2	0	0	112	94
+96	1	2026-10-28	96-382a5431.md	0	0	73	6	0	0	57	34
+97-c143-reach	1	2026-11-05	97-c143-reach-d80425f6.md	276	219	401	241	0	0	546	462
+97-c143-reach	2	2026-11-05	97-c143-reach-fixes-d291b1b0.md	3	14	69	14	0	0	55	31
+97-c143-reach	3	2026-11-05	97-c143-reach-fixes-c9490c71.md	374	324	160	211	0	0	428	328
+97-own-terms	1	2026-11-05	97-own-terms-215ef295.md	40	20	67	17	0	0	93	74
+97-own-terms	2	2026-11-05	97-own-terms-fixes-3ce22d81.md	356	100	182	22	0	0	412	266
+99-web-leftovers	1	2026-11-05	99-web-leftovers-49a74010.md	68	18	38	2	0	0	85	58
+99-web-leftovers	2	2026-11-05	99-web-leftovers-fixes-17227c41.md	13	6	314	368	0	0	281	125
+account-id-design	1	2026-12-02	account-id-design-fixes-4b9332af.md	98	25	99	7	0	0		
+account-id-design	2	2026-12-02	account-id-design-fixes-461e1c4a.md	38	19	57	0	0	0		
+answer-facts-map	1	2026-11-03	answer-facts-map-a064b508.md	0	0	0	0	0	0	0	0
+answer-facts-map	2	2026-11-03	answer-facts-map-fixes-d3cbb0c2.md	0	0	0	0	0	0	0	0
+answer-facts-seat-fixes-2	1	2026-11-04	answer-facts-seat-fixes-2-6483b9f6.md	127	43	231	76	0	0	301	211
+answer-facts-seat	1	2026-11-04	answer-facts-seat-fixes-b3008e89.md	313	115	541	70	0	0	697	520
+c135	1	2026-10-27	c135-f28e027e.md	225	32	262	33	0	0	382	244
+c135	2	2026-10-27	c135-fixes-380fccb1.md	104	26	160	1	0	0	209	111
+c135	3	2026-10-27	c135-7cb7bd7f.md	273	82	264	10	0	0	427	336
+c135	4	2026-10-27	c135-fixes-9f222231.md	101	42	56	30	0	0	121	67
+clock-tests	1	2026-10-29	clock-tests-9f1d20d7.md	82	15	83	42	0	0	140	87
+clock-tests	2	2026-10-29	clock-tests-fixes-840a4a0f.md	27	33	6	5	0	0	33	14
+cut-293-1	1	2026-11-20	cut-293-1-c140f64f.md	130	447	167	352	0	0		
+cut-293-1	2	2026-11-20	cut-293-1-bd05048b.md	27	14	35	5	0	0		
+cut-293-1	3	2026-11-20	cut-293-1-38794514.md	17	10	12	5	0	0		
+cut-293-2	1	2026-11-20	cut-293-2-24d60fea.md	19	808	18	0	0	0		
+cut-293-3	1	2026-11-20	cut-293-3-200d7a01.md	84	223	212	325	0	0		
+cut-293-4	1	2026-11-20	cut-293-4-27d5286b.md	42	36	181	151	0	0		
+cut-293-5	1	2026-11-20	cut-293-5-59e1c24c.md	112	133	47	59	0	0		
+cut-293-5-b1	1	2026-11-20	cut-293-5-b1-cd4c96c1.md	645	734	389	425	0	0		
+cut-293-5-b2	1	2026-11-20	cut-293-5-b2-c1ebbf1f.md	258	282	518	548	0	0		
+cut-293-5-b3	1	2026-11-20	cut-293-5-b3-0259c60d.md	872	978	1207	1459	0	0		
+cut-293-5-b4	1	2026-11-20	cut-293-5-b4-4ac04110.md	939	1039	1011	1165	12	13		
+cut-293-5-b5	1	2026-11-20	cut-293-5-b5-905963c6.md	0	0	0	0	386	427		
+daemon-178	1	2026-11-11	daemon-178-9ce48bb3.md	79	310	51	9	0	0		
+daemon-198	1	2026-11-11	daemon-198-fb951900.md	59	28	0	0	0	0		
+daemon-208	1	2026-11-11	daemon-208-ef520677.md	14	3	17	4	0	0		
+daemon-209	1	2026-11-11	daemon-209-44139af6.md	153	16	212	0	0	0		
+daemon-209	2	2026-11-11	daemon-209-fixes-dd5d3937.md	67	23	89	42	0	0		
+daemon-209	3	2026-11-11	daemon-209-fixes-cc8db92f.md	49	34	137	75	0	0		
+daemon-209	4	2026-11-11	daemon-209-fixes-fca1fcf6.md	611	371	245	77	0	0		
+daemon-261	1	2026-11-11	daemon-261-de4a3814.md	543	363	139	58	0	0		
+daemon-320	1	2026-11-24	daemon-320-9802fc2b.md	28	6	0	0	0	0		
+daemon-448	1	2026-12-02	daemon-448-289a9d53.md	46	12	105	1	0	0		
+daemon-448	2	2026-12-02	daemon-448-fixes-128c2c09.md	46	19	42	0	0	0		
+daemon-449	1	2026-12-02	daemon-449-03432539.md	87	133	164	108	0	0		
+daemon-safety	1	2026-10-29	daemon-safety-3b22e8d7.md	289	127	516	69	0	0	630	479
+daemon-safety	2	2026-10-29	daemon-safety-fixes-f9bf220b.md	234	45	130	1	0	0	276	168
+daemon-safety	3	2026-10-29	daemon-safety-fixes-ddf055ab.md	167	56	151	17	0	0	254	173
+daemon-safety	4	2026-10-29	daemon-safety-fixes-b313662c.md	67	15	113	24	0	0	134	120
+daemon-safety	5	2026-10-29	daemon-safety-fixes-95997a95.md	29	14	25	2	0	0	46	42
+describe-slices	1	2026-11-01	describe-slices-ea07ebfb.md	605	188	930	54	0	0	1272	1073
+describe-slices	2	2026-11-01	describe-slices-fixes-4e53584d.md	9	6	46	18	0	0	46	43
+desktop-spike	1	2026-11-27	desktop-spike-ea1bc0f1.md	0	0	0	0	0	0		
+desktop-window-g1	1	2026-11-28	desktop-window-g1-9f22fa95.md	622	210	249	54	0	0		
+desktop-window-g2	1	2026-11-28	desktop-window-g2-6b57a226.md	383	178	858	554	24	8		
+desktop-window-seat1	1	2026-12-01	desktop-window-seat1-ef53a5e4.md	380	130	659	34	6	4		
+desktop-window-slip	1	2026-12-01	desktop-window-slip-eabf8517.md	294	105	487	113	0	0		
+desktop-window-w1	1	2026-11-28	desktop-window-w1-f9d4297e.md	873	20	17	24	0	0		
+desktop-window-w1	2	2026-11-28	desktop-window-w1-fixes-2d82ff4e.md	9	2	39	2	0	0		
+desktop-window-w2	1	2026-11-29	desktop-window-w2-681b8cdd.md	1349	27	1153	141	39	16		
+desktop-window-w2	2	2026-11-29	desktop-window-w2-fixes-2c2bf2e1.md	28	5	102	47	0	0		
+desktop-window-w2	3	2026-11-29	desktop-window-w2-e352cc51.md	172	38	149	5	0	0		
+desktop-window-w2b	1	2026-11-29	desktop-window-w2b-0f9bef13.md	64	23	29	13	1235	0		
+desktop-window-w2b	2	2026-11-29	desktop-window-w2b-fixes-23526a56.md	0	0	0	0	114	19		
+desktop-window-w2b	3	2026-11-29	desktop-window-w2b-fixes-cbfb30d8.md	0	0	0	0	59	73		
+desktop-window-w3	1	2026-11-29	desktop-window-w3-d4305f2b.md	978	610	667	125	0	0		
+desktop-window-w3	2	2026-11-29	desktop-window-w3-fixes-f9a116d2.md	50	28	91	0	0	0		
+desktop-window-w3	3	2026-11-29	desktop-window-w3-fixes-1ade4c2b.md	11	4	139	7	0	0		
+desktop-window-w3b	1	2026-11-29	desktop-window-w3b-d76840f9.md	519	355	293	30	0	0		
+desktop-window-w4a	1	2026-11-30	desktop-window-w4a-4e3c741b.md	1604	98	1028	4	0	0		
+desktop-window-w4a	2	2026-11-30	desktop-window-w4a-fixes-17e838c6.md	65	17	23	4	0	0		
+desktop-window-w4b	1	2026-11-30	desktop-window-w4b-33f0c2e9.md	0	0	0	0	0	0		
+desktop-window-w4c	1	2026-12-01	desktop-window-w4c-ae618d64.md	532	73	487	7	0	0		
+desktop-window-w4c	2	2026-12-01	desktop-window-w4c-fixes-a3bb4025.md	25	20	45	1	0	0		
+desktop-window-w4c	3	2026-12-01	desktop-window-w4c-fixes-bf1d3d73.md	21	8	71	22	0	0		
+desktop-window-w5	1	2026-12-01	desktop-window-w5-d34b41f8.md	605	89	1071	28	9	7		
+desktop-window-w5	2	2026-12-01	desktop-window-w5-fixes-1c60c463.md	22	8	20	5	0	0		
+every-epoch-words	1	2026-11-04	every-epoch-words-06a3f650.md	331	75	1154	76	0	0	1113	993
+every-epoch-words	2	2026-11-04	every-epoch-words-fixes-b55c8359.md	0	0	184	30	0	0	128	120
+facts-door	1	2026-12-07	facts-door-c942482c.md	770	219	1103	445	9	1		
+facts-door	2	2026-12-07	facts-door-fixes-ae5fc4bc.md	396	163	290	75	0	0		
+frontends-203	1	2026-11-11	frontends-203-6f03e67e.md	2470	2395	1	1	0	0		
+frontends-211	1	2026-11-11	frontends-211-096d6897.md	66	36	73	0	0	0		
+frontends-211	2	2026-11-11	frontends-211-fixes-1aa813be.md	189	148	11	4	0	0		
+frontends-243	1	2026-11-10	frontends-243-b3861051.md	54	18	54	13	0	0		
+frontends-246	1	2026-11-11	frontends-246-a3bc5c38.md	1210	88	465	9	0	0		
+frontends-246	2	2026-11-11	frontends-246-fixes-f1f9cade.md	113	68	73	4	0	0		
+frontends-246	3	2026-11-11	frontends-246-fixes-9e997518.md	109	19	24	0	0	0		
+frontends-246-backout	1	2026-11-11	frontends-246-backout-a52a0c44.md	210	1402	63	555	48	41		
+frontends-246-backout	2	2026-11-11	frontends-246-backout-fixes-37636764.md	7	6	4	0	8	6		
+frontends-260	1	2026-11-27	frontends-260-12ae39d2.md	0	0	93	16	0	0		
+frontends-304	1	2026-11-21	frontends-304-fff1881b.md	55	58	74	119	0	0		
+frontends-408	1	2026-12-07	frontends-408-76a564a6.md	26	9	21	0	0	0		
+frontends-410	1	2026-12-07	frontends-410-e49c599a.md	104	13	46	4	0	0		
+frontends-417	1	2026-11-29	frontends-417-929d484b.md	0	0	125	13	0	0		
+frontends-417	2	2026-11-29	frontends-417-fixes-ce750810.md	0	0	309	127	0	0		
+frontends-419	1	2026-11-30	frontends-419-449e1264.md	8	2	33	0	0	0		
+frontends-432	1	2026-12-01	frontends-432-442439a3.md	0	0	9	0	0	0		
+frontends-433	1	2026-12-01	frontends-433-394781f5.md	42	2	150	74	0	0		
+frontends-441	1	2026-12-02	frontends-441-b01ed8f6.md	4	63	0	0	0	0		
+frontends-471	1	2026-12-07	frontends-471-faa5b013.md	0	0	0	0	81	15		
+frontends-471	2	2026-12-07	frontends-471-fixes-38584312.md	35	44	108	49	54	34		
+frontends-480	1	2026-12-07	frontends-480-3eaf1e62.md	116	26	207	26	0	0		
+frontends-480	2	2026-12-07	frontends-480-fixes-48ced9ae.md	354	218	322	78	0	0		
+frontends-480	3	2026-12-07	frontends-480-fixes-55467c6e.md	35	44	108	49	81	15		
+gate-321	1	2026-11-24	gate-321-15281cc4.md	0	0	0	0	109	3		
+gate-321	2	2026-11-24	gate-321-fixes-b0ebbec1.md	0	0	0	0	18	8		
+gate-four-rulings	1	2026-11-23	gate-four-rulings-27efaeed.md	3	3	0	0	110	32		
+governance-docs	1	2026-11-09	governance-docs-8bd924bb.md	0	0	0	0	0	0		
+governance-seat	1	2026-11-10	governance-seat-c399ada8.md	0	0	0	0	0	0		
+governance-tools-1	1	2026-11-09	governance-tools-1-4ea724fc.md	0	0	0	0	359	88		
+governance-tools-2	1	2026-11-09	governance-tools-2-4e38e4f4.md	0	0	0	0	321	74		
+land-zf	1	2026-11-24	land-zf-c9927740.md	40	2	79	27	0	0		
+league-buildables	1	2026-10-29	league-buildables-35f9195f.md	44	4	126	0	0	0	131	67
+league-buildables	2	2026-10-29	league-buildables-fixes-9e95b576.md	57	33	0	0	0	0	47	20
+league-seat	1	2026-11-01	league-seat-fixes-76f1c603.md	595	173	578	82	0	0	920	696
+league-seat-round3	1	2026-11-01	league-seat-round3-418885f6.md	57	19	131	4	0	0	150	101
+map-before-seam	1	2026-10-30	map-before-seam-17ab853c.md	1003	1477	0	0	0	0	1003	889
+map-before-seam	2	2026-10-30	map-before-seam-fixes-3b526bda.md	219	84	40	29	0	0	230	193
+network-216	1	2026-11-10	network-216-4c93aa5f.md	83	47	68	53	203	5		
+network-218	1	2026-11-10	network-218-60ccd309.md	144	5	175	2	20	8		
+network-288	1	2026-11-18	network-288-d25df6e9.md	1103	79	761	28	0	0		
+network-288	2	2026-11-18	network-288-fixes-e9bcae07.md	66	152	64	17	0	0		
+network-288	3	2026-11-18	network-288-fixes-384d6bc4.md	11	8	192	0	0	0		
+network-291	1	2026-11-18	network-291-9ca22041.md	243	504	143	415	0	0		
+network-291	2	2026-11-18	network-291-fixes-06f183f7.md	55	9	81	12	0	0		
+network-291	3	2026-11-18	network-291-fixes-889487fa.md	16	5	73	8	0	0		
+network-365	1	2026-11-28	network-365-27fbdadf.md	320	37	239	18	0	0		
+network-365	2	2026-11-28	network-365-b1014b2e.md	35	2	16	2	0	0		
+network-434	1	2026-12-02	network-434-c6e2a0fb.md	17	16	0	0	32	3		
+next-a1	1	2026-11-25	next-a1-ea7e979d.md	24	0	1397	928	0	0		
+next-a1	2	2026-11-26	next-a1-fixes-8129f6ba.md	22	17	408	48	0	0		
+next-a2	1	2026-11-26	next-a2-4637d796.md	0	0	1192	2	0	0		
+next-a2	2	2026-11-26	next-a2-fixes-85c74395.md	0	0	892	382	0	0		
+next-a2	3	2026-11-26	next-a2-fixes-ed5161eb.md	0	0	312	316	0	0		
+next-a3	1	2026-11-25	next-a3-943edd2c.md	22	17	324	0	0	0		
+next-b2	1	2026-11-28	next-b2-b4438ef4.md	971	226	140	32	0	0		
+next-b2	2	2026-11-28	next-b2-fixes-63d660fe.md	176	74	33	2	0	0		
+next-b3	1	2026-11-27	next-b3-b382f8b6.md	2032	1987	0	0	0	0		
+next-b6	1	2026-11-28	next-b6-88949f60.md	321	69	494	35	30	1		
+next-b6	2	2026-11-28	next-b6-fixes-a09bdbdb.md	83	49	292	76	0	0		
+p0	1	2026-10-26	p0-1523a776.md	0	0	0	0	11	7	10	6
+p0	2	2026-10-26	p0-fixes-16ef9210.md	0	0	0	0	11	9	10	9
+p82	1	2026-10-27	p82-bfd3a410.md	23	5	52	0	0	0	56	47
+p83	1	2026-10-27	p83-d2a588bc.md	388	123	290	61	0	0	502	229
+p83	2	2026-10-27	p83-fixes-fd564e33.md	101	40	185	28	0	0	212	121
+p84	1	2026-10-27	p84-fixes-67b30646.md	302	49	302	19	0	0	468	83
+p84	2	2026-10-27	p84-fixes-c62c0a7b.md	108	26	121	13	0	0	177	33
+p88	1	2026-10-27	p88-f264866e.md	13	0	46	2	51	9	89	41
+p88	2	2026-10-27	p88-fixes-8869753a.md	0	0	84	25	41	13	99	73
+plans-191	1	2026-11-11	plans-191-dbced652.md	6	3	72	0	0	0		
+poe2-prep	1	2026-11-27	poe2-prep-26ee8c4c.md	46	46	80	89	0	0		
+process-214	1	2026-11-11	process-214-39145f1d.md	169	131	8	4	0	0		
+process-229	1	2026-11-10	process-229-7795a78f.md	0	0	0	0	0	0		
+process-236	1	2026-11-11	process-236-25e4d730.md	0	0	0	0	52	1		
+process-238	1	2026-11-10	process-238-81cc5a1f.md	0	0	0	0	25	5		
+process-238	2	2026-11-10	process-238-fixes-b47a6203.md	0	0	0	0	145	7		
+process-240	1	2026-11-10	process-240-8be3a57d.md	0	0	0	0	99	3		
+process-240	2	2026-11-10	process-240-fixes-b47a6203.md	0	0	0	0	63	21		
+process-240	3	2026-11-10	process-240-fixes-fc99a91e.md	0	0	0	0	26	5		
+process-241	1	2026-11-10	process-241-cc82e750.md	0	0	0	0	127	13		
+process-286	1	2026-11-18	process-286-882d7a66.md	2	3	0	0	345	744		
+process-286	2	2026-11-18	process-286-fixes-aef881ea.md	0	0	0	0	87	22		
+process-286	3	2026-11-18	process-286-fixes-a387d438.md	0	0	0	0	135	30		
+process-333	1	2026-11-27	process-333-8ae17ad4.md	0	0	0	0	115	34		
+process-333	2	2026-11-27	process-333-fixes-54fbd1ef.md	0	0	0	0	71	24		
+process-335	1	2026-11-27	process-335-987b57e3.md	0	0	0	0	19	15		
+process-337	1	2026-11-26	process-337-51f2e4f9.md	0	0	0	0	262	77		
+process-337	2	2026-11-26	process-337-fixes-8ca96748.md	0	0	0	0	34	20		
+process-340	1	2026-11-27	process-340-c40c4569.md	20	3	237	53	3	1		
+process-343	1	2026-11-27	process-343-6f6b9d26.md	18	16	379	38	31	9		
+process-345	1	2026-11-27	process-345-2942d2a4.md	35	13	537	89	35	27		
+process-347	1	2026-11-27	process-347-f9732068.md	17	2	0	0	0	0		
+process-349	1	2026-11-27	process-349-4dba8cc1.md	0	0	0	0	0	0		
+process-350	1	2026-11-27	process-350-86af0b99.md	0	0	0	0	0	0		
+process-460	1	2026-12-06	process-460-59b7a930.md	0	0	0	0	6	6		
+process-460	2	2026-12-06	process-460-fixes-65d6d2db.md	0	0	0	0	8	8		
+process-460	3	2026-12-06	process-460-fixes-41831a68.md	0	0	0	0	2	1		
+process-460	4	2026-12-06	process-460-bb1baf12.md	0	0	0	0	0	0		
+process-470	1	2026-12-06	process-470-c38e66e2.md	0	0	0	0	143	23		
+process-470	2	2026-12-06	process-470-fixes-8b28220e.md	0	0	0	0	55	68		
+process-470	3	2026-12-06	process-470-fixes-13f92e68.md	0	0	0	0	13	39		
+r1	1	2026-10-26	r1-de6ad867.md	0	0	0	0	0	0	0	0
+r2	1	2026-10-26	r2-19c8a759.md	0	0	0	0	0	0	0	0
+r2	2	2026-10-27	r2-fixes-344da98f.md	86	43	232	5	0	0	249	202
+r3	1	2026-10-27	r3-0c04b6e3.md	312	41	304	99	0	0	463	338
+r3	2	2026-10-27	r3-fixes-719c86e9.md	92	53	157	20	0	0	204	112
+r3	3	2026-10-27	r3-fixes-068044f0.md	92	45	44	47	0	0	117	82
+r4	1	2026-10-27	r4-ecf2c89c.md	1106	102	447	11	0	0	1123	902
+r4	2	2026-10-27	r4-fixes-62b6e9f4.md	246	70	305	18	0	0	445	340
+r4	3	2026-10-27	r4-fixes-b9303f3a.md	69	23	104	16	0	0	148	103
+r5	1	2026-10-27	r5-19592b01.md	256	103	212	33	0	0	380	223
+r5	2	2026-10-27	r5-fixes-43cad6ff.md	66	25	7	0	0	0	60	24
+saved-247	1	2026-11-11	saved-247-0cf74928.md	80	47	107	0	0	0		
+search-179	1	2026-11-10	search-179-9afb15c4.md	0	0	114	6	0	0		
+search-275	1	2026-11-17	search-275-6c19bf48.md	47	14	174	7	0	0		
+search-276	1	2026-11-17	search-276-3409c037.md	36706	35658	382	144	226	34		
+search-276	2	2026-11-17	search-276-fixes-32f55034.md	21	3	16	11	23	9		
+search-292	1	2026-11-18	search-292-66700127.md	0	0	63	12	0	0		
+search-307	1	2026-11-23	search-307-697ed4f4.md	88	5	0	0	0	0		
+seat-issues-a	1	2026-11-04	seat-issues-a-a5e6b58c.md	163	30	219	1	0	0	288	215
+seat-issues-a	2	2026-11-04	seat-issues-a-fixes-e3b5c217.md	94	59	52	6	0	0	123	107
+seat-issues-b	1	2026-11-04	seat-issues-b-50494341.md	377	77	522	40	0	0	687	499
+seat-issues-b	2	2026-11-04	seat-issues-b-fixes-a0bd4726.md	327	96	303	31	0	0	471	324
+seat-issues-c	1	2026-11-04	seat-issues-c-a7395a13.md	276	35	294	7	0	0	447	317
+seat-issues-c	2	2026-11-04	seat-issues-c-fixes-12a91ec1.md	220	121	369	18	0	0	453	323
+seat-issues-d	1	2026-11-04	seat-issues-d-accf270f.md	175	27	249	9	0	0	322	245
+seat-issues-d	2	2026-11-04	seat-issues-d-fixes-5746304c.md	37	22	247	24	0	0	223	194
+seat-issues-e	1	2026-11-04	seat-issues-e-f9254373.md	1016	214	1009	100	0	0	1629	1214
+seat-issues-e	2	2026-11-04	seat-issues-e-fixes-7209e902.md	216	91	257	43	0	0	388	282
+seat-web-form-column	1	2026-11-23	seat-web-form-column-bf5e78c9.md	63	21	110	27	0	0		
+seat-web-form	1	2026-11-23	seat-web-form-fixes-2d42824b.md	86	57	201	47	0	0		
+seat-web-form-stat-bound	1	2026-11-23	seat-web-form-stat-bound-fec7c9af.md	30	13	103	33	14	4		
+sheet-zb	1	2026-11-23	sheet-zb-1aaea9f6.md	0	0	0	0	59	0		
+sheet-zd	1	2026-11-23	sheet-zd-4cfe1915.md	0	0	0	0	103	8		
+sheet-ze	1	2026-11-23	sheet-ze-d66126e9.md	0	0	0	0	40	0		
+sheet-zf	1	2026-11-24	sheet-zf-423547d0.md	0	0	0	0	121	0		
+sheet-zf	2	2026-11-24	sheet-zf-fixes-770403d4.md	0	0	0	0	43	17		
+sheet-zh	1	2026-12-02	sheet-zh-bdd99ace.md	0	0	0	0	152	0		
+sheet-zh	2	2026-12-02	sheet-zh-fixes-8fc69fa5.md	0	0	0	0	49	28		
+sitting-282	1	2026-11-17	sitting-282-393024b8.md	360	26	119	49	120	25		
+sitting-33	1	2026-11-17	sitting-33-c14977b6.md	0	0	0	0	66	1		
+stop-means-gone	1	2026-10-30	stop-means-gone-14ae7051.md	135	33	40	29	0	0	148	120
+store-200	1	2026-11-11	store-200-7ff7e08c.md	99	89	337	314	0	0		
+store-205	1	2026-11-11	store-205-039d4e14.md	9	1	66	9	0	0		
+store-234	1	2026-11-11	store-234-8e0baadb.md	41	12	120	5	0	0		
+store-234	2	2026-11-11	store-234-fixes-197f60a8.md	26	11	30	4	0	0		
+store-279	1	2026-11-17	store-279-23370554.md	1336	1287	56	18	0	0		
+store-backup	1	2026-11-27	store-backup-e18134d4.md	1062	121	663	15	0	0		
+store-backup	2	2026-11-27	store-backup-fixes-d215e53c.md	113	39	327	89	0	0		
+store-backup	3	2026-11-27	store-backup-fixes-d81f5508.md	13	51	63	23	0	0		
+sweep-docs	1	2026-12-02	sweep-docs-fbc303a9.md	1179	1529	90	92	44	42		
+t1	1	2026-10-29	t1-095d5ed1.md	0	0	0	0	2	2	2	1
+t2	1	2026-10-29	t2-8b02f38b.md	0	0	90	51	45	126	111	58
+t2	2	2026-10-29	t2-fixes-79658fc2.md	0	0	0	0	97	21	81	59
+t4	3	2026-10-30	t4-fixes-02935da8.md	0	0	0	0	0	0	0	0
+t5-r1	1	2026-10-31	t5-r1-5c75e380.md	102	17	997	82	57	0	870	530
+t5-r1	2	2026-10-31	t5-r1-fixes-a0a85406.md	44	5	140	22	0	0	142	126
+t5-r2	1	2026-10-31	t5-r2-665e7203.md	77	44	646	279	0	0	582	490
+t5-r2	2	2026-10-31	t5-r2-fixes-4b5118f8.md	0	0	155	51	0	0	130	109
+t5-r3	1	2026-10-31	t5-r3-771eb616.md	0	0	1582	1147	0	0	1193	1054
+t5-r3	2	2026-10-31	t5-r3-fixes-1dc6145a.md	0	0	17	5	0	0	14	11
+t5-r4	1	2026-10-31	t5-r4-26e92b66.md	9	0	2014	1599	0	0	1642	1512
+t5-r4	2	2026-10-31	t5-r4-fixes-ffa9088f.md	0	0	57	26	0	0	53	44
+t5-r5a	1	2026-10-31	t5-r5a-34c4f4bc.md	0	0	2119	1803	0	0	1669	1501
+t5-r5b	1	2026-10-31	t5-r5b-fe331c45.md	0	0	2040	1788	0	0	1595	1561
+t5-r5b	2	2026-10-31	t5-r5b-fixes-7659861c.md	0	0	56	12	0	0	49	22
+t5-r5c	1	2026-11-01	t5-r5c-983a88c7.md	0	0	88	156	79	3	149	115
+t5-r5c	2	2026-11-01	t5-r5c-fixes-dc935b07.md	0	0	0	0	89	22	87	87
+t5-r6	1	2026-11-01	t5-r6-7be04af9.md	0	0	47	0	207	0	204	176
+t5-r6	2	2026-11-01	t5-r6-fixes-a11c604b.md	0	0	0	0	48	9	44	44
+tempdir	1	2026-10-26	tempdir-b350125b.md	177	335	268	475	0	0	415	237
+tempdir	2	2026-10-26	tempdir-fixes-893677a3.md	84	80	51	21	0	0	114	44
+template-review	1	2026-10-30	template-review-c0594d77.md	0	0	0	0	0	0	0	0
+time-residue	1	2026-11-01	time-residue-2afd10b8.md	86	8	515	308	272	0	705	561
+time-residue	2	2026-11-01	time-residue-fixes-2d855904.md	31	5	7	19	65	11	83	71
+tools-hygiene	1	2026-10-29	tools-hygiene-68ae20de.md	0	0	19	4	250	48	235	188
+tools-hygiene	2	2026-10-29	tools-hygiene-fixes-8b0371be.md	0	0	0	0	52	11	51	38
+trade-150	1	2026-11-11	trade-150-b1bdc4dc.md	129	11	64	18	0	0		
+trade-150	2	2026-11-11	trade-150-fixes-23f225c1.md	61	19	74	6	0	0		
+trade-150	3	2026-11-11	trade-150-fixes-5a5a2663.md	40	18	123	14	0	0		
+trade-rows	1	2026-12-07	trade-rows-8d32c878.md	360	104	170	134	0	0		
+trade-rows	2	2026-12-07	trade-rows-fixes-8e762a32.md	151	83	123	40	0	0		
+trade-rows	3	2026-12-07	trade-rows-fixes-7196902e.md	17	13	29	22	0	0		
+trade-rows	4	2026-12-07	trade-rows-fixes-0f499715.md	21	51	24	29	0	0		
+transport-seam-1	1	2026-11-01	transport-seam-1-42c9a7b7.md	304	89	395	0	137	24	662	413
+transport-seam-1	2	2026-11-01	transport-seam-1-fixes-7c1c9626.md	0	0	16	7	110	45	115	23
+transport-seam-1b	1	2026-11-01	transport-seam-1b-65aca586.md	292	212	0	0	100	168	321	237
+transport-seam-1b	2	2026-11-01	transport-seam-1b-fixes-22da60ae.md	0	0	0	0	38	21	36	34
+transport-seam-2	1	2026-11-02	transport-seam-2-1a6f1695.md	393	327	2658	1297	0	0	2426	2324
+transport-seam-3	1	2026-11-02	transport-seam-3-3fc9f8d3.md	144	79	974	471	0	0	862	814
+tree-answers	1	2026-11-28	tree-answers-d8ee283e.md	1270	262	1029	24	0	0		
+tree-answers	2	2026-11-28	tree-answers-fixes-75b9cb88.md	184	50	217	6	0	0		
+values-1	1	2026-12-07	values-1-d50e9d93.md	733	46	592	13	0	0		
+values-1	2	2026-12-07	values-1-fixes-bfa29c60.md	280	131	154	3	0	0		
+values-1	3	2026-12-07	values-1-fixes-8e02bd58.md	29	15	80	10	0	0		
+values-2	1	2026-12-07	values-2-0455dd03.md	311	264	321	118	0	0		
+values-2	2	2026-12-07	values-2-fixes-011e819b.md	94	66	31	5	0	0		
+values-2	3	2026-12-07	values-2-fixes-70b67963.md	30	24	17	1	0	0		
+web-308	1	2026-11-23	web-308-203bc655.md	14	3	64	24	0	0		
+web-step6-seat	1	2026-11-19	web-step6-seat-079b0200.md	231	49	361	157	0	0		
+web-step6-seat	2	2026-11-19	web-step6-seat-fixes-dd10c229.md	20	2	33	2	0	0		
+web-step6-seat	3	2026-11-19	web-step6-seat-fixes-a879ceb2.md	12	5	10	2	0	0		
+words-extents	1	2026-11-04	words-extents-077c80c8.md	416	124	421	42	0	0	671	518
+words-extents	2	2026-11-04	words-extents-fixes-a6e50ab8.md	2	1	43	1	0	0	36	31
+words	1	2026-10-30	words-fd5f3d1f.md	477	85	455	92	0	0	746	431
+words	2	2026-10-30	words-fixes-ee0b6397.md	108	37	113	57	0	0	180	62

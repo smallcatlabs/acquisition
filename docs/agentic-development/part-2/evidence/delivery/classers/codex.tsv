@@ -1,0 +1,41 @@
+unit	your_class	your_meets	your_reason
+gate-321	NONE	N	The test gate tells maintainers when a mutation-test exclusion has gone stale.
+56-frame-internals	ANY	Y	An interrupted daemon read now preserves the whole request line for any client.
+desktop-window-w2b	WIN	Y	The desktop window met the spike’s acceptance bar on the owner’s stash.
+process-232	NONE	N	The change puts each migrated issue’s brief in the issue itself.
+daemon-449	NONE	N	The daemon simplified session bookkeeping without a stated change for clients.
+process-347	NONE	N	The edits removed implementation details from the project’s daemon rulings.
+window-412	WIN	N	A Windows launch in Edge was verified, but the text reports no change to the window.
+frontends-480	WIN	Y	A player opening a window with no league now sees what is stored and how to start.
+frontends-260	NONE	N	The gate now handles PowerShell’s quoting when it compares test output.
+4-full-1-step6-grouped	WIN	Y	The grouped table appears to change how a player sees results, though the interface is unstated.
+87-gate-refuses	NONE	N	The refusals enforce isolation and a clean source tree during project checks.
+frontends-408	WIN	Y	The default Windows browser now opens the complete address.
+4-full-1-step6-check	NONE	N	The change adds an automated browser check to the project gate.
+frontends-433	WIN	Y	Closing the desktop app now asks its browser to exit and cleans up its copy on macOS.
+44-folder-once	NONE	N	Consumers now share one folder-tab definition, with no stated change in tab handling.
+process-470	NONE	N	The project roadmap was reduced to an ordered list of issues.
+94-journal-path	CLI	Y	The CLI now identifies the unwritten journal by path in its status line.
+t5-r5a	NONE	N	The scenario table tests token responses and their effects on daemon status.
+map-before-seam	NONE	N	The edits align project rulings, contributor references and internal documentation with the code.
+process-241	NONE	N	CI now reports a committer detail to project maintainers.
+4-full-1-step6-spike	WIN	P	The prototype displayed the table in the owner’s Brave browser.
+hindsight-2	NONE	N	The summary mentions budgeted plans but identifies no player or agent interface.
+4-full-1-step6-count	WIN	Y	A player sees the count beside each search button.
+cut-293-3	ANY	Y	The query no longer supplies an ordering, though the effect on displayed results is unclear.
+t2	NONE	N	The changes reorganize gate stages, fixture handling and test waits.
+4-full-1-form-index	WIN	D	A player can open the query-language reference directly from the query box.
+process-220	NONE	N	The unit measures the project’s governance rebuild and roadmap size.
+83-mcp-trim	AGT	Y	The change narrows the MCP interface available to agents.
+tree-answers	ANY	Y	Search accepts a location restriction and counts results across locations.
+156-facts-blocks	AGT	Y	The summary identifies the facts block’s JSON structure and wording as agent-facing.
+daemon-261	NONE	N	The compiler now enforces one place for job completion inside the daemon.
+175-one-test-clock	ANY	mixed	The clock serves tests, but release clients also reject a malformed clock setting at startup.
+151-stuck-verdict	ANY	mixed	The daemon centralizes timers and mentions a stuck verdict, though its audience is unclear.
+desktop-window-w5	WIN	Y	The desktop item card presents details in the game’s order.
+daemon-178	ANY	Y	Every frontend receives a refusal in the request’s terms and adds its own next step.
+search-382	ANY	Y	Search field descriptions identify totals, and the corpse level row now reads “Monster Level.”
+desktop-window-w4c	WIN	Y	Players can add, name and close searches in the desktop window.
+125-windows-red	NONE	N	The unit fixes Windows test failures and dependency build issues.
+4-0-spike	NONE	P	The branch prototype tested daemon timing in virtual time, and only its findings reached main.
+daemon-320	NONE	N	The work closes gaps in mutation testing and preserves the build review.

@@ -1,0 +1,18 @@
+decisions/ bytes: 6e37a5e4 126289  freeze 146599
+live bullets: 130 (93278 B) -> 144 (109159 B)
+new ids: 14 = [201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 215] adding 11108 B
+grown existing: 45 adding 6230 B; largest [(20, 634), (42, 618), (193, 615), (108, 559), (98, 511), (172, 334), (137, 283), (3, 237)]
+shrunk existing: 17 removing 1457 B
+left live set: []
+other text (headings, retired lines, not-doing, prose): {'headings': 1224, 'prose_outside_bullets': 7652, 'notdoing': 10219, 'retired': 13311} -> {'headings': 1161, 'prose_outside_bullets': 6968, 'notdoing': 15287, 'retired': 13467}
+  decisions/ci.md: 1093 -> 1048
+  decisions/daemon.md: 26197 -> 28840
+  decisions/frontends.md: 19697 -> 25369
+  decisions/network.md: 16729 -> 19921
+  decisions/plans.md: 7100 -> 7783
+  decisions/pricing.md: 9644 -> 10359
+  decisions/process.md: 13720 -> 15329
+  decisions/search.md: 12482 -> 14927
+  decisions/shape-baseline.tsv: 595 -> 547
+  decisions/store.md: 12244 -> 16275
+  decisions/trade.md: 6788 -> 6201

@@ -1,0 +1,7 @@
+look	sessions	window	owner_msgs	owner_typed	owner_typed_chars	owner_typed_own_chars	owner_hours	owner_hours_excl	active_h_A	out_tokens	subagents
+H0 hindsight: first-principles investigation	[withheld]	start..end	5	3	4278	4278	2	0	0.8	240602	5
+H1 hindsight: stages 0-2 built	[withheld]	start..2026-12-03T19:00:00Z	10	10	1084	1084	6	5	7.6	1888215	15
+H2 hindsight: stage 4 designed x3, attacked x3, stopped, reopened, trials	[withheld]	2026-12-03T19:00:00Z..2026-12-05T00:00:00Z	11	11	2812	2812	4	4	2.9	856392	10
+H3 hindsight: close and landing on main	[withheld]	2026-12-05T00:00:00Z..end	14	8	11459	6502	4	3	0.7	110822	0
+SD simpler daemon (cherry-pick of brief, review, investigation, decision)	[withheld]	start..end	5	4	1402	461	3	1	0.7	512955	4
+FS Faber look and store as the door	[withheld]	start..end	7	7	929	929	5	4	0.5	233795	6

@@ -1,0 +1,47 @@
+fid	verdict	who_would_meet	reason
+process-240-8be3a57d#1	not-P1	later builder	A push-hook's printed recovery drops a merge-only edit; history here is linear by rule, so it needs a Claude merge commit that the project does not make. Builder's work, not a player's data.
+daemon-209-44139af6#1	contrived	player (data/status)	Needs an unreadable persisted queue row (state "paused" from another version); then a parent job reports success without a child. Only after corruption or a downgrade.
+daemon-209-fixes-cc8db92f#1	contrived	player (data/status)	Needs one persistence write to succeed and a sibling's to fail inside the same tree, on top of an unreadable child. Three coincident faults.
+daemon-209-fixes-dd5d3937#1	contrived	player (data/status)	Nested ordering in an already-unreadable tree; same precondition as above.
+daemon-261-de4a3814#1	contrived	player (status words)	Failure report lacks a child tally in an unreadable tree. Wrong detail, not wrong data; precondition is corruption.
+frontends-246-a3bc5c38#1	contrived	player (wrong account)	Needs main-account intent written by a newer version and two accounts logged in; runs Bob's job instead of refusing. No data lost; wrong account fetched.
+frontends-246-a3bc5c38#2	contrived	player (attribution)	Race: a second client changes the main account between two reads in one call. One user, one machine.
+frontends-246-a3bc5c38#3	contrived	player (intent)	Unreadable intent (version 2 or malformed JSON) overwritten without the revision check; false undo receipt. Needs a corrupt or future file.
+frontends-246-fixes-f1f9cade#1	contrived	player (attribution)	Same race as #2, another caller (sibling left standing).
+trade-150-b1bdc4dc#1	holds	player/agent (wrong answer)	A trade search translated as "exact" excludes an item it should keep, for a stat collision; inverted range min 5 max 0 is unusual but the collision class is real.
+273-4d0f824e#1	not-P1	agent (order only)	Mixed-case field names via JSON tree give a different default order than the same text query. Same items, different order. A wrong-order answer to an agent is P2.
+4-full-1-step6-sort-4a1e21c3#1	holds	player/agent (wrong value)	Ordinary stat line with a fixed duration: card shows and sorts by a different number than the trade filter compares. Real items carry these.
+4-full-1-step6-sort-fixes-9fe51220#1	holds	player/agent (wrong value)	Signed stats ("+5 Life per 4 Dexterity") fall back to the wrong slot. Common items.
+4-full-1-step6-sort-fixes-9fe51220#2	holds	player/agent (wrong value)	Same mechanism, a fixed-number stat; uses a fixture already in the tree.
+search-276-3409c037#1	holds	player/agent (missed items)	Two named uniques' plural lines missed by a search labelled exact after a game-data export change. A real league's items.
+process-286-882d7a66#1	not-P1	owner's own store (recoverable)	A live-run driver interrupted by Ctrl-C at one instant leaves a temporary tab selection in the owner's stored policy. Recoverable by hand; one person; a timing window.
+process-286-fixes-a387d438#1	contrived	owner's own store	Another client writes the same policy revision during an interrupted driver run.
+process-286-fixes-aef881ea#1	not-P1	owner's own store	Plausible (an old-version policy on disk) but the effect is the driver refusing to clean up and leaving a temporary selection; a script for the owner's live runs.
+4-full-1-step6-grouped-f36033f5#1	not-P1	player (transient count)	A refresh landing between two reads makes one page show 2 matches in its head and 3 in its body; reload fixes it.
+next-b6-88949f60#1	contrived	game company (rate limit)	Account rename upstream while jobs are queued and the old route saturated: jobs re-keyed to an unknown route send without the known headers' pacing. Still through the choke point. Renames are rare paid events.
+next-b6-88949f60#2	contrived	player (data mixed)	Case-insensitive filesystem plus rename plus a second account taking the old name in other case: two accounts share one database.
+account-id-design-de8080d8#1	contrived	player (data mixed)	Two accounts with the same recorded name on one machine after a rename: one keyring credential, B's inventory into A's file.
+account-id-design-fixes-4b9332af#1	contrived	player (data mixed)	Same scenario with credentials written by the previous build.
+daemon-448-289a9d53#1	contrived	player (wrong message)	Logout of A lands inside an auth check of A; prints "verified for B". A race inside one user's own two commands.
+frontends-300-1b53a9ed#1	contrived	player (wrong account)	Index replaced by an older copy holding the same name under another UUID while the daemon holds the first.
+frontends-300-f634853e#1	contrived	player (wrong account)	Same.
+process-470-c38e66e2#1	not-P1	later builder (record)	Road tool deletes issue lines when GH_REPO points at a fork with no issues. Environment nobody here has; git restores the file.
+process-470-c38e66e2#2	not-P1	later builder	A test breaker overwrites a file named roadmap/README.md.bak, which nothing creates.
+process-470-fixes-13f92e68#1	not-P1	agent building (record)	A documentation example of `gh issue view 410` lacks --repo; with GH_REPO set to a fork that also has #410 an agent reads the wrong issue. No such fork.
+process-470-fixes-8b28220e#1	not-P1	agent building (record)	Same, in the tool.
+process-470-fixes-8b28220e#2	not-P1	nobody now	Beyond 1,000 issues; the project has 461.
+facts-door-c942482c#1	contrived	player (file deleted)	Daemon start deletes a user-made file named daemon.<anything>.lock in the store folder. Nothing makes such a file.
+facts-door-c942482c#2	contrived	player (history in backup)	A frontend pauses between a probe and a write while the daemon stops and a restore starts. A timing window inside one user's own actions.
+facts-door-c942482c#3	contrived	player (other world written)	An absolute facts_file path in the persisted index naming another world. The tool never writes absolute paths; needs a hand-edited index.
+frontends-480-3eaf1e62#1	not-P1	player (words)	Window says "nothing has been fetched" when the account has no characters. A wrong sentence, plausible for a new account; no data or answer wrong. P2 by the prompt's own scale.
+trade-rows-8d32c878#1	holds	player/agent (wrong answer)	An armour bound on 20%-quality items: the fixture puts items on the wrong side. Armour searches with a minimum are common.
+trade-rows-8d32c878#2	contrived	player/agent	Fractional range 100.2..100.8 on armour. Site users type whole numbers.
+trade-rows-fixes-7196902e#1	contrived	player/agent	Requirement level maximum of -1. Nobody types it; contradicts an owner ruling, so it is a real regression in the record, but the input is absurd.
+values-1-d50e9d93#1	contrived	nobody in practice	Loss of the last unit at 10^16.
+values-1-d50e9d93#2	not-P1	player (label)	`--sort 'sum(2*ilvl)'` prints "sorts by ilvl 160": a misleading label for an ordinary use of the new feature. Words a player reads; P2.
+values-1-d50e9d93#3	contrived	nobody in practice	Weight 1e34 three levels deep panics the frontend process.
+values-1-d50e9d93#4	contrived	nobody in practice	Products near 10^27 reported as undecided.
+values-1-d50e9d93#5	contrived	nobody in practice	Sum overflow at 2x10^38 units over 20,000 items.
+values-1-fixes-bfa29c60#1	contrived	nobody in practice	A bound written 168.000000000000001.
+values-2-0455dd03#1	contrived	nobody in practice	Weight 1.00000000000000001 in pasted trade JSON.
+values-2-fixes-011e819b#1	contrived	player/agent	Weight 0 on a group with inverted bounds; a search that matched nothing then matches. Both features rare together.

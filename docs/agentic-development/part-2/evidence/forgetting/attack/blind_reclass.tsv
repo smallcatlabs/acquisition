@@ -1,0 +1,13 @@
+id	my_class	investigator_class	agree	my reason
+R01	owner-ordered look, session named	self-study proposal (owner ordered the look)	yes	owner asked to clean up the README; session packet named items
+R02	owner-ordered look, session named	self-study proposal	yes	open brainstorm; session offered "[words withheld]"
+R03	owner-ordered look, session named	self-study proposal	yes	gate trims were items of the test-shape study (#138) run by a launched session
+R04	owner-ordered look, session named	self-study proposal	yes	same study
+R06	owner answering a session's proposal	owner answering a session	yes	options put in #160, owner chose
+R08	owner-ordered look, session named	self-study proposal	yes	"I suspect it has accumulated some cruft"
+R09	owner named the item	owner unprompted	yes	"What if we make the account a required parameter?"
+R11	owner-ordered look, session named	owner unprompted	no	owner raised the script and asked delete/simplify/update; session named the part; owner clicked the session's "Remove it"
+R12	owner-ordered look, session named	owner unprompted	no	owner's "concerned we have overbuilt"; a sidebar session named the state as its own addition
+R17	owner-ordered look, session named	session alone within an owner-ordered sweep	no	12-02 sweep the owner ordered; session picked the item
+R18	owner answering a session's proposal	owner answering a session	yes	"Yes. Remove now" to a session's offer
+R21	owner-ordered look, session named	self-study proposal (choice delegated)	yes	"we cannot keep everything forever"; session chose C214 and the cap

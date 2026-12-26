@@ -1,0 +1,67 @@
+n	my_class	my_reason
+1	done	#226 closed 11-10; bothy.py check holds entry shape
+4	done	C174 live, text matches
+8	trial	#478 open, judged after ten closes; 1 day old
+11	not taken	C214 live as a rule held by road.py, no trial wording; superseded next day by C180 (road as issue numbers)
+16	done	programme started: #206 closed 11-26, next-a2, next-b6 closed, #212 closed
+17	done without count	series under C171 may have run; no count of asks found in tree or commits
+19	done	C176 cites sealed items met; counted
+20	done	C170 live
+21	done	A1 seeded world built (8129f6ba); a second lane's clone used (#331)
+22	not actionable	done within the session
+24	done	AGENTS.md reading path with bothy pack
+30	done	verbs crate exists, C46
+31	done in part	tables updated for 3.30 (bebf80ca); policy clear/undo #301; 'nothing tells anyone what changed' not verified
+33	done	#77, #55 closed; acq diagnose; C3 idle
+34	done in part	gate.sh with exit table; build-order hard rule still in AGENTS.md; limits re-capped
+35	done in part	SEAT-LEDGER exists; MCP-REFERENCE 36 KB vs 41 KB, description cap not verified
+36	done in part	milestones made; age rule never adopted
+37	done	dependabot, weekly, keyring-macos, mutants.toml, #85 fuzz closed; fixtures unset rather than failing
+40	not actionable	internal to the review's plan
+41	not actionable	internal to the review's plan
+42	done in part	#206 closed; #66 open
+44	filed open	#142 open
+45	not actionable	counterfactual
+46	not actionable	counterfactual
+51	not actionable	counterfactual
+52	done in part	programme run in part (A1-A3, B5, B6 closed; B1, B4 not)
+57	done without count	pack reading adopted; reduction never measured
+58	filed open	#473 open; 35 default sites at freeze vs 36
+61	lapsed	no issue found; web goldens 797,270 bytes at freeze vs 795,121
+62	done	#212 closed 12-07
+63	done	next-b6 closed (7b0a0cdf), C201
+64	done	lane clone used (#331)
+65	lapsed	no rule found in process.md or AGENTS.md (low confidence)
+66	trial	A2 built (next-a2); its retirement condition not yet due
+67	done in part	page imports from command modules 0; fault_words still in 3 files; default constants 35
+71	done	#293 cut 3 closed
+72	done	#293 cut 4 closed
+73	done	#293 cut 5 closed
+74	filed open	#397 open; set-priority still in CLI-REFERENCE
+77	lapsed	none of the refactors taken by 11-25; made again by whole review
+78	done	#205 closed
+81	done	#208 closed
+86	done	preserve_order in workspace Cargo.toml
+87	filed open	#201 open; no release profile in Cargo.toml
+89	done in part	C122, C153 live; #142 open
+91	done	C154 live
+92	done in part	stopping rule and gate trims in part; corpus #142 open
+94	done	simpler-daemon-0 ran
+95	not actionable	a stated stop rule
+98	done	counted in the same record
+99	done	counted in the same record
+100	done	counted in the same record
+101	done	counted in the same record
+105	not actionable	a finding
+107	not actionable	reopen condition, not due
+113	lapsed	estimate never counted
+115	lapsed	web.rs 8,353 lines; seat_faults.rs stands
+120	done	bar measured in web-2026-11 spike README
+121	done in part	acq demo gone (#441); #397 open for set-priority and dash
+122	done	#396 closed
+125	done	C212, hindsight stage 1
+126	done	#32 closed 12-03
+127	filed open	#392 open
+128	done	#165 closed
+130	filed open	#473 open; tools not cut to 14
+132	not actionable	a standard for the review's own findings

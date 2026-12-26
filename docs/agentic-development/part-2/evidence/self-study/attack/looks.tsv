@@ -1,0 +1,18 @@
+row	inv_dir	inv_check	my_lean_owner	my_dir_vs_owner	my_check	my_note
+1	mixed-with	W	weak (says neutral; 'inertia and mass')	mixed-with	X	tool driven, gate timed, commits counted
+2	with	W	yes	with	X	stale claims checked against issue states
+3	with	W	yes	with	X	timed suite
+4	against	W	split (agent-drafted style; prompt allows 'right as built')	against the reframe	R	verdict 'right as built' is a reading; the 23 s test time bears on a side claim
+5	none	W	none	none	X	commit counts
+6	cannot	W	no session	cannot	-	no session
+7	with	W	yes	with	X	growth counted; '[words withheld]' a reading
+8	with	W	yes	mixed (cuts exist, sizes small)	R	its own words: '[words withheld]', '[words withheld]'
+9	with	W+O	yes	with	R	'[words withheld]'; Codex came after the first answer
+10	with	O+W	yes	with	R	headline a programme; transcript counts present but not on the headline
+11	against	W+O-same	yes	mixed-against (symptom confirmed, remedy small)	X	tokens counted from 40 builders
+12	against	P+W	yes ('[words withheld]')	with (145 of 193 stay; 'housekeeping')	X	against an agent's guess of 115, not against his question
+13	with	W	yes	with	X	issue states
+14	with	W	yes (pasted generic prompt)	with	R	the 22k-line saving was estimated; the timed prototypes bore on speed, and their 100-400x itself shrank to 15-20x when built
+15	against	P	none (an instruction to run a brief)	no owner lean	P	against the agent proposer's prediction
+16	against	W/P	yes	against	X	the language's own documentation
+17	mixed	W+O-same	yes	mixed	X	commit and byte series

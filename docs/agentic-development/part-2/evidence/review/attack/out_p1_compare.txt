@@ -1,0 +1,28 @@
+investigator overall: Counter({'contrived': 28, 'not-P1': 12, 'holds': 6})
+process-240-8be3a57d#1                   inv=not-P1     brk=N      lit=Y     RARE     
+daemon-209-44139af6#1                    inv=contrived  brk=N      lit=Y     CONTRIVED
+daemon-209-fixes-cc8db92f#1              inv=contrived  brk=N      lit=Y     CONTRIVED
+daemon-209-fixes-dd5d3937#1              inv=contrived  brk=N      lit=Y     CONTRIVED
+daemon-261-de4a3814#1                    inv=contrived  brk=N      lit=WEAK  CONTRIVED
+trade-150-b1bdc4dc#1                     inv=holds      brk=BORDER lit=Y     RARE       <-- differ
+273-4d0f824e#1                           inv=not-P1     brk=N      lit=WEAK  CONTRIVED
+search-276-3409c037#1                    inv=holds      brk=Y      lit=Y     PLAUS    
+process-286-fixes-a387d438#1             inv=contrived  brk=N      lit=Y     CONTRIVED
+process-286-fixes-aef881ea#1             inv=not-P1     brk=Y      lit=Y     PLAUS      <-- differ
+next-b6-88949f60#2                       inv=contrived  brk=BORDER lit=Y     RARE     
+account-id-design-fixes-4b9332af#1       inv=contrived  brk=N      lit=Y     CONTRIVED
+frontends-300-f634853e#1                 inv=contrived  brk=N      lit=Y     CONTRIVED
+process-470-c38e66e2#1                   inv=not-P1     brk=N      lit=Y     CONTRIVED
+facts-door-c942482c#3                    inv=contrived  brk=N      lit=Y     CONTRIVED
+frontends-480-3eaf1e62#1                 inv=not-P1     brk=N      lit=Y     RARE     
+trade-rows-fixes-7196902e#1              inv=contrived  brk=N      lit=Y     CONTRIVED
+values-1-d50e9d93#1                      inv=contrived  brk=N      lit=Y     CONTRIVED
+values-1-d50e9d93#2                      inv=not-P1     brk=Y      lit=Y     PLAUS      <-- differ
+values-1-d50e9d93#4                      inv=contrived  brk=N      lit=Y     CONTRIVED
+values-1-d50e9d93#5                      inv=contrived  brk=N      lit=Y     CONTRIVED
+values-1-fixes-bfa29c60#1                inv=contrived  brk=N      lit=Y     CONTRIVED
+values-2-fixes-011e819b#1                inv=contrived  brk=N      lit=Y     CONTRIVED
+{('not', 'not'): 18, ('holds', 'border'): 1, ('holds', 'holds'): 1, ('not', 'holds'): 2, ('not', 'border'): 1}
+agree on holds/not: 20/23
+breaker literal Y: 21 of 23
+investigator 'holds' in breaker's half: 2

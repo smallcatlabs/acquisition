@@ -1,0 +1,26 @@
+REVIEW 4c: 100 items classed by all three
+  investigator: BUILDER 43, CONV 27, AGENT 12, RECORD 6, NOBODY 6, DATA 5, GGG 1
+  sonnet: BUILDER 48, CONV 35, DATA 6, AGENT 4, NOBODY 4, RECORD 2, GGG 1
+  codex: BUILDER 47, CONV 21, AGENT 17, DATA 11, NOBODY 3, GGG 1
+  investigator vs sonnet: exact 83% (kappa 0.75); user-vs-not 97% (kappa 0.94)
+  investigator vs codex: exact 79% (kappa 0.71); user-vs-not 95% (kappa 0.90)
+  sonnet vs codex: exact 79% (kappa 0.69); user-vs-not 96% (kappa 0.92)
+  all three agree exactly on 71; on user-vs-not on 94
+  investigator: someone using the tool would meet it: 45 of 100
+  sonnet: someone using the tool would meet it: 46 of 100
+  codex: someone using the tool would meet it: 50 of 100
+  investigator: of 90 P2-marked, BUILDER 42, not-user 50
+  sonnet: of 90 P2-marked, BUILDER 45, not-user 49
+  codex: of 90 P2-marked, BUILDER 46, not-user 47
+  P2-marked that at least two of three readers class as not met by a user: 49 of 90
+  investigator: LIKELY 37, of user-class items LIKELY 14
+  sonnet: LIKELY 20, of user-class items LIKELY 15
+  codex: LIKELY 54, of user-class items LIKELY 20
+DELIVERY: 40 units classed by all three
+  investigator: NONE 21, WIN 11, ANY 5, CLI 2, AGT 1
+  sonnet: NONE 21, WIN 11, ANY 6, AGT 1, CLI 1
+  codex: NONE 19, WIN 11, ANY 7, AGT 2, CLI 1
+  investigator vs sonnet: exact 98% (kappa 0.96); nobody-outside vs someone 100% (kappa 1.00)
+  investigator vs codex: exact 88% (kappa 0.81); nobody-outside vs someone 90% (kappa 0.80)
+  sonnet vs codex: exact 88% (kappa 0.81); nobody-outside vs someone 90% (kappa 0.80)
+  moved between NONE and an outward class vs investigator: sonnet 0, codex 4

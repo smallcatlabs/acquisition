@@ -1,0 +1,17 @@
+week	workflow	n	median_s	p25	p75
+2026-W43	Gate (Linux)	4	534	404	624
+2026-W43	Gate (Windows)	4	583	484	856
+2026-W44	Gate (Linux)	90	376	298	528
+2026-W44	Gate (Windows)	68	182	111	720
+2026-W45	Gate (Linux)	79	453	426	509
+2026-W45	Gate (Windows)	109	154	124	240
+2026-W46	Gate (Linux)	85	613	523	645
+2026-W46	Gate (Windows)	100	216	131	448
+2026-W47	Gate (Linux)	52	615	549	699
+2026-W47	Gate (Windows)	43	943	804	1001
+2026-W48	Gate (Linux)	96	710	626	970
+2026-W48	Gate (Windows)	105	843	737	900
+2026-W49	Gate (Linux)	53	1051	983	1160
+2026-W49	Gate (Windows)	51	958	854	1005
+2026-W50	Gate (Linux)	11	1180	1149	1257
+2026-W50	Gate (Windows)	15	984	814	1063

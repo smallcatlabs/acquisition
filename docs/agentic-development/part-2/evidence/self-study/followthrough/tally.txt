@@ -1,0 +1,22 @@
+summary 107 {'done': 53, 'filed-open': 12, 'tested-in-study': 9, 'counterfactual': 7, 'trial-running': 4, 'lapsed': 4, 'done-inside-study': 4, 'n/a': 4, 'done-part': 3, 'too-recent': 2, 'not-taken': 2, 'done-without-count': 1, 'held': 1, 'declined': 1} remade: 10
+sample 25 {'done': 10, 'lapsed': 5, 'done-part': 3, 'declined': 2, 'filed-open': 2, 'n/a': 1, 'tested-in-study': 1, 'done-inside-study': 1} remade: 2
+all 132 {'done': 63, 'filed-open': 14, 'tested-in-study': 10, 'lapsed': 9, 'counterfactual': 7, 'done-part': 6, 'done-inside-study': 5, 'n/a': 5, 'trial-running': 4, 'declined': 3, 'too-recent': 2, 'not-taken': 2, 'done-without-count': 1, 'held': 1} remade: 12
+actionable 104 {'done': 63, 'filed-open': 14, 'lapsed': 9, 'done-part': 6, 'trial-running': 4, 'declined': 3, 'too-recent': 2, 'not-taken': 2, 'done-without-count': 1}
+  STATE-2026-10-19 {'done': 4}
+  STATE-2026-10-26 {'done': 5}
+  answer-facts-2026-11 {'done': 2}
+  assessment-6-5 {'done': 5, 'filed-open': 1, 'not-taken': 2}
+  governance-2026-11 {'done': 6}
+  governance-2026-12 {'too-recent': 2, 'trial-running': 2}
+  gui-notes {'done': 2}
+  hindsight-4-design {'declined': 1}
+  hindsight-programme {'done': 1}
+  language-retrospective-2026-11-09 {'filed-open': 5, 'done': 1}
+  league-2026-11 {'done': 1}
+  meta-2026-11 {'done': 6, 'done-without-count': 1}
+  process-460-review {'done': 5, 'trial-running': 1}
+  reading-2026-11 {'done': 6, 'lapsed': 1}
+  retire-2026-11 {'done': 1}
+  semantic-model-2026-11 {'lapsed': 1, 'done': 3, 'filed-open': 1}
+  test-shape-2026-10-29 {'filed-open': 1, 'done-part': 1, 'done': 3}
+  whole-review-2026-11 {'done': 12, 'filed-open': 6, 'lapsed': 7, 'done-part': 5, 'trial-running': 1, 'declined': 2}

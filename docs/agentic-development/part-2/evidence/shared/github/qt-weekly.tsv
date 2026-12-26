@@ -1,0 +1,19 @@
+week_iso_utc	commits	nonmerge_commits	commits_with_model_trailer	prs_opened	prs_merged	issues_opened	issues_closed	releases_published	release_tags	model_trailer_counts(commit_count_per_name)
+2026-W28	71	66	30	6	6	4	0	0		Claude Fable 5=25;Claude Opus 4.8 (1M context)=5
+2026-W29	72	64	62	10	10	0	1	1	v0.17.0	Claude Fable 5=62
+2026-W30	103	95	91	8	8	0	0	2	v0.18.0-alpha.1;v0.17.1	Claude Fable 5=22;Claude Opus 4.8=6;Claude Opus 4.8 (1M context)=61;Claude Opus 5=2
+2026-W31	115	103	94	11	11	3	1	5	v0.18.0;v0.18.0-alpha.5;v0.18.0-alpha.4;v0.18.0-alpha.3;v0.18.0-alpha.2	Claude Fable 5=94
+2026-W32	12	10	8	4	3	0	2	1	v0.18.1	Claude Fable 5=8
+2026-W33	28	25	14	4	4	2	4	2	v0.18.3-beta.1;v0.18.2	Claude Fable 5=13;Claude Opus 5 (1M context)=1
+2026-W34	17	12	7	5	5	0	3	2	v0.18.4;v0.18.3	Claude Fable 5=3;Claude Opus 5 (1M context)=4
+2026-W35	26	18	11	11	8	4	6	1	v0.18.5	Claude Fable 5=10;Claude Opus 5 (1M context)=1
+2026-W36	11	7	7	3	4	0	0	1	v0.18.6	Claude Fable 5.1=4;Claude Opus 5 (1M context)=3
+2026-W37	11	8	8	3	3	1	0	0		Claude Fable 5.1=8
+2026-W41	2	1	1	1	1	0	0	0		Claude Opus 5.5=1
+2026-W42	4	3	3	1	1	0	0	1	v0.18.7	Claude Fable 5.1=3
+2026-W43	5	4	4	1	1	1	0	0		Claude Opus 5.5=4
+2026-W46	396	234	236	69	67	91	61	1	v0.18.9	Claude Fable 5.2=37;Claude Opus=156;Claude Opus 5.5=43
+2026-W47	91	56	57	41	31	18	19	1	v0.18.10	Claude Fable 5.2=30;Claude Opus=22;Claude Opus 5.5=5
+2026-W48	269	167	170	69	75	21	48	3	v0.18.12-beta.1;v0.18.11;v0.18.11-beta.1	Claude Fable 5.2=31;Claude Opus=10;Claude Opus 5.5=128;Claude Sonnet 5.5=1
+2026-W49	260	204	206	55	53	32	28	0		Claude Fable 5.2=143;Claude Opus 5.5=63
+2026-W50	14	8	8	3	6	13	6	0		Claude Opus 5.5=8

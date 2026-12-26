@@ -1,0 +1,3 @@
+all: n=49 ASK 5 (10%)  NEXT 14 (29%)  OUTSIDE 1 (2%)  SUMMARY 29 (59%) | summary bare/typed 11/18 | outside flag 7 | asks in first 4 6
+grant: n=9 NEXT 3 (33%)  SUMMARY 6 (67%) | summary bare/typed 3/3 | outside flag 0 | asks in first 4 0
+other (seeded 40): n=40 ASK 5 (12%)  NEXT 11 (28%)  OUTSIDE 1 (2%)  SUMMARY 23 (57%) | summary bare/typed 8/15 | outside flag 7 | asks in first 4 6

@@ -1,0 +1,27 @@
+== before 11-05: 119420 lines
+   daemon         43438  36.4%
+   plan           30182  25.3%
+   store          24043  20.1%
+   cli             7246   6.1%
+   verbs           4717   3.9%
+   client          3302   2.8%
+   search          3198   2.7%
+   mcp             2461   2.1%
+   protocol         286   0.2%
+   transport        286   0.2%
+   cli-web          261   0.2%
+== from 11-05: 114769 lines
+   search         22876  19.9%
+   cli            19336  16.8%
+   cli-web        19283  16.8%
+   daemon         15622  13.6%
+   window          8833   7.7%
+   verbs           8670   7.6%
+   mcp             7084   6.2%
+   store           6440   5.6%
+   desktop         3181   2.8%
+   plan            2063   1.8%
+   protocol         476   0.4%
+   client           467   0.4%
+   loopback         374   0.3%
+   transport         64   0.1%

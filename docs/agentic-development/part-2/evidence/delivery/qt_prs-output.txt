@@ -1,0 +1,21 @@
+merged PRs from 2026-11-09: 232 {'unprefixed': 20, 'internal': 110, 'fix/feat': 102}
+  U Show stash folders as a collapsible level in the By-Tab items tree
+  U Log OAuth token-endpoint rate-limit state (N33); set version to 0.18.10-dev
+  U Run the test suite on pull requests; add CMake presets; rewrite AGENTS.md
+  U Honour the crash-report opt-out; fix settings, data-directory and update-button defects
+  U Delete dead legacy code
+  U Load socketed items from the cache; always finish RePoE initialization; quiet the missing-Date errors
+  U Shop and pricing safety: clear stale game prices, warn on a thread shortfall, never post when prices did not l
+  U Item parsing and filters: sum mods across sections, numeric properties, requirement spellings, sockets, catego
+  U UI fixes: Imgur upload, refresh-interval dialog, influence art and frame styles, theme menu, price box validat
+  U Run CodeQL and the sanitizers after a merge, not before it
+  U Adapt the wire types to the PoE 3.30 API changes
+  U Read PassiveNode connections[].to as a number or a string (3.30)
+  U A hand-run live capture and the refusals that guard it
+  U A corpus of real API replies, read strictly
+  U Run the sanitizer job on the runner pool, through ccache
+  U Let the macOS release build fall back to the maintainer's Mac
+  U Keep the Windows compiler cache across runner images and Chocolatey outages
+  U Login dialog: keep the league error beside a sign-in error, and save no league until one is chosen
+  U Copy for Path of Building writes the game's own item text, and the context menu has Copy for PoB
+  U Time the shop's pauses on an injected scheduler (#627)

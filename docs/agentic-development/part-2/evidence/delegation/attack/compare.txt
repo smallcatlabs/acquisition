@@ -1,0 +1,58 @@
+n=130 class agree 113 (87%); whose agree 95 (73%); both 88 (68%)
+kappa(class) = 0.83
+
+CHOICE:session by period, mine vs investigator (same items)
+P1 n=54 mine 2 (4%) inv 4 (7%) both 2
+P2 n=41 mine 5 (12%) inv 9 (22%) both 4
+P3 n=35 mine 4 (11%) inv 6 (17%) both 3
+
+Confusion (mine -> investigator), class
+('ACT', 'ACT') 6
+('ACT', 'INFO') 1
+('ACT', 'OTHER') 1
+('CHOICE', 'CHOICE') 42
+('CHOICE', 'GO-COMMIT') 2
+('CHOICE', 'GO-START') 2
+('GO-COMMIT', 'ACT') 1
+('GO-COMMIT', 'GO-COMMIT') 12
+('GO-COMMIT', 'GO-START') 2
+('GO-START', 'CHOICE') 5
+('GO-START', 'GO-COMMIT') 1
+('GO-START', 'GO-START') 33
+('INFO', 'INFO') 4
+('OTHER', 'ACT') 1
+('OTHER', 'GO-START') 1
+('OTHER', 'OTHER') 16
+
+Disagreements on CHOICE:session
+A026 mine CHOICE:unclear | inv CHOICE:session
+A076 mine CHOICE:unclear | inv CHOICE:session
+A128 mine CHOICE:unclear | inv CHOICE:session
+A129 mine CHOICE:unclear | inv CHOICE:session
+A134 mine CHOICE:session | inv CHOICE:his
+A141 mine GO-START:session | inv CHOICE:session
+A181 mine GO-START:session | inv CHOICE:session
+A182 mine CHOICE:unclear | inv CHOICE:session
+A207 mine CHOICE:his | inv CHOICE:session
+A225 mine GO-START:session | inv CHOICE:session
+A238 mine CHOICE:session | inv GO-START:session
+A252 mine GO-START:session | inv CHOICE:session
+
+All class disagreements
+A014 GO-COMMIT -> GO-START
+A017 GO-START -> CHOICE
+A020 CHOICE -> GO-START
+A027 CHOICE -> GO-COMMIT
+A112 CHOICE -> GO-COMMIT
+A118 GO-COMMIT -> GO-START
+A141 GO-START -> CHOICE
+A158 GO-COMMIT -> ACT
+A171 ACT -> OTHER
+A181 GO-START -> CHOICE
+A189 ACT -> INFO
+A224 OTHER -> GO-START
+A225 GO-START -> CHOICE
+A238 CHOICE -> GO-START
+A240 GO-START -> GO-COMMIT
+A252 GO-START -> CHOICE
+A255 OTHER -> ACT

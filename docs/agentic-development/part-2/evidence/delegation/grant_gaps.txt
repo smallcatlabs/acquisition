@@ -1,0 +1,14 @@
+GRANT ABSENCES
+
+grant absences (all): n=13 hours=77 commits=286 closes=17 commits/h=3.73 closes/h=0.222 median_h=4.6 share_with_any_commit=85%
+grant absences >=2h: n=9 hours=74 commits=242 closes=16 commits/h=3.28 closes/h=0.217 median_h=7.8 share_with_any_commit=78%
+no-grant absences >=2h: n=88 hours=568 commits=410 closes=21 commits/h=0.72 closes/h=0.037 median_h=5.7 share_with_any_commit=58%
+grant 2-6h: n=3 hours=11 commits=56 closes=0 commits/h=5.29 closes/h=0.000 median_h=3.5 share_with_any_commit=67%
+no-grant 2-6h: n=47 hours=161 commits=194 closes=10 commits/h=1.20 closes/h=0.062 median_h=3.2 share_with_any_commit=51%
+grant 6-12h: n=5 hours=41 commits=186 closes=16 commits/h=4.56 closes/h=0.392 median_h=7.9 share_with_any_commit=100%
+no-grant 6-12h: n=37 hours=313 commits=212 closes=11 commits/h=0.68 closes/h=0.035 median_h=8.2 share_with_any_commit=70%
+grant 12-48h: n=1 hours=22 commits=0 closes=0 commits/h=0.00 closes/h=0.000 median_h=22.5 share_with_any_commit=0%
+no-grant 12-48h: n=4 hours=93 commits=4 closes=0 commits/h=0.04 closes/h=0.000 median_h=23.6 share_with_any_commit=25%
+no-grant night absences 4-16h (start 02-08 UTC): n=27 hours=213 commits=143 closes=7 commits/h=0.67 closes/h=0.033 median_h=7.7 share_with_any_commit=74%
+grant night absences 4-16h (start 02-08 UTC): n=6 hours=45 commits=186 closes=16 commits/h=4.10 closes/h=0.352 median_h=7.8 share_with_any_commit=83%
+

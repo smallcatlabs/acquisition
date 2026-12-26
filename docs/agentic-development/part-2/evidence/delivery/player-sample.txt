@@ -1,0 +1,18 @@
+### daemon-449 ac3105c8
+What a player or an agent can now do: nothing new, and nothing changed for them. Added: `AuthSession::of`, one test in the store. Removed: three public functions of the index, one parameter, and the arm of `persist_credentials` that wrote the index by username.
+
+### frontends-441 aeaf6cac
+What a player or an agent meets: one verb fewer in `acq --help`. The limiter's waits are shown by `acq refresh` in a mock world, as before. Added: nothing. Removed: the verb, its `--count` flag, 32 lines of redraw, and `pages` from the verbs crate's public names.
+
+### values-2 2db7dc95
+What a player or an agent can do now. A trade site search with a weighted group, pasted into `acq search --trade`, the pages or the desktop window, runs as the site reads it: - Fire and cold total at least 60, the site's commonest search, runs and says it is exact. It was refused. - The stats of a group may carry different weights. They were refused. - A line the site counts under two of a group's stats counts in each, as on the site: an all-resistance line in the fire and in the cold total, a crafted line under its explicit and its crafted id. - A text of two `# to #` ranges compares its first pair's mean, so a weapon the site showed at 19 is matched at 19. - A row shows the sum by its own text and each stat's value under it.
+
+### desktop-window-w1 764c6ba1
+What a player or an agent can now do: nothing new, and nothing they meet has changed. The desktop window's rules now answer: given an address, what a person did and the rows wanted, `Window::ask` hands back the document a page draws (the leagues, the form with each fault, the columns, the list's rows at their indexes, the pick and its card), over the store and with no listener, no page and no clock. No frontend links `acquisition-window` yet; W2 does. Added: the bodies of the skeleton's six `todo!`s and their private helpers, and the search's `Corpus::held`. Removed: the skeleton's `allow(unused_variables, dead_code)` and its 17 ignores.
+
+### frontends-410 ba695a41
+What a player can now do: start the window on an account whose file is missing and be told one line to run that makes it, where before the window named a path and said to run again.
+
+### daemon-448 93ea30ab
+What a player or an agent can now do: `acq auth check --account <name>` says which account it verified, and with two accounts logged in a check of the older one is no longer answered under the newer one's name. `auth status --json` carries each live session's `uuid`, so a program tells two accounts of one name apart.
+

@@ -1,0 +1,346 @@
+==========================================================================================
+C29 retired at 29a01313
+HEADLINE: C29 — Bodies are stored as received except at the item seams, and `items` is the only place to look for an item.
+WHY: raw plus parsed duplicated every body, and raw alone made every query a body scan and gave user state no key.
+  HOLDER crates/acquisition-store/unit/tests/lib.rs:260:
+    /// C29 (bodies as received, items lifted; retired, its rule and reason
+    /// are this comment): a body is stored as received except where the
+    /// ingest lifts it, and `items` is the only place to look for an item.
+    /// Every item array, each `socketedItems` among them, is lifted into
+    /// `items` but for a granted skill (C57), one row per GGG item id, keyed
+    /// by its location's full
+    /// coordinate (realm, league for a stash, kind, id); a tab's `children`
+    /// become tab rows, its fetch being its substashes' listing (C54). A
+    /// fetch of a location a listing has retired is withheld: membership is
+    /// the listing's, and only a listing revives a location. Raw and parsed
+    /// both would duplicate every body, and raw alone would make every query
+    /// a body scan and give user state no key. This test and
+    /// `character_arrays_share_one_location` hold the envelope and the rows
+    /// giving back the response; `a_withheld_fetch_is_marked_counted_exactly_and_still_validated`
+    /// the withheld fetch.
+    #[test]
+==========================================================================================
+C94 retired at 65fd28c8
+HEADLINE: C94 — A named total is a sum that answers, defined once as reviewed reference data (C68, reference tables).
+WHY: a total that may decline fails the everyday question.
+  HOLDER crates/acquisition-search/tests/pseudo.rs:1:
+    //! The computed values (C94, C101, C93, C95), through the crate's
+    //! boundary: the shipped totals table, a total's three statuses and its
+    //! routes, `dps` and `pdps`, the sort and the sum over a computed value,
+    //! `--describe`, and every authoring error a computed value has. Every
+    //! count is worked by hand from the fixture below.
+    //!
+    //! C94 (named totals; retired, its reason is this paragraph): a named
+    //! total is a sum that answers, defined once as reviewed reference data
+    //! (C68, reference tables). A row names the contributing line (template,
+    //! kind, realm, slot, item category) and its weight; a total over ranged
+    //! lines is a range, summed slot-wise, and takes `low`, `high` and `avg`.
+    //! An unreadable contributor leaves a subtotal marked incomplete, never a
+    //! total, and no recipe for a realm is never a zero. The answer prints a
+    //! definition on request, and the table is checked loudly when built. A
+    //! total that may decline fails the everyday question. This file holds
+    //! the weighted sum, the three statuses, a total of nothing lacked, the
+    //! realm with no recipe, and every definition printed; the ranged family
+    //! and its slot words are `ranged.rs`'s, and the loader's refusal of a
+    //! table a reviewer would refuse is `src/totals.rs`'s.
+    //!
+    //! C93 (absent versus undecided; retired, its rule and reason at
+    //! `unread.rs`): a total the item lacks is false under every comparison,
+    //! never zero, and one the realm has no recipe for is undecided.
+  HOLDER crates/acquisition-search/tests/ranged.rs:1:
+    //! The ranged family (C94; `search/LEDGER.md`, "Holes ruled", J7 and
+    //! J29–J31), through the crate's boundary: the 21 totals named
+    //! `adds_…`, whose rows mean one of two stats displaying one text, and
+    //! the rule every total keeps — no total reads a crucible node's lines
+    //! or a flask's own (J29).
+    //!
+    //! C94 (named totals; retired, its rule and reason at `pseudo.rs`): a
+    //! total over ranged lines is a range, summed slot-wise, and takes `low`,
+    //! `high` and `avg`, its bare name the `avg`, and no other slot word.
+    //!
+    //! The first test reads the track's expected answers where they lie
+    //! (`search/pseudo-stats/data/ranged-expected.csv`, written before
+    //! anything was built, from the site's captures and the owner's
+    //! rulings) and holds the build to every row. The others are fixtures
+    //! worked by hand before running: the plan's closing row, J29 on the
+    //! totals outside the family, and a row that reads the item's category
+    //! under `not` and `or` (C93).
+  HOLDER crates/acquisition-search/src/totals.rs:1:
+    //! The totals table (C94): a named total is a sum that answers, defined
+    //! once as reviewed reference data (C68, C106), so that it has one
+    //! meaning on every surface. Nothing else defines a total: a sum of lines
+    //! answered as a value of its own is a row here, and a derived field
+    //! (`pseudo.rs`'s `Derived`) adds lines, where it reads any, only on the
+    //! way to its own value.
+    //!
+    //! C94 (named totals; retired, its rule and reason at `tests/pseudo.rs`):
+    //! the table checked loudly when it is built is this file's
+    //! `the_loader_refuses_what_a_reviewer_would`.
+    //!
+    //! The rule that decides a total is this doc's (C94). How a computed
+    //! value is asked for, evaluated and shown, and a sum's status, is
+    //! `pseudo.rs`; what reference data admits, and the admission test the
+    //! table passed, is the crate's doc (C106), cited and not restated.
+    //!
+    //! # Rulings held here
+    //!
+    //! - **C94** (the totals table): A total's row names the contributing
+    //!   line — its template, exact; its source and flag where they matter,
+    //!   any otherwise — the slot of it or none, and a weight. For each
+    //!   occurrence the row names, a row with a slot contributes that slot's
+    //!   value times its weight: an all-elemental resistance line with `arg1`
+    //!   20 and weight 3 contributes 60 to `pseudo.total_res`; a row without a
+    //!   slot contributes its weight per occurrence, so weight 1 counts them.
+    //!   A readable line absent from every row is not an unknown contributor:
+==========================================================================================
+C17 retired at 6e37a5e4
+HEADLINE: C17 — The rate limiter is a custom policy layer that parses GGG's headers, over a simple enforcement mechanism.
+WHY: GGG's header-driven limits are too specific for an off-the-shelf policy.
+  HOLDER crates/acquisition-daemon/src/ratelimit.rs:3:
+    //! C17 (a custom limiter; retired, its rule and reason are this
+    //! paragraph): the rate limiter is a custom policy layer that parses
+    //! GGG's headers, over a simple enforcement mechanism, since GGG's
+    //! header-driven limits are too specific for an off-the-shelf policy; no
+    //! rate-limit crate stands in for it. What it promises is invariant 2's
+    //! (the headers are the source of truth), held by the tables of
+    //! `ratelimit/tests/spec.rs` (C33, the spec is tables).
+    //!
+    //! Source of truth for every rule here is `docs/design/network-ground-truth.md`,
+    //! cited by claim number (N…/Q…/P-…). The limiter learns from GGG's
+    //! responses (invariant 2, C18): the last `X-Rate-Limit-*` headers per
+    //! policy plus when recent responses arrived. There is no local token
+    //! counting. The frozen C++ design
+    //! is a property source, not a template (C22): its properties hold here
+    //! with the three adaptations that entry records.
+    //!
+    //! `ChokePoint` is invariant 1 made structural: it privately owns the one
+    //! transport, which privately owns the workspace's only HTTP client (C161),
+    //! so nothing can send a request without first asking the limiter, and
+    //! every response is observed by it.
+    //!
+    //! Endpoints are discovered by a HEAD probe before their first real send
+    //! (N16's sanctioned pattern; N24: HEADs report the policy without counting),
+    //! so server-side residue and other tools' hits are known before we add to
+    //! them. A degraded probe (N20) puts the endpoint in a cooldown.
+    //!
+==========================================================================================
+C145 retired at 29a01313
+HEADLINE: C145 — A present key of the wrong type is a malformed body at every seam; an absent key is the documented empty.
+WHY: an empty list retires every item at a tab, so one type slip would read as a cleared tab and cost a refetch.
+  HOLDER crates/acquisition-store/unit/tests/lib.rs:485:
+    /// C145 (a present key of the wrong type is malformed; retired, its rule
+    /// and reason are this comment): a present
+    /// key of the wrong type is a malformed body at every seam; an absent
+    /// optional key is the documented empty, while a listing's required
+    /// array, absent, is refused as well. `items`, `children`, `socketedItems`,
+    /// `leagues`, a character's item arrays, a listing's `stashes` or
+    /// `characters`, present and not an array, refuses the body (C30, a
+    /// refused body is evidence): kept verbatim in `refused`, retiring
+    /// nothing, never read as an empty list. The item-id check recurses as
+    /// the ingest does; a body whose evidence cannot be kept is still refused
+    /// as malformed, never as a raw storage error; a stash body's own id is
+    /// checked against the location its params name. An empty list retires
+    /// every fact its key's location holds, so one type slip would read as a
+    /// cleared tab, a lost character or a dropped league, and cost a
+    /// refetch. This test holds each seam's refusal; the next three the
+    /// absent key, a character's absent arrays and the recursion; the last
+    /// the evidence that cannot be kept.
+    #[test]
+==========================================================================================
+C198 retired at 51f2e4f9
+HEADLINE: C198 — Where the game's export sits at its pin, the full gate refuses a generated table that is not what its generator gives.
+WHY: CI has no clone, so a local gate is the one place a table that has left its generator's rules is seen, and those rules change in ordinary fix work.
+  HOLDER tools/trade-check.sh:30:
+    #      `poe1` clone (C198, the gate checks the generated tables;
+    #      retired, its reason is this comment): their three `--check`s run,
+    #      as one stage, wherever the clone sits where `tools/sources.py`
+    #      places it (`ACQ_CLONES` moves it), and must pass, since CI has no
+    #      clone, so a local gate is the one place a table that has left its
+    #      generator's rules is seen, and those rules change in ordinary fix
+    #      work; with no clone there they are skipped, with the drift line,
+    #      by one line whose status is `skip`, never `ok`, and the gate's
+    #      table names them, so the CI runner, which has none, passes and
+    #      says what it did not run; a clone off its pin fails each, by
+    #      `sources.require`'s refusal naming the pin (a bump regenerates
+    #      the tables in the order `tools/game-diff.py` prints). Between bumps the drift line
+    #      holds their headers to the pin (C125, the tables name their
+    #      export; retired, its rule and reason at `tools/game-diff.py`,
+    #      whose self-test and drift line run here). The category table's
+    #      `--tags` reads the clone too and is not here.
+    #
+    # Six stages are self-tests, each staging its own refusals on inputs it
+    # makes, and `gamediff`'s stage the `drift` line's too; the four that
+    # hold a committed file to its script (`sheet`, `category`, `totals`,
+    # `stats`), and the clone's three, have theirs staged by
+    # `tools/trade-check-breakers.sh`.
+    #
+    # Exit 1 on any failure; the report names each offender.
+==========================================================================================
+C69 retired at 69e509b7
+HEADLINE: C69 — A listing is two independent resolutions, their relation, and the effective price (C81, the most specific statement).
+WHY: four statements fused into one need locks; the site's display states are not modelled.
+  HOLDER crates/acquisition-plan/unit/tests/listing.rs:275:
+    /// C69 (a listing's two sides; retired, its rule and reason are this
+    /// comment): a listing is two independent resolutions, their relation,
+    /// and the effective price (C81, the most specific statement). The
+    /// manual side resolves by C70's rules (tab coverage); the game side
+    /// reads the note, then the tab name, as a price (exact, negotiable or a
+    /// ratio) or `skip`; any other text has no effect and is shown as
+    /// written, and past such a note the tab applies (T18, a note the site
+    /// cannot read; T11, a tab priced by its name). The relation is manual-only, game-only, agree,
+    /// conflict or none. Each result carries both sides with causes,
+    /// revisions, basis, versions and the raw texts. The four statements are
+    /// resolved apart because fused into one they would need locks, and the
+    /// site's display states are not modelled. This test holds the two
+    /// sides, the five relations and what a result carries; `game_side.rs`
+    /// holds each reading of a note and a tab name.
+    #[test]
+  HOLDER crates/acquisition-plan/unit/tests/game_side.rs:20:
+    /// C69 (a listing's two sides; retired, its rule and reason at
+    /// `listing.rs`): this file holds the game side's reading of a note and
+    /// a tab name, as exact, negotiable, a ratio or `skip`, or as nothing.
+    ///
+    /// T10 — every note the game wrote reads as the game meant it:
+    /// `~skip ` is skip, the empty amount is invalid (never "no price"),
+    /// `~b/o` is negotiable, everything else is exact; the amount's
+    /// canonical text is the note's own and the currency is the tag of
+    /// the row whose `emit` is the note's word.
+    #[test]
+==========================================================================================
+C161 retired at 6e37a5e4
+HEADLINE: C161 — Every request the daemon sends to the provider crosses one transport seam behind the choke point, which prepares it, owns its deadline on the daemon's clock and classifies the answer, while a transport only carries it; a door scenario's transport is in-process, so no provider exchange in a sc
+WHY: a real socket in a scenario was the one wait the park hook could not see.
+  HOLDER crates/acquisition-daemon/src/ratelimit/tests/spec.rs:29:
+    /// Over the refusing transport (C161): a send is refused in-process, in
+    /// the test support's words, wherever it is addressed. Every choke point
+    /// the spec builds is in-process ([`parked_over`]) except the real-wiring
+    /// tests of the production transport, which build theirs by name.
+  HOLDER crates/acquisition-daemon/src/tests/transport.rs:1:
+    //! C161 (the transport seam; retired, its rule and reason at
+    //! `ratelimit/tests/spec.rs`): this file holds the test transports, each
+    //! in-process, holding the clock from a request's first poll to its
+    //! body's end, a silent part holding nothing.
+    //!
+    //! The in-process transports: the daemon's tests' fixtures behind
+    //! the transport seam (`acquisition_transport::Transport`), so a provider
+    //! exchange in a door scenario or a component daemon is no real I/O. Each
+    //! is an [`InProcess`] transport over a fixture's answer: the scripted
+    //! one ([`scripted`]: the full, raw, silent and delayed forms), the account
+    //! fixture ([`account`]), the two token fixtures ([`delayed_token`],
+    //! [`answering_token`]), the stateful mock's in-process face ([`mock`]),
+    //! the refusing one ([`refusing`]) and a scenario's own
+    //! ([`InProcess::new`] over its closure). Every answer is the bytes a
+    //! TCP fixture would have written (`mockggg::response_text`), read back
+    //! as a client reads them: the status line, the headers, and a body cut
+    //! at its `Content-Length`; a body shorter than its length fails in this
+    //! support's own words ([`SHORT_BODY`]), never reqwest's.
+    //!
+    //! The hold (C160, "a request a test transport holds"): one
+    //! count, [`Hold`], shared by every transport a door or a component
+    //! daemon serves. A send takes it in its first poll, where the fixture
+    //! records the request before anything returns `Pending`, and keeps it
+    //! until the answer's body completes or the future or the body is
+    //! dropped (a guard, so a cancel releases it): the span the gate's permit
+    //! covers (C21). A fixture that answers its headers and holds its body
+  HOLDER crates/acquisition-daemon/src/daemon/tests/door.rs:5:
+    //! transport of the test support's (C161, `crate::transport`): no
+    //! provider exchange in a scenario is real I/O, and a request the
+    //! fixture holds holds the clock. It runs through
+    //! [`DoorBuilder::run`], which owns the runtime: it builds a
+    //! current-thread runtime, constructs the fixture and the daemon inside
+    //! it, spawns the dispatcher (and, when the scenario asks, the
+    //! lifecycle's driver, [`DoorBuilder::life`]), installs the park hook
+    //! ([`IdleHook`]) and awaits the scenario. Inside, the scenario sends
+    //! protocol requests ([`Door::request`], the path every frontend takes)
+    //! and the stop a frontend's `acq daemon stop` sends ([`Door::stop`]),
+    //! awaits a job's state, its end or an auth answer on the daemon's events
+    //! ([`Door::await_job`], [`Door::await_terminal`], [`Door::await_auth`])
+    //! and the exit's leave ([`Door::await_leave`]), subscribes to the job
+    //! events as a frontend does ([`Door::subscribe`]), awaits the runtime
+    //! settled where a state must hold once the daemon has done all it can
+    //! ([`Door::settle`]), reads a second lifetime through a door opened
+    //! beside it ([`DoorBuilder::beside`]) or a restart's through a door
+    //! that restores as a start does ([`DoorBuilder::restore`]), serves a
+    //! world whose directory holds what a previous lifetime left
+    //! ([`DoorBuilder::world`]), reads the
+    //! journal ([`Door::journal`]) and what a scripted transport received
+    //! ([`Door::received`]), moves
+    //! the clock by its own hand where it means to ([`Door::advance`],
+    //! [`Door::laptop_sleep`]) and ends through the oracles
+    //! ([`Door::finish`]). It never polls and never yields: the runtime parks
+    //! whenever nothing can run, and the hook then moves the clock to its
+==========================================================================================
+C125 retired at 65fd28c8
+HEADLINE: C125 — A table drawn from the game's export names the export it was drawn from, read from the clone and never typed, and the gate refuses a clone that has moved past the pin.
+WHY: the tables went stale silently at every patch, and a clone pulled under a pin left three generators refusing and the gate green.
+  HOLDER tools/game-diff.py:3:
+    does about it (C125, the tables name their export; C106, C68): the five files
+  HOLDER tools/sources.py:16:
+    C125 (the tables name their export; retired, its rule and reason at
+  HOLDER tools/trade-check.sh:42:
+    #      holds their headers to the pin (C125, the tables name their
+    #      export; retired, its rule and reason at `tools/game-diff.py`,
+    #      whose self-test and drift line run here). The category table's
+    #      `--tags` reads the clone too and is not here.
+    #
+    # Six stages are self-tests, each staging its own refusals on inputs it
+    # makes, and `gamediff`'s stage the `drift` line's too; the four that
+    # hold a committed file to its script (`sheet`, `category`, `totals`,
+    # `stats`), and the clone's three, have theirs staged by
+    # `tools/trade-check-breakers.sh`.
+    #
+    # Exit 1 on any failure; the report names each offender.
+==========================================================================================
+C54 retired at 29a01313
+HEADLINE: C54 — Authority is the coarser observation's.
+WHY: the same fault turned up in five places before the rule was stated once.
+  HOLDER crates/acquisition-store/unit/tests/lib.rs:267:
+    /// become tab rows, its fetch being its substashes' listing (C54). A
+    /// fetch of a location a listing has retired is withheld: membership is
+    /// the listing's, and only a listing revives a location. Raw and parsed
+    /// both would duplicate every body, and raw alone would make every query
+    /// a body scan and give user state no key. This test and
+    /// `character_arrays_share_one_location` hold the envelope and the rows
+    /// giving back the response; `a_withheld_fetch_is_marked_counted_exactly_and_still_validated`
+    /// the withheld fetch.
+    #[test]
+  HOLDER crates/acquisition-store/unit/tests/corpus.rs:340:
+    /// C108, C54 — live is the item and its location both, a location is
+    /// its full coordinate, and the scope is one realm or all while the
+    /// realms are every realm the file holds. C54 (authority is the coarser
+    /// observation's) is retired, its rule and reason at `lib.rs`; this test
+    /// holds the coordinate's realm and league as the search read sees them:
+    /// one tab id under two realms, and under two leagues of one realm, is a
+    /// location each, every item read once at its own.
+    #[test]
+==========================================================================================
+C197 retired at 51f2e4f9
+HEADLINE: C197 — The full gate refuses a tree whose test run leaves other executables than the plain build writes.
+WHY: the build order owes no build after a test run, and a daemon spawned from an executable a test run left behind is an artifact mismatch (C84, the artifact mismatch).
+  HOLDER tools/gate.sh:35:
+    # The `artifacts` stage (C197, the test run's executables; retired, its
+    # reason is this comment) hashes the executables a frontend spawns, a
+    # driver starts or a person launches (`acq`, `acqd`, `acq-mcp`,
+    # `acq-desktop` in cargo's `debug` directory), runs `cargo build --workspace`, and fails if the build
+    # compiled anything or any hash moved. A `--workspace` test run writes
+    # them as the plain build does (one feature graph for both, and an
+    # integration test in every binary's crate, so cargo writes each binary
+    # on a test run), and the stage holds that at the boundary, what the
+    # test run leaves on disk: the build order owes no build after a test
+    # run (`AGENTS.md`, "Hard rules"), and a daemon spawned from an
+    # executable a test run left behind is an artifact mismatch. It still
+    # performs the build, unless an executable could not be hashed before
+    # it, so a failing gate leaves the plain artifacts behind for any daemon
+    # started after it (C84, the artifact mismatch). CI runs the stages
+    # singly, for timing.
+    #
+    # The `features` stage checks that the plain build's and the test
+    # build's feature graphs are equal, on every target a release builds,
+    # and builds nothing: for each, the plain build's graph (`cargo tree -e
+    # no-dev,features`) against the test build's (`-e features`), package
+    # by package, name and version, failing on each package whose features
+    # differ and naming both sets. Equal graphs are not equal executables:
+    # `artifacts` checks those, which includes a split caused by a profile
+    # difference, and a binary whose crate has no integration-test target.
+    # `artifacts` sees only this host's
+    # binaries, after a test run; this stage sees every target's graph in a

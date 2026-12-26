@@ -1,0 +1,233 @@
+unit	date	source	class	meets	reason
+readiness-p0-r1-r5	2026-10-27	ledger:32	NONE	mixed	p0 process, r1 Windows gate; r2-r5 (credential I/O off lock, idle hour, acq diagnose, five sentences) small daemon/CLI changes; straddles the base
+c135-round	2026-10-27	ledger:33	SAFE	Y	access token kept, restore off the socket path: daemon credential handling
+82-held-corpus	2026-10-27	ledger:34	AGT	Y	the MCP server holds the search corpus in memory: faster agent searches
+83-mcp-trim	2026-10-27	ledger:35	AGT	Y	the MCP tool surface trimmed
+84-seat	2026-10-27	ledger:36	NONE	N	a blind-agent run and the first ledger row: a record
+88-feature-graph	2026-10-27	ledger:37	NONE	N	one feature graph for plain and test builds: build hygiene
+2g-read-economy	2026-10-28	ledger:38	ANY	Y	read economy and refusal/receipt bundle (#9, #10): fewer reads, refusal shapes at every frontend
+87-gate-refuses	2026-10-28	ledger:39	NONE	N	the gate refuses three test-harness mistakes
+90-job-kind	2026-10-28	ledger:40	SAFE	Y	a job kind the store cannot place fails its job instead of silently succeeding
+68-login-callback	2026-10-28	ledger:41	CLI	Y	login callback: bounded reads, a denial in the browser's words, wrong-state ignored: the login a person does
+103-observe-bound	2026-10-28	ledger:42	ANY	Y	every client read after the handshake is bounded; a hung daemon no longer hangs a frontend
+63-store-remainder	2026-10-28	ledger:43	SAFE	Y	store: two-writer pin, version gate before any write, directory sync, an unreadable annotation row named never dropped
+53-defence-generator	2026-10-28	ledger:44	NONE	N	a research generator script restored
+94-journal-path	2026-10-28	ledger:45	CLI	Y	rails status carries the journal path; diagnosis redacts journals
+96-tour-daemon	2026-10-28	ledger:46	NONE	N	a test's daemon stopped on failure
+85-proptest	2026-10-28	ledger:47	SAFE	N	generated-input tests for the header parse and frame decode
+86-weekly	2026-10-29	ledger:48	SAFE	N	weekly CI automation: keychain round trip, mutation runs over the limiter
+89-dead-tools	2026-10-29	ledger:49	NONE	N	six unused tools removed or wired
+125-windows-red	2026-10-29	ledger:50	NONE	N	Windows gate red, causes in tests; dependency bumps
+115-harness-login	2026-10-29	ledger:51	NONE	N	test harness login guard
+91-frontend-hygiene	2026-10-29	ledger:52	NONE	N	test harness rule, dependency pins, a features gate stage
+clock-tests	2026-10-29	ledger:53	NONE	mixed	process rule plus one plan-facts line wording; mostly tests
+daemon-safety	2026-10-29	ledger:54	SAFE	Y	no token reaches the daemon log, by type and by rule
+league-buildables	2026-10-29	ledger:55	CLI	Y	an account selector by a held name so a printed retry works after a rename; three not-doing lines
+tools-hygiene	2026-10-29	ledger:56	NONE	N	project tools and a gate stage
+t1	2026-10-29	ledger:57	NONE	N	test-shape rules in the entry file
+t2	2026-10-29	ledger:58	NONE	N	gate trims
+t4	2026-10-30	ledger:59	NONE	N	compile cost: test modules moved
+map-before-seam	2026-10-30	ledger:60	NONE	N	rulings blocks cut in code comments; stale docs fixed
+stop-means-gone	2026-10-30	ledger:61	ANY	Y	the client's stop reports Gone only when the daemon is gone; a respawn refusal's words
+template-review	2026-10-30	ledger:62	NONE	N	the brief template rewritten
+words	2026-10-31	ledger:63	CLI	Y	install steps check SHA256SUMS on each platform; printed commands for a declared shell; revision 0 creates
+146-shell	2026-10-31	ledger:64	CLI	Y	ACQ_SHELL declares the shell printed commands are quoted for
+4-0-door	2026-10-31	ledger:65	NONE	N	the client's connection logic as a state machine; no behaviour change stated
+4-0-life	2026-10-31	ledger:66	NONE	N	daemon lifecycle as a state machine
+4-0-spike	2026-10-31	ledger:67	NONE	P	parking-clock spike on a branch
+t5-r1	2026-10-31	ledger:68	NONE	N	daemon tests onto a virtual clock
+t5-r2	2026-10-31	ledger:69	NONE	N	daemon tests
+t5-r3	2026-10-31	ledger:70	NONE	N	daemon tests as tables
+t5-r4	2026-10-31	ledger:71	NONE	N	login tests as scenarios
+t5-r5a	2026-10-31	ledger:72	NONE	N	refresh tests as scenarios
+t5-r5b	2026-10-31	ledger:73	NONE	N	queue tests as tables
+t5-r5c	2026-11-01	ledger:74	NONE	N	tests sweep
+t5-r6	2026-11-01	ledger:75	NONE	N	mutation run compared; no production file changed
+league-seat	2026-11-01	ledger:76	ANY	Y	blind agents at CLI and MCP; ten faults fixed in printed next steps and refusals
+describe-slices	2026-11-01	ledger:77	AGT	Y	describe's index and slices: the language's reference for an agent at both doors
+151-stuck-verdict	2026-11-01	ledger:78	NONE	N	every daemon timer on one clock; test speed
+time-residue	2026-11-01	ledger:79	NONE	N	test clock leftovers
+transport-seam-1	2026-11-01	ledger:80	SAFE	N	every request a prepared value at the choke point; no behaviour change by its title
+transport-seam-2	2026-11-02	ledger:81	NONE	N	in-process test transports and fixtures
+transport-seam-3	2026-11-02	ledger:82	SAFE	Y	each send's deadline taken from the choke point's clock: a hung send is cut
+transport-seam-close	2026-11-03	ledger:83	NONE	N	a live rung and a mutation comparison: records
+151-component-waits	2026-11-03	ledger:84	NONE	N	sixteen timed-out mutants fail fast: tests
+155-coverage-fold	2026-11-03	ledger:85	ANY	Y	answer-facts round 1: an answer carries its coverage, derived once in the store
+155-subject-block	2026-11-03	ledger:86	ANY	Y	answer-facts round 2: fields regrouped in the JSON and words; agent-facing design
+156-facts-blocks	2026-11-04	ledger:87	ANY	Y	answer-facts round 4: facts blocks in plan answers
+157-leagues-held	2026-11-04	ledger:88	ANY	Y	answer-facts round 5: every league a realm holds, read from disk
+words-extents	2026-11-04	ledger:89	ANY	Y	fourteen counts or ages name their extent in words
+every-epoch-words	2026-11-04	ledger:90	ANY	Y	every time in a document carries its age in words
+answer-facts-seat	2026-11-04	ledger:91	ANY	Y	blind agents at CLI and MCP; nine faults fixed
+18-store-refused	2026-11-04	ledger:92	AGT	Y	MCP tool store_refused and acq store refused <id>
+104-schema-trim	2026-11-04	ledger:93	NONE	N	MCP first turn measured, the trim declined
+108-client-env	2026-11-04	ledger:94	NONE	N	client environment tests
+44-folder-once	2026-11-04	ledger:95	NONE	N	one constant for the folder tab type: refactor
+102-queue-leftovers	2026-11-04	ledger:96	NONE	mixed	job list paging internals; answer unchanged
+56-frame-internals	2026-11-04	ledger:97	NONE	N	frame reader internals, cancel-safe
+99-web-leftovers	2026-11-05	ledger:98	WIN	Y	acq web with no account serves the not-logged-in page with its remedy
+97-own-terms	2026-11-05	ledger:99	ANY	Y	ways on spoken in the request's words at each surface
+56-list-paging	2026-11-05	ledger:100	ANY	Y	job list takes state, limit and after; pages
+102-sticky-delete	2026-11-05	ledger:101	SAFE	Y	a probe row the restore cannot delete trips the sticky queue failure
+97-c143-reach	2026-11-05	ledger:102	ANY	Y	shared texts speak the request's words; remedy lines swept
+175-one-test-clock	2026-11-05	ledger:103	NONE	N	one test clock (ACQ_NOW), a knob for tests
+175-test-process-pin	2026-11-05	ledger:104	NONE	N	a test clock pin for Windows CI
+4-full-1-saved	2026-11-06	ledger:105	CLI	Y	saved searches: file, verbs (CLI)
+4-full-1-mcp	2026-11-07	ledger:106	AGT	Y	saved searches as three MCP tools
+4-full-1-pages	2026-11-07	ledger:107	WIN	Y	saved searches' pages in acq web
+pages-sitting-round-1	2026-11-07	ledger:108	WIN	Y	owner's list at the pages: group disable, poe2 realm, filter boxes, collapsing folders
+trade-site-box	2026-11-08	ledger:109	WIN	Y	a box on the search page takes a trade-site URL
+blind-page-seat	2026-11-08	ledger:110	WIN	Y	blind agent at the pages; fourteen faults, a wording round
+4-full-1-answer	2026-11-08	ledger:111	WIN	Y	answer and item pages render as HTML
+4-full-1-cards	2026-11-08	ledger:112	WIN	Y	rows carry item cards on the pages
+page-seat-cards	2026-11-08	ledger:113	WIN	Y	blind agent at the cards; sixteen faults, a round
+governance-tools-1	2026-11-09	step	NONE	N	registry entry rule is a shape
+governance-tools-2	2026-11-09	step	NONE	N	checks say what process rulings say
+daemon-217	2026-11-10	step	SAFE	N	a test: a token on disk after a login fails
+frontends-243	2026-11-10	step	WIN	Y	the pages' stat picker takes what the trade site's takes
+governance-seat	2026-11-10	step	NONE	N	a blind agent sat at the project's instructions
+network-216	2026-11-10	step	SAFE	N	a second HTTP path fails a check or a test
+network-218	2026-11-10	step	SAFE	N	mutation run reaches invariants 3 to 5
+process-229	2026-11-10	step	NONE	N	agent memory under a ruling
+process-231	2026-11-10	step	NONE	N	rulings verdicts
+process-232	2026-11-10	step	NONE	N	issues state their brief
+process-237	2026-11-10	step	NONE	N	retirement rule
+process-238	2026-11-10	step	NONE	N	owner's quotes out of the registry
+process-240	2026-11-10	step	NONE	N	no Claude committer on main
+process-241	2026-11-10	step	NONE	N	CI reports a Claude committer
+search-179	2026-11-10	step	NONE	N	a property test's rule was wrong, fixed; search unchanged
+4-full-1-step6-count	2026-11-11	step	WIN	Y	count beside each search's button on the pages
+4-full-1-step6-values	2026-11-11	step	WIN	Y	values on rows and the query's own order on the pages
+daemon-178	2026-11-11	step	ANY	Y	the daemon's refusals speak the request's words, each frontend adds its way on
+daemon-198	2026-11-11	step	NONE	N	lifecycle step has no wildcard: compile-time guard
+daemon-208	2026-11-11	step	ANY	Y	the idle hour counts from the last connection or job end
+daemon-209	2026-11-11	step	SAFE	Y	queue: ignored persist results named; an unknown state word refused; rare paths
+daemon-242	2026-11-11	step	NONE	N	seven mutants killed by tests
+daemon-261	2026-11-11	step	NONE	N	a job becomes terminal in one place: refactor
+frontends-203	2026-11-11	step	NONE	N	main files split
+frontends-211	2026-11-11	step	CLI	Y	a plan's ages derived once, said at one instant
+frontends-246	2026-11-11	step	CLI	Y	main-account setting and ACQ_ACCOUNT removed; jobs name their account
+plans-191	2026-11-11	step	CLI	Y	a plan's pages line promises no pages a fetch may not bring
+process-214	2026-11-11	step	NONE	N	process
+process-230	2026-11-11	step	NONE	N	lint lists
+process-236	2026-11-11	step	NONE	N	project tool pack --path
+saved-247	2026-11-11	step	ANY	Y	creating a saved search asks for a realm, not an account
+store-200	2026-11-11	step	ANY	Y	JSON output keeps its declared key order
+store-205	2026-11-11	step	ANY	Y	a tab fetch keeps the listing's name and type
+store-234	2026-11-11	step	ANY	Y	a store error reaches a person as the file and what to do
+trade-150	2026-11-11	step	ANY	Y	a range whose min is above its max matches nothing, as the site does
+trade-255	2026-11-11	step	NONE	N	trade files point at an issue in words
+store-239	2026-11-11	step	NONE	N	a refusal held by a golden
+4-full-1-step6-check	2026-11-12	step	NONE	N	browser-driven check in the gate
+4-full-1-step6-spike	2026-11-12	step	WIN	P	a 93-line window-script spike passed the owner's bar; prototype
+4-full-1-step6-table	2026-11-12	step	WIN	Y	the windowed table on the pages
+plans-280	2026-11-17	step	NONE	N	schema references compared as bytes
+search-275	2026-11-17	step	ANY	Y	league 3.30's response shapes read
+search-276	2026-11-17	step	ANY	Y	league 3.30 data regenerated
+sitting-282	2026-11-17	step	ANY	Y	new bases classed (Viscera); trade-site rows and counts from a site sitting
+277-tables-and-bodies	2026-11-17	step	ANY	Y	an answer says when its tables and characters are from different releases
+store-279	2026-11-17	step	CLI	Y	store status counts unread objects the next fetch reads
+4-full-1-step6-sort	2026-11-18	step	WIN	Y	column heads that sort, a value from a card
+4-full-1-step6-places	2026-11-18	step	WIN	Y	Stash tabs and Characters replace Refresh on the pages
+network-288	2026-11-18	step	SAFE	Y	a run of invalid answers closes a route for a cooldown
+network-291	2026-11-18	step	SAFE	Y	a closed route's cooldown doubles to a cap
+process-286	2026-11-18	step	NONE	N	the owner's use is not a live run
+4-full-1-step6-plan-jobs	2026-11-18	step	WIN	Y	plan and jobs pages render
+search-292	2026-11-18	step	NONE	N	a test generator's seed fixed
+4-full-1-step6-grouped	2026-11-19	step	WIN	Y	grouped table on the pages
+4-full-1-step6-row	2026-11-19	step	WIN	Y	an item under its row on the pages
+cut-293-1	2026-11-20	step	NONE	Y	removal: a stored shape older than the release is refused, migration code gone
+cut-293-2	2026-11-20	step	CLI	Y	removal: the terminal dashboard is gone, acq dash is JSON
+cut-293-3	2026-11-20	step	ANY	Y	removal: no order from the query
+cut-293-4	2026-11-20	step	ANY	Y	removal: a quote over a closed route gives no estimate
+cut-293-5	2026-11-20	step	NONE	N	history moved to git and records
+4-full-1-form-editor	2026-11-21	step	WIN	Y	a search page is its source's editor
+4-full-1-form-source	2026-11-21	step	WIN	Y	saved search row keeps its source
+frontends-304	2026-11-21	step	WIN	Y	a count search drops the page's order and columns
+4-full-1-form-abyssal	2026-11-23	step	WIN	Y	abyssal socket asked by word, form boxes and stat
+4-full-1-form-index	2026-11-23	step	WIN	Y	the language's words readable on a page
+4-full-1-form-landing	2026-11-23	step	WIN	Y	a request leads back to its page
+4-full-1-form-link	2026-11-23	step	ANY	Y	a site search's answer links back to the trade site at every frontend
+4-full-1-form-place	2026-11-23	step	ANY	Y	items stand as they lie with no sort, at every frontend; stack count column
+4-full-1-form-rides	2026-11-23	step	WIN	Y	form: quality box, switch, site box, Clear
+4-full-1-form-rows	2026-11-23	step	WIN	Y	stat rows and groups added and removed on the page
+4-full-1-form-values	2026-11-23	step	WIN	Y	Add a column orders a page by a value
+search-307	2026-11-23	step	WIN	Y	the value finder's first ask no longer waits on thousands of compiles
+seat-web-form	2026-11-23	step	WIN	Y	blind agent at the form twice; four faults fixed, rest filed
+web-308	2026-11-23	step	WIN	Y	a finder says when an ask is in flight; tests wait
+web-312	2026-11-23	step	NONE	N	a browser test's timing
+4-full-1-sitting-round	2026-11-24	step	WIN	Y	what the owner's sitting at the pages found
+daemon-320	2026-11-24	step	NONE	N	mutants caught or scoped out
+gate-321	2026-11-24	step	NONE	N	the gate flags moved mutant lines
+gate-four-rulings	2026-11-24	step	NONE	N	gate stages
+next-a1	2026-11-26	step	NONE	N	a seeded test world shaped like the owner's store
+next-a2	2026-11-26	step	NONE	N	ten player tasks counted through both frontends in one golden: a test
+next-a3	2026-11-26	step	SAFE	Y	the send gate could let a second request out on a busy policy in a release build; fixed
+process-337	2026-11-26	step	NONE	N	ruling retirement form
+desktop-spike	2026-11-27	step	WIN	P	a window prototype over the engine; nothing in the product
+frontends-260	2026-11-27	step	NONE	N	a golden for PowerShell quoting
+next-a4-readme	2026-11-27	step	WIN	D	the README no longer says there is no UI
+next-b3	2026-11-27	step	NONE	N	page words moved into shared crates for a second frontend
+poe2-prep	2026-11-27	step	NONE	P	PoE2 stash route on a branch, main unchanged
+process-333	2026-11-27	step	NONE	N	project tool
+process-334	2026-11-27	step	NONE	N	rulings cited at code
+process-335	2026-11-27	step	NONE	N	entry rule and skills
+process-340	2026-11-27	step	NONE	N	rulings as comments
+process-343	2026-11-27	step	NONE	N	rulings as comments
+process-345	2026-11-27	step	NONE	N	rulings as comments
+process-347	2026-11-27	step	NONE	N	rulings shed sentences
+process-349	2026-11-27	step	NONE	N	rulings shed sentences
+process-350	2026-11-27	step	NONE	N	rulings shed sentences
+store-backup	2026-11-27	step	SAFE	Y	a person can back up and restore an account's history, prices and saved searches
+web-328	2026-11-27	step	NONE	N	a browser test's wait
+network-365	2026-11-28	step	SAFE	Y	a run starts one GGG session, not one per send
+next-b2	2026-11-28	step	AGT	Y	an agent at the MCP is handed remedies as offers
+next-b6	2026-11-28	step	SAFE	Y	a renamed account keeps its history
+desktop-window-g1	2026-11-28	step	WIN	Y	groundwork: search answers a keystroke; sort by name at CLI/agent
+desktop-window-g2	2026-11-28	step	WIN	N	groundwork crates; nothing a player meets
+desktop-window-w1	2026-11-28	step	WIN	Y	window step 1
+tree-answers	2026-11-28	step	ANY	Y	a search can be told where to look; places counted
+desktop-window-w3b	2026-11-29	step	WIN	Y	window columns follow the search
+desktop-window-w2b	2026-11-29	step	WIN	Y	window meets the spike's bar over the owner's stash
+desktop-window-w2	2026-11-29	step	WIN	Y	window step 2
+desktop-window-w3	2026-11-29	step	WIN	Y	window search form is the trade site's filters
+desktop-window-w4a	2026-11-30	step	WIN	Y	stat filters picked by a finder
+desktop-window-w4b	2026-11-30	step	WIN	Y	a column a person adds
+desktop-window-slip	2026-12-01	step	WIN	Y	a text an input cannot read stops the search
+desktop-window-w4c	2026-12-01	step	WIN	Y	searches added, named and closed
+desktop-window-w5	2026-12-01	step	WIN	Y	item card in the game's order
+frontends-432	2026-12-01	step	NONE	N	a test's browser leaves no copy on macOS
+frontends-433	2026-12-01	step	WIN	Y	acq-desktop asks its browser to end before killing it
+account-id-design	2026-12-02	step	SAFE	Y	an account is its id on both sides of the socket; two accounts of one name
+daemon-214	2026-12-02	step	NONE	N	daemon dead options removed; test harness
+daemon-380	2026-12-02	step	NONE	Y	dedupe; a deep stash never defaults its realm (small fix)
+daemon-448	2026-12-02	step	CLI	Y	acq auth check names the account it verified
+daemon-449	2026-12-02	step	NONE	N	session id plain value; index writes gone
+frontends-300	2026-12-02	step	CLI	Y	a job verb with no account spawns no daemon; refusal lists accounts
+frontends-301	2026-12-02	step	CLI	Y	acq policy clear and undo; conflict offers the write
+frontends-394	2026-12-02	step	ANY	D	help, MCP instructions and web table heads say what the tree does
+frontends-441	2026-12-02	step	CLI	Y	removal: acq demo gone
+network-434	2026-12-02	step	SAFE	N	transport crate named in one file: structure
+plans-213	2026-12-02	step	NONE	N	one function for the freshness window
+process-220	2026-12-02	step	NONE	N	governance re-measured
+process-331	2026-12-02	step	NONE	N	gate and toolchain
+process-tools	2026-12-02	step	NONE	N	checks' headers
+search-376	2026-12-02	step	ANY	Y	basis line and refusal say properties
+search-382	2026-12-02	step	ANY	Y	fields name totals; Monster Level row
+window-412	2026-12-02	step	WIN	Y	the window launched on Windows in Edge
+hindsight-1	2026-12-03	step	ANY	Y	derive once: faster search
+hindsight-2	2026-12-03	step	CLI	Y	refresh plans ordered so a budget keeps the likeliest changes
+hindsight-4-design	2026-12-03	step	NONE	N	a design not built
+hindsight	2026-12-05	step	NONE	N	programme close
+hindsight-0	2026-12-05	step	NONE	N	programme evidence
+simpler-daemon-0	2026-12-05	step	NONE	N	investigation, not built
+process-460	2026-12-06	step	NONE	N	road cap
+process-470	2026-12-06	step	NONE	N	road is an order of issues
+facts-door	2026-12-07	step	NONE	N	frontends read facts through a read-only type: structure
+frontends-408	2026-12-07	step	WIN	Y	on Windows the default browser opens at the whole address
+frontends-410	2026-12-07	step	WIN	Y	the read-only store's refusal says what is missing and the line that makes it
+frontends-471	2026-12-07	step	WIN	Y	the window in every release archive, built, smoked and signed
+frontends-472	2026-12-07	step	NONE	N	one accessor for a frontend's account
+frontends-480	2026-12-07	step	WIN	Y	a login makes both files; a window with no league says the first step
+trade-rows	2026-12-07	step	ANY	Y	pasted site searches: max 0, blighted maps, defence band read as the site does
+values-2	2026-12-07	step	ANY	Y	pasted weighted searches and two-range texts read as the site does
