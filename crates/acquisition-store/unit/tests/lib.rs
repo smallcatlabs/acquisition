@@ -3303,6 +3303,10 @@ fn c137_ensure_wal_at_zero_gives_up_on_a_held_writer_at_once() {
 /// What the store holds of each league of a realm: live tabs and live
 /// characters counted per league, the realm's league-less characters
 /// last under no league, another realm's rows and a retired tab in none.
+/// C240 (a refresh request's place is the store's holdings): the places
+/// held are the leagues with a live tab or a character that was fetched,
+/// so a league whose characters are only listed is none, and a character
+/// fetched under no league holds its realm alone.
 #[test]
 fn leagues_held_counts_each_leagues_tabs_and_characters_in_one_realm() {
     let mut s = FactsWriter::open_memory().unwrap();
@@ -3374,6 +3378,40 @@ fn leagues_held_counts_each_leagues_tabs_and_characters_in_one_realm() {
         vec![held(Some("Standard"), 1, 0)]
     );
     assert_eq!(s.leagues_held("sony").unwrap(), vec![]);
+    let place = |league: Option<&str>, tabs: i64, fetched_characters: i64| PlaceHeld {
+        league: league.map(str::to_string),
+        tabs,
+        fetched_characters,
+    };
+    let listed_alone = vec![place(Some("Allflame"), 1, 0), place(Some("Standard"), 2, 0)];
+    assert_eq!(s.places_held("pc").unwrap(), listed_alone);
+    for (name, id) in [("A", "c-a"), ("C", "c-c")] {
+        s.record(
+            &Endpoint::Character {
+                realm: "pc".into(),
+                name: name.into(),
+            },
+            &json!({}),
+            200,
+            &json!({ "character": { "id": id, "name": name, "class": "Witch", "level": 3 } }),
+            15,
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        s.places_held("pc").unwrap(),
+        vec![
+            place(Some("Allflame"), 1, 0),
+            place(Some("Rehearsal"), 0, 1),
+            place(Some("Standard"), 2, 0),
+            place(None, 0, 1),
+        ]
+    );
+    assert_eq!(
+        s.places_held("xbox").unwrap(),
+        vec![place(Some("Standard"), 1, 0)]
+    );
+    assert_eq!(s.places_held("sony").unwrap(), vec![]);
 }
 
 /// A document's reads are one read snapshot. A write a second connection

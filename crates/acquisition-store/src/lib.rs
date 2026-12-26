@@ -935,6 +935,23 @@ pub struct LeagueHeld {
     pub characters: i64,
 }
 
+/// One place a refresh request can be answered in where it names none
+/// (C240, its place is the store's holdings): a league of a realm the
+/// store holds a live tab in, listed or fetched, or a character that was
+/// fetched; `league` `None` for the realm's fetched characters the
+/// listing gave no league ([`Store::places_held`]). A character GGG
+/// lists in a league and no fetch has filled holds nothing, so the
+/// leagues an old account's characters stand in are not places of its
+/// refresh. Neutral (C39): no policy in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaceHeld {
+    pub league: Option<String>,
+    /// The league's live tabs, as [`LeagueHeld::tabs`] counts them.
+    pub tabs: i64,
+    /// The league's live characters whose fetch stands.
+    pub fetched_characters: i64,
+}
+
 /// What names an account's leagues, for the realms asked: the league list
 /// as last fetched, and what the store holds of each realm's leagues with
 /// when the realm's characters were last listed. The one read behind
@@ -1156,21 +1173,37 @@ pub(crate) const TAB_GONE: &str =
 /// one test of a live tab ([`TAB_GONE`]), a retired parent's substash
 /// left out as `tabs`' rows leave it.
 pub(crate) fn leagues_held_in(conn: &Connection, realm: &str) -> Result<Vec<LeagueHeld>> {
+    let held = held_in(conn, realm, "")?;
+    Ok(held
+        .into_iter()
+        .map(|(league, tabs, characters)| LeagueHeld {
+            league,
+            tabs,
+            characters,
+        })
+        .collect())
+}
+
+/// The leagues of `realm` with a live tab or a live character that
+/// `characters`, more of the statement's test of a character, lets
+/// through: each with its count of the two, the characters of no league
+/// last. The one statement behind [`Store::leagues_held`] and
+/// [`Store::places_held`], which differ in the characters they count.
+fn held_in(
+    conn: &Connection,
+    realm: &str,
+    characters: &str,
+) -> Result<Vec<(Option<String>, i64, i64)>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT league, SUM(n_tabs), SUM(n_characters) FROM (
              SELECT t.league AS league, 1 AS n_tabs, 0 AS n_characters FROM tabs t
               WHERE t.realm = ?1 AND {TAB_GONE} IS NULL
              UNION ALL
-             SELECT league, 0, 1 FROM characters WHERE realm = ?1 AND removed_at IS NULL)
+             SELECT league, 0, 1 FROM characters
+              WHERE realm = ?1 AND removed_at IS NULL{characters})
           GROUP BY league ORDER BY league IS NULL, league"
     ))?;
-    let rows = stmt.query_map([realm], |r| {
-        Ok(LeagueHeld {
-            league: r.get(0)?,
-            tabs: r.get(1)?,
-            characters: r.get(2)?,
-        })
-    })?;
+    let rows = stmt.query_map([realm], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
@@ -2386,6 +2419,22 @@ impl Store {
     /// bounds the list (C53).
     pub fn leagues_held(&self, realm: &str) -> Result<Vec<LeagueHeld>> {
         leagues_held_in(&self.conn, realm)
+    }
+
+    /// The places of `realm` a refresh request can be answered in
+    /// ([`PlaceHeld`], C240): one row per league with a live tab or a
+    /// fetched character, in [`Store::leagues_held`]'s order, which stays
+    /// the wider inventory the lists read.
+    pub fn places_held(&self, realm: &str) -> Result<Vec<PlaceHeld>> {
+        let held = held_in(&self.conn, realm, " AND fetched_at IS NOT NULL")?;
+        Ok(held
+            .into_iter()
+            .map(|(league, tabs, fetched_characters)| PlaceHeld {
+                league,
+                tabs,
+                fetched_characters,
+            })
+            .collect())
     }
 
     /// The leagues a thing of `realm` is read in: its own, or for a
