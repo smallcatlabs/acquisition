@@ -2264,6 +2264,75 @@ async fn the_wait_hands_its_callback_the_terminal_reading_before_its_end() {
     );
 }
 
+/// A job that ends right after the wait's first reading ends the wait
+/// soon after, not a whole poll later: a peer answers one reading waiting
+/// and the next done, five times over. The tolerance is the half second
+/// each of the five waits took at the least when every pause was a poll,
+/// and one quicker than that passes, so a slow machine fails this only
+/// where it stalls all five.
+#[tokio::test]
+async fn a_wait_ends_soon_after_a_job_that_ends_at_once() {
+    use acquisition_protocol::job::JobState;
+    use acquisition_protocol::protocol::ErrorKind;
+    const TOLERANCE: Duration = Duration::from_millis(500);
+    let s = session("wait-soon");
+    let daemon = start_daemon_in_process(&s, &acqd_built()).await;
+    let one = || {
+        [
+            Some(status_of(7, "sleep", JobState::Waiting)),
+            // the daemon's status, a hint the wait goes on without
+            Some(Response::Error {
+                kind: ErrorKind::Internal,
+                message: "no status from the peer".into(),
+            }),
+            Some(status_of(7, "sleep", JobState::Done)),
+            Some(Response::Result {
+                id: 7,
+                outcome: Outcome::Success { payload: json!({}) },
+                times: Default::default(),
+            }),
+        ]
+    };
+    scripted(daemon, (0..5).flat_map(|_| one()).collect()).await;
+    let frontend = Frontend::agent("test").unwrap();
+    let mut client = frontend.attach().await.expect("the peer");
+    let mut took = Vec::new();
+    for _ in 0..5 {
+        let asked = Instant::now();
+        wait(&mut client, 7, None, None).await.expect("the end");
+        took.push(asked.elapsed());
+    }
+    assert!(took.iter().any(|t| *t < TOLERANCE), "{took:?}");
+}
+
+/// C25: however soon a wait reads again, the two readings that end it on
+/// a halt are half a second apart, so a job between its last answer and
+/// its end is never called stranded.
+#[tokio::test]
+async fn a_wait_ends_on_a_halt_no_sooner_than_a_poll_after_its_first_reading() {
+    let s = session("wait-halt");
+    let ceiling = [("ACQ_MAX_SENDS", "1")];
+    let _daemon = start_daemon_in_process_with(&s, &acqd_built(), &ceiling).await;
+    let frontend = Frontend::agent("test").unwrap();
+    let mut client = frontend.connect().await.expect("the daemon");
+    // its route's opening send meets the ceiling, and it waits behind it
+    let id = submit(&frontend, &mut client, "fetch", json!({}), 0, None)
+        .await
+        .expect("a submit");
+    let deadline = Instant::now() + harness::HANG;
+    while halt(&mut client).await.is_none() {
+        assert!(Instant::now() < deadline, "the ceiling was never met");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let asked = Instant::now();
+    let fault = wait(&mut client, id, None, None)
+        .await
+        .expect_err("the halt strands the job");
+    assert_eq!(fault.kind(), "upstream", "{fault}");
+    let took = asked.elapsed();
+    assert!(took >= Duration::from_millis(500), "{took:?}");
+}
+
 /// Job `id` as the daemon lists it.
 async fn listed(client: &mut Client, id: u64) -> acquisition_protocol::job::JobInfo {
     let every = harness::every_job(client).await;

@@ -27,8 +27,34 @@ use crate::fault::Fault;
 use crate::frontend::{Act, Frontend};
 use crate::refusal::{Surface, Way, offer};
 
-/// How often [`wait`] reads the job while it runs.
+/// The longest pause between two readings of a [`wait`], and the least
+/// time between two readings that judge a job stranded ([`Watch`]).
 pub(crate) const POLL: Duration = Duration::from_millis(500);
+
+/// The pauses between the readings of a wait on the daemon: 25 ms, then
+/// each twice the last, up to half a second (`POLL`), so a command whose
+/// one request is answered at once ends with it.
+/// The readings are local: none is a send.
+#[derive(Debug)]
+pub struct Pauses {
+    next: Duration,
+}
+
+impl Default for Pauses {
+    fn default() -> Pauses {
+        Pauses {
+            next: Duration::from_millis(25),
+        }
+    }
+}
+
+impl Pauses {
+    /// The next pause, slept.
+    pub async fn pause(&mut self) {
+        tokio::time::sleep(self.next).await;
+        self.next = (self.next * 2).min(POLL);
+    }
+}
 
 /// What the children of a parent job are doing right now: `children` in
 /// the parent's document ([`Job`]), under the words a result's tally
@@ -139,8 +165,8 @@ pub async fn submit(
 /// C4 (a rate-limit wait is a job state, never a blocked call): read the
 /// job until it is terminal and return its outcome. `progress` is given
 /// each reading, a parent's with its children's tally (C23). A job a
-/// halted daemon can no longer finish (`stranded`), so read twice in a
-/// row (`Strand`), ends the wait with the daemon's `upstream` refusal,
+/// halted daemon can no longer finish (`stranded`), so read twice a poll
+/// apart (`Watch`), ends the wait with the daemon's `upstream` refusal,
 /// naming the halt: the job waits on disk for the next daemon, and
 /// nothing sends until then (C25, C218). `jobs` is the caller's command
 /// that lists jobs, which the refusal names; with none, that clause is
@@ -151,7 +177,8 @@ pub async fn wait(
     mut progress: Option<&mut (dyn FnMut(&Progress) + Send)>,
     jobs: Option<&str>,
 ) -> Result<Outcome, Fault> {
-    let mut strand = Strand::default();
+    let mut watch = Watch::default();
+    let mut pauses = Pauses::default();
     loop {
         // a status the reading went on without is a hint missed, never the
         // wait's answer: a stalled connection fails its next reading
@@ -159,10 +186,10 @@ pub async fn wait(
         if let Some(outcome) = read.outcome {
             return Ok(outcome);
         }
-        if let Some(halt) = strand.read(read.stranded) {
+        if let Some(halt) = watch.read(read.stranded, std::time::Instant::now()) {
             return Err(halted(id, &halt, jobs));
         }
-        tokio::time::sleep(POLL).await;
+        pauses.pause().await;
     }
 }
 
@@ -170,8 +197,7 @@ pub async fn wait(
 /// `progress` is handed its [`Progress`] before anything after it can
 /// fail, so a terminal reading's line is drawn whatever follows; with none
 /// given, no tally and no closure is read. It judges nothing across
-/// readings: its caller feeds the halt to its own `Strand`, or a round's
-/// `Watch`.
+/// readings: its caller feeds the halt to a `Watch` of its own.
 pub async fn reading(
     client: &mut Client,
     id: u64,
@@ -244,8 +270,8 @@ pub(crate) fn halted(id: u64, halt: &str, jobs: Option<&str>) -> Fault {
     })
 }
 
-/// The wait's judgement of a halt across its readings: a job is stranded
-/// only when two readings in a row, a poll apart, find it so. One reading
+/// The judgement of a halt across the readings [`Watch`] feeds it: a job
+/// is stranded only when two in a row, a poll apart, find it so. One reading
 /// can fall between a job's last answer and its end, or between a job
 /// that sends nothing (an apply's parent, which a halted daemon still
 /// runs) being listed and being picked; a poll later, the first has
@@ -265,11 +291,11 @@ impl Strand {
     }
 }
 
-/// [`Strand`] for readings that come at a caller's pace, not a poll's:
-/// a round read by a page, stopped right after a reading, or read by a
-/// second page. A reading sooner than [`POLL`] after the last one fed
-/// neither counts toward a halt nor clears one, so two stranded readings
-/// end a round only a poll apart, as they end a wait.
+/// [`Strand`] for readings that come closer than a poll: a wait's first
+/// ones ([`Pauses`]), and a round's, read by a page, stopped right after a
+/// reading, or read by a second page. A reading sooner than [`POLL`] after
+/// the last one fed neither counts toward a halt nor clears one, so two
+/// stranded readings end a wait or a round only a poll apart.
 #[derive(Debug, Default)]
 pub(crate) struct Watch {
     strand: Strand,

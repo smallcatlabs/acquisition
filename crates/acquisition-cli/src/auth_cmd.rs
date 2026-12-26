@@ -2,11 +2,11 @@
 //! forget`, a login's undoing.
 
 use std::io::Write as _;
-use std::time::Duration;
 
 use acquisition_loopback::open_browser;
 use acquisition_protocol::protocol::{KeyringOutcome, Response};
 use acquisition_protocol::provider::GGG;
+use acquisition_verbs::jobs::Pauses;
 use acquisition_verbs::login::{self as flow, Standing};
 use acquisition_verbs::onward::{self, Offered};
 use anyhow::{Result, bail};
@@ -40,8 +40,9 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
     if !json {
         println!("{}", flow::WAITING);
     }
+    let mut pauses = Pauses::default();
     loop {
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        pauses.pause().await;
         let (user, id, keyring, status) = match flow::standing(&mut client).await? {
             Standing::Pending => continue,
             Standing::Failed(words) => bail!(words),
