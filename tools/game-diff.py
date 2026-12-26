@@ -82,10 +82,13 @@ FILES = [
 TABLES = [
     ("classes-v1", "tools/class-table.py", ["base_items.json", "gems.json", "item_classes.json"],
      "first: base names under the game's class names; a new class or a renamed base is a row"),
-    ("defences-v1", "tools/defence-table.py", ["base_items.json"],
+    ("defences-v1", "tools/defence-table.py", ["base_items.json", "stat_translations.json"],
      "the ranges of `properties`; it checks itself against search/repoe/data/base-defences.csv, "
      "so remake that extract first with search/repoe/scripts/base-defences.py, which reads the same "
-     "file, and a moved range is a reviewed diff of the extract and the table"),
+     "file, and a moved range is a reviewed diff of the extract and the table; its line texts come "
+     "from search/repoe/data/trade-stat-map.csv, so remake that first too, with "
+     "search/repoe/scripts/trade-stat-map.py, which reads stat_translations.json: the generator does "
+     "not refuse a map off the pin"),
     ("categories-v1", "tools/category-table.py", ["base_items.json", "gems.json", "item_classes.json"],
      "after the class table, which it reads, so the class table's inputs are its own; first its "
      "--tags, which writes search/category/data/export-tags.toml from base_items.json (the tags a "

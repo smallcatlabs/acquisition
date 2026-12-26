@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """M6 of search/BUILD-PLAN.md, the totals coverage trial (the park in
 decisions/search.md, fired at step 7): on the real corpus, how many lines
-whose text holds a word do the named totals not count?
+whose text holds a word do the named totals of table v1 not count?
 
     cargo build --workspace && python3 search/item-facts/scripts/m2-differential.py   # writes raw/m2/rust.json
     python3 search/pseudo-stats/scripts/coverage-trial.py [WORD ...]
 
 Input: the deriver's own census of the owner's store copy
 (search/item-facts/raw/m2/rust.json — a row per (source, template) with
-its items and lines, in the crate's template form), and the shipped table
-(crates/acquisition-search/reference/totals-v1.toml). For each word
+its items and lines, in the crate's template form), and v1 of the totals
+table, the copy this track keeps (search/pseudo-stats/data/totals-v1.toml):
+the trial is of v1, and says nothing of the table shipped since. For each word
 (default: resist, strength, dexterity, intelligence, attack speed, cast
 speed, level of socketed) every template holding it is listed with its
 lines, and marked with the totals whose rows name it; the rest is what no
