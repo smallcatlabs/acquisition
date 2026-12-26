@@ -17,6 +17,21 @@ use crate::cli::Cli;
 use crate::daemon_cmd::mismatch_words;
 use crate::{saved_cmd, search_cmd};
 
+/// What a write to stdout came to: the one rule every write takes, the
+/// `print!` and `println!` of `main.rs` among them. A reader that went
+/// away (`acq … | head`, a pager quit) has what it wanted, so the command
+/// ends there with status 0 and says nothing; any other failure is the
+/// panic the standard library's `print!` makes of it. Not SIGPIPE's
+/// default for the process, which would also end it in silence where a
+/// daemon hangs up its socket, a fault the client answers in words.
+pub(crate) fn to_stdout(written: std::io::Result<()>) {
+    match written {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => std::process::exit(0),
+        Err(e) => panic!("failed printing to stdout: {e}"),
+    }
+}
+
 /// An answer in the form asked for: `--json`'s document, or its text.
 pub(crate) fn emit<T: Serialize>(
     document: &T,

@@ -8,6 +8,31 @@
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
+/// `print!` for every module below, over the standard library's: a
+/// reader that closed stdout ends the command quietly
+/// ([`terminal::to_stdout`]) where the library's own panics.
+macro_rules! print {
+    ($($arg:tt)*) => {
+        $crate::terminal::to_stdout(::std::io::Write::write_fmt(
+            &mut ::std::io::stdout(),
+            ::std::format_args!($($arg)*),
+        ))
+    };
+}
+
+/// `println!`, as [`print!`] is.
+macro_rules! println {
+    () => {
+        print!("\n")
+    };
+    ($($arg:tt)*) => {
+        $crate::terminal::to_stdout(::std::io::Write::write_fmt(
+            &mut ::std::io::stdout(),
+            ::std::format_args!("{}\n", ::std::format_args!($($arg)*)),
+        ))
+    };
+}
+
 mod auth_cmd;
 mod cli;
 mod daemon_cmd;

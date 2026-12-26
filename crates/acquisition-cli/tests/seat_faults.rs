@@ -943,6 +943,29 @@ fn describe_is_an_index_that_names_every_entry_and_says_how_to_read_one() {
     assert!(whole.get("next").is_none(), "{whole}");
 }
 
+/// A reader that closed stdout, as `acq … | head` leaves it, ends the
+/// command quietly, in text and in JSON: nothing on stderr and status 0,
+/// where the standard library's `print!` panics. The reader is gone
+/// before the command starts, so its first write meets it closed.
+#[test]
+fn a_reader_that_closes_stdout_leaves_nothing_on_stderr() {
+    let scratch = harness::scratch("seat-closed-stdout");
+    for json in [&[][..], &["--json"]] {
+        let args = [json, &["search", "--describe", "all"]].concat();
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let out = harness::command(&scratch.0, &args)
+            .stdout(writer)
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+            .wait_with_output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{args:?}");
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+    }
+}
+
 /// `acq jobs` listed every finished job of the daemon's lifetime above
 /// the ones still open, 48 rows where the question was what waits. It
 /// lists the open jobs and the ten most recent finished, counts all of

@@ -13,7 +13,7 @@ use anyhow::{Result, bail};
 use serde_json::json;
 
 use crate::run::{Ctx, connect};
-use crate::terminal::print_json;
+use crate::terminal::{print_json, to_stdout};
 
 /// The interactive login flow, over the one every frontend makes
 /// (`acquisition_verbs::login`, C46). The wait has no deadline of the
@@ -27,7 +27,7 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
         // First of two JSON lines (the final auth status is the second), so
         // a scripted login can read the URL it must visit.
         println!("{}", json!({ "authorize_url": url }));
-        std::io::stdout().flush().ok();
+        to_stdout(std::io::stdout().flush());
     } else {
         println!("To log in, open:\n\n  {url}\n");
     }
