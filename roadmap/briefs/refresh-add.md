@@ -4,7 +4,7 @@ Step 1 of `roadmap/briefs/refresh-design.md`: add, with nothing old
 changed. #635 holds every rule of what is built and the whole
 done-when, so the design need not be opened. This brief holds the
 choices that needed thought and the commands to run first. It was
-answered once to its cold review.
+answered once to its cold review, then read against the code.
 
 ## Goal
 
@@ -34,57 +34,68 @@ window work exactly as before.
 
 1. **The request is a new type**, beside `PlanSelection`, which
    keeps its shape for the old flags and the MCP's `selection` until
-   #706. A plan's basis holds a policy revision, a selection or a
-   request, one of the three. `PlanSelection` converts into the
-   request for the compile, so there is one selection compile, and
-   no old plan changes. The policy's `Selection` is not widened. The
-   plan's schema moves.
-2. **No policy is read.** A request's snapshot takes the facts and
+   #706. It has two facets, tabs and characters, each absent, ids or
+   a filter (an empty filter is every one), `pages`, and one age or
+   none: #706's whole league is both facets. Its own reading refuses
+   ids beside filter words and two ages, so the CLI, the MCP and a
+   plan file refuse alike. A plan's basis gains `request`, skipped
+   when absent: a revision, a selection or a request, one of the
+   three. The plan's schema moves.
+2. **One compile, and who is chosen is its caller's.** The old `all`
+   and ids keep their folder and orphan skips, so no old plan
+   changes; a filter chooses neither. The policy's `Selection` is
+   not widened.
+3. **No policy is read.** A request's snapshot takes the facts and
    the account's pairing check and never the policy's row, for the
-   compile, each round and both spend checks. `refresh_snapshot`
-   reads that row for everyone today.
-3. **Age.** None keeps `Selected` and lists first. `older_than` goes
-   through `by_window` and `listing_verdict`, called, not copied.
-   `never_fetched` takes `Evidence::NeverFetched` alone, and a
-   listing only where there is no basis. The plan's head says the
-   selection's oldest and newest fetch and its never fetched, from
-   C162's derivation.
-4. **The filter is one predicate in the store** over a view each
-   maker fills from its own rows: a tab's type, name, and its
-   parent's type and name; a character's name and the store's own
-   class column, which the snapshot must carry. Type and class match
-   whole, any case; name and folder match contained, any case. A
-   folder matches nothing. A page matches when its parent does.
-   `tabs::Selection` becomes the predicate or wraps it.
-5. **What the equality compares.** The selected ids, before a plan's
+   compile, each round and both spend checks: a second read in the
+   store, chosen by the plan's basis. The old selection stays on
+   `refresh_snapshot`.
+4. **Age judges each chosen thing alone**, a page apart from its
+   parent, so a fresh parent is not sent again. None keeps
+   `Selected` and lists first. `older_than` goes through `by_window`
+   and `listing_verdict`, called, not copied. `never_fetched` takes
+   `Evidence::NeverFetched` alone, and a listing only where there is
+   no basis; what it leaves has a skip reason of its own. The plan's
+   head says the selection's oldest and newest fetch and its never
+   fetched, from C162's derivation, in the envelope, skipped when
+   absent, as the pages left out are.
+5. **The filter is one function in the store over a whole row set**,
+   each maker's rows given as views, answering the chosen tabs and,
+   apart, their pages on record. A tab is judged by its type, its
+   name and its folder's name; a page takes its parent's verdict; a
+   folder and a page whose parent has no row are chosen by nothing.
+   A page is a row whose parent on record is a map or unique tab,
+   said once in the store for the filter and the compile. A
+   character is judged by its name and the store's own class column,
+   which the snapshot must carry. `tabs::Selection` wraps it.
+6. **What the equality compares.** The chosen ids, before a plan's
    skips: tabs that are not pages, against a refresh without
    `--pages`; those and their pages on record, against one with it.
-   A list under a filter counts its pages apart from its tabs. An
-   orphan page is selected by no filter.
-6. **Rounds and the budget.** A command applies to the end:
-   `plan_after` compiles the plan's request again. The compile is
-   given what the command has sent and leaves it out before it cuts
-   (C42), so the rounds send N and no more. A budget no larger than
-   the request's listings is refused, saying the smallest that
-   works; so the same command run again always sends something new,
-   and that command, with the account, realm and league resolved, is
-   what a cut answer offers.
-7. **`--plan` sends nothing.** It prints one plan, as `acq refresh
+   Each row names its place.
+7. **Rounds and the budget.** A command applies to the end:
+   `plan_after` compiles the plan's request again, given what the
+   command has sent, which it leaves out before it cuts (C42), under
+   N less that count. With N spent it compiles once more with no
+   budget, sends nothing, and says what is left. A budget no larger
+   than the listings that compile plans is refused, saying the
+   smallest that works, on a request alone. So the same command run
+   again sends something new, and that command, with its N and the
+   account, realm and league resolved, is what a cut answer offers.
+8. **`--plan` sends nothing.** It prints one plan, as `acq refresh
    --plan` does, and offers the command without it; its `--json` is
    the plan document, which `acq refresh --apply=FILE` applies as
-   one round. Without `--plan`, `--json` is the rounds document that
-   `--to-end` prints.
-8. **Place.** A new derivation in the store: a live tab, or a
-   character that was fetched. The two commands, the MCP's request
-   and the first run's `arrived` read it; nothing else does.
-9. **Words.** Tabs: `--type`, `--name`, `--folder`, each with a
-   `--not-` form, and `--pages`. Characters: `--class`, `--name`,
-   each with a `--not-` form, which the design left unsaid. Both:
-   `--older-than D`, `--never-fetched`, `--plan`, `--max-requests`,
-   `--realm`, `--league`. Ids beside filter words, both age words,
-   and a word of the other kind are refused. The MCP's `refresh_plan`
-   takes them as `request`, the age in seconds, beside `selection`,
-   and refuses both together.
+   one round: a request plan has no `remaining`. Without `--plan`,
+   `--json` is the rounds document that `--to-end` prints.
+9. **Place.** A new derivation in the store, a place at a time: a
+   live tab, or a character that was fetched. The two commands, the
+   MCP's request and the first run's `arrived` read it; nothing else
+   does. A request's refusal has words of its own, none of a policy.
+10. **Words** are #635's; the design left unsaid a character's
+    `--not-` forms, `--expand`, and the lists' age on the MCP. The
+    MCP's first turn's bound rises to the next 1,000 over its
+    measure, and the request's shape is `describe`'s. Where an old
+    sentence is false of a request it gains an arm, its old text
+    untouched.
 
 ## Find first
 
@@ -110,7 +121,8 @@ window work exactly as before.
   which reach both list makers and the planner, and each row names
   the ids it expects.
 - The policy's and the old selection's tests and goldens pass
-  unedited, but for the schema's number.
+  unedited, but for the schema's number and a new member's line in a
+  struct literal, no assertion changed.
 - `tools/gate.sh` is green on the step's tree.
 
 ## Not in scope
@@ -120,8 +132,8 @@ window work exactly as before.
   #706 and #707. If a rule cannot be built without changing one,
   stop on that rule and say so.
 - The protocol's wire and the daemon. PoE2's stash.
-- Any read resolving by the new derivation but those decision 8
-  names; any existing answer's offers.
+- Any read resolving by the new derivation but those decision 9
+  names; any existing answer's offers; the frontends' door grep.
 - A saved filter, a filter by level or league, an order of fetches.
 
 Rules and Report: `TEMPLATE.md`.
