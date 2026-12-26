@@ -26,7 +26,7 @@ use acquisition_verbs::onward::{self, Offered, Offers};
 use acquisition_verbs::receipt;
 use acquisition_verbs::refusal::{Only, Surface as _, Way};
 use acquisition_verbs::words::realm_prefix;
-use acquisition_verbs::{Asks, Held};
+use acquisition_verbs::{Asks, Held, Opened};
 
 use acquisition_search::words::plural;
 
@@ -44,11 +44,15 @@ fn opened(cx: &Ctx) -> Result<(Store, Annotations, Selector)> {
 /// `acq price status`.
 pub fn status(cx: &Ctx, args: PriceStatusArgs, json: bool) -> Result<()> {
     let expand = args.expand;
-    let (realm, league) = cx
-        .account()?
-        .place(args.realm, args.league.as_deref(), &Asks::League)?;
+    // picked once: the league is settled on the account the answer reads
+    let Opened {
+        account,
+        facts: store,
+        intent: annotations,
+    } = cx.account()?.open()?;
+    let (realm, league) = account.place(args.realm, args.league.as_deref(), &Asks::League)?;
     let league = league.as_str();
-    let (store, annotations, account) = opened(cx)?;
+    let account = account.selector();
     // the document both print: its row lists ten unless --expand,
     // each counted whole (C53)
     let now = acquisition_store::now();
@@ -58,14 +62,14 @@ pub fn status(cx: &Ctx, args: PriceStatusArgs, json: bool) -> Result<()> {
     let held = Held::with(r, &store, &policy, realm, league, expand)?;
     // its ways on in the document, as this terminal sends them; the text
     // reads them there
-    let ways = onward::price_status(&held.answer, &held.leagues_held, &account, &policy, expand);
+    let ways = onward::price_status(&held.answer, &held.leagues_held, account, &policy, expand);
     let document = Offered::with(held, ways, &Terminal::this_command());
     emit(&document, json, |document| {
         render_status(
             &document.answer.answer,
             now,
             expand,
-            &account,
+            account,
             &crate::leagues_cmd::held_line(&document.answer.leagues_held, document.offers.whole()),
             &document.offers,
         )
