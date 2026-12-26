@@ -495,8 +495,9 @@ impl Daemon {
                 self.persist(entry);
                 Ok(entry.info().clone())
             } else {
-                // each retry spent was a 429's, and this is one more
-                Err(entry.info().retries + 1)
+                // each retry spent was a 429's, and this is one more;
+                // widened, since a damaged row's count may be the largest
+                Err(u64::from(entry.info().retries) + 1)
             }
         };
         match requeued {
