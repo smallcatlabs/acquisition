@@ -1,10 +1,9 @@
 # refresh-design — A refresh fetches what its request names
 
 A Fable design, 2026-12-26, from the owner's words of that day and
-#635, answered once to its cold review
-(`roadmap/reviews/refresh-design-brief-2132583c.md`). The owner rules
-it before a ruling is recorded or a step starts (C173, a step's six
-moves); each step then has a brief of its own.
+#635, answered once to its cold review. The owner rules it before a
+ruling is recorded or a step starts (C173, a step's six moves); each
+step then has a brief of its own.
 
 ## To the owner, in plain words
 
@@ -14,16 +13,14 @@ The stored sync policy goes. You settled:
 2. A request can choose by what a listing carries (#635) and by an
    optional age the caller gives; the tool has no age of its own.
 3. A map or unique tab's pages are fetched only when asked. The tab
-   itself is fetched, so its pages and GGG's item count for each are
-   known.
+   itself is, so its pages and GGG's count of each are known.
 4. A command that names no league answers for the only one the store
    holds; over several it is refused with a command for each.
 5. A league is its tabs and its characters.
 
 Three choices are mine, for you to overrule: what "holds" means in 4
-(D6); `acq refresh tabs` and `acq refresh characters` now, since the
-filter's flags need the two kinds apart (D5); the window's Update
-passes one day (D7). You rule "Rulings" and "Steps".
+(D6); the two new commands now (D5); the window's Update passing one
+day (D7). You rule "Rulings" and "Steps".
 
 ## Goal
 
@@ -36,25 +33,13 @@ budget.
 
 ## Inputs
 
-- Stand: C38 (plans are binding), C39 (the planner plans, the store
-  gives neutral snapshots), C42 (a plan is cut where it is compiled),
-  C53 (a list's display limit), C111 (each request spent once), C235
-  (an unnamed place is the only one held). No step changes the
-  protocol's wire or what the daemon does; a step that finds it must
-  stops (C170, the wire is asked first).
-- `crates/acquisition-plan/src/lib.rs`: `plan_selection`,
-  `select_tabs` and `select_characters` are the compile that stays;
-  `compile_tabs`, `listing_verdict` and `Evidence::by_window` hold
-  the age logic it takes over; `PlanSelection` is the request.
-- `crates/acquisition-verbs/src/refresh.rs`, `Opened::plan_after`:
-  the round after an apply, compiled from the policy and with no
-  budget today.
-- `crates/acquisition-search/src/tabs.rs`, `Selection`: the tab
-  list's filter. `crates/acquisition-verbs/src/first.rs`: what the
-  first run counts as arrived.
+- Stand: C38 (plans are binding), C39 (the planner alone plans), C42
+  (a plan is cut where it is compiled), C53 (a list's display
+  limit), C111 (each request spent once), C235 (an unnamed place is
+  the only one held). No step changes the protocol's wire or what
+  the daemon does; a step that finds it must stops (C170, the wire
+  is asked first).
 - #635, #703, #704, #302, #662, #499.
-- CI, as `TEMPLATE.md`'s commands read it at `51838d1af`: Gate
-  (Linux) 52006923702 and Gate (Windows) 52006923672 green.
 
 ## Decisions
 
@@ -78,16 +63,15 @@ were never fetched (C162, coverage and age).
 **D3. Pages.** A page is fetched by its own id, alone, as today, or
 under `pages` with its parent selected, and never by its parent's
 selection alone. The parent is always fetched. A page is left out as
-empty by today's rule, unchanged: GGG counts none in it and the store
-holds none. The plan says the pages it left out and the items GGG
-counts in them.
+empty as today: GGG counts none in it and the store holds none. The
+plan says the pages it left out and the items GGG counts in them.
 
 **D4. The filter** is one neutral predicate in the store, the lowest
 crate the list verbs and the planner both link, over a view the tab
-and character rows and their snapshots each give; the planner still
-makes every plan (C39). Tabs: `type`, `name` (contained, any case)
-and `folder` (a tab in a folder of that name; a folder is selected
-by nothing), each with a `not-` form. Characters: `class`, `name`.
+and character rows and their snapshots each give (C39). Tabs:
+`type`, `name` (contained, any case) and `folder` (a tab in a folder
+of that name; a folder is selected by nothing), each with a `not-`
+form. Characters: `class`, `name`.
 Several values of one word are alternatives, different words all
 hold, and a `not-` word excludes last. Ids beside filter words are
 refused. `tabs::Selection` becomes it. An age adds to a plan what a
@@ -134,13 +118,10 @@ count. `/keep` goes.
 
 **D8. What read the policy.** Stored policies stay in their files,
 unread; an unreadable one changes nothing. `shop render` loses what
-it says of the sync policy (kept, stale, the refresh it cites) and
-keeps its page rules and what it says of ages and positions. `acq
-leagues --stored` says what is fetched. A backup's manifest still
-reads its `policy` field. `acq policy` has two side roles:
-`refusal::every_league` takes `acq leagues --stored --expand`, and
-`Act::FirstRead` a verb that opens an account's intent and facts
-with no daemon, which step 3's brief names. The plan's schema moves.
+it says of the sync policy and keeps its page rules, ages and
+positions. A backup's manifest still reads its `policy` field. The
+plan's schema moves. Step 3's issue takes the rest, `acq policy`'s
+two side roles among it, from this brief at `ab8bea1f9`.
 
 ## Steps
 
@@ -180,23 +161,14 @@ that makes it true.
 
 This design is done when the owner has ruled it and steps 1 to 3 are
 issues on the road, each naming this brief; the commit that puts
-them there quotes his ruling. Each step's brief then takes its
-acceptance from here and its "Find first" from the review's findings
-12 and 13:
-
-- Step 1: the Goal's equality, over one table of filters, for tabs
-  and for characters; a plan file applied twice sends nothing new and
-  is never compiled again; a budget of 1 over two rounds sends 1; an
-  unreadable stored policy changes no new request.
-- Step 2: a test for each click of D7, the empty Update's offer
-  among them; no send before a click; no path from a refresh's entry
-  points to the policy's compile.
-- Step 3: no reader of the stored policy but the backup's manifest.
+them there quotes his ruling. Each step's issue takes its acceptance
+from "Done when" of this brief at `ab8bea1f9`, and its brief's "Find
+first" from the review's findings 12 and 13.
 
 ## Not in scope
 
 - A saved filter; ticks on tabs or a type filter in the window.
 - A smarter order, or a budget in place of a selection.
-- PoE2's stash (#475); a ground-truth claim for the pages' count.
+- PoE2's stash (#475).
 
 Rules and Report, for each step's brief: `TEMPLATE.md`.
