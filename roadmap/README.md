@@ -15,7 +15,7 @@ agent-friendly and agent-forward.
 
 ## Next
 
-- #658
+- #702
 - #654
 - #521
 - #519
@@ -31,7 +31,6 @@ agent-friendly and agent-forward.
 - #651
 - #367
 - #563
-- #637
 - #431
 - #427
 - #428
