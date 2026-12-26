@@ -140,3 +140,51 @@ fn a_time_ggg_gives_as_text_reads_as_its_epoch_or_none() {
         assert_eq!(parse_utc(text), at, "{text}");
     }
 }
+
+/// C240 (a refresh fetches what its request selects; the tool has no age
+/// of its own): the age a list keeps a thing by, at the planner's own
+/// boundary. Under `older_than` the never fetched and what was fetched
+/// longer ago than the span, an age equal to it inside; under
+/// `never_fetched` the never fetched alone. One of the two words is an
+/// age, neither is none, and both are refused in words that say so.
+#[test]
+fn c240_an_age_takes_the_never_fetched_and_what_is_past_its_window() {
+    const NOW: i64 = 10_000;
+    for (age, fetched_at, takes) in [
+        (Age::OlderThan(100), None, true),
+        (Age::OlderThan(100), Some(NOW - 101), true),
+        (Age::OlderThan(100), Some(NOW - 100), false),
+        (Age::OlderThan(100), Some(NOW), false),
+        // a fetch stamped after the answer's time is not older
+        (Age::OlderThan(100), Some(NOW + 500), false),
+        (Age::OlderThan(0), Some(NOW - 1), true),
+        (Age::OlderThan(0), Some(NOW), false),
+        (Age::NeverFetched, None, true),
+        (Age::NeverFetched, Some(NOW - 1_000_000), false),
+    ] {
+        assert_eq!(age.takes(fetched_at, NOW), takes, "{age:?} {fetched_at:?}");
+        if let (Age::OlderThan(window), Some(at)) = (age, fetched_at) {
+            assert_eq!(past_window(at, i64::from(window), NOW).is_ok(), takes);
+        }
+    }
+    assert_eq!(past_window(NOW - 101, 100, NOW), Ok(101));
+    assert_eq!(past_window(NOW - 100, 100, NOW), Err(100));
+    assert_eq!(past_window(i64::MIN, 100, NOW), Ok(i64::MAX));
+    for (older_than, never_fetched, age) in [
+        (None, false, Some(None)),
+        (Some(60), false, Some(Some(Age::OlderThan(60)))),
+        (None, true, Some(Some(Age::NeverFetched))),
+        (Some(60), true, None),
+    ] {
+        let read = Age::of(older_than, never_fetched);
+        assert_eq!(read.ok(), age);
+        if let Some(age) = age {
+            assert_eq!(Age::words(age), (older_than, never_fetched));
+        }
+    }
+    assert_eq!(
+        BothAges.to_string(),
+        "`older_than` and `never_fetched` are both given: an age is one of the two, so leave \
+         one out"
+    );
+}

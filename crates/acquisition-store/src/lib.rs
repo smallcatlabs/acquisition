@@ -1271,6 +1271,7 @@ pub mod corpus;
 pub mod coverage;
 pub mod derived;
 mod digest;
+pub mod filter;
 pub mod index;
 pub mod jobs;
 pub mod snapshot;

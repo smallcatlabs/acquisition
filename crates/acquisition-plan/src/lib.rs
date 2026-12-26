@@ -85,6 +85,9 @@ use serde_json::{Value, json};
 use acquisition_protocol::job::{JobId, JobInfo, MAX_429_RETRIES};
 use acquisition_protocol::protocol::Quote;
 use acquisition_protocol::realm::{Family, Realm};
+// The window's one boundary is the store's, where a list's age reads it
+// too (C241, a list under a filter is its refresh).
+pub(crate) use acquisition_store::age::past_window;
 use acquisition_store::{
     AnnotationError, AnnotationRow, Annotations, CharacterSnapshot, Endpoint, IntentValue,
     LeagueListings, ListingBasis, Provenance, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
@@ -2279,16 +2282,6 @@ fn is_empty_substash(snapshot: &RefreshSnapshot, tab: &TabSnapshot) -> bool {
     parent_is_container
         && tab.metadata.get("items").and_then(Value::as_i64) == Some(0)
         && tab.item_count == 0
-}
-
-/// The window, read once for the planner's fetches and listings and the
-/// shop's freshness: `Ok(age)` past it, `Err(age)` inside it, where an
-/// age equal to the window is inside. The age saturates: a corrupt store
-/// timestamp reads as very stale, never wraps into fresh, never panics
-/// (C47).
-pub(crate) fn past_window(at: i64, window: i64, now: i64) -> Result<i64, i64> {
-    let age = now.saturating_sub(at).max(0);
-    if age > window { Ok(age) } else { Err(age) }
 }
 
 /// A fetch action for `tab`: under its parent when the parent is a

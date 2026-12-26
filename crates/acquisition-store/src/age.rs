@@ -55,6 +55,77 @@ pub fn before(basis: &str, basis_at: i64, at: Option<i64>) -> String {
     }
 }
 
+/// The window, read once for the planner's fetches and listings, the
+/// shop's freshness and a list's age ([`Age::takes`]): `Ok(age)` past it,
+/// `Err(age)` inside it, where an age equal to the window is inside. The
+/// age saturates: a corrupt store timestamp reads as very stale, never
+/// wraps into fresh, never panics (C47).
+pub fn past_window(at: i64, window: i64, now: i64) -> Result<i64, i64> {
+    let age = now.saturating_sub(at).max(0);
+    if age > window { Ok(age) } else { Err(age) }
+}
+
+/// The age a refresh request or a list gives (C240, a refresh fetches
+/// what its request selects): what was fetched longer ago than a span of
+/// seconds, or what was never fetched. The tool has none of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Age {
+    /// Fetched longer ago than this many seconds, or never.
+    OlderThan(u32),
+    /// Never fetched.
+    NeverFetched,
+}
+
+/// Both age words given where one is taken ([`Age::of`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BothAges;
+
+impl std::fmt::Display for BothAges {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(
+            "`older_than` and `never_fetched` are both given: an age is one of the two, so \
+             leave one out",
+        )
+    }
+}
+
+impl std::error::Error for BothAges {}
+
+impl Age {
+    /// The age two words give, each as a surface takes it: one, or none;
+    /// both together are refused, here for every reader of them.
+    pub fn of(older_than: Option<u32>, never_fetched: bool) -> Result<Option<Age>, BothAges> {
+        match (older_than, never_fetched) {
+            (Some(_), true) => Err(BothAges),
+            (Some(seconds), false) => Ok(Some(Age::OlderThan(seconds))),
+            (None, true) => Ok(Some(Age::NeverFetched)),
+            (None, false) => Ok(None),
+        }
+    }
+
+    /// The two words an age is given by: [`Age::of`]'s inverse.
+    pub fn words(age: Option<Age>) -> (Option<u32>, bool) {
+        match age {
+            Some(Age::OlderThan(seconds)) => (Some(seconds), false),
+            Some(Age::NeverFetched) => (None, true),
+            None => (None, false),
+        }
+    }
+
+    /// Whether a thing last fetched at `fetched_at` is of this age at
+    /// `now`: what a list under an age keeps. By the planner's own
+    /// boundary ([`past_window`]), so a list and a plan part at the same
+    /// second; a plan under `OlderThan` also fetches what a newer listing
+    /// disputes, which no list shows (C241).
+    pub fn takes(self, fetched_at: Option<i64>, now: i64) -> bool {
+        match (self, fetched_at) {
+            (_, None) => true,
+            (Age::NeverFetched, Some(_)) => false,
+            (Age::OlderThan(window), Some(at)) => past_window(at, i64::from(window), now).is_ok(),
+        }
+    }
+}
+
 /// A time GGG gives as ISO 8601 UTC text (`2026-11-02T20:00:00Z`, a
 /// decimal fraction of a second allowed and dropped) as seconds since
 /// 1970; none where the text is not a calendar date and time of that
