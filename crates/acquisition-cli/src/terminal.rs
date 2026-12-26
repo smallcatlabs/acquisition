@@ -22,13 +22,15 @@ use crate::{saved_cmd, search_cmd};
 /// Never 0: what was cut off may be a refusal, or come before the work.
 const READER_GONE: i32 = if cfg!(unix) { 141 } else { 1 };
 
-/// What a write to stdout came to: the one rule every write takes, the
-/// `print!` and `println!` of `main.rs` among them. Where the reader went
-/// away (`acq … | head`, a pager quit) the command ends there, says
-/// nothing and exits [`READER_GONE`]; any other failure is the
-/// panic the standard library's `print!` makes of it. Not SIGPIPE's
-/// default for the process, which would also end it in silence where a
-/// daemon hangs up its socket, a fault the client answers in words.
+/// What a write to stdout came to: the one rule for what `acq` itself
+/// prints, by the `print!` and `println!` of `main.rs` or round them.
+/// Where the reader went away (`acq … | head`, a pager quit) the command
+/// ends there, says nothing and exits [`READER_GONE`]; any other failure
+/// is the panic the standard library's `print!` makes of it. Clap prints
+/// its help and version itself and keeps its own behaviour there: quiet,
+/// and status 0. Not SIGPIPE's default for the process, which would also
+/// end it in silence where a daemon hangs up its socket, a fault the
+/// client answers in words.
 pub(crate) fn to_stdout(written: std::io::Result<()>) {
     match written {
         Ok(()) => {}
