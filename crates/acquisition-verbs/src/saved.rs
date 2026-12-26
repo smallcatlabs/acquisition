@@ -875,6 +875,11 @@ fn refused_write(e: AnnotationError, id: &str, set: &Set, now: i64) -> anyhow::E
         _ => None,
     };
     let mut again = set.clone();
+    // a URL named says the realm, as in `set`, before the row does
+    again.realm = again.realm.or_else(|| {
+        let named = set.query.as_ref().map(stored_form);
+        named.as_ref().and_then(url_realm)
+    });
     if let Some(standing) = &standing {
         again.name = again.name.or_else(|| Some(standing.name.clone()));
         again.query = again.query.or_else(|| Some(standing.query.clone()));

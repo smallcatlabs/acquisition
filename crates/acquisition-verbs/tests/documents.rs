@@ -7111,6 +7111,35 @@ fn c167_a_write_naming_a_moved_revision_conflicts_and_one_naming_the_new_merges_
     );
 }
 
+/// C113, C167: a stale write naming a trade URL of another realm than the
+/// row's is offered again over the revision that stands, since it would
+/// land: the URL's realm is the row's from there.
+#[test]
+fn c167_a_stale_write_of_another_realms_url_is_offered_again_and_lands_there() {
+    let s = scratch();
+    let world = frontend(&s.mock);
+    let id = saved_create(&world, "rings", "rarity=rare");
+    let renamed = rename(&id, Expect::Current, "a");
+    saved::set(&world, None, &renamed, &mut no_mint).unwrap();
+    let stale = Set {
+        query: Some(SavedQuery::Trade(json!(trade_url("xbox")))),
+        name: None,
+        ..rename(&id, Expect::Exactly(1), "")
+    };
+    let e = saved::set(&world, None, &stale, &mut no_mint).unwrap_err();
+    assert_eq!(document(&e, &Plain)["kind"], "conflict", "{e:#}");
+    let [again] = ways(&e).try_into().unwrap();
+    assert_eq!(
+        again,
+        Way::SavedSearchSet(Box::new(Set {
+            expect: Expect::Exactly(2),
+            ..stale
+        }))
+    );
+    let landed = dispatch(&world, &again).unwrap();
+    assert_eq!(landed["written"]["scope"]["realm"], "xbox", "{landed}");
+}
+
 /// C104, C167: the text is stored as the language prints it, and a text
 /// the language refuses is the language's refusal before any file is
 /// opened: a world with no user file still has none, and one with a file
