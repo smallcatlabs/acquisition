@@ -1,20 +1,16 @@
 # refresh-design — A refresh fetches what its request names
 
 A Fable design, 2026-12-26, from the owner's words of that day and
-#635. Nothing is built. The owner rules it before a ruling is recorded
-or a step starts (C173, a step's six moves); each step then has a
-brief of its own.
+#635. The owner rules it before a ruling is recorded or a step starts
+(C173, a step's six moves); each step then has a brief of its own.
 
 ## To the owner, in plain words
 
-The stored sync policy goes. A refresh says what it fetches each time
-it is asked, in words the listings already carry, and nothing is kept
-between two refreshes. You settled:
+The stored sync policy goes. You settled:
 
 1. A refresh fetches what its request names; nothing is stored.
-2. A request can choose by what a listing carries (#635: a tab's type,
-   name and folder, a character's class and name) and by an optional
-   age the caller gives; the tool has no age of its own.
+2. A request can choose by what a listing carries (#635) and by an
+   optional age the caller gives; the tool has no age of its own.
 3. A map or unique tab's pages are fetched only when asked. The tab
    itself is fetched, so its pages and GGG's item count for each are
    known.
@@ -22,12 +18,10 @@ between two refreshes. You settled:
    holds; over several it is refused with a command for each.
 5. A league is its tabs and its characters.
 
-Three choices are mine, and you may overrule each: "holds" in 4 means
-a listed tab or a fetched character, so a character GGG lists in an
-old league holds nothing; `acq refresh tabs` and `acq refresh
-characters` come now rather than later, since the filter's flags need
-the two kinds apart; the window's Update passes one day. You rule
-"Rulings" and "Steps".
+Three choices are mine, for you to overrule: what "holds" means in 4
+(D6); `acq refresh tabs` and `acq refresh characters` now, since the
+filter's flags need the two kinds apart (D5); the window's Update
+passes one day (D7). You rule "Rulings" and "Steps".
 
 ## Goal
 
@@ -39,11 +33,10 @@ what a refresh under the same filter fetches.
 ## Inputs
 
 - Stand: C38 (plans are binding), C111 (each request spent once),
-  C235 (an unnamed place is the only one held), C34 (the daemon is
-  blind to intent). No step changes the protocol's wire or what the
-  daemon does; a step that finds it must stops (C170, the wire is
-  asked first). One refusal sentence of the daemon's names the
-  policy, and step 3 rewords it.
+  C235 (an unnamed place is the only one held). No step changes the
+  protocol's wire or what the daemon does; a step that finds it must
+  stops (C170, the wire is asked first). One refusal sentence of the
+  daemon's names the policy, and step 3 rewords it.
 - `crates/acquisition-plan/src/lib.rs`: `plan_selection`,
   `select_tabs` and `select_characters` are the compile that stays;
   `compile_tabs`, `listing_verdict` and `Evidence::by_window` hold
@@ -53,17 +46,15 @@ what a refresh under the same filter fetches.
 - `crates/acquisition-search/src/tabs.rs`, `Selection`: the tab
   list's filter. `crates/acquisition-verbs/src/first.rs`: what the
   first run counts as arrived, D6's rule.
-- #635, #703, #704, #302, #662, #499; decisions 2, 6 and 7 of
-  `audits/player-2026-12/NOTE.md` on the branch `study/player`.
+- #635, #703, #704, #302, #662, #499.
 - CI on `main` at `51838d1af`: Gate (Linux) 52006923702 and Gate
   (Windows) 52006923672 green; Breakers 51880219183 at `a75359b33`.
 
 ## Decisions
 
 **D1. The request.** `PlanSelection` becomes it: tabs and characters
-each none, all, ids or a filter (characters are an id list today);
-`pages` (today `deep`); `older_than`, seconds or none;
-`never_fetched`. A league whole is both facets all, and its
+each none, all, ids or a filter; `pages` (today `deep`);
+`older_than`, seconds or none; `never_fetched`. A league whole is both facets all, and its
 characters alone in a realm with no stash.
 
 **D2. Age.** With no age each selected thing is fetched however
@@ -73,14 +64,13 @@ is fetched when never fetched, older, or disputed by a newer listing
 so a second request inside its age sends nothing. `never_fetched`
 takes those alone. A plan's first lines say its selection's oldest
 and newest fetch and how many were never fetched (C162, coverage and
-age), so a caller sees what a bare request repeats.
+age).
 
 **D3. Pages.** `select_tabs`' rule for every request: the parent is
 fetched, a page only under `pages` or by its own id, and one GGG
 counts empty not at all. The plan says the pages it left out and the
-items GGG counts in them, where it is silent today. A fetched page is
-refreshed only by a request with `pages`; its age is said like any
-other.
+items GGG counts in them. A fetched page is refreshed only by a
+request with `pages`.
 
 **D4. The filter** is one predicate in the store, the lowest crate
 the list verbs and the planner both link, over a view the tab and
@@ -104,11 +94,12 @@ again, and what was sent ends it. `--apply=FILE` stays.
 `--to-end` go. `acq tabs` and `acq store characters` take the same
 filter and age words. `D` is `90m`, `6h`, `2d`. The MCP's
 `refresh_plan` takes the request with seconds, and its `tabs` and
-`characters` the filter; an agent loops plan and apply as today.
+`characters` the filter.
 
 **D6. Place.** A place is held where the store has a listed tab or a
-fetched character (`Store::leagues_held`). With none held, the
-refusal offers `acq refresh --league L` for each league listed.
+fetched character (`Store::leagues_held`), so a character GGG lists
+in an old league holds nothing. With none held, the refusal offers
+`acq refresh --league L` for each league listed.
 
 **D7. The window** writes nothing. The leagues after sign-in are its
 chooser. A league with nothing fetched: `acq refresh --league L`.
@@ -123,7 +114,7 @@ kept or stale. `acq leagues --stored` says what is fetched. A
 backup's manifest still reads its `policy` field. `acq policy` has
 two side roles that need homes: making an account's missing files
 (`Act::FirstRead`) and listing every league (`refusal::every_league`).
-The plan's schema moves; an older file is refused as one is today.
+The plan's schema moves.
 
 ## Steps
 
@@ -140,16 +131,11 @@ A seat sits after 3, and alpha.2 (#477) follows it.
 
 ## Rulings
 
-Drafts in words; ids and registry form when recorded.
+Drafts; ids and registry form when recorded.
 
-- New, plans: a refresh fetches what its request selects, by id, by
-  what a listing carries and by age; a league is its tabs and its
-  characters; a container's pages only when asked; nothing stored
-  says what to fetch.
-- New, frontends: what a list verb shows under a filter is what a
-  refresh under that filter fetches.
-- C236 (a request's places): those the store holds a listed tab or a
-  fetched character in.
+- New, plans: the owner's 1, 2, 3 and 5.
+- New, frontends: the Goal's last sentence.
+- C236 (a request's places): the owner's 4, held as D6 says.
 - C44 (the revision check): a plan's authorization is its request;
   apply checks no revision.
 - C72 (pricing and the policy): the shop reports ages.
@@ -159,11 +145,10 @@ Drafts in words; ids and registry form when recorded.
 
 ## Find first
 
-Each step's brief carries these, for what its step moves:
+For each step's brief:
 
 - `git grep -nE 'SyncPolicy|StoredPolicy|SYNC_POLICY|PolicyRead|PolicySource|policy_revision|LeagueNotCovered|NoSyncPolicy|PolicyCmd|Policy(Set|Keep|Clear|Show)|set_policy\(|no_policy\(|put_sync_policy\(|keep_league' -- crates`:
-  the code and the fixtures, by names the rate limiter's policy does
-  not share.
+  code and fixtures, by names the rate limiter's policy lacks.
 - `git grep -niE 'acq policy|policy (show|set|keep|clear)|sync[ _-]policy'`:
   the words, in code, goldens and documents.
 - `git grep -nE 'plan_refresh\(|plan_selection\(|plan_after\(' -- crates`:
@@ -185,14 +170,6 @@ Each step's brief carries these, for what its step moves:
 
 - A saved filter; ticks on tabs or a type filter in the window.
 - A smarter order, or a budget in place of a selection.
-- Deleting a stored policy from a user's file.
-- PoE2's stash (#475). The pages' count as a ground-truth claim: the
-  first store with fetched pages measures it.
+- PoE2's stash (#475); a ground-truth claim for the pages' count.
 
-## Rules
-
-`TEMPLATE.md`, for each step's brief.
-
-## Report
-
-`TEMPLATE.md`, for each step's brief.
+Rules and Report, for each step's brief: `TEMPLATE.md`.
