@@ -34,7 +34,8 @@ pub(crate) const POLL: Duration = Duration::from_millis(500);
 /// The pauses between the readings of a wait on the daemon: 25 ms, then
 /// each twice the last, up to half a second (`POLL`), so a command whose
 /// one request is answered at once ends with it.
-/// The readings are local: none is a send.
+/// [`wait`] and the terminal's login sleep by it alone. The readings are
+/// local: none is a send.
 #[derive(Debug)]
 pub struct Pauses {
     next: Duration,
