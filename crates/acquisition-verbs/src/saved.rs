@@ -864,11 +864,13 @@ fn refused_write(e: AnnotationError, id: &str, set: &Set, now: i64) -> anyhow::E
 }
 
 /// The value the write `set` lands at `id`, or why it is refused: each
-/// field it names, else the one `kept`, the row it replaces, holds. With
+/// field it names, else the one `kept`, the row it replaces, holds. Only
+/// what the write names is read, trimmed and checked; what it keeps is
+/// kept as stored, the source alone read again, in the realm landed. With
 /// no row this build reads there, a write names the whole search. A URL's
-/// realm is the row's where the write names none, and the source is read
-/// in the realm landed. The one rule the write, the offer of it again
-/// ([`refused_write`]) and an undo ([`SavedWritten::undo`]) are judged by.
+/// realm is the row's where the write names none. The one rule the write,
+/// the offer of it again ([`refused_write`]) and an undo
+/// ([`SavedWritten::undo`]) are judged by.
 fn landed(id: &str, set: &Set, kept: Option<&SavedSearch>) -> anyhow::Result<SavedSearch> {
     if kept.is_none() && !set.names_all() {
         return Err(arguments(format!(
@@ -876,11 +878,10 @@ fn landed(id: &str, set: &Set, kept: Option<&SavedSearch>) -> anyhow::Result<Sav
              the whole search: its name, its query, its realm and its membership"
         )));
     }
-    let name = set.name.as_deref().or(kept.map(|v| v.name.as_str()));
-    let name = name.unwrap_or_default().trim().to_string();
-    if let Some(fault) = SavedSearch::name_fault(&name) {
+    if let Some(fault) = set.name.as_deref().and_then(SavedSearch::name_fault) {
         return Err(arguments(fault));
     }
+    let name = set.name.as_deref().map(|name| name.trim().to_string());
     let named = set.query.as_ref().map(stored_form);
     let realm = set.realm.as_deref().map(realm_word).transpose()?;
     let realm = realm
@@ -890,7 +891,9 @@ fn landed(id: &str, set: &Set, kept: Option<&SavedSearch>) -> anyhow::Result<Sav
     let membership = set.membership.as_deref().map(membership_word).transpose()?;
     Ok(SavedSearch {
         version: SavedSearch::VERSION,
-        name,
+        name: name
+            .or_else(|| kept.map(|v| v.name.clone()))
+            .unwrap_or_default(),
         query: match named.or_else(|| kept.map(|v| v.query.clone())) {
             Some(query) => as_stored(&query, Some(&realm))?,
             None => SavedQuery::Text(String::new()),

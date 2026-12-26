@@ -8048,7 +8048,8 @@ fn c167_a_recovery_write_is_offered_only_where_it_would_pass() {
 
 /// A name is compared trimmed on both sides, so a row another writer
 /// stored with a padded name, which the store accepts, opens by its
-/// trimmed spelling, and the stored value is not rewritten.
+/// trimmed spelling, and the stored value is not rewritten: a write that
+/// names no name keeps it as stored.
 #[test]
 fn c167_a_padded_name_opens_by_its_trimmed_spelling() {
     let s = scratch();
@@ -8064,6 +8065,16 @@ fn c167_a_padded_name_opens_by_its_trimmed_spelling() {
     }
     assert_eq!(
         saved::show(&world, "spaced").unwrap().name(),
+        Some(" spaced ")
+    );
+    let membership = Set {
+        name: None,
+        membership: Some("all".into()),
+        ..rename("0000000000e1", Expect::Current, "")
+    };
+    saved::set(&world, None, &membership, &mut no_mint).unwrap();
+    assert_eq!(
+        saved::show(&world, "0000000000e1").unwrap().name(),
         Some(" spaced ")
     );
 }
