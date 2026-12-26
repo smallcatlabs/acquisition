@@ -29,10 +29,12 @@ between the daemon and a client, or what is sent to GGG.
   `println!` are defined by `macro_rules!` in the CLI's `main.rs`,
   above its `mod` lines, so every module's calls take them and no call
   site changes. They write to stdout; on `ErrorKind::BrokenPipe` the
-  process ends with status 0 and prints nothing, and any other error
-  panics as it does today. Status 0, because the reader has what it
-  asked for and the issue counts a failing status under `pipefail` as
-  part of the harm. Not SIGPIPE's default for the process: that would
+  process ends quietly, with the status a shell reports for a tool
+  whose reader left (141 on Unix, 1 elsewhere), and any other error
+  panics as it does today. Never status 0: a command cut off at a
+  pipe may have been a refusal, or a refresh that had printed its
+  plan and applied nothing, and a script must not take either for
+  done. Not SIGPIPE's default for the process: that would
   also end `acq` in silence when a daemon hangs up its socket, which
   the client answers in words. Not a panic hook that matches a
   message's text. A write to stdout that goes round the two macros
@@ -54,7 +56,10 @@ between the daemon and a client, or what is sent to GGG.
   later pause twice the last, up to `POLL`; `Watch` in place of
   `Strand` in `wait`, so two readings that judge a job stranded stay
   `POLL` apart. The issue's patch is against an older tree and is
-  applied by hand. Its test is timed: name the tolerance in the test.
+  applied by hand. The pauses are held by a test of what makes them,
+  with no clock: a test that a quick job's wait ends within some time
+  is one a slow machine can miss (C137, a deadline's contract). A
+  least time, as the stranded rule's spacing is, may be asserted.
 - **#695.** The realm is taken from the URL named, then from the row,
   as `set` itself does.
 - **#701, five of its seven parts.** "is" or "are" by the count; the
@@ -90,7 +95,8 @@ between the daemon and a client, or what is sent to GGG.
   done-when, each held by a test that fails with its fix taken out,
   in the commit of the fix, as a case in an existing test file (C153).
 - #681's test starts `acq` with stdout piped and its reader closed,
-  for text and for `--json`, and asserts an empty stderr and status 0.
+  for text and for `--json`, and asserts an empty stderr and that
+  status, and a refusal cut off the same way is not status 0.
 - `status` in `price_cmd.rs` selects its account once (#690).
 - #701's five fixes are in, the 429 one held by its existing test row
   strengthened, the `desc` one by an assertion; the message of the
