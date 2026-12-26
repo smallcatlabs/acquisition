@@ -248,3 +248,19 @@ included), `cargo install cargo-nextest --locked` (the gate's runner),
 and a Chromium-family browser (Chrome, Brave, Edge or Chromium), which
 the gate's browser tests drive headless; `ACQ_TEST_BROWSER` names one
 the tests cannot find.
+
+Where the owner's machine has [davit](https://github.com/jayleaton/davit)
+(`davit box ls` answers), a session may run the gate or any build in a
+Linux box instead of here:
+
+```sh
+davit box image build --cpus 4 --memory 9GiB --disk 60GiB        # once; runs .davit/setup.sh
+davit box run --cpus 8 --memory 14GiB --git full -- tools/gate.sh
+```
+
+A box is one branch's, and keeps its disk and its build between runs.
+Without `--git full` it holds no history, and the docs check fails. A
+file deleted or renamed here stays in the box: `davit box rm --yes`
+clears it, and the next run starts from the image. `davit box image
+update` follows a moved toolchain or lockfile. A green gate there is
+Linux's: it runs no macOS code.
