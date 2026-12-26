@@ -2396,7 +2396,7 @@ fn wire_rows() -> Vec<Row> {
                 Job::fetch(Failed)
                     .fails(FailureKind::RateLimited)
                     .retries(MAX_429_RETRIES)
-                    .carries(&["giving up"]),
+                    .carries(&["rate limited (429) 3 times; giving up"]),
             ],
             journal: vec![
                 opening_sent(),

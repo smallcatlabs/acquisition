@@ -493,13 +493,14 @@ impl Daemon {
             if may_requeue_429(entry.info().retries, entry.cancel_requested()) {
                 entry.requeue_429();
                 self.persist(entry);
-                Some(entry.info().clone())
+                Ok(entry.info().clone())
             } else {
-                None
+                // each retry spent was a 429's, and this is one more
+                Err(entry.info().retries + 1)
             }
         };
         match requeued {
-            Some(info) => {
+            Ok(info) => {
                 self.note_error(&format!(
                     "job {id} ({kind}): rate limited (429), re-queued behind its closure (retry {}/{MAX_429_RETRIES}): {evidence}",
                     info.retries
@@ -507,9 +508,12 @@ impl Daemon {
                 self.emit(info);
                 None
             }
-            None => Some(Outcome::failure(
+            Err(met) => Some(Outcome::failure(
                 FailureKind::RateLimited,
-                format!("rate limited (429) {MAX_429_RETRIES} times; giving up: {evidence}"),
+                format!(
+                    "rate limited (429) {met} {}; giving up: {evidence}",
+                    if met == 1 { "time" } else { "times" }
+                ),
             )),
         }
     }
