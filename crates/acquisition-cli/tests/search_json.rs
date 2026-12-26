@@ -2867,6 +2867,43 @@ fn a_refusal_offers_requests_each_saying_its_realm() {
     );
 }
 
+/// A league's name that opens with a hyphen is the option's value in the
+/// tabs command a search prints, which runs as printed and lists the tab
+/// never fetched there.
+#[test]
+fn the_printed_tabs_command_runs_for_a_league_that_opens_with_a_hyphen() {
+    const LEAGUE: &str = "-HC (PL1)";
+    let scratch = harness::scratch("search-hyphen-league");
+    let base = scratch.0.clone();
+    let mock = two_realms().write(&base, EARLY);
+    FactsWriter::open(&account_path(&mock, USER))
+        .unwrap()
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: LEAGUE.into(),
+            },
+            &json!({ "league": LEAGUE }),
+            200,
+            &json!({ "stashes": [ { "id": "h1", "name": "Hers", "type": "QuadStash" } ] }),
+            EARLY,
+        )
+        .unwrap();
+    let said = text(&acq(
+        &base,
+        &["search", "--realm", "pc", &format!("league=\"{LEAGUE}\"")],
+    ));
+    let tabs = printed_commands(&said)
+        .into_iter()
+        .find(|command| command.starts_with("acq tabs "))
+        .unwrap_or_else(|| panic!("{said}"));
+    let run = run_printed(&base, &tabs);
+    assert!(run.status.success(), "`{tabs}`: {run:?}");
+    let listed = sole_json(&run);
+    assert_eq!(listed["league"], LEAGUE, "{listed}");
+    assert!(listed.to_string().contains("\"h1\""), "{tabs}: {listed}");
+}
+
 /// #479: every command and request a search answer hands on names the
 /// account by the words that pick it alone in the index, as the door
 /// named the request. Alone, a route and the tabs command name Alice by

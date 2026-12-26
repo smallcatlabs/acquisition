@@ -14,6 +14,8 @@ use acquisition_search::answer::{
 };
 use acquisition_search::corpus::Realm;
 
+use crate::terminal::{option_words, printed_line};
+
 /// A value of the search's as the command line this terminal prints.
 pub(crate) trait Printed {
     /// The command a terminal takes for it.
@@ -61,12 +63,21 @@ fn command_with(
 pub(crate) fn opening(verb: &str, account: Option<&str>, realm: Option<&str>) -> String {
     let mut out = format!("acq {verb}");
     if let Some(account) = account {
-        out.push_str(&format!(" --account {}", shell_quoted(account)));
+        option(&mut out, "--account", account);
     }
     if let Some(realm) = realm {
-        out.push_str(&format!(" --realm {realm}"));
+        option(&mut out, "--realm", realm);
     }
     out
+}
+
+/// An option and its value after the words `out` holds, spelled by the one
+/// rule every printed command takes ([`option_words`]): a value that opens
+/// with a hyphen is one word with its option, or the parser reads it as an
+/// option of its own.
+fn option(out: &mut String, name: &str, value: &str) {
+    out.push(' ');
+    out.push_str(&printed_line(&option_words(name, value)));
 }
 
 impl Printed for Next {
@@ -75,7 +86,7 @@ impl Printed for Next {
     fn command(&self) -> String {
         // the realm is the token's to carry
         let mut out = opening("search", self.request.scope.account.as_deref(), None);
-        out.push_str(&format!(" --next {}", shell_quoted(&self.request.token())));
+        option(&mut out, "--next", &self.request.token());
         out
     }
 }
@@ -98,15 +109,14 @@ impl Printed for Request {
         let scope = &self.scope;
         let mut out = String::new();
         for place in &scope.places {
-            out.push_str(&format!(" --place {}", shell_quoted(&place_word(place))));
+            option(&mut out, "--place", &place_word(place));
         }
         if scope.membership != Membership::Live {
-            out.push_str(" --membership ");
-            out.push_str(scope.membership.as_str());
+            option(&mut out, "--membership", scope.membership.as_str());
         }
         view_flags(self, &mut out);
         if self.context == Context::Corpus {
-            out.push_str(" --context corpus");
+            option(&mut out, "--context", "corpus");
         }
         if let Some(word) = self
             .query
@@ -125,7 +135,7 @@ impl Printed for Request {
                     None => scope.realm.as_ref().map(Realm::as_str),
                 },
             );
-            command.push_str(&format!(" --trade {}", shell_quoted(&word)));
+            option(&mut command, "--trade", &word);
             command.push_str(&out);
             return command;
         }
@@ -208,34 +218,34 @@ fn shape_flags(request: &Request, out: &mut String) {
     let (flag, counts) = match &request.view.shape {
         Shape::Rows(rows) => {
             if let Some(sort) = &rows.sort {
-                out.push_str(&format!(" --sort {}", shell_quoted(sort)));
+                option(out, "--sort", sort);
                 if rows.desc {
                     out.push_str(" --desc");
                 }
             }
             for value in &rows.values {
-                out.push_str(&format!(" --value {}", shell_quoted(value)));
+                option(out, "--value", value);
             }
             if let Some(limit) = rows.limit {
-                out.push_str(&format!(" --limit {limit}"));
+                option(out, "--limit", &limit.to_string());
             }
             return;
         }
         Shape::Explain(explain) => {
-            out.push_str(&format!(" --explain {}", shell_quoted(&explain.path)));
+            option(out, "--explain", &explain.path);
             return;
         }
         Shape::Counts(c) => ("--count", c),
         Shape::Cross(c) => ("--cross", c),
     };
     for list in counts.lists() {
-        out.push_str(&format!(" {flag} {}", shell_quoted(&list)));
+        option(out, flag, &list);
     }
     if let Some(sum) = &counts.sum {
-        out.push_str(&format!(" --sum {}", shell_quoted(sum)));
+        option(out, "--sum", sum);
     }
     if let Some(limit) = counts.limit {
-        out.push_str(&format!(" --limit {limit}"));
+        option(out, "--limit", &limit.to_string());
     }
 }
 
@@ -244,10 +254,8 @@ fn shape_flags(request: &Request, out: &mut String) {
 /// never-fetched filter after.
 pub(crate) fn tabs_command(pointer: &TabsPointer) -> String {
     let mut command = opening("tabs", Some(&pointer.account), Some(&pointer.realm));
-    command.push_str(&format!(
-        " --league {} --never-fetched",
-        shell_quoted(&pointer.league)
-    ));
+    option(&mut command, "--league", &pointer.league);
+    command.push_str(" --never-fetched");
     command
 }
 
