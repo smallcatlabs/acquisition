@@ -475,8 +475,9 @@ fn render_text(
         )
     } else if c.blocked > 0 {
         format!(
-            "{} is blocked; `--expand` shows the policy table and each item; `acq price set {write} item/<id> exact <amount> <tag>` prices one by hand",
-            plural(c.blocked, "item", "items")
+            "{} {} blocked; `--expand` shows the policy table and each item; `acq price set {write} item/<id> exact <amount> <tag>` prices one by hand",
+            plural(c.blocked, "item", "items"),
+            if c.blocked == 1 { "is" } else { "are" }
         )
     } else {
         format!(
@@ -816,6 +817,10 @@ mod tests {
             ),
             "{text}"
         );
+        assert!(text.contains("\nnext: 5 items are blocked; "), "{text}");
+        none.counts.blocked = 1;
+        let text = render_text(&none, 5000, false, &Selector::typed("a"), Some(&[]), "");
+        assert!(text.contains("\nnext: 1 item is blocked; "), "{text}");
 
         // A plan that could not compile is said, never swallowed.
         let mut broken = rendered();
