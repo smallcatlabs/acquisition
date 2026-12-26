@@ -1034,29 +1034,39 @@ fn an_item_asked_for_in_the_wrong_realm_is_shown_where_the_refusal_says() {
 
 /// `price list --limit 0` never says "none listed by hand or in game"
 /// where the JSON says `total: 3, listed: 0`. The text says none of how
-/// many, and why.
+/// many, and why, and its next step is the document's offer, which keeps
+/// the filter given.
 #[test]
 fn price_list_with_a_limit_of_zero_says_none_of_the_total() {
     let scratch = harness::scratch("price-limit-zero");
     let base = scratch.0.clone();
     written(&base);
-    let doc = sole_json(&acq(
-        &base,
-        &[
-            "price", "list", "--league", "Standard", "--limit", "0", "--json",
-        ],
-    ));
-    let total = doc["total"].as_u64().unwrap_or(0);
-    assert!(total > 0 && doc["listed"] == json!(0), "{doc}");
-    let out = acq(
-        &base,
-        &["price", "list", "--league", "Standard", "--limit", "0"],
-    );
-    let text = String::from_utf8_lossy(&out.stdout).to_string();
-    assert!(
-        text.contains(&format!("0 of {total} items")) && !text.contains("none listed by hand"),
-        "{text}"
-    );
+    for (filter, kept) in [
+        (&[][..], ""),
+        (&["--effective", "none"], " --effective=none"),
+    ] {
+        let args = [
+            &["price", "list", "--league", "Standard", "--limit", "0"],
+            filter,
+        ]
+        .concat();
+        let doc = sole_json(&acq(&base, &[&args[..], &["--json"]].concat()));
+        let total = doc["total"].as_u64().unwrap_or(0);
+        assert!(total > 0 && doc["listed"] == json!(0), "{doc}");
+        // the document repeats its own `--json`, which the text's lacks
+        let every = doc["offers"][0]["request"].as_str().unwrap();
+        let every = every.replace(" --json", "");
+        assert!(every.contains(kept), "{doc}");
+        let text = String::from_utf8_lossy(&acq(&base, &args).stdout).to_string();
+        assert!(
+            text.contains(&format!("0 of {total} items")) && !text.contains("none listed by hand"),
+            "{text}"
+        );
+        assert!(
+            text.ends_with(&format!("\nnext: `{every}` lists every item\n")),
+            "{text}"
+        );
+    }
 }
 
 /// A `buyout` as an older build wrote it, the writer's rule not run: how

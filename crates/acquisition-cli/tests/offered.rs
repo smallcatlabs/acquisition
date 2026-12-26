@@ -768,7 +768,6 @@ const SPELLED: &[(&str, Class)] = &[
     ("acq policy --account Alice#1234", Class::Act),
     ("acq cancel <id>", Class::Hole),
     ("acq policy set {}", Class::Hole),
-    ("acq price list {flags} --limit N", Class::Hole),
     (
         "acq price set {write} item/<id> exact <amount> <tag>",
         Class::Hole,

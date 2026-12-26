@@ -750,9 +750,9 @@ fn render_list(view: &ListView, expand: bool, account: &str, offers: &Offers) ->
                 "0 of {} items listed for {place}{scope} (--limit 0)\n",
                 view.total
             ));
-            out.push_str(&format!(
-                "next: `acq price list {flags} --limit N` lists the first N\n"
-            ));
+            if let Some(every) = offers.whole() {
+                out.push_str(&format!("next: `{every}` lists every item\n"));
+            }
             return out;
         }
         let nothing = if view.items_on_record == 0 {
