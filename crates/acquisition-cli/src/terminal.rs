@@ -17,17 +17,22 @@ use crate::cli::Cli;
 use crate::daemon_cmd::mismatch_words;
 use crate::{saved_cmd, search_cmd};
 
+/// The status of a command whose reader closed stdout: what a shell
+/// reports of any tool SIGPIPE ends, and 1 where there is no such signal.
+/// Never 0: what was cut off may be a refusal, or come before the work.
+const READER_GONE: i32 = if cfg!(unix) { 141 } else { 1 };
+
 /// What a write to stdout came to: the one rule every write takes, the
-/// `print!` and `println!` of `main.rs` among them. A reader that went
-/// away (`acq … | head`, a pager quit) has what it wanted, so the command
-/// ends there with status 0 and says nothing; any other failure is the
+/// `print!` and `println!` of `main.rs` among them. Where the reader went
+/// away (`acq … | head`, a pager quit) the command ends there, says
+/// nothing and exits [`READER_GONE`]; any other failure is the
 /// panic the standard library's `print!` makes of it. Not SIGPIPE's
 /// default for the process, which would also end it in silence where a
 /// daemon hangs up its socket, a fault the client answers in words.
 pub(crate) fn to_stdout(written: std::io::Result<()>) {
     match written {
         Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => std::process::exit(0),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => std::process::exit(READER_GONE),
         Err(e) => panic!("failed printing to stdout: {e}"),
     }
 }

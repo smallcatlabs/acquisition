@@ -9,8 +9,9 @@
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 /// `print!` for every module below, over the standard library's: a
-/// reader that closed stdout ends the command quietly
-/// ([`terminal::to_stdout`]) where the library's own panics.
+/// reader that closed stdout ends the command quietly, with the status a
+/// shell gives any tool whose reader left ([`terminal::to_stdout`]),
+/// where the library's own panics.
 macro_rules! print {
     ($($arg:tt)*) => {
         $crate::terminal::to_stdout(::std::io::Write::write_fmt(

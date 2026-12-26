@@ -944,17 +944,26 @@ fn describe_is_an_index_that_names_every_entry_and_says_how_to_read_one() {
 }
 
 /// A reader that closed stdout, as `acq … | head` leaves it, ends the
-/// command quietly, in text and in JSON: nothing on stderr and status 0,
-/// where the standard library's `print!` panics. The reader is gone
-/// before the command starts, so its first write meets it closed.
+/// command quietly, in text and in JSON: nothing on stderr, where the
+/// standard library's `print!` panics, and the status a shell reports of
+/// any tool whose reader left. A refusal cut off so is no success either.
+/// The reader is gone before the command starts, so its first write meets
+/// it closed.
 #[test]
 fn a_reader_that_closes_stdout_leaves_nothing_on_stderr() {
+    let gone = if cfg!(unix) { 141 } else { 1 };
     let scratch = harness::scratch("seat-closed-stdout");
-    for json in [&[][..], &["--json"]] {
-        let args = [json, &["search", "--describe", "all"]].concat();
+    // the refusal among them, with a reader: this world knows no account
+    let refused = acq(&scratch.0, &["--json", "tabs"]);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    for args in [
+        &["search", "--describe", "all"][..],
+        &["--json", "search", "--describe", "all"],
+        &["--json", "tabs"],
+    ] {
         let (reader, writer) = std::io::pipe().unwrap();
         drop(reader);
-        let out = harness::command(&scratch.0, &args)
+        let out = harness::command(&scratch.0, args)
             .stdout(writer)
             .stderr(std::process::Stdio::piped())
             .spawn()
@@ -962,7 +971,7 @@ fn a_reader_that_closes_stdout_leaves_nothing_on_stderr() {
             .wait_with_output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{args:?}");
-        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        assert_eq!(out.status.code(), Some(gone), "{args:?}: {out:?}");
     }
 }
 
