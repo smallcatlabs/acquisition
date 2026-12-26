@@ -51,8 +51,14 @@ impl Default for Pauses {
 impl Pauses {
     /// The next pause, slept.
     pub async fn pause(&mut self) {
-        tokio::time::sleep(self.next).await;
-        self.next = (self.next * 2).min(POLL);
+        tokio::time::sleep(self.take()).await;
+    }
+
+    /// The next pause's length, the one after it made ready.
+    fn take(&mut self) -> Duration {
+        let pause = self.next;
+        self.next = (pause * 2).min(POLL);
+        pause
     }
 }
 
@@ -1567,6 +1573,16 @@ mod tests {
             })
         );
         assert_eq!(said(None), serde_json::to_value(&parent).unwrap());
+    }
+
+    /// A wait's pauses, by their lengths and no clock (C137): the first
+    /// is 25 ms, each later one twice the last, and none is past a poll.
+    #[test]
+    fn a_waits_pauses_double_from_25_ms_up_to_a_poll() {
+        let mut pauses = Pauses::default();
+        let taken: Vec<u128> = (0..7).map(|_| pauses.take().as_millis()).collect();
+        assert_eq!(taken, [25, 50, 100, 200, 400, 500, 500]);
+        assert_eq!(POLL.as_millis(), 500);
     }
 
     /// The wait ends on a halt only when two readings in a row find the
