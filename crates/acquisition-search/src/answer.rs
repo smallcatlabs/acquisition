@@ -1587,7 +1587,9 @@ impl Shape {
                     },
                     None => None,
                 },
-                desc: rows.desc,
+                // turned round only where a sort is named: with none it says
+                // nothing, and the answer echoes none
+                desc: rows.desc && rows.sort.is_some(),
                 values: bound_values(&rows.values)?,
                 named: ViewNamed {
                     values: !rows.values.is_empty(),
@@ -3607,7 +3609,7 @@ fn matched_on(
                         shape: Shape::Rows(Rows {
                             limit: Some(limit),
                             sort: named.sort.then(|| sort_word.to_string()),
-                            desc: named.sort && desc,
+                            desc,
                             // the values named, without the sort that joined
                             // them: it joins them again
                             values: match named.values {

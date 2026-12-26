@@ -434,6 +434,15 @@ fn c92_the_sort_scalar_and_an_item_without_one_last_either_way() {
     assert_eq!(rows, json!({ "limit": 2, "returned": 2, "left_out": 5 }));
     assert_eq!(next["request"]["view"]["rows"]["after"], 2);
     assert_eq!(a["total"]["matched"], 7);
+    // `desc` with no sort named turns nothing round and is not echoed
+    let unsorted = serde_json::from_value(json!({
+        "scope": { "realm": "pc" },
+        "query": { "text": "rarity=rare" },
+        "view": { "rows": { "desc": true } },
+    }))
+    .unwrap();
+    let a = as_json(&answer(&corpus, &unsorted).unwrap());
+    assert!(a["view"]["rows"].get("desc").is_none(), "{a}");
 }
 
 /// C188 (the game the characters state; retired, its rule and reason at
