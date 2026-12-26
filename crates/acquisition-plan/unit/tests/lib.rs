@@ -3513,6 +3513,7 @@ mod generated {
                     id: format!("c{i}"),
                     name: format!("Hero{i}"),
                     league,
+                    class: None,
                     listed_at: c.facts.listed.map(|a| NOW - a),
                     listed_response: None,
                     fetched_at: c.facts.fetched.map(|a| NOW - a),

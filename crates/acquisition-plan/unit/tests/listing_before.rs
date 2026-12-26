@@ -807,6 +807,7 @@ mod property {
             id: format!("c{i}"),
             name: format!("Exile{i}"),
             league: league.then(|| "Standard".to_string()),
+            class: None,
             listed_at: Some(100),
             listed_response: Some(3),
             fetched_at: Some(120),

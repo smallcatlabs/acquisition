@@ -1395,6 +1395,7 @@ mod tests {
                 id: "ch1".into(),
                 name: "Exile".into(),
                 league: Some("Standard".into()),
+                class: None,
                 listed_at: Some(1_001),
                 listed_response: Some(3),
                 fetched_at: Some(1_101),

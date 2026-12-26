@@ -91,6 +91,7 @@ fn character(id: &str, name: &str, league: Option<&str>) -> CharacterSnapshot {
         id: id.into(),
         name: name.into(),
         league: league.map(str::to_string),
+        class: None,
         listed_at: Some(1_001),
         listed_response: Some(3),
         fetched_at: Some(1_101),

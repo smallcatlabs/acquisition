@@ -135,6 +135,13 @@ pub struct CharacterSnapshot {
     pub id: String,
     pub name: String,
     pub league: Option<String>,
+    /// The class the store's own column holds, as the listing or, where
+    /// none listed it, a fetch gave it: the column [`Store::characters`]
+    /// reads, never a body, so a reader that chooses characters by class
+    /// (C241, a list under a filter is its refresh) chooses a snapshot's
+    /// as it chooses a list's.
+    #[serde(default)]
+    pub class: Option<String>,
     pub listed_at: Option<i64>,
     /// `responses.id` of the listing that last listed this character;
     /// `None`: fetched directly, never listed.
@@ -199,9 +206,11 @@ pub struct RefreshSnapshot {
     /// a note), read in the same transaction.
     pub league_listings: crate::LeagueListings,
     /// The sync-policy annotation at its revision — the annotation basis
-    /// a plan cites. `None` means exactly "no sync policy": the
-    /// annotations handle is required, so absent intent is never
-    /// conflated with not having looked.
+    /// a plan cites. From [`Store::refresh_snapshot`], `None` means
+    /// exactly "no sync policy": the annotations handle is required, so
+    /// absent intent is never conflated with not having looked.
+    /// [`Store::refresh_facts`] reads no row and leaves `None`, for a
+    /// reader that asks nothing of a policy (C240).
     pub policy: Option<AnnotationRow>,
     /// The highest response id the read saw (C111, spent by response): a
     /// fetch that lands in a later response is after the snapshot, told
@@ -338,12 +347,31 @@ impl Store {
         league: &str,
         annotations: &Annotations,
     ) -> Result<RefreshSnapshot> {
+        // The annotations file is a separate database and cannot join the
+        // facts' transaction; its basis is the policy row's revision,
+        // which the CAS write path re-checks.
+        let mut snapshot = self.refresh_facts(realm, league, annotations)?;
+        snapshot.policy = annotations.get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)?;
+        Ok(snapshot)
+    }
+
+    /// C240 (a refresh fetches what its request selects, and nothing
+    /// stored says what to fetch): [`Store::refresh_snapshot`] but the
+    /// sync-policy row, which is not read, so a row this build cannot
+    /// read fails nothing here; `policy` is `None`. The facts are bound
+    /// to the account the same way: `annotations` is asked for the uuid
+    /// it carries and for no row. What a refresh request is compiled
+    /// from, and what its apply reads.
+    pub fn refresh_facts(
+        &self,
+        realm: &str,
+        league: &str,
+        annotations: &Annotations,
+    ) -> Result<RefreshSnapshot> {
         // All fact reads share one read transaction: under WAL the daemon
         // commits while frontends read, and a listing landing between the
         // basis query and the tab query would pair the old response id
-        // with the new tab set. (The annotations file is a separate
-        // database and cannot join this transaction; its basis is the
-        // policy row's revision, which the CAS write path re-checks.)
+        // with the new tab set.
         let tx = self.conn.unchecked_transaction()?;
         let (account_uuid, account_name) = self.account_identity(&tx)?;
         check_pairing(annotations, &account_uuid)?;
@@ -354,7 +382,6 @@ impl Store {
         let league_listings = crate::league_listings_in(&tx, &[realm])?;
         let (response_watermark, fetches) = read_fetches(&tx, realm, league)?;
         tx.finish()?;
-        let policy = annotations.get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)?;
         Ok(RefreshSnapshot {
             account_uuid,
             account_name,
@@ -366,7 +393,7 @@ impl Store {
             character_listing,
             characters,
             league_listings,
-            policy,
+            policy: None,
             response_watermark,
             fetches,
         })
@@ -863,6 +890,7 @@ fn characters_where(
         String,
         String,
         Option<String>,
+        Option<String>,
         Option<i64>,
         Option<i64>,
         Option<i64>,
@@ -877,7 +905,7 @@ fn characters_where(
     };
     let rows: Vec<RawCharacter> = {
         let mut stmt = tx.prepare_cached(&format!(
-            "SELECT c.id, c.name, c.league, c.listed_at, c.listed_response, c.fetched_at, c.listed_json,
+            "SELECT c.id, c.name, c.league, c.class, c.listed_at, c.listed_response, c.fetched_at, c.listed_json,
                     CASE WHEN c.fetched_at IS NULL THEN NULL ELSE c.json END
                FROM characters c
               WHERE {only} AND c.realm = ?1 AND c.removed_at IS NULL AND (c.league = ?2 OR c.league IS NULL)
@@ -888,7 +916,7 @@ fn characters_where(
     };
     rows.into_iter()
         .map(
-            |(id, name, league, listed_at, listed_response, fetched_at, listed, fetched)| {
+            |(id, name, league, class, listed_at, listed_response, fetched_at, listed, fetched)| {
                 let parse = |raw: Option<String>, what: &str| -> Result<Value> {
                     match raw {
                         None => Ok(Value::Null),
@@ -903,6 +931,7 @@ fn characters_where(
                     id,
                     name,
                     league,
+                    class,
                     listed_at,
                     listed_response,
                     fetched_at,

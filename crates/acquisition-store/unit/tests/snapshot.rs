@@ -266,6 +266,10 @@ fn store() -> FactsWriter {
 }
 
 /// C39 — the store exposes a neutral snapshot (bases, rows, the policy at its revision), never half a planner.
+/// C240 (a refresh fetches what its request selects, and nothing stored
+/// says what to fetch) — the facts alone are that read but the policy's
+/// row, which is not read: a row this build cannot read fails the
+/// snapshot and never the facts.
 #[test]
 fn the_snapshot_names_the_latest_listing_and_the_policy_revision() {
     let mut s = store();
@@ -312,8 +316,26 @@ fn the_snapshot_names_the_latest_listing_and_the_policy_revision() {
     assert!(later.response_id > basis.response_id);
     assert_eq!(later.fetched_at, 200);
     assert_eq!(snap.tabs[0].listed_response, Some(later.response_id));
+    let facts = s.refresh_facts("pc", "Standard", &a).unwrap();
+    assert_eq!(
+        facts,
+        RefreshSnapshot {
+            policy: None,
+            taken_at: facts.taken_at,
+            ..snap.clone()
+        }
+    );
     let row = snap.policy.unwrap();
     assert_eq!((row.revision, &row.value), (1, &policy.value));
+    a.conn
+        .execute("UPDATE annotations SET value = '{nope'", [])
+        .unwrap();
+    let unread = s.refresh_snapshot("pc", "Standard", &a).unwrap_err();
+    assert!(unread.to_string().contains("revision 1"), "{unread:#}");
+    assert_eq!(
+        s.refresh_facts("pc", "Standard", &a).unwrap().tabs,
+        facts.tabs
+    );
     // A tombstoned policy is no policy — but its revision still gates
     // the next write, which is the annotation layer's business.
     a.delete("account", "", SYNC_POLICY_KIND, 1, &via).unwrap();
@@ -670,6 +692,11 @@ fn the_snapshot_binds_facts_and_intent_to_one_account() {
     let unbound = Annotations::open_memory().unwrap();
     let err = s.refresh_snapshot("pc", "Standard", &unbound).unwrap_err();
     assert!(err.to_string().contains("no account identity"), "{err:#}");
+    // the facts alone are bound the same way, though they read no row
+    let err = s.refresh_facts("pc", "Standard", &other).unwrap_err();
+    assert!(err.to_string().contains("u-2"), "{err:#}");
+    let err = s.refresh_facts("pc", "Standard", &unbound).unwrap_err();
+    assert!(err.to_string().contains("no account identity"), "{err:#}");
     // The account's own file is accepted — including when reopened
     // from its raw path, because the uuid lives inside the file.
     let temp = tempfile::tempdir().unwrap();
@@ -785,7 +812,7 @@ fn the_character_basis_is_per_realm_and_the_rows_are_per_league_plus_league_less
         &mut s,
         "pc",
         json!([
-            { "id": "c-std", "name": "Std", "league": "Standard", "level": 90, "experience": 100 },
+            { "id": "c-std", "name": "Std", "league": "Standard", "class": "Witch", "level": 90, "experience": 100 },
             { "id": "c-hc", "name": "Hc", "league": "Hardcore", "level": 80 },
             { "id": "c-none", "name": "Nowhere", "level": 1 },
         ]),
@@ -820,13 +847,12 @@ fn the_character_basis_is_per_realm_and_the_rows_are_per_league_plus_league_less
     assert_eq!(c.listed_response, Some(basis.response_id));
     assert_eq!(c.listed["experience"], 100);
     assert_eq!(c.fetched, Value::Null);
+    let nowhere = std.characters.iter().find(|c| c.id == "c-none").unwrap();
+    assert_eq!(nowhere.league, None);
+    // the class is the store's own column, none where no listing gave one
     assert_eq!(
-        std.characters
-            .iter()
-            .find(|c| c.id == "c-none")
-            .unwrap()
-            .league,
-        None
+        (c.class.as_deref(), nowhere.class.as_deref()),
+        (Some("Witch"), None)
     );
     let hc = s.refresh_snapshot("pc", "Hardcore", &a).unwrap();
     assert_eq!(
