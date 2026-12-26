@@ -7636,6 +7636,33 @@ fn c167_a_later_versions_row_is_named_refused_when_run_and_cleared_at_its_revisi
     )
     .unwrap_err();
     assert_eq!(document(&partial, &Plain)["kind"], "arguments");
+    // a stale write is offered again over it only where the writer would
+    // take it: one that names the whole, a URL's realm being none named
+    let stale = |realm: Option<&str>| Set {
+        id: Some(id.clone()),
+        expect: Expect::Exactly(0),
+        name: Some("x".into()),
+        query: Some(SavedQuery::Trade(json!(trade_url("xbox")))),
+        realm: realm.map(str::to_string),
+        membership: Some("live".into()),
+    };
+    for (realm, lands) in [(None, false), (Some("xbox"), true)] {
+        let again = Set {
+            expect: Expect::Exactly(1),
+            ..stale(realm)
+        };
+        let e = saved::set(&world, None, &stale(realm), &mut no_mint).unwrap_err();
+        let offered = ways(&e);
+        let want = match lands {
+            true => Way::SavedSearchSet(Box::new(again.clone())),
+            false => Way::SavedSearchShow { id: id.clone() },
+        };
+        assert_eq!(offered, [want], "{realm:?}");
+        if !lands {
+            let e = saved::set(&world, None, &again, &mut no_mint).unwrap_err();
+            assert_eq!(document(&e, &Plain)["kind"], "arguments");
+        }
+    }
     let cleared = saved::clear(&world, &id, Expect::Exactly(1)).unwrap();
     let doc =
         serde_json::to_value(acquisition_verbs::receipt::saved(&cleared, None, &Plain)).unwrap();

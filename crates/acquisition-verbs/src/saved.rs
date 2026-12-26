@@ -83,6 +83,14 @@ impl Set {
             membership: Some(saved.scope.membership.clone()),
         }
     }
+
+    /// Whether the write names every field of the value.
+    fn names_all(&self) -> bool {
+        self.name.is_some()
+            && self.query.is_some()
+            && self.realm.is_some()
+            && self.membership.is_some()
+    }
 }
 
 /// One saved search as every document carries it: readable, or named by
@@ -241,10 +249,10 @@ impl SavedWritten {
                     ));
                 };
                 let set = Set::whole(id, prior, expect);
-                match refused_as_written(&set) {
-                    None => Ok((Way::SavedSearchSet(Box::new(set)), says.to_string())),
-                    Some(why) => Err(format!(
-                        "{what} cannot be put back: this build would refuse it as a write ({why})"
+                match landed(id, &set, None) {
+                    Ok(_) => Ok((Way::SavedSearchSet(Box::new(set)), says.to_string())),
+                    Err(why) => Err(format!(
+                        "{what} cannot be put back: this build would refuse it as a write ({why:#})"
                     )),
                 }
             }
@@ -356,10 +364,6 @@ pub fn set(
     mint: &mut dyn FnMut() -> Result<String, String>,
 ) -> anyhow::Result<SavedWritten> {
     // every argument read before any file is opened
-    let whole = set.name.is_some()
-        && set.query.is_some()
-        && set.realm.is_some()
-        && set.membership.is_some();
     match (&set.id, set.expect) {
         (None, Expect::Create) => {
             if set.name.is_none() || set.query.is_none() {
@@ -377,7 +381,7 @@ pub fn set(
         }
         (Some(id), expect) => {
             check_id(id)?;
-            if expect == Expect::Create && !whole {
+            if expect == Expect::Create && !set.names_all() {
                 return Err(arguments(format!(
                     "a create at the id {id} names the whole search: its name, its query, its \
                      realm and its membership"
@@ -439,37 +443,7 @@ pub fn set(
         refused_write(e, id, set, now)
     })?;
     let kept = prior.as_ref().and_then(|prior| prior.value.as_ref());
-    if prior.is_some() && kept.is_none() && !whole {
-        return Err(arguments(format!(
-            "saved search {id} holds a value this build cannot read, so a write over it names \
-             the whole search: its name, its query, its realm and its membership"
-        )));
-    }
-    let realm = realm
-        .or_else(|| kept.map(|v| v.scope.realm.clone()))
-        .unwrap_or_default();
-    // the value landed, read whole once more: a source kept from the
-    // prior row is read in the realm the write lands
-    let query = match named.or_else(|| kept.map(|v| v.query.clone())) {
-        Some(query) => as_stored(&query, Some(&realm))?,
-        None => SavedQuery::Text(String::new()),
-    };
-    let value = SavedSearch {
-        version: SavedSearch::VERSION,
-        name: set
-            .name
-            .as_deref()
-            .map(|n| n.trim().to_string())
-            .or_else(|| kept.map(|v| v.name.clone()))
-            .unwrap_or_default(),
-        query,
-        scope: SavedScope {
-            realm,
-            membership: membership
-                .or_else(|| kept.map(|v| v.scope.membership.clone()))
-                .unwrap_or_default(),
-        },
-    };
+    let value = landed(id, set, kept)?;
     let row = user
         .put::<SavedSearch>(
             SAVED_SEARCH_SCOPE,
@@ -864,31 +838,15 @@ fn blind(id: &str, revision: i64, fault: &str) -> anyhow::Error {
 /// stands (C11), offered again over that revision; a create meeting a
 /// row standing at its id is the same conflict, offering that row's show.
 fn refused_write(e: AnnotationError, id: &str, set: &Set, now: i64) -> anyhow::Error {
-    // the write again over the row that stands, merged as `set` merges:
-    // offered only where it would pass the writer's own checks (a
-    // recovery write is offered only where it would land), so never a
-    // partial write over a row this build cannot read
+    // the write again over the row that stands, offered only where the
+    // writer would take it, by the writer's own rule
     let standing = match &e {
         AnnotationError::Conflict { current: Some(row) } => {
             check_value::<SavedSearch>(&row.value).ok()
         }
         _ => None,
     };
-    let mut again = set.clone();
-    // a URL named says the realm, as in `set`, before the row does
-    again.realm = again.realm.or_else(|| {
-        let named = set.query.as_ref().map(stored_form);
-        named.as_ref().and_then(url_realm)
-    });
-    if let Some(standing) = &standing {
-        again.name = again.name.or_else(|| Some(standing.name.clone()));
-        again.query = again.query.or_else(|| Some(standing.query.clone()));
-        again.realm = again.realm.or_else(|| Some(standing.scope.realm.clone()));
-        again.membership = again
-            .membership
-            .or_else(|| Some(standing.scope.membership.clone()));
-    }
-    let passes = set.expect != Expect::Create && refused_as_written(&again).is_none();
+    let passes = set.expect != Expect::Create && landed(id, set, standing.as_ref()).is_ok();
     let ways = |revision: i64| match passes {
         true => vec![(
             Way::SavedSearchSet(Box::new(Set {
@@ -905,30 +863,45 @@ fn refused_write(e: AnnotationError, id: &str, set: &Set, now: i64) -> anyhow::E
     conflicted(e, id, now, ways)
 }
 
-/// Why the write `set` names, its fields whole, would be refused by this
-/// build's own checks — a name, a realm, a membership or a source the
-/// language does not read in that realm — or nothing: what a recovery
-/// write is held to before it is offered. A field it does not name is
-/// refused as missing.
-fn refused_as_written(set: &Set) -> Option<String> {
-    let (Some(name), Some(query), Some(realm), Some(membership)) =
-        (&set.name, &set.query, &set.realm, &set.membership)
-    else {
-        return Some("it does not name the whole search".to_string());
-    };
-    if let Some(fault) = SavedSearch::name_fault(name) {
-        return Some(fault);
+/// The value the write `set` lands at `id`, or why it is refused: each
+/// field it names, else the one `kept`, the row it replaces, holds. With
+/// no row this build reads there, a write names the whole search. A URL's
+/// realm is the row's where the write names none, and the source is read
+/// in the realm landed. The one rule the write, the offer of it again
+/// ([`refused_write`]) and an undo ([`SavedWritten::undo`]) are judged by.
+fn landed(id: &str, set: &Set, kept: Option<&SavedSearch>) -> anyhow::Result<SavedSearch> {
+    if kept.is_none() && !set.names_all() {
+        return Err(arguments(format!(
+            "saved search {id} holds a value this build cannot read, so a write over it names \
+             the whole search: its name, its query, its realm and its membership"
+        )));
     }
-    if let Err(e) = membership_word(membership) {
-        return Some(format!("{e:#}"));
+    let name = set.name.as_deref().or(kept.map(|v| v.name.as_str()));
+    let name = name.unwrap_or_default().trim().to_string();
+    if let Some(fault) = SavedSearch::name_fault(&name) {
+        return Err(arguments(fault));
     }
-    let realm = match realm_word(realm) {
-        Ok(realm) => realm,
-        Err(e) => return Some(format!("{e:#}")),
-    };
-    as_stored(query, Some(&realm))
-        .err()
-        .map(|e| format!("{e:#}"))
+    let named = set.query.as_ref().map(stored_form);
+    let realm = set.realm.as_deref().map(realm_word).transpose()?;
+    let realm = realm
+        .or_else(|| named.as_ref().and_then(url_realm))
+        .or_else(|| kept.map(|v| v.scope.realm.clone()))
+        .unwrap_or_default();
+    let membership = set.membership.as_deref().map(membership_word).transpose()?;
+    Ok(SavedSearch {
+        version: SavedSearch::VERSION,
+        name,
+        query: match named.or_else(|| kept.map(|v| v.query.clone())) {
+            Some(query) => as_stored(&query, Some(&realm))?,
+            None => SavedQuery::Text(String::new()),
+        },
+        scope: SavedScope {
+            realm,
+            membership: membership
+                .or_else(|| kept.map(|v| v.scope.membership.clone()))
+                .unwrap_or_default(),
+        },
+    })
 }
 
 /// [`refused_write`] for a clear: the same clear offered at the revision
