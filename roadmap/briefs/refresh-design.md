@@ -129,8 +129,8 @@ Each commit keeps every command's meaning true.
 
 1. **Add** (#635): `acq refresh tabs` and `acq refresh characters`,
    D1 to D4, the list verbs' filter, the request in the MCP's
-   `selection`. They resolve by D6 and read no policy. Nothing old
-   changes.
+   `refresh_plan`. They resolve by D6 and read no policy. Nothing
+   old changes.
 2. **Switch**: the bare `acq refresh`, the MCP's `refresh_plan` with
    no selection and the window (D7) become the league whole; the
    policy's `--plan`, `--apply` and `--to-end` and the old selection
