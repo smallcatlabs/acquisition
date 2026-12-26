@@ -108,8 +108,11 @@ pub(crate) fn daemon_text(report: &DaemonReport) -> String {
                 line!("socket: {}", found.socket());
                 line!("log:    {}", log.as_deref().unwrap_or("not reported"));
                 out.push_str(&rails_text(rails, acquisition_store::now()));
-                if keyring != "ok" {
-                    line!("KEYRING: {keyring} — a rotated refresh token may be memory-only");
+                match keyring.as_str() {
+                    "ok" => {}
+                    // no fault, so not in the warnings' capitals
+                    "restoring" => line!("keyring: {}", crate::auth_cmd::RESTORING),
+                    _ => line!("KEYRING: {keyring} — a rotated refresh token may be memory-only"),
                 }
                 if let Some(cause) = &rails.refresh_failed {
                     line!("REFRESH DISABLED: {cause}");
@@ -288,6 +291,41 @@ mod tests {
     /// day's count).
     #[test]
     fn c146_daemon_status_says_its_counts_are_this_daemons_lifetimes() {
+        let text = running_text("ok");
+        assert!(
+            text.contains("  policies learned: 3 since this daemon started\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "rails:  sends 17 since this daemon started · journal /j/journal.jsonl\n"
+            ),
+            "{text}"
+        );
+    }
+
+    /// A keyring still being read is what `auth status` says of it, never
+    /// the warning of a token held in memory alone, which any other word
+    /// but `ok` keeps.
+    #[test]
+    fn daemon_status_says_a_restore_as_auth_status_does_and_warns_of_no_token() {
+        let restoring = running_text("restoring");
+        let said = format!("keyring: {}\n", crate::auth_cmd::RESTORING);
+        assert!(restoring.contains(&said), "{restoring}");
+        assert!(!restoring.contains("memory-only"), "{restoring}");
+        let unavailable = running_text("unavailable: no keychain");
+        assert!(
+            unavailable.contains(
+                "KEYRING: unavailable: no keychain — a rotated refresh token may be memory-only\n"
+            ),
+            "{unavailable}"
+        );
+        assert!(!running_text("ok").to_lowercase().contains("keyring"));
+    }
+
+    /// `daemon status`'s text for a daemon of this build that has run a
+    /// minute, its keyring word `keyring`.
+    fn running_text(keyring: &str) -> String {
         use acquisition_client::client::{DaemonId, Reported};
         use acquisition_protocol::status::RailsStatus;
         let rails = RailsStatus {
@@ -313,7 +351,7 @@ mod tests {
             policies_known: 3,
             in_flight: 0,
             rails,
-            keyring: "ok".into(),
+            keyring: keyring.into(),
             log: None,
         };
         let identity = DaemonId::judged(
@@ -328,19 +366,9 @@ mod tests {
             "/run/acq/w.sock".into(),
             Ok("/w".into()),
         );
-        let text = daemon_text(&DaemonReport::Running {
+        daemon_text(&DaemonReport::Running {
             status: Box::new(status),
             identity: Box::new(identity),
-        });
-        assert!(
-            text.contains("  policies learned: 3 since this daemon started\n"),
-            "{text}"
-        );
-        assert!(
-            text.contains(
-                "rails:  sends 17 since this daemon started · journal /j/journal.jsonl\n"
-            ),
-            "{text}"
-        );
+        })
     }
 }

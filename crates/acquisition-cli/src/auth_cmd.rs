@@ -118,6 +118,12 @@ pub(crate) fn print_auth(cx: &Ctx, status: &Response, json: bool) -> Result<()> 
     Ok(())
 }
 
+/// What stands while the daemon's start restores its sessions, its keyring
+/// word `restoring`: no login is lost, and a keychain prompt may be
+/// waiting on the person. `auth status` and `daemon status` say it.
+pub(crate) const RESTORING: &str =
+    "restoring the sessions saved in the keyring — if a keychain prompt is open, answer it";
+
 /// `auth status`'s text. While the daemon's start restores its sessions
 /// (its keyring word `restoring`) there is none yet and none is lost, so
 /// it never says "not logged in".
@@ -140,10 +146,7 @@ fn auth_text(status: &Response) -> Result<String> {
     }
     match (logged_in, pending) {
         (_, true) => writeln!(out, "login in progress (waiting on the browser)")?,
-        (false, _) if keyring == "restoring" => writeln!(
-            out,
-            "restoring the sessions saved in the keyring — if a keychain prompt is open, answer it"
-        )?,
+        (false, _) if keyring == "restoring" => writeln!(out, "{RESTORING}")?,
         (false, _) => writeln!(out, "not logged in — run `acq auth`")?,
         (true, _) => {
             for a in accounts {
