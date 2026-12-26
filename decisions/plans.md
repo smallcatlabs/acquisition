@@ -17,9 +17,9 @@ Part of the decision registry (`AGENTS.md`, "Cross-cutting rulings"): the ruling
 What someone would propose and the project declines, each until the trigger it names or for good; the backlog is the repository's GitHub issues.
 
 - Dynamic `--deep` fan-out: not until live evidence that two-cycle reconciliation hurts.
-- Type-level sync-policy filters: not until a policy author needs an exclusion the parent-covers-children rule cannot express.
 - A daemon-side check against two applies of one plan racing: not until a duplicate fetch is traced to concurrent applies in a journal; until then both send.
 - `notes` on a selection plan (a selection-shaped `plan_notes`, the league a fetched list lacks, as a policy plan notes it): not until a consumer asks for it.
+- A refresh of a character the listing gave no league, planned in the character's own realm where that realm holds no league at all: not until `user`, a report of one. It is planned in the sync policy's place, the plan says the character is unknown there, and one listing is spent; naming the realm and a league reads it (#632).
 
 ## Retired
 

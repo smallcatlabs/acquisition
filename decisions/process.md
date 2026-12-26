@@ -43,6 +43,8 @@ What someone would propose and the project declines, each until the trigger it n
 - A byte budget on `AGENTS.md` or on a registry entry: refused; the count of cross-cutting rulings and the entry's shape hold what the bytes stood in for.
 - A ledger file of closed steps: refused; the close commits are the ledger, and `roadmap/LEDGER.md` stands as written to 2026-11-09.
 - A skill for driving workers across sessions: not until a second harness needs the procedure; one harness's traps stay in the agent's memory (C183, where a rule lives).
+- A sealed trial of another costly ritual, run with its output unread to count what it alone catches: not until the owner asks what a review round, an audit or a breaker suite is worth. The one trial held led to a brief getting one review (C176, how many reviews), and another takes a series of steps (#469).
+- Clippy's lists of disallowed methods in place of the source searches in `tools/arch-check.sh` (the one `spawn_blocking`, the daemon's timers, the doors a frontend may not open): not until a renamed import or an alias gets a call past one. The lists would need a file for each crate, an exemption at each permitted site and a new check that counts the exemptions (#196).
 
 ## Retired
 
