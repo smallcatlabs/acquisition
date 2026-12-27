@@ -38,6 +38,7 @@ Part of the decision registry (`AGENTS.md`, "Cross-cutting rulings"): the ruling
 What someone would propose and the project declines, each until the trigger it names or for good; the backlog is the repository's GitHub issues.
 
 - The daemon on another allocator than its system's: not until it holds a corpus, or a reading shows it keeping what it frees (C213, the programs' allocator).
+- An answer that offers the refresh of the places it was made from (a search, a tab list, a shop page): not until `user` or `seat`, a reader who saw an age and could not tell what to send. The answer says the age, and `acq refresh` takes the same words.
 - A standalone queue TUI (`dash` as its own binary): not until a queue-monitoring slice opens.
 - A page server in the CLI beside the desktop window: refused; the window (C202, the desktop GUI) is the project's one page, and a second page model is a second set of rules to keep.
 - Saved searches and a pasted trade site search in the desktop window: not until a sitting at the window asks for either. `acq saved`, `acq search --saved` and `acq search --trade` hold both at the terminal, and the MCP's `search` and saved-search tools for an agent (the owner, 2026-12-15).
