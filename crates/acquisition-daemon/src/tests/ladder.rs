@@ -1,6 +1,5 @@
 //! The ladder's own tests (C216, C217): what each answer is heard as,
-//! rule 4's table, what makes a closure and how long, a trial alone in
-//! its scope, and the file. What a send through the choke point does
+//! the table, what makes a closure and how long, its trial, and the file. What a send through the choke point does
 //! with them is the wire table's (`daemon/tests/dispatch.rs`).
 
 use super::*;
@@ -30,32 +29,17 @@ fn go(ladder: &Arc<Ladder>, route: &str) -> Ticket {
     match ladder.admit(&Lane::alone(route)) {
         Admit::Go(ticket) => ticket,
         Admit::Wait(wait) => panic!("{route} waits {wait:?}"),
-        Admit::Trial => panic!("{route} waits for a trial that is out"),
     }
 }
 
 fn waits(ladder: &Arc<Ladder>, route: &str) -> Duration {
     match ladder.admit(&Lane::alone(route)) {
         Admit::Wait(wait) => wait,
-        Admit::Trial => panic!("{route} waits for a trial that is out"),
         Admit::Go(ticket) => {
             let trial = ticket.is_trial();
             // Spent, so the drop counts nothing.
             ladder.answer(ticket, &ok(), &Lane::alone(route));
             panic!("{route} goes (trial: {trial})")
-        }
-    }
-}
-
-/// Whether a send on `route` is held by a trial that is out, every
-/// closure over it otherwise ended: it asks again when a send ends.
-fn held_by_a_trial(ladder: &Arc<Ladder>, route: &str) -> bool {
-    match ladder.admit(&Lane::alone(route)) {
-        Admit::Trial => true,
-        Admit::Wait(_) => false,
-        Admit::Go(ticket) => {
-            ladder.answer(ticket, &ok(), &Lane::alone(route));
-            false
         }
     }
 }
@@ -291,28 +275,31 @@ fn an_answer_is_heard_as_a_block_gggs_own_limited_a_2xx_failed_or_nothing() {
 
 #[test]
 fn c216_the_table_of_what_a_trials_answer_does_to_each_kind_of_closure() {
-    use Step::{Again, End, Twice};
+    // A closure that stood 500 s: ended, closed for twice that, or again.
+    const END: Option<u64> = None;
+    const TWICE: Option<u64> = Some(1000);
+    const AGAIN: Option<u64> = Some(500);
     // (answer, a block's, a limited lane's, a run's)
     let rows = [
-        ("a block", block(), [Twice, Again, Again]),
-        ("Cloudflare's 5xx", cloudflare_5xx(), [Again, Again, Twice]),
-        ("a 429 of GGG's own", limited(0), [End, Twice, Again]),
-        ("a 2xx", ok(), [End, End, End]),
+        ("a block", block(), [TWICE, AGAIN, AGAIN]),
+        ("Cloudflare's 5xx", cloudflare_5xx(), [AGAIN, AGAIN, TWICE]),
+        ("a 429 of GGG's own", limited(0), [END, TWICE, AGAIN]),
+        ("a 2xx", ok(), [END, END, END]),
         (
             "a 2xx that reports a restriction",
             ok_restricted(60),
-            [End, Twice, End],
+            [END, TWICE, END],
         ),
-        ("a 404", own(404), [End, Again, Twice]),
-        ("a 403 of GGG's own", own(403), [End, Again, Twice]),
-        ("a 500 of GGG's own", own(500), [End, Again, Twice]),
-        ("a 401", own(401), [End, Again, Again]),
-        ("a 302", own(302), [End, Again, Again]),
-        ("nothing", Heard::nothing(), [Again, Again, Again]),
+        ("a 404", own(404), [END, AGAIN, TWICE]),
+        ("a 403 of GGG's own", own(403), [END, AGAIN, TWICE]),
+        ("a 500 of GGG's own", own(500), [END, AGAIN, TWICE]),
+        ("a 401", own(401), [END, AGAIN, AGAIN]),
+        ("a 302", own(302), [END, AGAIN, AGAIN]),
+        ("nothing", Heard::nothing(), [AGAIN, AGAIN, AGAIN]),
     ];
     for (name, heard, steps) in rows {
         assert_eq!(
-            [Kind::Block, Kind::Limited, Kind::Run].map(|kind| step(kind, &heard)),
+            [Kind::Block, Kind::Limited, Kind::Run].map(|kind| next_secs(kind, 500, &heard)),
             steps,
             "{name}: a block's, a limited lane's, a run's"
         );
@@ -443,7 +430,7 @@ fn a_block_neither_joins_nor_ends_a_run() {
 }
 
 #[test]
-fn a_trial_goes_alone_in_its_closures_scope() {
+fn a_trial_is_the_first_send_after_its_closures_end() {
     // A lane's closure: its routes wait, another lane's go.
     let (ladder, clock) = fresh();
     send(&ladder, STASH, &limited(0));
@@ -462,8 +449,7 @@ fn a_trial_goes_alone_in_its_closures_scope() {
     let trial = go(&ladder, LIST);
     assert!(trial.is_trial());
     assert!(ladder.closures()[0].trial_out);
-    assert!(held_by_a_trial(&ladder, STASH), "nothing else of its lane");
-    assert!(held_by_a_trial(&ladder, LIST));
+    assert_eq!(waits(&ladder, STASH), secs(60), "nothing else of its lane");
     assert_eq!(ladder.hold(&Lane::alone(STASH)), Some(Hold::Trial));
     assert!(!go(&ladder, CHARACTER).is_trial());
     ladder.answer(trial, &ok(), &stash_lane());
@@ -478,8 +464,8 @@ fn a_trial_goes_alone_in_its_closures_scope() {
     clock.advance(secs(60));
     let trial = go(&ladder, CHARACTER);
     assert!(trial.is_trial());
-    assert!(held_by_a_trial(&ladder, STASH));
-    assert!(held_by_a_trial(&ladder, "oauth-token"));
+    assert_eq!(waits(&ladder, STASH), secs(60));
+    assert_eq!(waits(&ladder, "oauth-token"), secs(60));
     ladder.answer(trial, &own(404), &Lane::alone(CHARACTER));
     assert_eq!(ladder.closures(), vec![], "any answer of GGG's own ends it");
 }
@@ -562,7 +548,7 @@ fn a_closure_holds_a_route_that_joined_its_lane_after_it_was_made() {
     };
     assert!(trial.is_trial(), "the first of the lane is the trial");
     assert_eq!(ladder.hold(&joined), Some(Hold::Trial));
-    assert!(held_by_a_trial(&ladder, STASH));
+    assert_eq!(waits(&ladder, STASH), CAP);
     ladder.answer(trial, &limited(0), &joined);
     assert_eq!(ladder.closures().len(), 1, "closed again, and no second");
 }
@@ -646,7 +632,7 @@ fn a_blocks_trial_answered_a_429_of_gggs_own_opens_the_other_lanes_and_closes_it
 }
 
 #[test]
-fn a_trials_ticket_dropped_is_an_answer_of_nothing_and_any_other_counts_nothing() {
+fn a_ticket_dropped_counts_nothing_and_a_trials_leaves_its_closure_standing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("closures.json");
     let clock = Arc::new(ParkingClock::new());
@@ -661,23 +647,24 @@ fn a_trials_ticket_dropped_is_an_answer_of_nothing_and_any_other_counts_nothing(
 
     send(&ladder, STASH, &limited(0));
     clock.advance(secs(60));
+    let started = wall_secs(clock.wall());
     let trial = go(&ladder, STASH);
-    assert!(read(&path).unwrap().unwrap().closures[0].trial_out);
     clock.advance(secs(5));
-    let now = wall_secs(clock.wall());
     drop(trial);
     let closure = ladder.closures().remove(0);
     assert_eq!(
         (closure.secs, closure.since, closure.trial_out),
-        (60, now, false),
-        "its closure stands again as long, from the drop"
+        (60, started, false),
+        "its closure stands as long again, from the trial's start"
     );
     assert_eq!(read(&path).unwrap().unwrap().closures, vec![closure]);
-    assert_eq!(waits(&ladder, LIST), secs(60));
+    assert_eq!(waits(&ladder, LIST), secs(55));
 }
 
+/// C217: a trial's closure is on file closed again before the trial
+/// starts, so a daemon that dies with it out leaves nothing to repair.
 #[test]
-fn c217_a_start_over_a_trial_out_stands_the_closure_again_as_long() {
+fn c217_a_daemon_that_dies_with_a_trial_out_leaves_its_closure_standing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("closures.json");
     let clock = Arc::new(ParkingClock::new());
@@ -686,29 +673,27 @@ fn c217_a_start_over_a_trial_out_stands_the_closure_again_as_long() {
     clock.advance(secs(60));
     send(&ladder, STASH, &block());
     clock.advance(secs(120));
-    // The trial starts, and the daemon ends before its answer: the
-    // ticket is leaked, as a crash leaves it.
+    // The ticket is leaked, as a crash leaves it.
+    let started = wall_secs(clock.wall());
     std::mem::forget(go(&ladder, STASH));
+    assert!(ladder.closures()[0].trial_out);
     drop(ladder);
     clock.advance(secs(7));
 
-    let now = wall_secs(clock.wall());
-    let second = at(Some(path.clone()), &clock);
-    let stood = Closure {
-        kind: Kind::Block,
-        routes: vec![],
-        since: now,
-        secs: 120,
-        until: now + 120,
-        trial_out: false,
-    };
-    assert_eq!(second.closures(), vec![stood.clone()]);
-    assert_eq!(read(&path).unwrap().unwrap().closures, vec![stood]);
-    assert_eq!(waits(&second, CHARACTER), secs(120));
-    let news = news_of(&second);
-    assert_eq!(news.len(), 1, "{news:?}");
-    assert!(news[0].starts_with("CLOSED AGAIN at "), "{news:?}");
-    clock.advance(secs(120));
+    let second = at(Some(path), &clock);
+    assert_eq!(
+        second.closures(),
+        vec![Closure {
+            kind: Kind::Block,
+            routes: vec![],
+            since: started,
+            secs: 120,
+            until: started + 120,
+            trial_out: false,
+        }]
+    );
+    assert_eq!(waits(&second, CHARACTER), secs(113));
+    clock.advance(secs(113));
     assert!(go(&second, CHARACTER).is_trial());
 }
 
@@ -835,14 +820,7 @@ fn an_end_read_is_at_most_the_cap_from_now() {
     // counts down from there.
     let (ladder, clock) = fresh();
     send(&ladder, STASH, &block());
-    ladder
-        .state
-        .lock()
-        .unwrap()
-        .closures
-        .get_mut(&0)
-        .unwrap()
-        .until += 86_400;
+    ladder.state.lock().unwrap().closures[0].until += 86_400;
     assert_eq!(ladder.hold(&Lane::alone(STASH)), Some(Hold::Until(CAP)));
     clock.advance(secs(600));
     assert_eq!(
@@ -959,7 +937,8 @@ fn c217_a_trial_whose_write_fails_does_not_start_and_an_answers_is_logged() {
     // It can be written again: the trial asks again and goes.
     std::fs::create_dir(&world).unwrap();
     let trial = go(&ladder, STASH);
-    assert!(read(&path).unwrap().unwrap().closures[0].trial_out);
+    let on_file = read(&path).unwrap().unwrap().closures.remove(0);
+    assert_eq!(on_file.left(clock.wall()), secs(60), "closed again");
 
     // An answer's write that fails is logged, and memory stands.
     std::fs::remove_dir_all(&world).unwrap();
@@ -1034,7 +1013,6 @@ fn the_words_of_a_closure_made_closed_again_and_ended() {
             "CLOSED AGAIN at 2000-01-01T00:01:30.000Z: every route closed for 90 s after Cloudflare answered in GGG's place; nothing is sent there until 2000-01-01T00:03:00.000Z, when one send goes as the trial, and no verb opens it sooner; its trial was answered by nothing",
             "REOPENED at 2000-01-01T00:03:00.000Z: every route, its trial answered 404",
             "CLOSED at 2000-01-01T00:03:00.000Z: stash-list@id-1, stash@id-1 closed for 60 s after 5 sends in a row failed (answered as failed, or not at all); nothing is sent there until 2000-01-01T00:04:00.000Z, when one send goes as the trial, and no verb opens it sooner; list the league again: what was fetched just before the closure may be older than GGG's state once it reopens (answered 404)",
-            "CLOSED AGAIN at 2000-01-01T00:04:00.000Z: stash-list@id-1, stash@id-1 closed for 60 s after 5 sends in a row failed (answered as failed, or not at all); nothing is sent there until 2000-01-01T00:05:00.000Z, when one send goes as the trial, and no verb opens it sooner; list the league again: what was fetched just before the closure may be older than GGG's state once it reopens; its trial was not answered",
             "REOPENED at 2000-01-01T00:05:00.000Z: stash-list@id-1, stash@id-1, its trial answered 200; list the league again: what was fetched just before the closure may be older than GGG's state",
         ]
     );

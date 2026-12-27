@@ -1084,9 +1084,8 @@ impl Lanes<'_> {
     /// transport: one step under the limiter's lock, with nothing in it
     /// that waits. In this order: the rails' halt; [`Limiter::admit`]
     /// (its lane busy, its count's or the spacing's wait, or go); the
-    /// ladder's admission (C216), which may write a trial out, and says
-    /// busy while another's trial is out (its end frees the lane's
-    /// waiters as any send's does); `begin` for the send's own request,
+    /// ladder's admission (C216), which writes a trial's closures closed
+    /// again; `begin` for the send's own request,
     /// which writes a job's row running (C225) and is never asked for a
     /// route's opening HEAD, which is its lane's (C223); and on go the
     /// handoff ([`Limiter::hand_off`]), its instant read after those
@@ -1097,7 +1096,7 @@ impl Lanes<'_> {
     /// the hold it takes this step in.
     ///
     /// `begin` answering `false` hands nothing off: the ticket drops
-    /// here, a trial's as an answer of nothing (C217), and the lane's
+    /// here, a trial's leaving its closures standing (C217), and the
     /// waiters are told.
     fn step(
         &mut self,
@@ -1116,7 +1115,6 @@ impl Lanes<'_> {
             Admission::Wait(wait) => Step::Wait(wait),
             Admission::Go => match choke.ladder.admit(&self.limiter.lane(route)) {
                 Admit::Wait(wait) => Step::Wait(wait),
-                Admit::Trial => Step::Busy,
                 Admit::Go(ticket) => {
                     let method = if request.method == http::Method::POST {
                         "POST"

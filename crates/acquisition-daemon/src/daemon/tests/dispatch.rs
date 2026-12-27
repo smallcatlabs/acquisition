@@ -781,13 +781,12 @@ async fn logged(door: &mut Door) -> Vec<String> {
     }
 }
 
-/// C217, a start over a closure whose trial was out when the last daemon
-/// ended: the file says so, and nothing says how it was answered. The
-/// closure stands again as long, from the start, and nothing is sent
-/// until it has run: the job's probe, its trial, waits the whole length,
-/// and the start says it in the log.
+/// C217, a start over the file a daemon leaves that ended with a trial
+/// out: the closure stands closed again from that trial's start, and
+/// nothing is sent until it has run: the job's probe, its trial, waits
+/// what is left of it.
 #[test]
-fn c217_a_start_over_a_trial_out_sends_nothing_until_the_closure_has_run_again() {
+fn c217_a_start_over_a_closure_on_file_sends_nothing_until_it_has_run() {
     let dir = TestPath::dir();
     let path = dir.join("closures.json");
     let clock = Arc::new(ParkingClock::new());
@@ -799,9 +798,9 @@ fn c217_a_start_over_a_trial_out_sends_nothing_until_the_closure_has_run_again()
     std::fs::write(
         &path,
         format!(
-            r#"{{"closures":[{{"kind":"block","since":{},"secs":120,"until":{},"trial_out":true}}]}}"#,
-            now - 200,
-            now - 80
+            r#"{{"closures":[{{"kind":"block","since":{},"secs":120,"until":{}}}]}}"#,
+            now - 7,
+            now + 113
         ),
     )
     .unwrap();
@@ -819,15 +818,7 @@ fn c217_a_start_over_a_trial_out_sends_nothing_until_the_closure_has_run_again()
         let id = door.submit("fetch", None).await;
         let (info, outcome) = door.await_terminal(id).await;
         assert_eq!(info.state, JobState::Done, "{outcome:?}");
-        assert_eq!(journal_waits(&door), [120_000, SPACING_MS]);
-        let logged = logged(&mut door).await;
-        assert!(
-            logged
-                .iter()
-                .any(|line| line.starts_with("CLOSED AGAIN at ")
-                    && line.contains("every route closed for 120 s")),
-            "{logged:?}"
-        );
+        assert_eq!(journal_waits(&door), [113_000, SPACING_MS]);
         door.finish().await;
     });
 }

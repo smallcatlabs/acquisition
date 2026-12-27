@@ -7,33 +7,20 @@
 //! names any route the limiter has on that lane at the asking, so a route
 //! that joins the lane after its 429 is held with it (#601). A send starts
 //! only when every closure over its lane has ended, and the first then is
-//! the trial, alone in the closure's scope until it is answered. Only the trial's
-//! answer changes a closure ([`step`], the one table). No verb and no
-//! person ends one.
+//! the trial. Only the trial's answer changes a closure ([`next_secs`], the
+//! one table). No verb and no person ends one.
 //!
-//! Two calls write, and nothing else does:
+//! One send is out at a time (C222), so [`Ladder::admit`], called in the
+//! choke point's step, and [`Ladder::answer`], called as that send ends,
+//! take turns. A trial's closures are closed again as long, in the file
+//! too, before its send starts, and one whose write fails does not start.
+//! So a trial that is never answered, its daemon dead or its ticket
+//! dropped, needs nothing more done: its closures stand.
 //!
-//! - [`Ladder::admit`] answers wait this long, or go, with a [`Ticket`]
-//!   naming the closures the send is the trial of. It is called in the
-//!   choke point's step, under the limiter's lock, and a send starts at
-//!   its return: the caller holds no `.await` and no I/O between it and
-//!   the transport's call, so only this lock orders a start and an
-//!   answer.
-//! - [`Ladder::answer`] takes the ticket and what was heard ([`Heard`]):
-//!   what the answer ends, lengthens and makes is one write.
-//!
-//! A trial's ticket dropped unanswered is an answer of nothing, as a
-//! crash is: its closures stand again as long. Any other ticket dropped
-//! counts nothing.
-//!
-//! The file holds the closures and nothing else, each saying whether its
-//! trial is out, and is written only when a closure or its trial changes.
-//! A trial is written out before its send starts, and one whose write
-//! fails does not start. An answer's write that fails is logged, and
-//! memory stands. At a start, a closure whose trial the file holds out
-//! stands again as long, from then; a file that cannot be read is logged
-//! and read as holding none. A lane's run of failed sends (C190) is in
-//! memory, the lifetime's.
+//! The file holds the closures and nothing else, and is written only when
+//! one changes. An answer's write that fails is logged, and memory stands.
+//! A file that cannot be read is logged and read as holding none. A lane's
+//! run of failed sends (C190) is in memory, the lifetime's.
 //!
 //! Each closure made, closed again or ended, and each read or write of
 //! the file that failed, is said as it happens, under the ladder's lock,
@@ -41,7 +28,7 @@
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -69,7 +56,7 @@ pub(crate) use acquisition_pacing::{ASK_AGAIN, Lane};
 pub(crate) const RELIST: &str =
     "list the league again: what was fetched just before the closure may be older than GGG's state";
 
-/// What made a closure, and so what ends it ([`step`]).
+/// What made a closure, and so what ends it ([`next_secs`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
@@ -97,8 +84,9 @@ pub(crate) struct Closure {
     pub(crate) secs: u64,
     /// When one send goes as its trial.
     pub(crate) until: i64,
-    /// Its trial has started and is not answered.
-    #[serde(default)]
+    /// Its trial is out. This lifetime's: the file holds the closure as it
+    /// stands if no answer comes.
+    #[serde(skip)]
     pub(crate) trial_out: bool,
 }
 
@@ -208,7 +196,7 @@ pub(crate) fn closed_suffix(closed: &[String]) -> String {
 /// method, no route and no body. An answer may be two: a 2xx that reports
 /// a restriction is `ok` and `limited`. Built by [`Heard::of`] alone, so
 /// the fields agree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Heard {
     /// The status that landed; `None`: no answer.
     pub(crate) status: Option<u16>,
@@ -242,21 +230,27 @@ impl Heard {
         retry_after: Option<u64>,
         restricted: Option<u64>,
     ) -> Heard {
-        let nothing = status.is_none();
-        let block = block && !nothing;
-        let own = !nothing && !block && !cloudflare_5xx;
-        let class = |range: std::ops::Range<u16>| status.is_some_and(|s| range.contains(&s));
-        let restricted = restricted.filter(|secs| *secs > 0);
+        let Some(landed) = status else {
+            return Heard {
+                failed: true,
+                ..Heard::default()
+            };
+        };
+        let own = !block && !cloudflare_5xx;
+        let restricted = restricted.unwrap_or(0);
         Heard {
             status,
             block,
             own,
-            limited: (own && status == Some(429)) || restricted.is_some(),
-            ok: own && class(200..300),
-            failed: nothing
-                || (!block && class(500..600))
-                || (own && class(400..500) && !matches!(status, Some(401 | 429))),
-            asked: retry_after.unwrap_or(0).max(restricted.unwrap_or(0)),
+            limited: (own && landed == 429) || restricted > 0,
+            ok: own && (200..300).contains(&landed),
+            failed: match landed {
+                500..600 => !block,
+                401 | 429 => false,
+                400..500 => own,
+                _ => false,
+            },
+            asked: retry_after.unwrap_or(0).max(restricted),
         }
     }
 
@@ -282,20 +276,9 @@ impl Heard {
     }
 }
 
-/// What a trial's answer does to its closure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Step {
-    /// The answer its kind names: the closure is gone.
-    End,
-    /// The answer that made it: closed again for the longer of that
-    /// answer's own first length and twice the last, at most the cap.
-    Twice,
-    /// Any other, or none: closed again as long.
-    Again,
-}
-
-/// C216, the one table: what a trial's answer does to a closure of
-/// `kind`.
+/// C216, the one table: what a trial's answer leaves a closure of `kind`
+/// that stood `secs`. Nothing, for it ends, or the length it closes again
+/// for, which [`Closure::close`] holds to the cap.
 ///
 /// | Kind | Ended by | Twice as long after |
 /// | --- | --- | --- |
@@ -303,29 +286,19 @@ pub(crate) enum Step {
 /// | limited | a 2xx reporting no restriction | a 429 of GGG's own, or a report of a restriction |
 /// | a run | a 2xx | a failed answer that is an answer |
 ///
-/// Anything else closes it again as long: no answer keeps a trial's
-/// rung, so a dead network is asked once a rung.
-pub(crate) fn step(kind: Kind, heard: &Heard) -> Step {
+/// Twice as long is at least that answer's own first length. Anything else
+/// closes it again as long: no answer keeps a trial's rung, so a dead
+/// network is asked once a rung.
+pub(crate) fn next_secs(kind: Kind, secs: u64, heard: &Heard) -> Option<u64> {
     let (ends, same) = match kind {
         Kind::Block => (heard.own, heard.block),
         Kind::Limited => (heard.ok && !heard.limited, heard.limited),
         Kind::Run => (heard.ok, heard.failed && heard.status.is_some()),
     };
     match (ends, same) {
-        (_, true) => Step::Twice,
-        (true, false) => Step::End,
-        (false, false) => Step::Again,
-    }
-}
-
-/// What a trial's answer leaves a closure of `kind` that stood `secs`
-/// ([`step`]): nothing, for it ends, or the length it closes again for,
-/// which [`Closure::close`] holds to the cap.
-pub(crate) fn next_secs(kind: Kind, secs: u64, heard: &Heard) -> Option<u64> {
-    match step(kind, heard) {
-        Step::End => None,
-        Step::Twice => Some(heard.first_secs().max(secs.saturating_mul(2))),
-        Step::Again => Some(secs),
+        (true, _) => None,
+        (_, true) => Some(heard.first_secs().max(secs.saturating_mul(2))),
+        _ => Some(secs),
     }
 }
 
@@ -345,33 +318,32 @@ pub(crate) enum Admit {
     Go(Ticket),
     /// Ask again after this long.
     Wait(Duration),
-    /// A closure's trial over the lane is out, and every closure over
-    /// it has otherwise ended: nothing says when the trial is answered,
-    /// so ask again when a send ends (C226, no task polls).
-    Trial,
 }
 
-/// A send's leave to start, and the closures it is the trial of. Neither
-/// `Clone` nor detachable: it is spent by [`Ladder::answer`], and one
-/// dropped unanswered that is a trial closes its closures again as long.
-#[must_use = "a ticket is answered, or its drop is an answer of nothing"]
+/// A send's leave to start, spent by [`Ladder::answer`]. A trial's is the
+/// trial of every closure marked so; dropped unanswered, it takes the marks
+/// with it, and its closures stand as [`Ladder::admit`] left them.
+#[must_use = "a ticket is answered"]
 pub(crate) struct Ticket {
     ladder: Arc<Ladder>,
-    trial_of: Vec<u64>,
-    answered: bool,
+    trial: bool,
 }
 
 impl Ticket {
     /// Whether this send is the trial of a closure.
+    #[cfg(test)]
     pub(crate) fn is_trial(&self) -> bool {
-        !self.trial_of.is_empty()
+        self.trial
     }
 }
 
 impl Drop for Ticket {
     fn drop(&mut self) {
-        if !self.answered && self.is_trial() {
-            self.ladder.unanswered(&self.trial_of);
+        if self.trial {
+            let mut s = self.ladder.state.lock().unwrap();
+            for closure in &mut s.closures {
+                closure.trial_out = false;
+            }
         }
     }
 }
@@ -385,9 +357,7 @@ struct OnFile {
 
 #[derive(Debug, Default)]
 struct State {
-    /// The closures, by an id of this lifetime's.
-    closures: BTreeMap<u64, Closure>,
-    next_id: u64,
+    closures: Vec<Closure>,
     /// C190: per lane key, the sends in a row that failed. The lifetime's.
     runs: HashMap<String, u32>,
     /// The last write failed, so the next failure is not said again.
@@ -401,7 +371,7 @@ impl State {
     fn bound(&mut self, wall: SystemTime) -> bool {
         let latest = wall_secs(wall).saturating_add(CAP.as_secs() as i64);
         let mut moved = false;
-        for closure in self.closures.values_mut() {
+        for closure in &mut self.closures {
             if closure.until > latest || closure.secs > CAP.as_secs() {
                 closure.until = closure.until.min(latest);
                 closure.secs = closure.secs.min(CAP.as_secs());
@@ -413,7 +383,7 @@ impl State {
 
     fn exists(&self, kind: Kind, lane: &Lane) -> bool {
         self.closures
-            .values()
+            .iter()
             .any(|closure| closure.kind == kind && closure.over(lane))
     }
 
@@ -440,8 +410,7 @@ impl State {
             "CLOSED at {at}: {words} (answered {})",
             heard.words()
         ));
-        self.closures.insert(self.next_id, closure);
-        self.next_id += 1;
+        self.closures.push(closure);
         words
     }
 }
@@ -465,28 +434,13 @@ impl Ladder {
         clock: Arc<dyn Clock>,
         news: Arc<News>,
     ) -> Arc<Ladder> {
-        let now = wall_secs(clock.wall());
-        let at = iso_utc(clock.wall());
         let mut state = State::default();
-        let mut stood_again = false;
         match path.as_deref().map(read) {
             None | Some(Ok(None)) => {}
-            Some(Ok(Some(file))) => {
-                for mut closure in file.closures {
-                    if closure.trial_out {
-                        closure.close(closure.secs, now);
-                        stood_again = true;
-                        news.error(&format!(
-                            "CLOSED AGAIN at {at}: {}; its trial was out when the last daemon ended",
-                            closure.words()
-                        ));
-                    }
-                    state.closures.insert(state.next_id, closure);
-                    state.next_id += 1;
-                }
-            }
+            Some(Ok(Some(file))) => state.closures = file.closures,
             Some(Err(error)) => news.error(&format!(
-                "CLOSURES NOT READ at {at}: {error}; read as holding none, and the next closure's write replaces the file"
+                "CLOSURES NOT READ at {}: {error}; read as holding none, and the next closure's write replaces the file",
+                iso_utc(clock.wall())
             )),
         }
         let ladder = Ladder {
@@ -496,11 +450,7 @@ impl Ladder {
             news,
         };
         // The first read bounds each end, and writes what it moved.
-        let (mut s, _) = ladder.state();
-        if stood_again {
-            ladder.write_logged(&mut s);
-        }
-        drop(s);
+        drop(ladder.state());
         Arc::new(ladder)
     }
 
@@ -514,8 +464,7 @@ impl Ladder {
             news: News::scratch(clock.clone()),
             clock,
             state: Mutex::new(State {
-                next_id: closures.len() as u64,
-                closures: (0..).zip(closures).collect(),
+                closures,
                 ..State::default()
             }),
         })
@@ -540,70 +489,50 @@ impl Ladder {
 
     /// Whether a send on `lane` may start now, the lane read from the
     /// limiter in the step that starts it. A closure over it still running
-    /// is a wait for the longest left; with none running, a trial out is
-    /// [`Admit::Trial`]; else the send is the trial of each, written out
-    /// before this returns, and one whose write fails asks again.
+    /// is a wait for the longest left. With none running the send is the
+    /// trial of each, closed again as long before this returns; where that
+    /// cannot be written they are left as they were, and it asks again.
     pub(crate) fn admit(self: &Arc<Self>, lane: &Lane) -> Admit {
-        let (mut guard, wall) = self.state();
-        let s = &mut *guard;
-        let mut wait = Duration::ZERO;
-        let mut trial_out = false;
-        let mut trial_of = Vec::new();
-        for (id, closure) in &mut s.closures {
-            if !closure.over(lane) {
-                continue;
-            }
-            if closure.trial_out {
-                trial_out = true;
-            } else {
-                wait = wait.max(closure.left(wall));
-            }
-            trial_of.push(*id);
-        }
-        if !wait.is_zero() {
+        let (mut s, wall) = self.state();
+        let over = || s.closures.iter().filter(|closure| closure.over(lane));
+        let wait = over().map(|closure| closure.left(wall)).max();
+        if let Some(wait) = wait.filter(|wait| !wait.is_zero()) {
             return Admit::Wait(wait);
         }
-        if trial_out {
-            return Admit::Trial;
-        }
-        if !trial_of.is_empty() {
-            for id in &trial_of {
-                if let Some(closure) = s.closures.get_mut(id) {
-                    closure.trial_out = true;
-                }
+        let trial = wait.is_some();
+        if trial {
+            let before = s.closures.clone();
+            for closure in s.closures.iter_mut().filter(|closure| closure.over(lane)) {
+                closure.close(closure.secs, wall_secs(wall));
+                closure.trial_out = true;
             }
-            if !self.write_logged(s) {
-                for id in &trial_of {
-                    if let Some(closure) = s.closures.get_mut(id) {
-                        closure.trial_out = false;
-                    }
-                }
+            if !self.write_logged(&mut s) {
+                s.closures = before;
                 return Admit::Wait(ASK_AGAIN);
             }
         }
         Admit::Go(Ticket {
             ladder: self.clone(),
-            trial_of,
-            answered: false,
+            trial,
         })
     }
 
     /// One send's answer: what it does to the closures it was the trial
-    /// of ([`step`]), to its lane's run (C190) and what it makes, as one
-    /// write, done before this returns. Returns the words of each closure
-    /// it made or closed again, for the failure of the job it answered.
+    /// of ([`next_secs`]), to its lane's run (C190) and what it makes, as
+    /// one write, done before this returns. Returns the words of each
+    /// closure it made or closed again, for the failure of the job it
+    /// answered.
     pub(crate) fn answer(&self, mut ticket: Ticket, heard: &Heard, lane: &Lane) -> Vec<String> {
-        ticket.answered = true;
+        let trial = std::mem::take(&mut ticket.trial);
         let (mut guard, wall) = self.state();
         let (now, at) = (wall_secs(wall), iso_utc(wall));
         let s = &mut *guard;
+        let before = s.closures.clone();
         let mut said = Vec::new();
-        let mut changed = false;
-        for id in &ticket.trial_of {
-            let Some(closure) = s.closures.get_mut(id) else {
-                continue;
-            };
-            changed = true;
+        s.closures.retain_mut(|closure| {
+            if !(trial && closure.trial_out) {
+                return true;
+            }
             let secs = next_secs(closure.kind, closure.secs, heard);
             let line = match secs {
                 None => format!(
@@ -625,11 +554,9 @@ impl Ladder {
                     )
                 }
             };
-            if secs.is_none() {
-                s.closures.remove(id);
-            }
             self.news.error(&line);
-        }
+            secs.is_some()
+        });
         // C190: a failed answer joins its lane's run, any other answer of
         // GGG's own ends it, and a block does neither.
         let run = if heard.failed {
@@ -650,33 +577,12 @@ impl Ladder {
         for (kind, made, routes) in makes {
             if made && !s.exists(kind, lane) {
                 said.push(s.make(kind, routes, heard, now, &at, &self.news));
-                changed = true;
             }
         }
-        if changed {
+        if s.closures != before {
             self.write_logged(s);
         }
         said
-    }
-
-    /// A trial's ticket was dropped unanswered: an answer of nothing.
-    /// Its closures stand again as long; nothing else is counted.
-    fn unanswered(&self, trial_of: &[u64]) {
-        let (mut guard, wall) = self.state();
-        let (now, at) = (wall_secs(wall), iso_utc(wall));
-        let s = &mut *guard;
-        for id in trial_of {
-            let Some(closure) = s.closures.get_mut(id) else {
-                continue;
-            };
-            closure.close(closure.secs, now);
-            let line = format!(
-                "CLOSED AGAIN at {at}: {}; its trial was not answered",
-                closure.words()
-            );
-            self.news.error(&line);
-        }
-        self.write_logged(s);
     }
 
     /// What holds a send on `lane` now, for a pacing hint and an
@@ -687,7 +593,7 @@ impl Ladder {
     /// [`Ladder::admit`] decides.
     pub(crate) fn hold(&self, lane: &Lane) -> Option<Hold> {
         let (s, wall) = self.state();
-        let over = || s.closures.values().filter(|closure| closure.over(lane));
+        let over = || s.closures.iter().filter(|closure| closure.over(lane));
         if over().any(|closure| closure.trial_out) {
             return Some(Hold::Trial);
         }
@@ -704,7 +610,7 @@ impl Ladder {
     pub(crate) fn standing(&self, lane: &Lane) -> Option<String> {
         let (s, wall) = self.state();
         s.closures
-            .values()
+            .iter()
             .filter(|closure| closure.over(lane) && !closure.left(wall).is_zero())
             .max_by_key(|closure| closure.until)
             .map(Closure::words)
@@ -717,13 +623,13 @@ impl Ladder {
     pub(crate) fn at_cap(&self, lane: &Lane) -> bool {
         let (s, _) = self.state();
         s.closures
-            .values()
+            .iter()
             .any(|closure| closure.over(lane) && closure.at_cap() && !closure.trial_out)
     }
 
     /// The closures as they stand, for the status.
     pub(crate) fn closures(&self) -> Vec<Closure> {
-        self.state().0.closures.values().cloned().collect()
+        self.state().0.closures.clone()
     }
 
     /// Where the ladder says its news: the daemon's builder holds the
@@ -739,7 +645,7 @@ impl Ladder {
             return true;
         };
         let file = OnFile {
-            closures: s.closures.values().cloned().collect(),
+            closures: s.closures.clone(),
         };
         let written = if file.closures.is_empty() {
             match std::fs::remove_file(path) {

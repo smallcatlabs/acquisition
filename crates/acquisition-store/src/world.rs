@@ -342,9 +342,8 @@ impl World {
         self.provider_dir(provider).join("rails.json")
     }
 
-    /// `<root>/<provider>/closures.json`: the closures,
-    /// each saying whether its trial is out (C217), beside the rails
-    /// state. Its format is the daemon's ladder's (`ladder.rs`), which
+    /// `<root>/<provider>/closures.json`: the closures (C217), beside the
+    /// rails state. Its format is the daemon's ladder's (`ladder.rs`), which
     /// alone reads and writes it; no verb does.
     pub fn closures_path(&self, provider: &str) -> PathBuf {
         self.provider_dir(provider).join("closures.json")
