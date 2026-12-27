@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use acquisition_plan::pricing::Expect;
-use acquisition_plan::{PolicyWrite, RefreshAction, put_sync_policy};
+use acquisition_plan::{PolicyWrite, RefreshAction, RefreshPlan, put_sync_policy};
 use acquisition_protocol::job::{Children, FailureKind, JobState, Outcome};
 use acquisition_protocol::protocol::{ListCounts, ListState};
 use acquisition_protocol::realm::Realm;
@@ -22,7 +22,7 @@ use acquisition_store::{
 use acquisition_verbs::fault::Unmade;
 use acquisition_verbs::jobs::job_info;
 use acquisition_verbs::leagues::{PolicyRead, PolicyState};
-use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, spent_phrase};
+use acquisition_verbs::refresh::{NOTHING_TO_DO, Requested, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{
     Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Kept, Offer, Opened,
@@ -143,6 +143,22 @@ fn listing(store: &mut FactsWriter, at: i64, tabs: Value) {
             at,
         )
         .unwrap();
+}
+
+/// The refresh request `request`, as a surface's JSON gives it, asked of
+/// `account` in the place named whole.
+fn requested(
+    account: &Account,
+    realm: Realm,
+    league: &str,
+    request: Value,
+    max_requests: Option<u64>,
+) -> Requested {
+    let words = serde_json::from_value(request).unwrap();
+    let budget = max_requests.and_then(std::num::NonZeroU64::new);
+    account
+        .requested(Some(realm), Some(league), words, budget)
+        .unwrap()
 }
 
 // ---- the faults ---------------------------------------------------------
@@ -530,6 +546,15 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         made.push(("a league not covered", way, "u-b"));
     }
 
+    // a refresh request's plan: its command
+    let asked = requested(&twin, Realm::Pc, "Standard", json!({ "tabs": {} }), None);
+    let plan = opened.compile_requested(&asked, now).unwrap();
+    let notes = acquisition_plan::PlanNotes::default();
+    let from = acquisition_verbs::onward::PlanFrom::Compiled;
+    for (way, _) in acquisition_verbs::onward::planned(&plan, &notes, Some(&words), from) {
+        made.push(("a request's plan", way, "u-b"));
+    }
+
     // a price written over a target the facts do not hold: its undo, a
     // replace's undo and its clear, a conflict's retry and read-back
     let mut intent = opened.intent;
@@ -682,6 +707,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             Way::Again { account, .. } => ("Again", Some(account.to_string())),
             Way::Whole { account } => ("Whole", account.as_ref().map(|a| a.to_string())),
             Way::RefreshAll { account, .. } => ("RefreshAll", Some(account.to_string())),
+            Way::Refresh { account, .. } => ("Refresh", Some(account.to_string())),
             Way::PriceList { account, .. } => ("PriceList", Some(account.to_string())),
             Way::Characters { account, .. } => ("Characters", Some(account.to_string())),
             Way::Events { account, .. } => ("Events", Some(account.to_string())),
@@ -741,6 +767,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             "PriceSet",
             "PriceShow",
             "PriceStatus",
+            "Refresh",
             "RefreshAll",
             "RefreshPlan",
             "RefusedBodies",
@@ -1676,6 +1703,8 @@ fn the_reader_knows_every_member_a_plan_document_writes() {
             snapshot_taken_at_age: said("0s before generated_at"),
             stash_listing_fetched_at_age: said("1m before generated_at"),
             character_listing_fetched_at_age: said("1m before generated_at"),
+            head_oldest_fetch_age: said("1m before generated_at"),
+            head_newest_fetch_age: said("1m before generated_at"),
             quote_observed_at_age: said("0s ago"),
             at: Some(2_000),
         },
@@ -3936,7 +3965,7 @@ impl acquisition_verbs::refusal::Surface for Plain {
     ) -> Option<(Value, Option<&'static str>)> {
         let tool = match way {
             Way::Again { .. } | Way::Whole { .. } => None,
-            Way::RefreshAll { .. } => Some("refresh_plan"),
+            Way::RefreshAll { .. } | Way::Refresh { .. } => Some("refresh_plan"),
             Way::PriceList { .. } => Some("price_list"),
             Way::Characters { .. } => Some("characters"),
             Way::Events { .. } => Some("item_events"),
@@ -6158,6 +6187,14 @@ async fn populated() -> Vec<(&'static str, Value)> {
         .unwrap(),
     ));
 
+    // a refresh request's plan, its head saying how old its selection is
+    let asked = requested(&account, Realm::Pc, "Standard", json!({ "tabs": {} }), None);
+    let planned = account.open().unwrap().plan_requested(&asked).await;
+    docs.push((
+        "plan, a request's",
+        serde_json::to_value(planned.unwrap()).unwrap(),
+    ));
+
     // a plan for the league the list lacks, as `refresh --plan` makes it
     // (no daemon runs, so it stands unquoted), its league note beside it
     let lacking = account
@@ -6642,6 +6679,32 @@ const INVENTORY: &[(&str, &str, &str)] = &[
         "character_listing_fetched_at_age",
     ),
     ("plan", "plan.quote.observed_at", "quote_observed_at_age"),
+    ("plan, a request's", "plan.generated_at", "generated_at_age"),
+    (
+        "plan, a request's",
+        "plan.basis.snapshot_taken_at",
+        "snapshot_taken_at_age",
+    ),
+    (
+        "plan, a request's",
+        "plan.basis.stash_listing.fetched_at",
+        "stash_listing_fetched_at_age",
+    ),
+    (
+        "plan, a request's",
+        "plan.basis.character_listing.fetched_at",
+        "character_listing_fetched_at_age",
+    ),
+    (
+        "plan, a request's",
+        "plan.head.oldest_fetch",
+        "head_oldest_fetch_age",
+    ),
+    (
+        "plan, a request's",
+        "plan.head.newest_fetch",
+        "head_newest_fetch_age",
+    ),
     (
         "saved searches",
         "searches[].created_at",
@@ -8287,4 +8350,320 @@ fn a_first_run_offers_the_leagues_of_the_players_characters() {
     );
     assert_eq!(theirs.leagues[0].has, "2 characters: R1, R2");
     assert_eq!(names(&theirs.more), two);
+}
+
+// ---- a refresh request (C240) -------------------------------------------
+
+/// One league and another, as a long-lived account has them: tabs in and
+/// out of a folder, a folder holding a map tab, a map tab and a unique tab
+/// with their pages, one page of the map tab empty, a page whose tab a
+/// later listing retired and one whose tab was never held; and characters
+/// of the league, of none, of no class, and one fetched and never listed.
+fn listed_world(account: &Account) {
+    let mut store = ingest(account);
+    let tab = |id: &str, name: &str, kind: &str| json!({ "id": id, "name": name, "type": kind });
+    let folder = json!({ "id": "f1", "name": "Old sales", "type": "Folder",
+        "children": [tab("c1", "Rings", "PremiumStash"), tab("m1", "Maps", "MapStash")] });
+    let kept = vec![
+        tab("t1", "Sale", "PremiumStash"),
+        tab("t2", "Dump", "QuadStash"),
+        folder,
+        tab("u1", "Uniques", "UniqueStash"),
+    ];
+    let mut first = kept.clone();
+    first.push(tab("r1", "Retired maps", "MapStash"));
+    listing(&mut store, 100, json!(first));
+    let page = |id: &str, name: &str, kind: &str, items: i64| json!({ "id": id, "name": name, "type": kind, "metadata": { "items": items } });
+    let fetches = [
+        ("t1", None, "PremiumStash", vec![]),
+        (
+            "m1",
+            None,
+            "MapStash",
+            vec![
+                page("p1", "Sale of maps", "MapStash", 2),
+                page("p2", "Tier 2", "MapStash", 5),
+                page("p3", "Tier 3", "MapStash", 0),
+            ],
+        ),
+        ("m1", Some("p1"), "MapStash", vec![]),
+        (
+            "u1",
+            None,
+            "UniqueStash",
+            vec![page("q1", "Rings", "UniqueStash", 1)],
+        ),
+        (
+            "r1",
+            None,
+            "MapStash",
+            vec![page("o1", "Tier 1", "MapStash", 4)],
+        ),
+        ("nowhere", Some("o2"), "MapStash", vec![]),
+    ];
+    for (at, (id, sub, kind, children)) in (110..).step_by(10).zip(fetches) {
+        let endpoint = Endpoint::Stash {
+            realm: "pc".into(),
+            league: "Standard".into(),
+            id: id.into(),
+            sub: sub.map(str::to_string),
+        };
+        let mut stash = tab(sub.unwrap_or(id), id, kind);
+        stash["items"] = json!([]);
+        stash["children"] = json!(children);
+        let body = json!({ "stash": stash });
+        let league = json!({ "league": "Standard" });
+        store.record(&endpoint, &league, 200, &body, at).unwrap();
+    }
+    listing(&mut store, 200, json!(kept));
+
+    let character = |id: &str, class: Option<&str>, league: Option<&str>| {
+        let mut character = json!({ "id": id, "name": format!("Exile{id}"), "level": 1 });
+        for (key, value) in [("class", class), ("league", league)] {
+            if let Some(value) = value {
+                character[key] = json!(value);
+            }
+        }
+        character
+    };
+    let (league, witch) = (Some("Standard"), Some("Witch"));
+    let characters = Endpoint::Characters { realm: "pc".into() };
+    let listed = json!({ "characters": [
+        character("w1", witch, league),
+        character("w2", witch, league),
+        character("a1", Some("Ranger"), league),
+        character("n1", None, league),
+        character("x1", witch, None),
+        character("l1", witch, Some("Later")),
+    ] });
+    store
+        .record(&characters, &json!({}), 200, &listed, 200)
+        .unwrap();
+    for (id, class) in [("w1", "Witch"), ("s1", "Witch")] {
+        let mut fetched = character(id, Some(class), league);
+        fetched["equipment"] = json!([]);
+        fetched["inventory"] = json!([]);
+        let name = format!("Exile{id}");
+        let endpoint = Endpoint::Character {
+            realm: "pc".into(),
+            name: name.clone(),
+        };
+        let body = json!({ "character": fetched });
+        store
+            .record(&endpoint, &json!({ "name": name }), 200, &body, 210)
+            .unwrap();
+    }
+    holding(account, "pc", "Later");
+}
+
+/// C240: a request that names no place is answered in the only one the
+/// store holds, whatever a stored policy names, and compiles there; a
+/// policy row that reads and does not compile, and one that does not read,
+/// change neither. A request that is none is refused with no file read.
+#[test]
+fn c240_a_request_takes_the_stores_place_and_reads_no_policy() {
+    let s = scratch();
+    let account = profiled(&s.mock);
+    let words = |request: Value| serde_json::from_value(request).unwrap();
+    let refused = account
+        .requested(
+            None,
+            None,
+            words(json!({ "tabs": {}, "older_than": 60, "never_fetched": true })),
+            None,
+        )
+        .unwrap_err();
+    assert!(refused.to_string().contains("`older_than`"), "{refused}");
+    // none held: the refusal speaks of the store alone
+    let refused = account
+        .requested(None, None, words(json!({ "tabs": {} })), None)
+        .unwrap_err();
+    let doc = acquisition_verbs::refusal::document(&refused, &Plain).to_string();
+    assert!(!doc.contains("policy"), "{doc}");
+
+    holding(&account, "pc", "Settlers");
+    account
+        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
+        .unwrap();
+    let row = |value: &str| {
+        rusqlite::Connection::open(annotations_path(&s.mock, UUID))
+            .unwrap()
+            .execute(
+                "UPDATE annotations SET value = ?1 WHERE kind = ?2",
+                [value, SYNC_POLICY_KIND],
+            )
+            .unwrap()
+    };
+    for stored in [None, Some("{\"version\": 99}"), Some("{nope")] {
+        if let Some(value) = stored {
+            assert_eq!(row(value), 1);
+        }
+        let asked = account
+            .requested(None, None, words(json!({ "tabs": {} })), None)
+            .unwrap();
+        assert_eq!(
+            (asked.realm, asked.league.as_str()),
+            (Realm::Pc, "Settlers"),
+            "{stored:?}"
+        );
+        let opened = account.open().unwrap();
+        let plan = opened.compile_requested(&asked, 20).unwrap();
+        assert_eq!(plan.league, "Settlers", "{stored:?}");
+        assert_eq!(
+            plan.head.as_ref().map(|h| h.selected),
+            Some(2),
+            "{stored:?}"
+        );
+        assert_eq!(plan.basis.policy_revision, None, "{stored:?}");
+    }
+}
+
+/// C240 and C238 (a next step has one home): what a request's answers
+/// offer is the same command, its account, its place and its own budget
+/// named: a plan compiled for review, to apply it; an apply or a command
+/// that its budget cut, to go on; one that left nothing, no command. A
+/// plan file read is applied as that file, and an envelope this build does
+/// not read is the request's plan again, never the policy's.
+#[test]
+fn c240_a_requests_answers_offer_its_own_command() {
+    use acquisition_verbs::onward::{self, PlanFrom};
+    use acquisition_verbs::refresh::read_plan;
+    let s = scratch();
+    let account = profiled(&s.mock);
+    listed_world(&account);
+    let opened = account.open().unwrap();
+    let selector = Selector::typed(USER);
+    let request = json!({ "tabs": { "not_type": ["MapStash", "UniqueStash"] } });
+    let asked = requested(&account, Realm::Pc, "Standard", request.clone(), Some(2));
+    let whole = requested(&account, Realm::Pc, "Standard", request, None);
+    let cut = opened.compile_requested(&asked, 1_000).unwrap();
+    let uncut = opened.compile_requested(&whole, 1_000).unwrap();
+    assert_eq!(cut.budget.map(|b| b.left_out), Some(2), "{cut:?}");
+    let refresh = |asked: &Requested, plan: bool| Way::Refresh {
+        account: selector.clone(),
+        asked: Box::new(asked.clone()),
+        plan,
+    };
+    let ways = |said: Vec<onward::Said>| said.into_iter().map(|(way, _)| way).collect::<Vec<_>>();
+    let notes = acquisition_plan::PlanNotes::default();
+    let planned =
+        |plan: &RefreshPlan, from| ways(onward::planned(plan, &notes, Some(&selector), from));
+    assert_eq!(planned(&cut, PlanFrom::Compiled), [refresh(&asked, false)]);
+    assert_eq!(
+        planned(&uncut, PlanFrom::Compiled),
+        [refresh(&whole, false)]
+    );
+    assert!(matches!(
+        &planned(&cut, PlanFrom::File("p.json"))[..],
+        [Way::RefreshApply { plan: Some(path), .. }] if path == "p.json"
+    ));
+    assert_eq!(
+        ways(onward::applied(&cut, &[], None, &selector)),
+        [refresh(&asked, false)]
+    );
+    assert_eq!(ways(onward::applied(&uncut, &[], None, &selector)), []);
+    assert_eq!(
+        ways(onward::requested(&asked, 4, &[], &selector)),
+        [refresh(&asked, false)]
+    );
+    assert_eq!(ways(onward::requested(&asked, 0, &[], &selector)), []);
+
+    // submitted and not waited on: its job first, then the command, once
+    let submitted = |plan: &RefreshPlan| {
+        let answer = Apply::Submitted(acquisition_verbs::Submitted {
+            job_id: 7,
+            account: UUID.into(),
+            requests: plan.actions.len(),
+            spent: Vec::new(),
+            skipped: acquisition_verbs::Skipped::of(plan),
+            left_out: plan.budget.map(|b| b.left_out),
+            since: opened.facts.mark().unwrap(),
+        });
+        ways(onward::apply_answered(plan, &answer, &selector))
+    };
+    let job = [Way::Job { id: 7 }, Way::Result { id: 7, wait: true }];
+    assert_eq!(submitted(&uncut), job);
+    assert_eq!(submitted(&cut)[..2], job);
+    assert_eq!(submitted(&cut)[2..], [refresh(&asked, false)]);
+
+    let mut envelope = serde_json::to_value(&cut).unwrap();
+    envelope["logical_requests"] = json!(0);
+    let unread = |envelope: &Value| {
+        let fault = read_plan(envelope).unwrap_err();
+        ways(acquisition_verbs::refusal::fault_ways(&fault, false))
+    };
+    assert_eq!(unread(&envelope), [refresh(&asked, true)]);
+    envelope["basis"]["request"]["tabs"]["ids"] = json!([]);
+    assert_eq!(unread(&envelope), [], "no request to compile again");
+}
+
+/// C240 in words, each sentence the verbs make of a request's plan, over
+/// [`listed_world`]: the request, its facts, its selection's head, the
+/// pages left out a tab, the skips, why a plan holds nothing, and what a
+/// spent budget leaves. None speaks of a policy or of what one covers.
+/// The golden is `tests/fixtures/request_words.txt`; regenerate it with
+/// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs c240`.
+#[test]
+fn c240_a_requests_plan_is_said_in_its_own_words() {
+    use acquisition_verbs::words;
+    let s = scratch();
+    let account = profiled(&s.mock);
+    listed_world(&account);
+    let opened = account.open().unwrap();
+    let now = 7_400;
+    let mut told = String::new();
+    for request in [
+        json!({ "tabs": {} }),
+        json!({ "tabs": { "type": "MapStash" }, "pages": true, "older_than": 3_600 }),
+        json!({ "tabs": { "not_type": ["MapStash", "UniqueStash"], "name": "a" } }),
+        json!({ "tabs": { "ids": ["t1", "nope"] }, "never_fetched": true }),
+        json!({ "tabs": { "type": "MapStash" }, "never_fetched": true }),
+        json!({ "tabs": { "name": "sale" }, "older_than": 86_400 }),
+        json!({ "tabs": { "folder": "nothing so named" }, "never_fetched": true }),
+        json!({ "characters": { "class": "Witch" }, "older_than": 5_400 }),
+        json!({ "tabs": {}, "characters": { "ids": ["w1"] }, "never_fetched": true }),
+    ] {
+        let said = request.to_string();
+        let asked = requested(&account, Realm::Pc, "Standard", request, None);
+        let plan = opened.compile_requested(&asked, now).unwrap();
+        told += &format!("== {said}\n{}\n", words::request_said(&asked.request));
+        told += &words::facts_line(&plan, now);
+        told += &format!("{}\n", words::head_said(&plan).unwrap());
+        told += &words::pages_left_out_said(&plan, false, Some("--pages"));
+        told += &words::render_skips(&plan, false, None);
+        told += &words::render_skips(&plan, true, Some("the plan"));
+        if plan.actions.is_empty() {
+            told += &format!(
+                "-- applied\n{}",
+                words::render_nothing_to_do(&plan, now, true)
+            );
+            told += &format!(
+                "-- applied an hour on\n{}",
+                words::render_nothing_to_do(&plan, now + 3_600, false)
+            );
+        }
+        told += "\n";
+    }
+    let three = std::num::NonZeroU64::new(3).unwrap();
+    told += "== a budget spent\n";
+    for (left, command) in [(4, Some("the command")), (1, None)] {
+        told += &format!(
+            "{}\n",
+            words::budget_spent_said(left, three, command).unwrap()
+        );
+    }
+    assert_eq!(words::budget_spent_said(0, three, None), None);
+
+    assert!(
+        !told.contains("policy") && !told.contains("covered"),
+        "{told}"
+    );
+    for fact in ["7 items by GGG's count", "never fetched", "1h", "nope"] {
+        assert!(told.contains(fact), "{fact}: {told}");
+    }
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/request_words.txt");
+    if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &told).unwrap();
+    }
+    assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
 }

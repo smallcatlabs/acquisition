@@ -15,13 +15,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use acquisition_plan::place::Place;
 use acquisition_plan::{
-    CharacterSkipReason, RefreshAction, RefreshPlan, Selection, SkipReason, SyncPolicy,
+    CharacterSkipReason, Chosen, PagesLeftOut, RefreshAction, RefreshPlan, RefreshRequest,
+    Selection, SkipReason, SyncPolicy,
 };
 use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTimes, Outcome};
 use acquisition_protocol::realm::Realm;
 use acquisition_protocol::status::{Closure, ClosureKind};
 use acquisition_search::words::plural;
-use acquisition_store::age::window;
+use acquisition_store::age::{Age, window};
 use acquisition_store::bound::bounded;
 use acquisition_store::{Store, TabRow};
 
@@ -195,21 +196,28 @@ fn name_or_id(name: String, id: String) -> String {
 /// planned, and the plan's own age at `now`, the answer's time (C53, one
 /// clock per age, named where it is not the answer's).
 pub fn facts_line(plan: &RefreshPlan, now: i64) -> String {
-    let has_tabs = plan.actions.iter().any(|a| {
-        matches!(
-            a,
-            RefreshAction::ListStashes { .. }
-                | RefreshAction::FetchTab { .. }
-                | RefreshAction::FetchSubstash { .. }
-        )
-    }) || !plan.skipped_tabs.is_empty()
+    // what a request asks for is what its facts are of, however little of
+    // it the store holds
+    let request = plan.basis.request.as_ref();
+    let has_tabs = request.is_some_and(|r| r.tabs().is_some())
+        || plan.actions.iter().any(|a| {
+            matches!(
+                a,
+                RefreshAction::ListStashes { .. }
+                    | RefreshAction::FetchTab { .. }
+                    | RefreshAction::FetchSubstash { .. }
+            )
+        })
+        || !plan.skipped_tabs.is_empty()
         || !plan.unknown_tabs.is_empty();
-    let has_characters = plan.actions.iter().any(|a| {
-        matches!(
-            a,
-            RefreshAction::ListCharacters { .. } | RefreshAction::FetchCharacter { .. }
-        )
-    }) || !plan.skipped_characters.is_empty()
+    let has_characters = request.is_some_and(|r| r.characters().is_some())
+        || plan.actions.iter().any(|a| {
+            matches!(
+                a,
+                RefreshAction::ListCharacters { .. } | RefreshAction::FetchCharacter { .. }
+            )
+        })
+        || !plan.skipped_characters.is_empty()
         || !plan.unknown_characters.is_empty();
     let spans = PlanSpans::of(plan, now);
     let parts: Vec<String> = [
@@ -242,7 +250,12 @@ fn basis_age(age: Option<i64>) -> String {
 /// caller's way to the envelope's per-entity reasons, which the audit
 /// view's lines name.
 pub fn render_skips(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> String {
+    let named_by = match plan.basis.request {
+        Some(_) => ("selected", "the request"),
+        None => ("covered", "policy"),
+    };
     let tabs = skip_lines(
+        named_by,
         "tab",
         plan.skipped_tabs.len(),
         &tab_reasons(plan),
@@ -251,6 +264,7 @@ pub fn render_skips(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> S
         reasons,
     );
     let characters = skip_lines(
+        named_by,
         "character",
         plan.skipped_characters.len(),
         &character_reasons(plan),
@@ -263,8 +277,10 @@ pub fn render_skips(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> S
 
 /// One facet's lines: what it skipped, one line of counts by reason (a
 /// real account skips hundreds of fresh entries), and the ids the facts
-/// lack.
+/// lack; `chosen` what its things are to the plan, and `by` what named
+/// them.
 fn skip_lines(
+    (chosen, by): (&str, &str),
     noun: &str,
     skipped: usize,
     counted: &str,
@@ -275,7 +291,7 @@ fn skip_lines(
     let mut out = String::new();
     if skipped > 0 {
         let what = match audit {
-            true => format!("{skipped} covered {noun}(s)"),
+            true => format!("{skipped} {chosen} {noun}(s)"),
             false => plural(skipped, noun, &format!("{noun}s")),
         };
         let detail = match reasons.filter(|_| audit) {
@@ -287,7 +303,7 @@ fn skip_lines(
     if !unknown.is_empty() {
         let what = match audit {
             true => format!(
-                "policy names {} {noun} id(s) the facts lack (reported, never fetched)",
+                "{by} names {} {noun} id(s) the facts lack (reported, never fetched)",
                 unknown.len()
             ),
             false => format!("unknown {noun}s (not fetched)"),
@@ -316,7 +332,7 @@ fn tab_reasons(plan: &RefreshPlan) -> String {
     };
     nonzero([
         (fresh, format!("{fresh} fresh")),
-        (fetched, format!("{fetched} fetched before")),
+        (fetched, format!("{fetched} already fetched")),
         (folders, containers),
         (awaiting, format!("{awaiting} awaiting the listing")),
         (orphaned, format!("{orphaned} with an off-record parent")),
@@ -342,7 +358,7 @@ fn character_reasons(plan: &RefreshPlan) -> String {
     }
     nonzero([
         (fresh, format!("{fresh} fresh")),
-        (fetched, format!("{fetched} fetched before")),
+        (fetched, format!("{fetched} already fetched")),
         (awaiting, format!("{awaiting} awaiting the listing")),
         (
             no_league,
@@ -357,6 +373,140 @@ fn character_reasons(plan: &RefreshPlan) -> String {
             format!("{expired} listed as expired — never fetched"),
         ),
     ])
+}
+
+/// A refresh request in words (C240): what it selects of each facet, the
+/// pages it asks for, and its age. `never-fetched tabs, not MapStash or
+/// UniqueStash`, `2 tabs named by id, with their pages`.
+pub fn request_said(request: &RefreshRequest) -> String {
+    use acquisition_search::chosen::{characters_said, tabs_said};
+    let age = request.age();
+    // ids are named whatever their age, so the age stands beside them
+    let named = |ids: &[String], one: &str, many: &str| {
+        let count = plural(ids.len(), one, many);
+        match age {
+            None => format!("{count} named by id"),
+            Some(Age::OlderThan(seconds)) => format!(
+                "{count} named by id, where fetched longer ago than {}, or never",
+                window(seconds)
+            ),
+            Some(Age::NeverFetched) => format!("{count} named by id, where never fetched"),
+        }
+    };
+    let every = |said: String, noun: &str| match said == noun {
+        true => format!("every {}", noun.trim_end_matches('s')),
+        false => said,
+    };
+    let tabs = request.tabs().map(|chosen| {
+        let said = match chosen {
+            Chosen::Ids(ids) => named(ids, "tab", "tabs"),
+            Chosen::Filter(filter) => every(tabs_said(filter, age), "tabs"),
+        };
+        match request.pages() {
+            true => format!("{said}, with their pages"),
+            false => said,
+        }
+    });
+    let characters = request.characters().map(|chosen| match chosen {
+        Chosen::Ids(ids) => named(ids, "character", "characters"),
+        Chosen::Filter(filter) => every(characters_said(filter, age), "characters"),
+    });
+    let facets: Vec<String> = tabs.into_iter().chain(characters).collect();
+    facets.join("; ")
+}
+
+/// What a request's plan says of its whole selection, whatever its age
+/// then fetches of it: how many it selects, how many were never fetched,
+/// and how long before the plan the oldest and the newest of the rest were
+/// (C53, the plan's one clock for its facts; the epochs and these ages
+/// stand in its document). None for a plan of a policy or a selection.
+pub fn head_said(plan: &RefreshPlan) -> Option<String> {
+    let head = plan.head.as_ref()?;
+    let spans = PlanSpans::of(plan, plan.generated_at);
+    let never = match head.never_fetched {
+        0 => String::new(),
+        n => format!(", {n} never fetched"),
+    };
+    let fetched = match (spans.oldest_fetch, spans.newest_fetch) {
+        (Some(oldest), Some(newest)) if oldest == newest => {
+            format!(", fetched {} before the plan", dur(oldest))
+        }
+        (Some(oldest), Some(newest)) => format!(
+            ", the oldest fetch {} before the plan and the newest {}",
+            dur(oldest),
+            dur(newest)
+        ),
+        _ => String::new(),
+    };
+    Some(format!("selected: {}{never}{fetched}", head.selected))
+}
+
+/// The pages of map and unique tabs a request's plan leaves out, since it
+/// asked for none: a line for them all with the items GGG counts in them,
+/// then one a tab, the most items first, ten and the rest counted, every
+/// one under `expand` (C53). `pages`, where given, is the surface's own
+/// word that fetches them (C143). Empty where none is left out.
+pub fn pages_left_out_said(plan: &RefreshPlan, expand: bool, pages: Option<&str>) -> String {
+    if plan.pages_left_out.is_empty() {
+        return String::new();
+    }
+    let counted = |n: u64, items: i64| {
+        let of = |n: i64, one: &str| match n {
+            1 => format!("1 {one}"),
+            n => format!("{n} {one}s"),
+        };
+        format!("{}, {}", of(n as i64, "page"), of(items, "item"))
+    };
+    let mut tabs: Vec<&PagesLeftOut> = plan.pages_left_out.iter().collect();
+    tabs.sort_by_key(|tab| std::cmp::Reverse(tab.items));
+    let all = tabs.iter().map(|tab| tab.pages).sum();
+    let items = tabs.iter().map(|tab| tab.items).sum();
+    let fetches = pages
+        .map(|word| format!("; `{word}` fetches them"))
+        .unwrap_or_default();
+    let mut out = format!(
+        "pages left out: {} by GGG's count, of {}{fetches}\n",
+        counted(all, items),
+        plural(tabs.len(), "tab", "tabs")
+    );
+    let (listed, more) = bounded(tabs, None, expand);
+    for tab in listed {
+        out.push_str(&format!(
+            "  {}: {}\n",
+            name_or_id(tab.name.clone(), tab.parent.clone()),
+            counted(tab.pages, tab.items)
+        ));
+    }
+    if more > 0 {
+        out.push_str(&format!(
+            "  and {}\n",
+            plural(more, "more tab", "more tabs")
+        ));
+    }
+    out
+}
+
+/// What a request's command says is left once it has spent its budget:
+/// `left` requests the budget `max_requests` left out, and `command`, the
+/// same command again, where the surface prints it. None where nothing is
+/// left.
+pub fn budget_spent_said(
+    left: u64,
+    max_requests: std::num::NonZeroU64,
+    command: Option<&str>,
+) -> Option<String> {
+    if left == 0 {
+        return None;
+    }
+    let budget = requests(max_requests.get());
+    let left = requests(left);
+    Some(match command {
+        Some(command) => format!(
+            "next: `{command}` — the budget of {budget} is spent and {left} left; the same \
+             command goes on to what is left"
+        ),
+        None => format!("left: {left}, the budget of {budget} spent"),
+    })
 }
 
 /// The words of each count that is not zero, in order.
@@ -409,6 +559,54 @@ pub fn render_nothing_to_do(plan: &RefreshPlan, now: i64, facts: bool) -> String
     }
 }
 
+/// What a request's plan with no actions says in place of the policy's
+/// sentence: why, in the request's terms, and the skips where a count of
+/// one reason does not say it all.
+fn nothing_requested(plan: &RefreshPlan, age: i64, request: &RefreshRequest) -> (String, bool) {
+    let selected = plan.head.as_ref().map_or(0, |head| head.selected);
+    let skipped = plan.skipped_tabs.len() + plan.skipped_characters.len();
+    let unknown = plan.unknown_tabs.len() + plan.unknown_characters.len();
+    let what = match (request.tabs(), request.characters()) {
+        (Some(_), None) => ("tab", "tabs"),
+        (None, Some(_)) => ("character", "characters"),
+        _ => ("tab or character", "tabs and characters"),
+    };
+    let taken = |tab: fn(&SkipReason) -> bool, character: fn(&CharacterSkipReason) -> bool| {
+        let tabs = plan.skipped_tabs.iter().filter(|t| tab(&t.reason));
+        let characters = plan.skipped_characters.iter();
+        tabs.count() + characters.filter(|c| character(&c.reason)).count()
+    };
+    let fresh = taken(
+        |t| matches!(t, SkipReason::Fresh { .. }),
+        |c| matches!(c, CharacterSkipReason::Fresh { .. }),
+    );
+    let fetched = taken(
+        |t| matches!(t, SkipReason::Fetched { .. }),
+        |c| matches!(c, CharacterSkipReason::Fetched { .. }),
+    );
+    let whole = |n: usize| n > 0 && n == skipped && unknown == 0;
+    let every = |n: usize| match n {
+        1 => format!("the one {} the request selects is", what.0),
+        n => format!("all {n} {} the request selects are", what.1),
+    };
+    let (said, skips) = if whole(fresh) {
+        let under = window(plan.max_age_seconds);
+        (format!("{} fresh (under {under})", every(fresh)), false)
+    } else if whole(fetched) {
+        (format!("{} fetched already", every(fetched)), false)
+    } else if selected == 0 && skipped + unknown == 0 {
+        (format!("the request selects no {}", what.0), false)
+    } else {
+        let said = "nothing the request selects needs a fetch".to_string();
+        (said, true)
+    };
+    let said = match age >= 90 {
+        true => format!("this {}-old plan found that {said}", dur(age)),
+        false => said,
+    };
+    (said, skips)
+}
+
 /// The no-op apply's text: what is fresh and for how long, then the claim.
 fn nothing_to_do(plan: &RefreshPlan, now: i64) -> String {
     // the league the claim is about, as every line about its work names it
@@ -417,6 +615,15 @@ fn nothing_to_do(plan: &RefreshPlan, now: i64) -> String {
         realm_prefix(plan.realm),
         plan.league
     );
+    if let Some(request) = &plan.basis.request {
+        let age = PlanSpans::of(plan, now).plan;
+        let (said, skips) = nothing_requested(plan, age, request);
+        let skips = match skips {
+            true => render_skips(plan, false, None),
+            false => String::new(),
+        };
+        return format!("{head}: {said}\n{skips}");
+    }
     let fresh_tabs = plan
         .skipped_tabs
         .iter()

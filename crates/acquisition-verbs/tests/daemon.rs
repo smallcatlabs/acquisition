@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use acquisition_client::client::{Client, ConnectError, Observed};
 use acquisition_client::locator::ACQD;
 use acquisition_plan::pricing::Expect;
-use acquisition_plan::{PolicyWrite, RefreshAction};
+use acquisition_plan::{After, PolicyWrite, RefreshAction, RefreshPlan};
 use acquisition_protocol::artifact::FileIdentity;
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ListState, Request, Response};
@@ -41,7 +41,9 @@ use acquisition_store::world::{World, default_root, intended_root};
 use acquisition_verbs::fault::{FactsWrite, Unmade};
 use acquisition_verbs::frontend::Account;
 use acquisition_verbs::jobs::{NO_RESULT, every, submit, wait};
-use acquisition_verbs::refresh::{quote, quote_within};
+use acquisition_verbs::onward;
+use acquisition_verbs::refresh::{Requested, Sent, quote, quote_within, read_plan};
+use acquisition_verbs::refusal::Way;
 use acquisition_verbs::ways::{fault_words, login_spelled};
 use acquisition_verbs::{
     Apply, Beside, Door, Fault, Frontend, Job, Opened, Opens, Refreshes, Round, RoundDocument,
@@ -411,6 +413,230 @@ async fn a_plan_applied_twice_is_spent_the_second_time() {
     };
     assert_eq!(spent.len(), plan.actions.len(), "{again:?}");
     assert!(remaining_requests.is_some(), "{again:?}");
+}
+
+/// The refresh request `request` of pc Standard, as a surface's JSON
+/// gives it, its place left unnamed.
+fn requested(account: &Account, request: serde_json::Value, budget: Option<u64>) -> Requested {
+    let words = serde_json::from_value(request).unwrap();
+    let budget = budget.and_then(std::num::NonZeroU64::new);
+    account.requested(None, None, words, budget).unwrap()
+}
+
+/// `asked` applied as its command applies it, round after round: the plan
+/// each round sent, and what ended it.
+async fn run(opened: &mut Opened, asked: &Requested) -> (Vec<RefreshPlan>, After) {
+    let mut slot = None;
+    let mut sent = Sent::default();
+    let mut rounds = Vec::new();
+    loop {
+        let plan = match opened.round_requested(asked, &sent).unwrap() {
+            After::Next(plan) => plan,
+            end => return (rounds, end),
+        };
+        let applied = opened.apply_next(&plan, &mut slot, &mut sent).await;
+        let Apply::Submitted(submitted) = applied.unwrap() else {
+            panic!("a round sent nothing: {plan:?}")
+        };
+        let client = slot.as_mut().expect("the submit's connection");
+        let landed = opened.landed(client, &plan, submitted, None, None);
+        let landed = landed.await.unwrap();
+        assert!(
+            matches!(landed.result.outcome, Outcome::Success { .. }),
+            "{landed:?}"
+        );
+        assert_eq!(landed.remaining_requests, None, "its rounds say it");
+        rounds.push(plan);
+    }
+}
+
+/// The map tabs of the mock's pc Standard, as they are fetched.
+const MAP_TABS: [&str; 2] = ["/stash/Standard/maps", "/stash/Standard/mape"];
+
+/// The paths GGG was asked for past the first `before` sends, in order.
+fn asked_for(s: &Session, before: usize) -> Vec<String> {
+    let sends = harness::sends(&s.base).into_iter().skip(before);
+    let gets = sends.filter(|send| send.method == "GET");
+    gets.map(|send| send.path).collect()
+}
+
+/// C240, a command's budget over its rounds: on a league never listed a
+/// budget of 3 sends the listing and two tabs, over two rounds and no
+/// request twice, and says what is left; the command its end offers is the
+/// one that was run, and run again it sends two tabs it had not.
+#[tokio::test]
+async fn c240_a_budget_bounds_a_requests_rounds_and_the_same_command_goes_on() {
+    let s = session("request-budget");
+    let (knob, journal) = harness::journal_on(&s.base);
+    let env = [(knob, journal.as_str())];
+    let _daemon = start_daemon_in_process_with(&s, &acqd_built(), &env).await;
+    let frontend = Frontend::agent("test").expect("the scratch environment");
+    let mut client = frontend.connect().await.expect("the daemon");
+    login_in_process(&mut client, Some("alice")).await;
+    drop(client);
+    let account = frontend.account(None).unwrap();
+    let mut opened = account.open().unwrap();
+    let words = serde_json::from_value(json!({ "tabs": {} })).unwrap();
+    let three = std::num::NonZeroU64::new(3);
+    let standard = Some("Standard");
+    let asked = account
+        .requested(Some(Realm::Pc), standard, words, three)
+        .unwrap();
+
+    let before = harness::sends(&s.base).len();
+    let (rounds, end) = run(&mut opened, &asked).await;
+    let sizes: Vec<usize> = rounds.iter().map(|plan| plan.actions.len()).collect();
+    assert_eq!(sizes, [1, 2], "the listing, then what it revealed");
+    let first = asked_for(&s, before);
+    assert_eq!(first.len(), 3, "{first:?}");
+    assert_eq!(first[0], "/stash/Standard");
+    assert_ne!(first[1], first[2]);
+    let After::Spent(left) = end else {
+        panic!("the budget is not spent: {end:?}")
+    };
+    assert!(left.logical_requests > 0, "{left:?}");
+
+    let selector = account.selector();
+    let ways = onward::requested(&asked, left.logical_requests, &[], selector);
+    let [
+        (
+            Way::Refresh {
+                asked: offered,
+                plan: false,
+                ..
+            },
+            _,
+        ),
+    ] = &ways[..]
+    else {
+        panic!("{ways:?}")
+    };
+    assert_eq!(**offered, asked);
+    let before = harness::sends(&s.base).len();
+    run(&mut opened, offered).await;
+    let second = asked_for(&s, before);
+    assert_eq!(second.len(), 3, "{second:?}");
+    assert_eq!(second[0], "/stash/Standard");
+    assert!(
+        second[1..].iter().all(|path| !first.contains(path)),
+        "{first:?} then {second:?}"
+    );
+}
+
+/// C240: a request's age sends nothing the second time, and its pages are
+/// sent where it asks for them, each on record, none a second time by an
+/// age; at no point of it is the stored policy read, which names another
+/// league here, then holds what does not compile, then what does not
+/// read.
+#[tokio::test]
+async fn c240_a_request_runs_by_age_and_pages_whatever_policy_is_stored() {
+    let s = session("request-age");
+    let (knob, journal) = harness::journal_on(&s.base);
+    let (_daemon, frontend, mut opened, client) = world_with(&s, &[(knob, &journal)]).await;
+    drop(client);
+    let account = frontend.account(None).unwrap();
+    let elsewhere = json!({ "version": 3, "realms": { "pc": { "leagues": { "Elsewhere":
+        { "tabs": "all", "max_age_seconds": 0 } } } } });
+    account
+        .set_policy(&elsewhere, Expect::Current, PolicyWrite::Replace)
+        .unwrap();
+    let store = |value: &str| {
+        let uuid = account.id().unwrap();
+        let path = acquisition_store::annotations_path(&s.base.join("store").join("mock"), uuid);
+        let rows = rusqlite::Connection::open(path)
+            .unwrap()
+            .execute(
+                "UPDATE annotations SET value = ?1 WHERE kind = ?2",
+                [value, acquisition_store::SYNC_POLICY_KIND],
+            )
+            .unwrap();
+        assert_eq!(rows, 1);
+    };
+
+    let hour = |tabs: serde_json::Value, pages: bool| json!({ "tabs": tabs, "pages": pages, "older_than": 3_600 });
+    let maps = json!({ "type": "MapStash" });
+    let asked = requested(&account, hour(maps.clone(), false), None);
+    assert_eq!(asked.league, "Standard", "the store's, not the policy's");
+    let before = harness::sends(&s.base).len();
+    let (rounds, end) = run(&mut opened, &asked).await;
+    assert_eq!(rounds.len(), 1);
+    assert_eq!(asked_for(&s, before), MAP_TABS);
+    let After::Done(end) = end else {
+        panic!("{end:?}")
+    };
+    let revealed: u64 = end.pages_left_out.iter().map(|tab| tab.pages).sum();
+    assert!(revealed > 0, "{end:?}");
+
+    store("{\"version\": 99}");
+    let before = harness::sends(&s.base).len();
+    let (rounds, _) = run(&mut opened, &asked).await;
+    assert!(rounds.is_empty(), "sent the second time: {rounds:?}");
+    assert_eq!(asked_for(&s, before), [""; 0]);
+
+    store("{nope");
+    let pages = requested(&account, hour(maps, true), None);
+    let (rounds, end) = run(&mut opened, &pages).await;
+    let sent = asked_for(&s, before);
+    assert_eq!(sent.len() as u64, revealed, "{sent:?}");
+    let a_page = |path: &String| {
+        MAP_TABS
+            .iter()
+            .any(|tab| path.starts_with(&format!("{tab}/")))
+    };
+    assert!(sent.iter().all(a_page), "alone, its tab fresh: {sent:?}");
+    assert_eq!(rounds.len(), 1);
+    assert!(matches!(end, After::Done(_)), "{end:?}");
+}
+
+/// C240 and C38: a request's plan compiled for review sends nothing and
+/// submits no job; its document applied as a file is one round, exactly as
+/// it was reviewed; applied again it is spent, sends nothing and is not
+/// compiled again.
+#[tokio::test]
+async fn c240_a_reviewed_request_is_applied_as_one_round_and_once() {
+    let s = session("request-file");
+    let (knob, journal) = harness::journal_on(&s.base);
+    let (_daemon, frontend, mut opened, mut client) = world_with(&s, &[(knob, &journal)]).await;
+    let account = frontend.account(None).unwrap();
+    let asked = requested(
+        &account,
+        json!({ "tabs": { "type": "MapStash" }, "pages": true }),
+        None,
+    );
+    let before = harness::sends(&s.base).len();
+    let jobs = every(&mut client, ListState::All).await.unwrap().len();
+    let planned = opened.plan_requested(&asked).await.unwrap();
+    assert!(planned.plan.quote.is_some(), "{:?}", planned.quote_note);
+    assert_eq!(asked_for(&s, before), [""; 0]);
+    assert_eq!(
+        every(&mut client, ListState::All).await.unwrap().len(),
+        jobs
+    );
+
+    let document = serde_json::to_value(&planned).unwrap();
+    let plan = read_plan(&document).unwrap().plan;
+    let mut slot = None;
+    let Apply::Submitted(submitted) = opened.apply(&plan, &mut slot).await.unwrap() else {
+        panic!("the file sent nothing")
+    };
+    opened
+        .landed(&mut client, &plan, submitted, None, None)
+        .await
+        .unwrap();
+    let sent = asked_for(&s, before);
+    assert_eq!(sent, [&["/stash/Standard"], &MAP_TABS[..]].concat());
+
+    let again = opened.apply(&plan, &mut slot).await.unwrap();
+    let Apply::Spent {
+        spent,
+        remaining_requests: None,
+        ..
+    } = &again
+    else {
+        panic!("{again:?}")
+    };
+    assert_eq!(spent.len(), plan.actions.len());
+    assert_eq!(asked_for(&s, before), sent, "the pages it revealed are not");
 }
 
 /// C111: a plan whose every request a queued apply holds is spent with

@@ -1,0 +1,94 @@
+== {"tabs":{}}
+every tab
+facts: stash listed 2h before the plan; plan made 0s ago
+selected: 5, 2 never fetched, the oldest fetch 2h before the plan and the newest 2h
+pages left out: 3 pages, 8 items by GGG's count, of 2 tabs; `--pages` fetches them
+  Maps: 2 pages, 7 items
+  Uniques: 1 page, 1 item
+
+== {"tabs":{"type":"MapStash"},"pages":true,"older_than":3600}
+MapStash tabs fetched longer ago than 1h, or never, with their pages
+facts: stash listed 2h before the plan; plan made 0s ago
+selected: 4, 1 never fetched, the oldest fetch 2h before the plan and the newest 2h
+skipped 1 tab: 1 empty substash stub(s) — nothing to fetch
+skipped 1 selected tab(s): 1 empty substash stub(s) — nothing to fetch (per-tab reasons in the plan)
+
+== {"tabs":{"not_type":["MapStash","UniqueStash"],"name":"a"}}
+tabs, not MapStash or UniqueStash, name containing "a"
+facts: stash listed 2h before the plan; plan made 0s ago
+selected: 1, fetched 2h before the plan
+
+== {"tabs":{"ids":["t1","nope"]},"never_fetched":true}
+2 tabs named by id, where never fetched
+facts: stash listed 2h before the plan; plan made 0s ago
+selected: 1, fetched 2h before the plan
+skipped 1 tab: 1 already fetched
+unknown tabs (not fetched): nope
+skipped 1 selected tab(s): 1 already fetched (per-tab reasons in the plan)
+the request names 1 tab id(s) the facts lack (reported, never fetched): nope
+-- applied
+nothing to do in Standard: nothing the request selects needs a fetch
+facts: stash listed 2h before the plan; plan made 0s ago
+skipped 1 tab: 1 already fetched
+unknown tabs (not fetched): nope
+-- applied an hour on
+nothing to do in Standard: this 60m-old plan found that nothing the request selects needs a fetch
+skipped 1 tab: 1 already fetched
+unknown tabs (not fetched): nope
+
+== {"tabs":{"type":"MapStash"},"never_fetched":true}
+never-fetched MapStash tabs
+facts: stash listed 2h before the plan; plan made 0s ago
+selected: 1, fetched 2h before the plan
+pages left out: 2 pages, 7 items by GGG's count, of 1 tab; `--pages` fetches them
+  Maps: 2 pages, 7 items
+skipped 1 tab: 1 already fetched
+skipped 1 selected tab(s): 1 already fetched (per-tab reasons in the plan)
+-- applied
+nothing to do in Standard: the one tab the request selects is fetched already
+facts: stash listed 2h before the plan; plan made 0s ago
+-- applied an hour on
+nothing to do in Standard: this 60m-old plan found that the one tab the request selects is fetched already
+
+== {"tabs":{"name":"sale"},"older_than":86400}
+tabs fetched longer ago than 1d, or never, name containing "sale"
+facts: stash listed 2h before the plan; plan made 0s ago
+selected: 1, fetched 2h before the plan
+skipped 1 tab: 1 fresh
+skipped 1 selected tab(s): 1 fresh (per-tab reasons in the plan)
+-- applied
+nothing to do in Standard: the one tab the request selects is fresh (under 1d)
+facts: stash listed 2h before the plan; plan made 0s ago
+-- applied an hour on
+nothing to do in Standard: this 60m-old plan found that the one tab the request selects is fresh (under 1d)
+
+== {"tabs":{"folder":"nothing so named"},"never_fetched":true}
+never-fetched tabs, in a folder whose name contains "nothing so named"
+facts: stash listed 2h before the plan; plan made 0s ago
+selected: 0
+-- applied
+nothing to do in Standard: the request selects no tab
+facts: stash listed 2h before the plan; plan made 0s ago
+-- applied an hour on
+nothing to do in Standard: this 60m-old plan found that the request selects no tab
+
+== {"characters":{"class":"Witch"},"older_than":5400}
+Witch characters fetched longer ago than 90m, or never
+facts: characters listed 2h before the plan; plan made 0s ago
+selected: 3, 1 never fetched, fetched 1h before the plan
+
+== {"tabs":{},"characters":{"ids":["w1"]},"never_fetched":true}
+never-fetched tabs; 1 character named by id, where never fetched
+facts: stash listed 2h before the plan; characters listed 2h before the plan; plan made 0s ago
+selected: 6, 2 never fetched, the oldest fetch 2h before the plan and the newest 1h
+pages left out: 3 pages, 8 items by GGG's count, of 2 tabs; `--pages` fetches them
+  Maps: 2 pages, 7 items
+  Uniques: 1 page, 1 item
+skipped 3 tabs: 3 already fetched
+skipped 1 character: 1 already fetched
+skipped 3 selected tab(s): 3 already fetched (per-tab reasons in the plan)
+skipped 1 selected character(s): 1 already fetched (per-character reasons in the plan)
+
+== a budget spent
+next: `the command` — the budget of 3 requests is spent and 4 requests left; the same command goes on to what is left
+left: 1 request, the budget of 3 requests spent

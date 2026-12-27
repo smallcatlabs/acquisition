@@ -270,6 +270,19 @@ impl refusal::Surface for Spoken {
                     "selection": { "tabs": "all" },
                 }),
             ),
+            // a request's plan is what `refresh_plan` answers, whether it
+            // is then reviewed or applied, so its own answer, which
+            // `apply_plan` takes, is offered no second one
+            Way::Refresh { plan: false, .. } if tool.as_deref() == Some("refresh_plan") => {
+                return None;
+            }
+            Way::Refresh { account, asked, .. } => (
+                "refresh_plan",
+                json!({
+                    "account": account, "realm": asked.realm, "league": asked.league,
+                    "request": asked.request, "max_requests": asked.max_requests,
+                }),
+            ),
             Way::PriceShow {
                 target,
                 account,

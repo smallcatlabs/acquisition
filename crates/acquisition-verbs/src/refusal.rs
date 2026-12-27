@@ -45,6 +45,7 @@ use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
 use crate::frontend::AccountRow;
+use crate::refresh::Requested;
 
 /// A way on from a refusal, in the shared words: what the request is,
 /// before a surface spells it. Matched exhaustively by each surface, so
@@ -89,6 +90,15 @@ pub enum Way {
         account: Selector,
         realm: Realm,
         league: String,
+    },
+    /// A refresh request (C240), its place, its account and its whole
+    /// budget named: applied to its end, or with `plan` its one plan,
+    /// which sends nothing. A surface whose request holds no spelling of
+    /// it sends none ([`Surface::request`]).
+    Refresh {
+        account: Selector,
+        asked: Box<Requested>,
+        plan: bool,
     },
     /// The refresh of one league applied: its stored policy compiled now,
     /// cut to `max_requests` where it carries one, or with `plan` the
@@ -323,6 +333,23 @@ pub fn again(envelope: &Value, account: &str) -> Option<(Value, bool)> {
         restarted |= rows.shift_remove("after").is_some();
     }
     Some((envelope, restarted))
+}
+
+/// A plan compiled again, and from what: `way` is [`Way::RefreshPlan`] or
+/// [`Way::Refresh`].
+fn replan(way: Way) -> (Way, String) {
+    let from = |realm: Realm, league: &str, what: &str| {
+        let realm = realm.as_str();
+        format!("the plan of {realm} {league} compiled again, from {what}")
+    };
+    let says = match &way {
+        Way::Refresh { asked, .. } => {
+            from(asked.realm, &asked.league, "the request it was made from")
+        }
+        Way::RefreshPlan { realm, league, .. } => from(*realm, league, "the policy as it stands"),
+        _ => "the plan compiled again".to_string(),
+    };
+    (way, says)
 }
 
 /// The refusal `e` as `surface` prints it: the one shape.
@@ -593,25 +620,13 @@ fn ways_over(
             league,
             max_requests,
             ..
-        }
-        | Fault::UnreadPlan {
-            selector,
-            realm,
-            league,
-            max_requests,
-            ..
-        } => vec![(
-            Way::RefreshPlan {
-                account: selector.clone(),
-                realm: *realm,
-                league: league.clone(),
-                max_requests: *max_requests,
-            },
-            format!(
-                "the plan of {} {league} compiled again, from the policy as it stands",
-                realm.as_str()
-            ),
-        )],
+        } => vec![replan(Way::RefreshPlan {
+            account: selector.clone(),
+            realm: *realm,
+            league: league.clone(),
+            max_requests: *max_requests,
+        })],
+        Fault::UnreadPlan { again, .. } => vec![replan(again.as_ref().clone())],
         // a value this build cannot read: the policy shown, as the account
         // it was refused for
         Fault::UnreadablePolicy {

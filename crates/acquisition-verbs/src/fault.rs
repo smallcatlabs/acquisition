@@ -25,6 +25,7 @@ use acquisition_store::Selector;
 use serde_json::{Map, Value, json};
 
 use crate::frontend::AccountRow;
+use crate::refusal::Way;
 
 /// Why a verb did not answer. One variant per cause the layer knows;
 /// `Other` is the escape hatch for what it does not name yet.
@@ -102,14 +103,10 @@ pub enum Fault {
     /// A plan handed over that is no envelope this build reads (its
     /// words), whose account and scope are readable all the same: the
     /// remedy is the plan compiled again there, under the budget it
-    /// names, if any (C42). Kind `refused`.
-    UnreadPlan {
-        error: PlanError,
-        selector: Selector,
-        realm: acquisition_protocol::realm::Realm,
-        league: String,
-        max_requests: Option<std::num::NonZeroU64>,
-    },
+    /// names, if any (C42), `again`: the stored policy's
+    /// ([`Way::RefreshPlan`]), or the refresh request's it was made from
+    /// ([`Way::Refresh`]). Kind `refused`.
+    UnreadPlan { error: PlanError, again: Box<Way> },
     /// The policy covers no such league on the realm a plan was asked
     /// for ([`PlanError::LeagueNotCovered`], its words), as the account
     /// it was asked for: the refusal offers the plan of each league the

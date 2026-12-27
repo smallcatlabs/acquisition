@@ -448,6 +448,59 @@ impl Line {
     }
 }
 
+/// A refresh request as the command that asks it, `acq refresh tabs` or
+/// `acq refresh characters`, its place named; under `plan`, the form that
+/// sends nothing. None for a request no one command asks: of both tabs
+/// and characters, or by an age that is no whole minute.
+fn refresh_line(
+    account: &str,
+    asked: &acquisition_verbs::refresh::Requested,
+    plan: bool,
+) -> Option<Line> {
+    let request = asked.request.words();
+    let (verb, chosen) = match (request.tabs, request.characters) {
+        (Some(tabs), None) => ("tabs", tabs),
+        (None, Some(characters)) => ("characters", characters),
+        _ => return None,
+    };
+    let older_than = match request.older_than {
+        None => None,
+        Some(0) => Some("0m".to_string()),
+        Some(seconds) if seconds.is_multiple_of(60) => {
+            Some(acquisition_store::age::window(seconds))
+        }
+        Some(_) => return None,
+    };
+    let filter = [
+        ("--type", &chosen.kind),
+        ("--class", &chosen.class),
+        ("--name", &chosen.name),
+        ("--folder", &chosen.folder),
+        ("--not-type", &chosen.not_type),
+        ("--not-class", &chosen.not_class),
+        ("--not-name", &chosen.not_name),
+        ("--not-folder", &chosen.not_folder),
+    ];
+    let mut line = acq(&["refresh", verb]);
+    for (flag, values) in filter {
+        for value in values.values() {
+            line = line.option(flag, value);
+        }
+    }
+    let ids = chosen.ids.unwrap_or_default();
+    let line = line
+        .flag("--pages", request.pages)
+        .given("--older-than", older_than)
+        .flag("--never-fetched", request.never_fetched)
+        .flag("--plan", plan)
+        .given("--max-requests", asked.max_requests)
+        .scope(account, asked.realm, &asked.league)
+        // so that an id opening with a hyphen is no flag
+        .flag("--", ids.iter().any(|id| id.starts_with('-')))
+        .words(&ids);
+    Some(line)
+}
+
 /// A command line as this terminal prints it: each word quoted for the
 /// declared shell (C156), the one quoting every printed command takes.
 pub(crate) fn printed_line(words: &[String]) -> String {
@@ -555,6 +608,11 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 realm,
                 league,
             } => acq(&["refresh", "--all"]).scope(account, *realm, league),
+            Way::Refresh {
+                account,
+                asked,
+                plan,
+            } => refresh_line(account, asked, *plan)?,
             // a reviewed file's scope is the plan's own, named all the
             // same: the apply refuses a flag the plan does not match
             Way::RefreshApply {
@@ -894,6 +952,87 @@ mod tests {
             &["saved", "set", "--name", "n", "--trade-file", "-"],
         ] {
             assert_eq!(repeated(read), None, "{read:?}");
+        }
+    }
+
+    /// A refresh request's way is the one command that asks it, every word
+    /// it has in the command's own spelling, an age as a person writes one;
+    /// a request no one command asks has no spelling here.
+    #[test]
+    fn a_refresh_request_is_spelled_as_its_command() {
+        use acquisition_verbs::refresh::Requested;
+        use acquisition_verbs::refusal::Way;
+        let line = |request: serde_json::Value, max_requests: Option<u64>, plan: bool| {
+            let words = way_words(&Way::Refresh {
+                account: acquisition_store::Selector::typed("alice"),
+                asked: Box::new(Requested {
+                    request: serde_json::from_value(request).unwrap(),
+                    realm: Realm::Pc,
+                    league: "Standard".into(),
+                    max_requests: max_requests.and_then(std::num::NonZeroU64::new),
+                }),
+                plan,
+            });
+            words.join(" ")
+        };
+        let place = "--account alice --realm pc --league Standard";
+        for (request, max_requests, plan, said) in [
+            (
+                json!({ "tabs": { "not_type": ["MapStash", "UniqueStash"], "name": "sale" },
+                        "older_than": 5_400 }),
+                Some(3),
+                false,
+                format!(
+                    "acq refresh tabs --name sale --not-type MapStash --not-type UniqueStash \
+                     --older-than 90m --max-requests 3 {place}"
+                ),
+            ),
+            (
+                json!({ "tabs": { "type": "a", "folder": "b", "not_name": "c", "not_folder": "d" },
+                        "pages": true, "never_fetched": true }),
+                None,
+                true,
+                format!(
+                    "acq refresh tabs --type a --folder b --not-name c --not-folder d --pages \
+                     --never-fetched --plan {place}"
+                ),
+            ),
+            (
+                json!({ "characters": { "class": "Witch", "not_class": "Ranger", "not_name": "x" },
+                        "older_than": 172_800 }),
+                None,
+                false,
+                format!(
+                    "acq refresh characters --class Witch --not-class Ranger --not-name x \
+                     --older-than 2d {place}"
+                ),
+            ),
+            (
+                json!({ "tabs": { "ids": ["a1", "b2"] }, "older_than": 0 }),
+                None,
+                false,
+                format!("acq refresh tabs --older-than 0m {place} a1 b2"),
+            ),
+            (
+                json!({ "characters": { "ids": ["-1"] } }),
+                None,
+                false,
+                format!("acq refresh characters {place} -- -1"),
+            ),
+            (
+                json!({ "tabs": {}, "characters": {} }),
+                None,
+                false,
+                String::new(),
+            ),
+            (
+                json!({ "tabs": {}, "older_than": 90 }),
+                None,
+                false,
+                String::new(),
+            ),
+        ] {
+            assert_eq!(line(request.clone(), max_requests, plan), said, "{request}");
         }
     }
 

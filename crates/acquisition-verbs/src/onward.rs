@@ -27,7 +27,7 @@ use crate::events::EventSummary;
 use crate::frontend::{Accounts, Act, PolicyShown, PolicyWritten};
 use crate::jobs::Jobs;
 use crate::leagues::{PolicyRead, PolicyState};
-use crate::refresh::{Apply, holding_jobs};
+use crate::refresh::{Apply, Requested, holding_jobs};
 use crate::refusal::{Only, Surface, Way, offer};
 use crate::saved::{SavedRow, SavedSearches, SavedWritten};
 use crate::{Characters, LeagueListShown, LeaguesHeld, RefusedBodies};
@@ -489,6 +489,11 @@ pub fn planned(
         ));
         return ways;
     };
+    if let (PlanFrom::Compiled, Some(asked)) = (from, Requested::of(plan)) {
+        let says = "the request compiled again as things then stand, and applied to its end";
+        ways.push(refresh(asked, account, says));
+        return ways;
+    }
     // the league's apply compiles again as the facts and the policy then
     // stand, so only a file's is the plan as reviewed
     let (file, max_requests, says) = match from {
@@ -514,28 +519,60 @@ pub fn planned(
     ways
 }
 
+/// A refresh request's command, applied to its end.
+fn refresh(asked: Requested, account: &Selector, says: &str) -> Said {
+    let way = Way::Refresh {
+        account: account.clone(),
+        asked: Box::new(asked),
+        plan: false,
+    };
+    (way, says.to_string())
+}
+
+/// A round of a refresh request's command that sent nothing new, or the
+/// command's end: the job that holds a request `spent` says is held,
+/// waited on, and the same command, under its whole budget, where `left`
+/// says that budget left requests out.
+pub fn requested(asked: &Requested, left: u64, spent: &[Spent], account: &Selector) -> Vec<Said> {
+    let mut ways: Vec<Said> = held(spent).into_iter().collect();
+    if left > 0 {
+        ways.push(refresh(asked.clone(), account, SAME_REQUEST));
+    }
+    ways
+}
+
+/// What the same command again fetches: each run sends its listings, then
+/// what most likely changed first (C42), so what a run before it fetched
+/// comes last.
+const SAME_REQUEST: &str =
+    "the same request under the same budget, which goes on to what was left out";
+
+/// The job that holds a request `spent` says is held, waited on.
+fn held(spent: &[Spent]) -> Option<Said> {
+    let way = Way::Result {
+        id: *holding_jobs(spent).first()?,
+        wait: true,
+    };
+    let says = "the result of the job that holds the plan's requests, once it ends";
+    Some((way, says.to_string()))
+}
+
 /// An apply that sent nothing new or has ended: the job that holds a
 /// request of the plan, waited on, and the league's plan again under the
-/// same budget where `remaining` says work is left.
+/// same budget where `remaining` says work is left; for a request's plan,
+/// reviewed and applied alone, what [`requested`] offers for what its
+/// budget left out.
 pub fn applied(
     plan_applied: &RefreshPlan,
     spent: &[Spent],
     remaining: Option<u64>,
     account: &Selector,
 ) -> Vec<Said> {
-    let mut ways: Vec<Said> = holding_jobs(spent)
-        .first()
-        .map(|id| {
-            (
-                Way::Result {
-                    id: *id,
-                    wait: true,
-                },
-                "the result of the job that holds the plan's requests, once it ends".to_string(),
-            )
-        })
-        .into_iter()
-        .collect();
+    if let Some(asked) = Requested::of(plan_applied) {
+        let left = plan_applied.budget.map_or(0, |b| b.left_out);
+        return requested(&asked, left, spent, account);
+    }
+    let mut ways: Vec<Said> = held(spent).into_iter().collect();
     if remaining.is_some_and(|n| n > 0) {
         ways.push(plan(
             account,
@@ -548,7 +585,8 @@ pub fn applied(
 }
 
 /// An apply answered before its job ends: that job's state and result
-/// where one was submitted, then what [`applied`] offers.
+/// where one was submitted, and after it the request again where its
+/// budget left any of a request's plan out; else what [`applied`] offers.
 pub fn apply_answered(plan: &RefreshPlan, answer: &Apply, account: &Selector) -> Vec<Said> {
     match answer {
         Apply::Nothing { .. } => Vec::new(),
@@ -557,7 +595,16 @@ pub fn apply_answered(plan: &RefreshPlan, answer: &Apply, account: &Selector) ->
             remaining_requests,
             ..
         } => applied(plan, spent, *remaining_requests, account),
-        Apply::Submitted(job) => submitted(job.job_id),
+        Apply::Submitted(job) => {
+            let mut ways = submitted(job.job_id);
+            if job.left_out.is_some_and(|n| n > 0)
+                && let Some(asked) = Requested::of(plan)
+            {
+                let says = format!("once the job has ended, {SAME_REQUEST}");
+                ways.push(refresh(asked, account, &says));
+            }
+            ways
+        }
     }
 }
 

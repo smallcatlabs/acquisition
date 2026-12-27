@@ -480,10 +480,12 @@ pub fn remedy_rows() -> Vec<Fault> {
             error: PlanError::MalformedPlan {
                 detail: "unknown field".into(),
             },
-            selector: selector.clone(),
-            realm: Realm::Pc,
-            league: "Standard".into(),
-            max_requests: None,
+            again: Box::new(Way::RefreshPlan {
+                account: selector.clone(),
+                realm: Realm::Pc,
+                league: "Standard".into(),
+                max_requests: None,
+            }),
         },
         Fault::Policy(PutPolicyError::Invalid(PlanError::MalformedPolicy {
             detail: "unknown field".into(),
