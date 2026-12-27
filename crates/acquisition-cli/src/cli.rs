@@ -135,10 +135,9 @@ pub(crate) enum Cmd {
     /// league's counts. They are `acq refresh tabs`'s: under the same ones,
     /// at the same --realm and --league, this counts what that refresh
     /// selects, and an --older-than adds to the refresh what a newer
-    /// listing disputes, which no list shows. With no --realm and
-    /// --league the two can take different leagues. Several values
-    /// of one word are alternatives, different words all hold, and a --not-
-    /// word excludes last. Under any of them no folder is listed, and the
+    /// listing disputes, which no list shows. Several values of one word
+    /// are alternatives, different words all hold, and a --not- word
+    /// excludes last. Under any of them no folder is listed, and the
     /// pages of the map and unique tabs chosen are counted apart.
     /// `--json` is the same document: the counts, `by_type`, and `rows`,
     /// the tabs listed, with `left_out` counting the rest.
