@@ -19,9 +19,11 @@ agent-friendly and agent-forward.
 - #707
 - #702
 - #654
+- #686
+- #696
+- #477
 - #521
 - #519
-- #686
 - #518
 - #30
 - #324
@@ -39,7 +41,6 @@ agent-friendly and agent-forward.
 - #642
 - #680
 - #558
-- #696
 - #697
 - #699
 - #700
@@ -49,5 +50,4 @@ agent-friendly and agent-forward.
 - #455
 - #213
 - #142
-- #477
 - #538
