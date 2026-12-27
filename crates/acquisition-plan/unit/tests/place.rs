@@ -329,3 +329,121 @@ fn a_read_of_tabs_where_ggg_serves_no_stash_is_one_refusal() {
         assert_eq!(place(&store, policy, None, None, &Asks::Tabs), "xbox New");
     }
 }
+
+/// C240 (a refresh request's place is the store's holdings): a request
+/// that names no place takes the only one the store holds a live tab or a
+/// fetched character in, whatever a stored policy names, since no policy
+/// is read; the old selection over the same store still takes the
+/// policy's (C236). A character listed and never fetched holds no place,
+/// and is reached by its id or in its place named whole. The refusals
+/// speak of the store alone.
+#[test]
+fn c240_a_request_takes_the_stores_one_place_whatever_a_policy_names() {
+    use acquisition_store::{Endpoint, FactsWriter};
+
+    use crate::pricing::Refused;
+    use crate::{RefreshRequest, RequestWords};
+
+    let request = |words: Value| -> RefreshRequest {
+        RefreshRequest::read(serde_json::from_value::<RequestWords>(words).unwrap()).unwrap()
+    };
+    let (tabs, characters) = (
+        request(json!({ "tabs": {} })),
+        request(json!({ "characters": {} })),
+    );
+    let account = Selector::typed("a");
+    let mut store = FactsWriter::open_memory().unwrap();
+    let place = |store: &Store, realm: &str, league: &str, request: &RefreshRequest| {
+        let league = (!league.is_empty()).then_some(league);
+        match resolve_request(store, Realm::parse(realm), league, request, &account) {
+            Ok((realm, league)) => format!("{realm} {league}"),
+            Err(refused) => {
+                let refused = Refused::find(&refused).unwrap();
+                assert!(!refused.message.contains("policy"), "{refused:?}");
+                let RefusedKind::Place(needed) = &refused.kind else {
+                    panic!("{refused:?}");
+                };
+                format!("{}: {}", needed.kind(), refused.message)
+            }
+        }
+    };
+    // nothing held: the request says so, and what names a place
+    let none = "the store holds no tab and no fetched character in any league";
+    assert_eq!(
+        place(&store, "", "", &tabs),
+        format!("refused: {none}: `realm` and `league` name one")
+    );
+    assert_eq!(
+        place(&store, "", "New", &characters),
+        format!("refused: {none}: `realm` names one of pc, xbox, sony, poe2")
+    );
+    // named whole, it is read as named
+    assert_eq!(place(&store, "sony", "New", &tabs), "sony New");
+
+    // the policy names one league and the store holds another
+    let stashes = Endpoint::Stashes {
+        realm: "xbox".into(),
+        league: "New".into(),
+    };
+    let tab = json!({ "stashes": [{ "id": "t", "name": "T", "type": "PremiumStash" }] });
+    store.record(&stashes, &json!({}), 200, &tab, 10).unwrap();
+    let every = json!({ "tabs": "all", "characters": "all", "max_age_seconds": 60 });
+    let policy = SyncPolicy::from_value(&json!({
+        "version": 3, "realms": { "pc": { "leagues": { "Settlers": every } } } }))
+    .unwrap();
+    let selection = PlanSelection {
+        tabs: Some(Selection::All),
+        characters: Vec::new(),
+        deep: false,
+    };
+    let old = resolve(
+        &store,
+        Some(&policy),
+        None,
+        None,
+        &Asks::Selection(&selection),
+        &account,
+    );
+    assert_eq!(old.unwrap(), (Realm::Pc, "Settlers".to_string()));
+    assert_eq!(place(&store, "", "", &tabs), "xbox New");
+
+    // characters listed and never fetched hold nothing: the place stands,
+    // for a request of characters too
+    let listed = Endpoint::Characters { realm: "pc".into() };
+    let heroes = json!({ "characters": [
+        { "id": "c-std", "name": "Std", "league": "Standard" },
+        { "id": "c-hc", "name": "Hc", "league": "Hardcore" },
+        { "id": "c-none", "name": "Void" } ] });
+    store.record(&listed, &json!({}), 200, &heroes, 20).unwrap();
+    assert_eq!(place(&store, "", "", &tabs), "xbox New");
+    assert_eq!(place(&store, "", "", &characters), "xbox New");
+    // one of them is reached by its id, or by its place named whole; its
+    // realm named alone is no place the store holds
+    let by_id = request(json!({ "characters": { "ids": ["c-hc"] } }));
+    assert_eq!(place(&store, "", "", &by_id), "pc Hardcore");
+    assert_eq!(place(&store, "pc", "Hardcore", &characters), "pc Hardcore");
+    assert_eq!(
+        place(&store, "pc", "", &characters),
+        "refused: the store holds xbox New, none in pc: `league` names one"
+    );
+
+    // fetched, a character holds its league: two places, and the request
+    // is refused with both, each as the store holds it
+    let fetched = Endpoint::Character {
+        realm: "pc".into(),
+        name: "Std".into(),
+    };
+    let body = json!({ "character": { "id": "c-std", "name": "Std", "league": "Standard",
+                                      "equipment": [], "inventory": [] } });
+    store.record(&fetched, &json!({}), 200, &body, 30).unwrap();
+    let several = "several_places: the store holds pc Standard, xbox New: \
+                   `realm` and `league` name one";
+    assert_eq!(place(&store, "", "", &characters), several);
+    // a request of tabs is refused alike: a place is held by either
+    assert_eq!(place(&store, "", "", &tabs), several);
+    assert_eq!(place(&store, "xbox", "", &tabs), "xbox New");
+    assert_eq!(place(&store, "pc", "", &characters), "pc Standard");
+    // and a tab named by its id narrows them to where it is held
+    let by_id = request(json!({ "tabs": { "ids": ["t"] } }));
+    assert_eq!(place(&store, "", "", &by_id), "xbox New");
+}
