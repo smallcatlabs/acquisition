@@ -12,7 +12,7 @@ $ acq leagues --stored
 # holds "not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, "
 --- stdout
 no league list on record; `acq leagues --account ExileTester` fetches it
-not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, named, 1 character)
+not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, 1 character)
 
 $ acq leagues
 # holds "3 leagues"
@@ -30,8 +30,8 @@ $ acq leagues --stored
 # holds "Standard (pc, "
 # holds "not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, "
 --- stdout
-league list fetched <age> ago: Rehearsal (pc, started <age> ago, not named, nothing on disk), Standard (pc, started <age> ago, not named, nothing on disk), Hardcore (pc, started <age> ago, not named, nothing on disk)
-not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, named, 1 character)
+league list fetched <age> ago: Rehearsal (pc, started <age> ago, nothing on disk), Standard (pc, started <age> ago, nothing on disk), Hardcore (pc, started <age> ago, nothing on disk)
+not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, 1 character)
 
 $ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":3600}}}}}'
 # holds "revision 2"

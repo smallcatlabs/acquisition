@@ -11,7 +11,6 @@ use acquisition_search::{Holder, SearchError};
 use acquisition_store::filter::{CharacterFilter, TabFilter};
 use acquisition_store::{Provenance, SavedQuery, Selector};
 use acquisition_verbs::frontend::Act;
-use acquisition_verbs::leagues::PolicyRead;
 use acquisition_verbs::lists::{characters_asked, tabs_asked};
 use acquisition_verbs::onward::{self, Offered};
 use acquisition_verbs::receipt;
@@ -142,7 +141,7 @@ impl AcqMcp {
                 p.never_fetched.unwrap_or(false),
             )?;
             let realm = realm_param(p.realm.as_deref())?;
-            // one account for the facts and the policy: a login landing
+            // one account for the place and the facts: a login landing
             // between two resolutions could answer each from another
             let account = self.account(p.account.as_deref())?;
             let (realm, league) = account.place(realm, p.league.as_deref(), &Asks::Tabs)?;
@@ -158,8 +157,7 @@ impl AcqMcp {
                 expand,
                 acquisition_store::now(),
             )?;
-            let policy = PolicyRead::of_account(&account);
-            let held = Held::of(listed, holdings, &policy, realm, league, expand);
+            let held = Held::of(listed, holdings, realm, league, expand);
             let selector = account.selector();
             let ways = onward::tabs(&held.answer, &held.leagues_held, selector, realm, league);
             Ok(Offered::with(held, ways, &Spoken))
@@ -225,7 +223,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 9 KB, daemon 7 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
+        description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 8 KB, daemon 7 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
     )]
     fn describe(&self, Parameters(p): Parameters<Args<DescribeParams>>) -> Told {
         answer(|| {
@@ -385,7 +383,7 @@ impl AcqMcp {
     // ---- the sync policy, and a refresh: plan → apply ----
 
     #[tool(
-        description = "The account's sync policy (declared coverage and freshness) with its revision (no daemon); no refresh reads it. `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk with `named` where the policy names them, ten a realm, `expand` all (`describe` [\"store\"]). Each age is in words beside its time (`describe` with names [\"ages\"])."
+        description = "The account's sync policy (declared coverage and freshness) with its revision (no daemon); no refresh reads it. `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk, ten a realm, `expand` all (`describe` [\"store\"]). Each age is in words beside its time (`describe` with names [\"ages\"])."
     )]
     fn sync_policy(&self, Parameters(p): Parameters<Args<PolicyShowParams>>) -> Told {
         answer(|| {
@@ -398,7 +396,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first), `named` (whether the sync policy names it) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then other realms' leagues (`poe2`), known from disk alone. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names [\"store\"] says what each count counts."
+        description = "The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then other realms' leagues (`poe2`), known from disk alone. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names [\"store\"] says what each count counts."
     )]
     fn leagues(&self, Parameters(p): Parameters<Args<LeaguesParams>>) -> Told {
         answer(|| {
@@ -520,8 +518,7 @@ impl AcqMcp {
             let (realm, league) = account.place(realm, p.league.as_deref(), &Asks::League)?;
             let r = acquisition_plan::pricing::report(store, intent, realm, &league)?
                 .status(expand, acquisition_store::now());
-            let policy = PolicyRead::read(intent)?;
-            let held = Held::with(r, store, &policy, realm, &league, expand)?;
+            let held = Held::read(r, store, realm, &league, expand)?;
             // its ways on, as this server's requests
             let ways =
                 onward::price_status(&held.answer, &held.leagues_held, account.selector(), expand);
@@ -614,12 +611,12 @@ impl AcqMcp {
             Ok(match p.page {
                 Some(n) => {
                     let page = acquisition_plan::pricing::shop_page_answer(&rendered, n)?;
-                    let held = Held::read(page, store, intent, realm, league, expand)?;
+                    let held = Held::read(page, store, realm, league, expand)?;
                     let ways = onward::shop(&rendered, &held.leagues_held, account.selector());
                     serde_json::to_value(Offered::with(held, ways, &Spoken))?
                 }
                 None => {
-                    let held = Held::read(rendered, store, intent, realm, league, expand)?;
+                    let held = Held::read(rendered, store, realm, league, expand)?;
                     let ways = onward::shop(&held.answer, &held.leagues_held, account.selector());
                     serde_json::to_value(Offered::with(held, ways, &Spoken))?
                 }

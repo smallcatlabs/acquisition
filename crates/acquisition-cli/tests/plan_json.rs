@@ -110,16 +110,14 @@ fn json_stdout_is_the_contract_surface() {
     // No policy yet: `policy show --json` answers `"policy": null`, exit
     // 0 — absent intent is data, not an error, and a success is one
     // object, never a bare null (C149), the MCP's `sync_policy` shape.
-    // `leagues_held` beside it: the seeded tab's league, which no policy
-    // names
+    // `leagues_held` beside it: the seeded tab's league
     let out = acq(&base, &["policy", "show", "--json"]);
     assert!(out.status.success(), "{out:?}");
     let no_policy = json!({
         "policy": null,
         "leagues_held": [{
-            "realm": "pc", "policy": "none", "policy_revision": null, "policy_names_realm": false,
-            "leagues_total": 1, "left_out": 0,
-            "leagues": [{ "league": "Standard", "tabs": 1, "characters": 0, "named": false }],
+            "realm": "pc", "leagues_total": 1, "left_out": 0,
+            "leagues": [{ "league": "Standard", "tabs": 1, "characters": 0 }],
         }],
     });
     assert_eq!(sole_json(&out), no_policy);

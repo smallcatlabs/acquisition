@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use acquisition_store::index::account_path;
-use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, IntentValue, Provenance};
+use acquisition_store::{Endpoint, FactsWriter, Index};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -199,7 +199,7 @@ fn another_leagues_price_row_is_never_counted_as_naming_nothing() {
             "facts: 1 location, 1 fetched (fetched ",
             "Standard / Gear); stash listing ",
             // the league the rows price is named beside the one read
-            "leagues: Standard (this); also held: Allflame (1 tab, no policy)",
+            "leagues: Standard (this); also held: Allflame (1 tab)",
             "1 name nothing in this league's facts",
             "2 for other leagues",
         ],
@@ -3021,13 +3021,13 @@ fn cli172_store_status_and_tabs_say_how_old_their_facts_are() {
         &["tabs", "--league", "Maps"],
         &["facts: 1 tab, none fetched"],
     );
-    t.run(&["tabs", "--league", "Standard"], &["Maps (1 tab, "]);
+    t.run(&["tabs", "--league", "Standard"], &["Maps (1 tab)"]);
     let maps = sole_json(&acq(&base, &["tabs", "--league", "Maps", "--json"]));
     assert_eq!(
         (&maps["tabs"], &maps["leagues_held"]["leagues"][0]),
         (
             &json!(1),
-            &json!({ "league": "Maps", "tabs": 1, "characters": 0, "named": false })
+            &json!({ "league": "Maps", "tabs": 1, "characters": 0 })
         ),
         "{maps}"
     );
@@ -3079,20 +3079,6 @@ fn store_status_says_what_its_league_and_tab_counts_count() {
     golden(file!(), "store_status_counts", &t);
 }
 
-/// A sync policy as a newer build would write it: this build's parse
-/// refuses the stamp.
-#[derive(serde::Serialize)]
-#[serde(transparent)]
-struct NewerPolicy(Value);
-
-impl IntentValue for NewerPolicy {
-    const KIND: &'static str = acquisition_store::SYNC_POLICY_KIND;
-    const VERSION: i64 = 99;
-    fn parse(value: &Value) -> Result<Self, String> {
-        Ok(NewerPolicy(value.clone()))
-    }
-}
-
 /// [`seed_two_leagues`] and beside it, in pc, Rehearsal with tabs `r1`
 /// to `r3` and two characters, and one character with no league; in
 /// xbox, Standard with tab `x1`.
@@ -3135,15 +3121,11 @@ fn seed_held(base: &Path) {
 }
 
 /// An answer that takes one league says what else its realm holds
-/// (#19). `price
-/// status`, `shop render` and `tabs` print a `leagues:` line after their
-/// facts line or their head, the policy's word on each league (no
-/// policy, named, not named, unreadable), `none other` where the realm
-/// holds one; `policy show` says every realm the store holds, a realm the
-/// policy does not name among them; `leagues --stored` reads the stored
-/// list with no daemon; a plan counts the league's tabs outside the
-/// policy, in its document under `--json`; twelve leagues are ten and the rest
-/// counted on every surface, `--expand` listing all.
+/// (#19). `price status`, `shop render` and `tabs` print a `leagues:`
+/// line after their facts line or their head, `none other` where the realm
+/// holds one; `policy show` says every realm the store holds; `leagues
+/// --stored` reads the stored list with no daemon; twelve leagues are ten
+/// and the rest counted on every surface, `--expand` listing all.
 #[test]
 fn an_answer_about_one_league_says_what_else_the_store_holds() {
     let scratch = harness::scratch("seat-held");
@@ -3152,7 +3134,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     let mut t = Transcript::new(&base);
     t.run(
         &["price", "status", "--realm", "pc", "--league", "Standard"],
-        &["leagues: Standard (this); also held: Allflame (1 tab, no policy), Rehearsal (3 tabs, 2 characters, no policy), no league (1 character)"],
+        &["leagues: Standard (this); also held: Allflame (1 tab), Rehearsal (3 tabs, 2 characters), no league (1 character)"],
     );
     t.run(
         &["leagues", "--stored"],
@@ -3169,20 +3151,20 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     assert!(out.status.success(), "{}", text(&out));
     t.run(
         &["price", "status", "--league", "Allflame"],
-        &["leagues: Allflame (this); also held: Rehearsal (3 tabs, 2 characters, named), Standard (1 tab, named), no league (1 character)"],
+        &["leagues: Allflame (this); also held: Rehearsal (3 tabs, 2 characters), Standard (1 tab), no league (1 character)"],
     );
     t.run(
         &["shop", "render", "--realm", "pc", "--league", "Standard"],
         &[
             "nothing to paste for Standard",
-            "leagues: Standard (this); also held: Allflame (1 tab, not named)",
+            "leagues: Standard (this); also held: Allflame (1 tab)",
         ],
     );
     t.run(
         &["tabs", "--realm", "pc", "--league", "Standard"],
         &[
             "1 tabs in Standard",
-            "leagues: Standard (this); also held: Allflame (1 tab, not named)",
+            "leagues: Standard (this); also held: Allflame (1 tab)",
         ],
     );
     t.run(
@@ -3191,7 +3173,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     );
     t.run(
         &["policy", "show"],
-        &["held: pc Allflame (not named), Rehearsal (named), Standard (named), characters with no league; xbox Standard (no policy for xbox)"],
+        &["held: pc Allflame, Rehearsal, Standard, characters with no league; xbox Standard"],
     );
     for args in [
         &[
@@ -3204,8 +3186,8 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     ] {
         let held = &sole_json(&acq(&base, args))["leagues_held"];
         assert_eq!(
-            (&held["league"], &held["policy"], &held["leagues_total"]),
-            (&json!("Standard"), &json!("set"), &json!(4)),
+            (&held["league"], &held["leagues_total"]),
+            (&json!("Standard"), &json!(4)),
             "{args:?}: {held}"
         );
     }
@@ -3227,27 +3209,11 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         .unwrap();
     t.run(
         &["leagues", "--stored"],
-        &["Standard (pc, no start given, named, 1 tab on disk), Rehearsal (pc, no start given, named, 3 tabs, 2 characters), Mirage (pc, no start given, not named, nothing on disk)"],
+        &["Standard (pc, no start given, 1 tab on disk), Rehearsal (pc, no start given, 3 tabs, 2 characters), Mirage (pc, no start given, nothing on disk)"],
     );
     let listed = sole_json(&acq(&base, &["leagues", "--stored", "--json"]));
     // xbox's Standard, known from its tab alone, is the fourth
     assert_eq!(listed["leagues_total"], 4, "{listed}");
-
-    // the newer build's policy, written as that build would
-    Annotations::open_for(&mock, "u-seat")
-        .unwrap()
-        .put::<NewerPolicy>(
-            acquisition_store::SYNC_POLICY_SCOPE,
-            acquisition_store::SYNC_POLICY_KEY,
-            &json!({ "version": 99, "realms": {} }),
-            Some(1),
-            &Provenance::via("future"),
-        )
-        .unwrap();
-    t.run(
-        &["tabs", "--realm", "pc", "--league", "Standard"],
-        &["leagues: Standard (this); also held: Allflame (1 tab, policy unreadable)"],
-    );
 
     // twelve leagues on disk (the no-league characters one of them): ten
     // named, the rest counted, `--expand` all
@@ -3268,7 +3234,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     }
     t.run(
         &["tabs", "--realm", "pc", "--league", "Standard"],
-        &["Extra8 (1 tab, policy unreadable) … and 2 more: `acq --account 'Alice#1234' tabs --league=Standard --realm=pc --expand` lists them"],
+        &["Extra8 (1 tab) … and 2 more: `acq --account 'Alice#1234' tabs --league=Standard --realm=pc --expand` lists them"],
     );
     for (args, at) in [
         (

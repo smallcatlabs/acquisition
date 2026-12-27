@@ -5,7 +5,7 @@ $ acq tabs --league Standard
 --- stdout
 1 tabs in Standard: 1 fetched; 1 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)
 facts: 1 tab, 1 fetched (fetched <age> ago, pc · Standard / Gear); stash listing <age> ago
-leagues: Standard (this); also held: Allflame (1 tab, no policy)
+leagues: Standard (this); also held: Allflame (1 tab)
 name type          items  fetched      parent       id
 Gear PremiumStash      1  <age> ago                 a1
 
@@ -15,7 +15,7 @@ $ acq tabs --league Standard
 --- stdout
 41 tabs in Standard: 1 fetched, 40 never fetched; 1 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)
 facts: 41 tabs, 1 fetched (fetched <age> ago, pc · Standard / Gear); stash listing <age> ago
-leagues: Standard (this); also held: Allflame (1 tab, no policy)
+leagues: Standard (this); also held: Allflame (1 tab)
 type           tabs  fetched   items
 PremiumStash      1        1       1
 QuadStash        40        0       0
@@ -39,7 +39,7 @@ $ acq tabs --league 'Hard Mode'
 --- stdout
 41 tabs in Hard Mode: 0 fetched, 41 never fetched; 0 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league 'Hard Mode'`)
 facts: 41 tabs, none fetched; stash listing <age> ago
-leagues: Hard Mode (this); also held: Allflame (1 tab, no policy), Standard (41 tabs, no policy)
+leagues: Hard Mode (this); also held: Allflame (1 tab), Standard (41 tabs)
 type           tabs  fetched   items
 PremiumStash      1        0       0
 QuadStash        40        0       0
@@ -64,7 +64,7 @@ $ acq tabs --league Small
 --- stdout
 20 tabs in Small: 0 fetched, 20 never fetched; 0 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Small`)
 facts: 20 tabs, none fetched; stash listing <age> ago
-leagues: Small (this); also held: Allflame (1 tab, no policy), Hard Mode (41 tabs, no policy), Standard (41 tabs, no policy)
+leagues: Small (this); also held: Allflame (1 tab), Hard Mode (41 tabs), Standard (41 tabs)
 type           tabs  fetched   items
 PremiumStash      1        0       0
 QuadStash        19        0       0
@@ -87,7 +87,7 @@ $ acq tabs --league Small --limit 15
 --- stdout
 20 tabs in Small: 0 fetched, 20 never fetched; 0 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Small`)
 facts: 20 tabs, none fetched; stash listing <age> ago
-leagues: Small (this); also held: Allflame (1 tab, no policy), Hard Mode (41 tabs, no policy), Standard (41 tabs, no policy)
+leagues: Small (this); also held: Allflame (1 tab), Hard Mode (41 tabs), Standard (41 tabs)
 type           tabs  fetched   items
 PremiumStash      1        0       0
 QuadStash        19        0       0

@@ -16,7 +16,7 @@ job <j1> (00000000-0000-4000-8000-85b8bb136b8e): done; submitted <age> ago, star
 $ acq leagues --stored
 # holds ": Rehearsal (pc, started "
 --- stdout
-league list fetched <age> ago: Rehearsal (pc, started <age> ago, not named, nothing on disk), Standard (pc, started <age> ago, named, 15 tabs, 2 characters on disk), Hardcore (pc, started <age> ago, not named, nothing on disk)
+league list fetched <age> ago: Rehearsal (pc, started <age> ago, nothing on disk), Standard (pc, started <age> ago, 15 tabs, 2 characters on disk), Hardcore (pc, started <age> ago, nothing on disk)
 
 $ acq policy
 # holds "revision 1"
@@ -37,7 +37,7 @@ sync policy, revision 1, updated <age> ago:
     }
   }
 }
-held: pc Standard (named)
+held: pc Standard
 
 $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
 # holds "revision 2"
@@ -111,7 +111,7 @@ $ acq tabs --league Rehearsal
 --- stdout
 8 tabs in Rehearsal: 7 fetched, 1 folder (never fetched); 0 items in tabs (characters apart: `acq store characters --account ExileTester --realm pc --league Rehearsal`)
 facts: 7 tabs, 7 fetched (<fetches>); stash listing <age> ago
-leagues: Rehearsal (this); also held: Standard (15 tabs, 2 characters, named)
+leagues: Rehearsal (this); also held: Standard (15 tabs, 2 characters)
 name         type           items  fetched      parent       id
 Currency     CurrencyStash      0  <age> ago                 rh-cur1
 Dump         PremiumStash       0  <age> ago                 rh-dump
@@ -127,7 +127,7 @@ $ acq tabs --league Standard
 --- stdout
 15 tabs in Standard: 14 fetched, 1 folder (never fetched); 37 items in tabs (characters apart: `acq store characters --account ExileTester --realm pc --league Standard`)
 facts: 14 tabs, 14 fetched (<fetches>); stash listing <age> ago
-leagues: Standard (this); also held: Rehearsal (8 tabs, named)
+leagues: Standard (this); also held: Rehearsal (8 tabs)
 type            tabs  fetched   items
 PremiumStash       2        2      13
 MapStash           6        6      10
@@ -170,7 +170,7 @@ $ acq price status --league Rehearsal
 --- stdout
 no items on record for Rehearsal: 8 tabs and characters listed, 7 fetched, none with items
 facts: 7 locations, 7 fetched (<fetches>); stash listing <age> ago
-leagues: Rehearsal (this); also held: Standard (15 tabs, 2 characters, named)
+leagues: Rehearsal (this); also held: Standard (15 tabs, 2 characters)
 next: `acq refresh --plan --account ExileTester --realm pc --league Rehearsal` shows what a refresh would fetch
 
 $ acq store characters --league Rehearsal

@@ -86,10 +86,10 @@ const LIST_UP_TO: usize = 10;
 
 /// `acq policy show`: the policy in words under its revision, its stored
 /// value, which a person edits to write the next one, then the `held:`
-/// line, each realm's leagues on disk with the policy's word on each, ten
-/// a realm unless `--expand`; `--json` the MCP's `sync_policy`
-/// document, `{"policy": row, "said": […], "leagues_held": […]}`, row null
-/// when none is set (C149: a success is never a bare `null`).
+/// line, each realm's leagues on disk, ten a realm unless `--expand`;
+/// `--json` the MCP's `sync_policy` document, `{"policy": row, "said": […],
+/// "leagues_held": […]}`, row null when none is set (C149: a success is
+/// never a bare `null`).
 pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let account = cx.account()?;
     let shown = account.policy_shown(expand)?;

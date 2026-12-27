@@ -51,7 +51,7 @@ No arguments.
 
 ### `describe`
 
-What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 9 KB, daemon 7 KB, the rest under 4 KB. A pattern ("~resist") reads the language's names and definitions alone. An unknown name is refused with every name it knows.
+What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 8 KB, daemon 7 KB, the rest under 4 KB. A pattern ("~resist") reads the language's names and definitions alone. An unknown name is refused with every name it knows.
 
 - `names` (array | null) — Omitted: the index, an entry a line. A name answers whole: a section (fields, computed, answer, trade, pricing, daemon and store), an entry (league, ages), a category's id; all, everything. "~resist": the language's entries whose name or definition matches, whole if ten or fewer, else their lines.
 
@@ -79,7 +79,7 @@ A job's state, ETA, retries, an apply's `children` counted while the daemon list
 
 ### `leagues`
 
-The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first), `named` (whether the sync policy names it) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then other realms' leagues (`poe2`), known from disk alone. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names ["store"] says what each count counts.
+The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then other realms' leagues (`poe2`), known from disk alone. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names ["store"] says what each count counts.
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every league of the list, not ten.
@@ -266,7 +266,7 @@ Submit a job to the daemon and return its id at once; poll job_status, then job_
 
 ### `sync_policy`
 
-The account's sync policy (declared coverage and freshness) with its revision (no daemon); no refresh reads it. `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk with `named` where the policy names them, ten a realm, `expand` all (`describe` ["store"]). Each age is in words beside its time (`describe` with names ["ages"]).
+The account's sync policy (declared coverage and freshness) with its revision (no daemon); no refresh reads it. `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk, ten a realm, `expand` all (`describe` ["store"]). Each age is in words beside its time (`describe` with names ["ages"]).
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every league and name in `said` and `leagues_held`, not ten.

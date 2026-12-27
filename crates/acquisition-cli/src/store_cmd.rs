@@ -239,14 +239,7 @@ pub fn tabs(cx: &Ctx, args: TabsArgs, json: bool) -> Result<()> {
     // what the store holds beyond this league, beside it, read in the
     // document's snapshot: `tabs` lists one league, and the line names
     // the others to ask for
-    let held = acquisition_verbs::Held::of(
-        listed,
-        holdings,
-        &acquisition_verbs::leagues::PolicyRead::of_account(&account),
-        realm,
-        league,
-        args.expand,
-    );
+    let held = acquisition_verbs::Held::of(listed, holdings, realm, league, args.expand);
     let ways = onward::tabs(&held.answer, &held.leagues_held, &selector, realm, league);
     let held = Offered::with(held, ways, &Terminal::this_command());
     if json {

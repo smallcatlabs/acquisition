@@ -58,8 +58,7 @@ pub fn status(cx: &Ctx, args: PriceStatusArgs, json: bool) -> Result<()> {
     let now = acquisition_store::now();
     let r = pricing::report(&store, &annotations, realm, league)?.status(expand, now);
     // what the store holds beyond this league, beside it (#19's comment)
-    let policy = acquisition_verbs::leagues::PolicyRead::read(&annotations)?;
-    let held = Held::with(r, &store, &policy, realm, league, expand)?;
+    let held = Held::read(r, &store, realm, league, expand)?;
     // its ways on in the document, as this terminal sends them; the text
     // reads them there
     let ways = onward::price_status(&held.answer, &held.leagues_held, account, expand);

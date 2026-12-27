@@ -6,7 +6,7 @@ $ acq tabs --league Standard --limit 0
 --- stdout
 1 tabs in Standard: 1 fetched; 2 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)
 facts: 1 tab, 1 fetched (fetched <age> ago, pc · Standard / Gear); stash listing <age> ago
-leagues: Standard (this); also held: Allflame (1 tab, no policy)
+leagues: Standard (this); also held: Allflame (1 tab)
 type           tabs  fetched   items
 PremiumStash      1        1       2
 next: `acq --account 'Alice#1234' tabs --limit=0 --league=Standard --expand` lists all 1; `acq search --account 'Alice#1234' --realm pc league=Standard --count tab` counts what a query matches by tab
@@ -16,7 +16,7 @@ $ acq tabs --league Standard --type PremiumStash --limit 0
 --- stdout
 1 tabs in Standard: 1 fetched; 2 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)
 facts: 1 tab, 1 fetched (fetched <age> ago, pc · Standard / Gear); stash listing <age> ago
-leagues: Standard (this); also held: Allflame (1 tab, no policy)
+leagues: Standard (this); also held: Allflame (1 tab)
 1 PremiumStash tabs
 0 of 1 shown: `acq --account 'Alice#1234' tabs --limit=0 --type=PremiumStash --league=Standard --expand` lists all
 

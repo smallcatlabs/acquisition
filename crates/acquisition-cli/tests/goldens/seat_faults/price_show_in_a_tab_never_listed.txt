@@ -20,7 +20,7 @@ $ acq price status --league Standard
 --- stdout
 2 items in Standard: 0 the game decides, 0 decided by hand, 1 nothing applies, 1 unresolved (a statement that could decide is not known)
 facts: 2 locations, 2 fetched (fetched <age> ago, pc · Standard / ~price 4 chaos); stash listing <age> ago
-leagues: Standard (this); also held: Allflame (1 tab, no policy)
+leagues: Standard (this); also held: Allflame (1 tab)
 sides: 0 priced by hand; 0 priced in game; for 1 item whether the game states its text is not known
 1 item carries price text the trade site cannot see: a note on a character's item decides no price until the item is moved into a public stash tab, and a note or tab name in a tab that is not public decides none until the tab is made public in the game; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text residue` lists them
 next: `acq price list --account 'Alice#1234' --realm pc --league Standard --effective unresolved --expand` names each unresolved item and what is not known of it

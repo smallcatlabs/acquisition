@@ -275,8 +275,8 @@ acq result <id> [--wait]   # its payload, from disk if no daemon runs
 acq cancel <id>   # cancel a subtree
 acq set-priority <id> <n>   # change priority
 
-# what you call fresh: the policy `acq shop render` judges its facts by, and the league a read takes unasked; it fetches nothing
-acq policy [show]   # the sync policy in words, its revision and its JSON; each realm's leagues on disk, named or not
+# what you call fresh: the policy `acq shop render` judges its facts by; it fetches nothing
+acq policy [show]   # the sync policy in words, its revision and its JSON; each realm's leagues on disk
 acq policy set '<json>'|-|@FILE [--if-revision N] [--replace]   # {"version":3,"realms":{"pc":{"leagues":{…}}}}: a realm is written whole, so name every league it keeps; realms not named are kept; prints what is now stored in words
 acq policy keep --realm R --league L [--if-revision N]   # add one league, every tab and character of it, beside those the policy names; one it names already stays as it is
 
@@ -288,7 +288,7 @@ acq price clear <target> [--if-revision N]   # remove a price, with undo
 acq shop render [--size N] [--template FILE] [--page N] [--expand]   # forum pages to paste, omissions counted
 
 # the store: no daemon, no network
-acq leagues --stored [--expand]   # the league list last fetched, the newest start first, each league beside when it started, whether the policy names it and its tabs and characters on disk; then the leagues of other realms (poe2) known from what is on disk
+acq leagues --stored [--expand]   # the league list last fetched, the newest start first, each league beside when it started and its tabs and characters on disk; then the leagues of other realms (poe2) known from what is on disk
 acq tabs [--league L] [--realm R] [--type T] [--name TEXT] [--folder TEXT] [--not-type T] [--not-name TEXT] [--not-folder TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then the ten tabs with the most items; --limit more, --expand all; the filter and age words are `acq refresh tabs`'s (an ID is not among them): under the same ones, at the same --realm and --league, the list counts what that refresh selects, and an --older-than adds to the refresh what a newer listing disputes, which no list shows
 acq store characters [--realm R] [--league L] [--class C] [--name TEXT] [--not-class C] [--not-name TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then ten characters: locations, ages and live items; --expand all; the filter and age words are `acq refresh characters`'s (an ID is not among them): under the same ones, at the same --realm and --league, the list counts what that refresh selects, and an --older-than adds to the refresh what a newer listing disputes, which no list shows
 acq search [--realm R] ['<query>'] [--sort V [--desc]] [--value V …] [--limit N] [--fields icon,item] [--routes]   # item search, items as they lie in their place unless --sort names a value, a sum of several among them ('sum(pseudo.total_res, 2*"# to maximum Life")'), or an order word of a table's columns (--help names them, --describe answer says how each orders); a store of two realms needs --realm (pc, poe2, all)
@@ -351,8 +351,7 @@ else every known account's.
   `store characters` lists every league, and `acq leagues` yours on pc.
 - **A new league.** `acq leagues --stored` reads the list last
   fetched with no daemon, the league that started last first, each
-  beside when it started, whether your policy names it and what the
-  store holds of it; `acq leagues` fetches the list anew, a new league
+  beside when it started and what the store holds of it; `acq leagues` fetches the list anew, a new league
   among it the day it opens. That list is Path of Exile 1's on pc. A
   Path of Exile 2 league is known from your characters: `acq characters
   --realm poe2` fetches their list, and `acq leagues --stored` then names

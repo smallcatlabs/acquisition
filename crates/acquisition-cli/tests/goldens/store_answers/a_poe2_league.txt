@@ -60,5 +60,5 @@ $ acq shop render --league New
 # holds "so nothing of poe2/New can be posted: no items on record"
 --- stdout
 the forum shop lists no Path of Exile 2 items, so nothing of poe2/New can be posted: no items on record
-leagues: New (this); also held: Standard (1 character, no policy)
+leagues: New (this); also held: Standard (1 character)
 next: `acq price status --account 'Alice#1234' --realm poe2 --league New` says what is on record

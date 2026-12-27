@@ -673,7 +673,7 @@ fn describe_is_as_large_as_its_text_says() {
         (Some("categories"), "categories 12 KB"),
         (Some("pricing"), "pricing 9 KB"),
         (Some("answer"), "answer 11 KB"),
-        (Some("store"), "store 9 KB"),
+        (Some("store"), "store 8 KB"),
         (Some("daemon"), "daemon 7 KB"),
     ];
     let mut off = Vec::new();
@@ -1040,7 +1040,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
         (&held["tabs"], &held["leagues_held"]["leagues"][0]),
         (
             &json!(1),
-            &json!({ "league": "Maps", "tabs": 1, "characters": 0, "named": false })
+            &json!({ "league": "Maps", "tabs": 1, "characters": 0 })
         ),
         "{held}"
     );
@@ -1539,9 +1539,8 @@ fn c149_every_answer_the_step_wrapped_is_one_object() {
         json!({
             "policy": null,
             "leagues_held": [{
-                "realm": "pc", "policy": "none", "policy_revision": null, "policy_names_realm": false,
-                "leagues_total": 1, "left_out": 0,
-                "leagues": [{ "league": "Standard", "tabs": 7, "characters": 1, "named": false }],
+                "realm": "pc", "leagues_total": 1, "left_out": 0,
+                "leagues": [{ "league": "Standard", "tabs": 7, "characters": 1 }],
             }],
         })
     );
@@ -1574,8 +1573,8 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
         json!({ "offers": [ { "tool": "submit_job",
                               "request": { "account": USER, "kind": "leagues", "params": {} },
                               "says": "the league list, fetched" } ],
-                "fetched_at": null, "fetched_at_age": "never", "policy": "none",
-                "policy_revision": null, "leagues_total": 0, "leagues": [], "left_out": 0 })
+                "fetched_at": null, "fetched_at_age": "never", "leagues_total": 0,
+                "leagues": [], "left_out": 0 })
     );
     let (e, refused) = seat.call("leagues", &json!({ "stored": false }));
     assert!(refused, "{e}");
@@ -1625,7 +1624,7 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
     assert_eq!(
         listed["leagues"][0],
         json!({ "id": "Standard", "realm": "pc", "started_at": null, "started_at_age": "never",
-                "named": false, "held": { "tabs": 7, "characters": 1 } })
+                "held": { "tabs": 7, "characters": 1 } })
     );
     let (printed, ok) = cli(&base, &["leagues", "--stored"]);
     assert!(ok, "{printed}");

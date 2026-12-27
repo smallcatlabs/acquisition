@@ -2889,7 +2889,6 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
             "leagues held",
             serde_json::to_value(acquisition_verbs::LeaguesHeld::of(
                 Vec::new(),
-                &acquisition_verbs::leagues::PolicyRead::of(None),
                 Realm::Pc,
                 None,
                 false,
@@ -3176,34 +3175,14 @@ fn two_entries() -> Value {
         "Rehearsal": { "characters": "all", "max_age_seconds": 3600 } } } } })
 }
 
-/// The leagues of a document as (league, tabs, characters, named).
-fn held_rows(doc: &Value) -> Vec<(Value, i64, i64, bool)> {
-    doc["leagues"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| {
-            (
-                l["league"].clone(),
-                l["tabs"].as_i64().unwrap(),
-                l["characters"].as_i64().unwrap(),
-                l["named"].as_bool().unwrap(),
-            )
-        })
-        .collect()
-}
-
 /// #19: an answer about one league says every other league of its realm
-/// the store holds, with its counts and whether the policy names it — a
-/// characters-only entry is named, the league-less characters are a row
-/// of their own and never named — the league read first; `policy show`
-/// says each realm the store holds, a realm the policy does not name
-/// among them; with no policy or one this build cannot read, `named` is
-/// false and `policy` says which.
+/// the store holds, with its counts, the league-less characters a row of
+/// their own and the league read first; `policy show` says each realm the
+/// store holds. A stored policy names some of these leagues and no
+/// document says which: the rows are the store's alone.
 #[test]
-fn leagues_held_says_each_league_of_the_realm_beside_the_policys_word() {
+fn leagues_held_says_each_league_of_the_realm_the_store_holds() {
     use acquisition_verbs::LeaguesHeld;
-    use acquisition_verbs::leagues::PolicyRead;
     let s = scratch();
     let account = profiled(&s.mock);
     let mut store = ingest(&account);
@@ -3211,100 +3190,40 @@ fn leagues_held_says_each_league_of_the_realm_beside_the_policys_word() {
     account
         .set_policy(&two_entries(), Expect::Create, PolicyWrite::Replace)
         .unwrap();
-    let intent = account.intent().unwrap();
-    let policy = PolicyRead::read(&intent).unwrap();
-    let held = LeaguesHeld::read(&store, &policy, Realm::Pc, Some("Allflame"), false).unwrap();
-    let doc = serde_json::to_value(&held).unwrap();
+    let held = LeaguesHeld::read(&store, Realm::Pc, Some("Allflame"), false).unwrap();
     assert_eq!(
-        held_rows(&doc),
-        vec![
-            (json!("Allflame"), 1, 0, false),
-            (json!("Rehearsal"), 0, 2, true),
-            (json!("Standard"), 2, 0, true),
-            (Value::Null, 0, 1, false),
-        ],
-        "{doc}"
+        serde_json::to_value(&held).unwrap(),
+        json!({
+            "realm": "pc", "league": "Allflame", "leagues_total": 4, "left_out": 0,
+            "leagues": [
+                { "league": "Allflame", "tabs": 1, "characters": 0 },
+                { "league": "Rehearsal", "tabs": 0, "characters": 2 },
+                { "league": "Standard", "tabs": 2, "characters": 0 },
+                { "league": null, "tabs": 0, "characters": 1 },
+            ],
+        })
     );
-    assert_eq!(
-        (
-            &doc["realm"],
-            &doc["league"],
-            &doc["policy"],
-            &doc["policy_revision"],
-            &doc["policy_names_realm"],
-            &doc["leagues_total"],
-            &doc["left_out"]
-        ),
-        (
-            &json!("pc"),
-            &json!("Allflame"),
-            &json!("set"),
-            &json!(1),
-            &json!(true),
-            &json!(4),
-            &json!(0)
-        ),
-        "{doc}"
-    );
-    assert!(doc.get("left_out_needs").is_none(), "{doc}");
 
     let shown = serde_json::to_value(account.policy_shown(false).unwrap()).unwrap();
     let realms = shown["leagues_held"].as_array().unwrap();
     assert_eq!(realms.len(), 2, "{shown}");
-    assert_eq!(realms[1]["realm"], "xbox", "{shown}");
-    assert_eq!(realms[1]["policy_names_realm"], false, "{shown}");
-    assert_eq!(
-        held_rows(&realms[1]),
-        vec![(json!("Standard"), 1, 0, false)]
-    );
     assert!(realms[0].get("league").is_none(), "{shown}");
-
-    let none = LeaguesHeld::read(
-        &store,
-        &PolicyRead::of(None),
-        Realm::Pc,
-        Some("Standard"),
-        false,
-    )
-    .unwrap();
-    let doc = serde_json::to_value(&none).unwrap();
-    assert_eq!(doc["policy"], "none", "{doc}");
     assert_eq!(
-        doc["leagues"][0]["league"], "Standard",
-        "the read first: {doc}"
+        realms[1],
+        json!({
+            "realm": "xbox", "leagues_total": 1, "left_out": 0,
+            "leagues": [{ "league": "Standard", "tabs": 1, "characters": 0 }],
+        }),
+        "{shown}"
     );
-    assert!(held_rows(&doc).iter().all(|row| !row.3), "{doc}");
-
-    // the newer build's value, planted as that build would
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{\"version\":99,\"realms\":{}}' WHERE kind = ?1",
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    let unreadable = PolicyRead::read(&account.intent().unwrap()).unwrap();
-    let doc = serde_json::to_value(
-        LeaguesHeld::read(&store, &unreadable, Realm::Pc, Some("Standard"), false).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        (&doc["policy"], &doc["policy_revision"]),
-        (&json!("unreadable"), &json!(1))
-    );
-    assert!(held_rows(&doc).iter().all(|row| !row.3), "{doc}");
 }
 
 /// A sync-policy row that is not JSON (C151, a row this build cannot
-/// read) is `unreadable` with its revision on every answer that carries
-/// the policy's word, through the planner's one reader — the price status
-/// and shop render each frontend makes, `tabs`' and `leagues --stored`'s
-/// read of the account — and none of them fails on it; `policy show`,
-/// whose answer is the row, refuses naming it.
+/// read) is `unreadable` with its revision to the shop render's
+/// freshness, through the planner's one reader, which does not fail on
+/// it; `policy show`, whose answer is the row, refuses naming it.
 #[test]
-fn a_malformed_policy_row_is_unreadable_on_every_answer_that_carries_its_word() {
-    use acquisition_verbs::Held;
-    use acquisition_verbs::leagues::PolicyRead;
+fn a_malformed_policy_row_is_unreadable_to_the_shop_and_refused_by_its_own_show() {
     let s = scratch();
     let account = profiled(&s.mock);
     let mut store = ingest(&account);
@@ -3320,17 +3239,6 @@ fn a_malformed_policy_row_is_unreadable_on_every_answer_that_carries_its_word() 
         )
         .unwrap();
     let intent = account.intent().unwrap();
-    let unreadable = (json!("unreadable"), json!(1));
-    let word = |doc: &Value| (doc["policy"].clone(), doc["policy_revision"].clone());
-
-    let report = acquisition_plan::pricing::report(&store, &intent, Realm::Pc, "Standard")
-        .unwrap()
-        .status(false, 2_000);
-    let status = Held::read(report, &store, &intent, Realm::Pc, "Standard", false).unwrap();
-    assert_eq!(
-        word(&serde_json::to_value(&status.leagues_held).unwrap()),
-        unreadable
-    );
 
     let rendered = acquisition_plan::pricing::shop_render(
         &store,
@@ -3348,19 +3256,6 @@ fn a_malformed_policy_row_is_unreadable_on_every_answer_that_carries_its_word() 
     .unwrap();
     assert_eq!(rendered.freshness.policy, "unreadable");
     assert_eq!(rendered.freshness.policy_revision, Some(1));
-    let shop = Held::read(rendered, &store, &intent, Realm::Pc, "Standard", false).unwrap();
-    assert_eq!(
-        word(&serde_json::to_value(&shop.leagues_held).unwrap()),
-        unreadable
-    );
-
-    let tabs = PolicyRead::of_account(&account);
-    assert_eq!(
-        (tabs.state, tabs.revision),
-        (acquisition_verbs::leagues::PolicyState::Unreadable, Some(1))
-    );
-    let listed = serde_json::to_value(account.league_list(false).unwrap()).unwrap();
-    assert_eq!(word(&listed), unreadable, "{listed}");
 
     let refused = account.policy_shown(false).unwrap_err().to_string();
     assert!(refused.contains("revision 1"), "{refused}");
@@ -3413,7 +3308,6 @@ fn a_facts_file_this_build_cannot_read_leaves_the_policy_shown_and_its_leagues_u
 #[test]
 fn twelve_leagues_held_list_ten_with_the_one_read_first() {
     use acquisition_verbs::LeaguesHeld;
-    use acquisition_verbs::leagues::PolicyRead;
     let rows = || {
         (1..=12)
             .map(|n| acquisition_store::LeagueHeld {
@@ -3423,8 +3317,7 @@ fn twelve_leagues_held_list_ten_with_the_one_read_first() {
             })
             .collect::<Vec<_>>()
     };
-    let none = PolicyRead::of(None);
-    let held = LeaguesHeld::of(rows(), &none, Realm::Pc, Some("L12"), false);
+    let held = LeaguesHeld::of(rows(), Realm::Pc, Some("L12"), false);
     let doc = serde_json::to_value(&held).unwrap();
     assert_eq!(doc["leagues"].as_array().unwrap().len(), 10, "{doc}");
     assert_eq!(doc["leagues"][0]["league"], "L12", "{doc}");
@@ -3438,24 +3331,23 @@ fn twelve_leagues_held_list_ten_with_the_one_read_first() {
         (&json!(12), &json!(2), &json!("expand")),
         "{doc}"
     );
-    let all = LeaguesHeld::of(rows(), &none, Realm::Pc, Some("L12"), true);
+    let all = LeaguesHeld::of(rows(), Realm::Pc, Some("L12"), true);
     assert_eq!((all.leagues.len(), all.left_out), (12, 0));
 }
 
-/// The stored league list read with no daemon, each league beside
-/// whether the policy names it in its realm — pc for an entry naming
-/// none — and what the store holds of it; never
+/// The stored league list read with no daemon, each league beside what
+/// the store holds of it in its realm, pc for an entry naming none; never
 /// fetched is a document that says so; a list of twelve is ten and the
-/// rest counted, xbox's league on disk beside them; with no policy or an unreadable one `named` is false.
+/// rest counted, xbox's league on disk beside them.
 #[test]
-fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
+fn the_stored_league_list_reads_beside_what_the_store_holds() {
     let s = scratch();
     let account = profiled(&s.mock);
     let mut store = ingest(&account);
     assert_eq!(
         serde_json::to_value(account.league_list(false).unwrap()).unwrap(),
-        json!({ "fetched_at": null, "fetched_at_age": "never", "policy": "none",
-                "policy_revision": null, "leagues_total": 0, "leagues": [], "left_out": 0 })
+        json!({ "fetched_at": null, "fetched_at_age": "never", "leagues_total": 0,
+                "leagues": [], "left_out": 0 })
     );
     three_leagues(&mut store, 1_000);
     store
@@ -3472,25 +3364,9 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
             1_000,
         )
         .unwrap();
-    let unnamed = serde_json::to_value(account.league_list(false).unwrap()).unwrap();
-    assert_eq!(unnamed["policy"], "none", "{unnamed}");
-    assert!(
-        unnamed["leagues"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|l| l["named"] == false),
-        "{unnamed}"
-    );
-    account
-        .set_policy(&two_entries(), Expect::Create, PolicyWrite::Replace)
-        .unwrap();
     let doc = serde_json::to_value(account.league_list(false).unwrap()).unwrap();
     assert_eq!(doc["fetched_at"], 1_000, "{doc}");
-    assert_eq!(
-        (&doc["policy"], &doc["leagues_total"]),
-        (&json!("set"), &json!(5))
-    );
+    assert_eq!(doc["leagues_total"], 5, "{doc}");
     // the newest start first, then those with none in the list's order;
     // each start with its age, `never` where GGG gives none (in the
     // list's order alone, nothing marked the new league)
@@ -3510,11 +3386,11 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
     assert_eq!(
         leagues,
         json!([
-            { "id": "Mirage", "realm": "pc", "started_at": 1_793_649_600, "named": false, "held": { "tabs": 0, "characters": 0 } },
-            { "id": "Standard", "realm": "pc", "started_at": 1_358_974_800, "named": true, "held": { "tabs": 2, "characters": 0 } },
-            { "id": "Allflame", "realm": "pc", "started_at": null, "named": false, "held": { "tabs": 1, "characters": 0 } },
-            { "id": "Rehearsal", "realm": "pc", "started_at": null, "named": true, "held": { "tabs": 0, "characters": 2 } },
-            { "id": "Standard", "realm": "xbox", "known_from": "disk", "started_at": null, "named": false, "held": { "tabs": 1, "characters": 0 } },
+            { "id": "Mirage", "realm": "pc", "started_at": 1_793_649_600, "held": { "tabs": 0, "characters": 0 } },
+            { "id": "Standard", "realm": "pc", "started_at": 1_358_974_800, "held": { "tabs": 2, "characters": 0 } },
+            { "id": "Allflame", "realm": "pc", "started_at": null, "held": { "tabs": 1, "characters": 0 } },
+            { "id": "Rehearsal", "realm": "pc", "started_at": null, "held": { "tabs": 0, "characters": 2 } },
+            { "id": "Standard", "realm": "xbox", "known_from": "disk", "started_at": null, "held": { "tabs": 1, "characters": 0 } },
         ]),
         "{doc}"
     );
@@ -3540,16 +3416,6 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
         "{doc}"
     );
     assert_eq!(account.league_list(true).unwrap().leagues.len(), 13);
-
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{\"version\":99,\"realms\":{}}' WHERE kind = ?1",
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    let doc = serde_json::to_value(account.league_list(false).unwrap()).unwrap();
-    assert_eq!(doc["policy"], "unreadable", "{doc}");
 }
 
 /// A PoE2 character list: one in Standard, a name pc's list holds too,
@@ -3584,19 +3450,11 @@ fn a_league_known_from_a_character_is_listed_as_that_where_no_list_names_it() {
     let account = profiled(&s.mock);
     let mut store = ingest(&account);
     poe2_characters(&mut store, 1_000);
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "poe2": { "leagues": {
-                "Early Access": { "characters": "all", "max_age_seconds": 3600 } } } } }),
-            Expect::Create,
-            PolicyWrite::Replace,
-        )
-        .unwrap();
     let on_disk = json!([
         { "id": "Early Access", "realm": "poe2", "known_from": "disk", "started_at": null,
-          "started_at_age": "never", "named": true, "held": { "tabs": 0, "characters": 2 } },
+          "started_at_age": "never", "held": { "tabs": 0, "characters": 2 } },
         { "id": "Standard", "realm": "poe2", "known_from": "disk", "started_at": null,
-          "started_at_age": "never", "named": false, "held": { "tabs": 0, "characters": 1 } },
+          "started_at_age": "never", "held": { "tabs": 0, "characters": 1 } },
     ]);
     let shown = account.league_list(false).unwrap();
     let doc = serde_json::to_value(&shown).unwrap();
@@ -3647,7 +3505,7 @@ fn a_league_known_from_a_character_is_listed_as_that_where_no_list_names_it() {
     assert_eq!(
         all["leagues"][11],
         json!({ "id": "Standard", "realm": "pc", "started_at": null, "started_at_age": "never",
-                "named": false, "held": { "tabs": 0, "characters": 0 } }),
+                "held": { "tabs": 0, "characters": 0 } }),
         "the pc league of the same name holds none of poe2's"
     );
 }
@@ -5572,13 +5430,10 @@ async fn populated() -> Vec<(&'static str, Value)> {
         false,
         now,
     );
-    let read = acquisition_verbs::leagues::PolicyRead::of_account(&account);
     docs.push((
         "tabs",
-        serde_json::to_value(
-            Held::with(tabs, &store, &read, Realm::Pc, "Standard", false).unwrap(),
-        )
-        .unwrap(),
+        serde_json::to_value(Held::read(tabs, &store, Realm::Pc, "Standard", false).unwrap())
+            .unwrap(),
     ));
     docs.push((
         "characters",
@@ -5666,10 +5521,8 @@ async fn populated() -> Vec<(&'static str, Value)> {
         .status(true, now);
     docs.push((
         "price status",
-        serde_json::to_value(
-            Held::read(status, &store, &intent, Realm::Pc, "Standard", false).unwrap(),
-        )
-        .unwrap(),
+        serde_json::to_value(Held::read(status, &store, Realm::Pc, "Standard", false).unwrap())
+            .unwrap(),
     ));
     docs.push((
         "price list",
@@ -5725,10 +5578,8 @@ async fn populated() -> Vec<(&'static str, Value)> {
     .unwrap();
     docs.push((
         "shop render",
-        serde_json::to_value(
-            Held::read(rendered, &store, &intent, Realm::Pc, "Standard", false).unwrap(),
-        )
-        .unwrap(),
+        serde_json::to_value(Held::read(rendered, &store, Realm::Pc, "Standard", false).unwrap())
+            .unwrap(),
     ));
 
     // the plan, quoted, as `refresh --plan` answers it

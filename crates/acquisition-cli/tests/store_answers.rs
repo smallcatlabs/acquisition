@@ -708,7 +708,7 @@ fn every_read_leaf_answers_over_the_seeded_world_with_no_daemon() {
                 "Standard (pc",
                 "Hardcore (pc",
                 "Standard (poe2",
-                "Settlers (pc, no start given, named, nothing on disk)",
+                "Settlers (pc, no start given, nothing on disk)",
             ],
         ),
         (

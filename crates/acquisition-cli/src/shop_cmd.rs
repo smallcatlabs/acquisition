@@ -96,7 +96,6 @@ pub fn render_cmd(cx: &Ctx, args: ShopRenderArgs, json: bool) -> Result<()> {
         let held = acquisition_verbs::Held::read(
             pricing::shop_page_answer(&rendered, n)?,
             &opened.facts,
-            &opened.intent,
             realm,
             league,
             args.expand,
@@ -124,14 +123,7 @@ pub fn render_cmd(cx: &Ctx, args: ShopRenderArgs, json: bool) -> Result<()> {
         return Ok(());
     }
     // what the store holds beyond this league, beside it
-    let held = acquisition_verbs::Held::read(
-        rendered,
-        &opened.facts,
-        &opened.intent,
-        realm,
-        league,
-        args.expand,
-    )?;
+    let held = acquisition_verbs::Held::read(rendered, &opened.facts, realm, league, args.expand)?;
     let ways = onward::shop(&held.answer, &held.leagues_held, opened.account.selector());
     let held = Offered::with(held, ways, &Terminal::this_command());
     if json {

@@ -100,18 +100,16 @@ pub(crate) enum Cmd {
     /// one a line, with its realm, its category and when it started
     /// (`--json`: GGG's answer whole). A new league is listed the day it
     /// opens. `--stored` reads the list last fetched instead, with no
-    /// daemon: the newest start first, each league beside when it started,
-    /// whether the sync policy names it and what the store holds of it, ten
-    /// unless `--expand`. It also lists the leagues of the other realms
-    /// (`poe2`, `xbox`, `sony`), which the list does not hold, known from
-    /// the tabs and characters on disk (`acq characters --realm poe2`
-    /// fetches yours): ten a realm, in `--json` each with `known_from`:
-    /// `disk`.
+    /// daemon: the newest start first, each league beside when it started
+    /// and what the store holds of it, ten unless `--expand`. It also lists
+    /// the leagues of the other realms (`poe2`, `xbox`, `sony`), which the
+    /// list does not hold, known from the tabs and characters on disk (`acq
+    /// characters --realm poe2` fetches yours): ten a realm, in `--json`
+    /// each with `known_from`: `disk`.
     Leagues {
         /// Read the stored list (the latest fetch) with no daemon, the
-        /// newest start first, each league beside its start, the policy's
-        /// word and its tabs and characters on disk; then the leagues of the
-        /// other realms, known only from what is on disk.
+        /// newest start first, each league beside its start and its tabs and
+        /// characters on disk; then the leagues of the other realms, known only from what is on disk.
         #[arg(long)]
         stored: bool,
         /// With `--stored`, list every league, not ten.
@@ -1240,7 +1238,7 @@ pub(crate) enum PolicyCmd {
     /// Print the policy in words with its revision (the default): each
     /// league it names, which tabs and characters, and the age past which
     /// they are stale. Then its stored value, and each realm's
-    /// leagues on disk with whether the policy names them, ten a realm.
+    /// leagues on disk, ten a realm.
     Show {
         /// List every league, tab and character named and every league on
         /// disk, not ten.

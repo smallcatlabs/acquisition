@@ -75,11 +75,11 @@ const STORE: [(&str, &str); 8] = [
     ),
     (
         "leagues held",
-        "price_status, shop_render and tabs carry `leagues_held` beside the league they read, sync_policy one per realm the store holds: the realm's leagues with tabs or characters on disk, `leagues_total` all, `leagues` ten (the one read first; `expand` all), `left_out` the rest, each with `tabs`, `characters` and `named`, whether the policy names the league in that realm whatever it covers; false under `policy` `none` or `unreadable` and for characters with no league (`league` null); `policy_names_realm` false where the policy names other realms alone; sync_policy's `leagues_held_unavailable` says why where the facts file could not be read",
+        "price_status, shop_render and tabs carry `leagues_held` beside the league they read, sync_policy one per realm the store holds: the realm's leagues with tabs or characters on disk, `leagues_total` all, `leagues` ten (the one read first; `expand` all), `left_out` the rest, each with `tabs` and `characters` (characters with no league under `league` null); sync_policy's `leagues_held_unavailable` says why where the facts file could not be read",
     ),
     (
         "league list",
-        "leagues (`stored: true`): the list last fetched, `fetched_at` with its age (null if never), `leagues_total` all, `leagues` ten, the newest `started_at` first, then those with none in the list's order (`expand` all), each with `realm`, `started_at` with its age, GGG's start (null where it gives none), `known_from` (`disk`: a realm but pc, whose leagues the list does not hold, known from the tabs and characters on disk; ten a realm, last), `named` (the policy names it in that realm; false under `policy` `none` or `unreadable`) and `held`, its tabs and characters on disk in that realm",
+        "leagues (`stored: true`): the list last fetched, `fetched_at` with its age (null if never), `leagues_total` all, `leagues` ten, the newest `started_at` first, then those with none in the list's order (`expand` all), each with `realm`, `started_at` with its age, GGG's start (null where it gives none), `known_from` (`disk`: a realm but pc, whose leagues the list does not hold, known from the tabs and characters on disk; ten a realm, last) and `held`, its tabs and characters on disk in that realm",
     ),
     ("ages", acquisition_store::age::SAID),
 ];

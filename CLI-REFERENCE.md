@@ -14,7 +14,7 @@ Commands:
   profile       The account profile (account:profile)
   characters    List characters on the logged-in account. The route's first use in a daemon's life sends one HEAD before its request, not counted; when its answer reports the rate limit, it teaches the policy and the account's current counters
   character     Fetch one character with its equipment and inventory
-  leagues       List the account's Path of Exile 1 leagues on pc, fetched from GGG: one a line, with its realm, its category and when it started (`--json`: GGG's answer whole). A new league is listed the day it opens. `--stored` reads the list last fetched instead, with no daemon: the newest start first, each league beside when it started, whether the sync policy names it and what the store holds of it, ten unless `--expand`. It also lists the leagues of the other realms (`poe2`, `xbox`, `sony`), which the list does not hold, known from the tabs and characters on disk (`acq characters --realm poe2` fetches yours): ten a realm, in `--json` each with `known_from`: `disk`
+  leagues       List the account's Path of Exile 1 leagues on pc, fetched from GGG: one a line, with its realm, its category and when it started (`--json`: GGG's answer whole). A new league is listed the day it opens. `--stored` reads the list last fetched instead, with no daemon: the newest start first, each league beside when it started and what the store holds of it, ten unless `--expand`. It also lists the leagues of the other realms (`poe2`, `xbox`, `sony`), which the list does not hold, known from the tabs and characters on disk (`acq characters --realm poe2` fetches yours): ten a realm, in `--json` each with `known_from`: `disk`
   accounts      Accounts this machine has logged into (the store's index; no daemon): ten, --expand every one, the count of all of them beside. `--json` is one document: `provider`, `total`, `accounts` (the listed) and `left_out`. `acq accounts forget` stops listing one
   tabs          Tabs of a league, from the shared store (no daemon round-trip): the counts first, then every tab with its type, items, age and id. A league of more than ten tabs is counted by type with its ten largest tabs instead; --limit lists more or fewer, --expand every one. The filter words and an age choose the tabs listed, under the league's counts. They are `acq refresh tabs`'s: under the same ones, at the same --realm and --league, this counts what that refresh selects, and an --older-than adds to the refresh what a newer listing disputes, which no list shows. With no --realm and --league the two can take different leagues. Several values of one word are alternatives, different words all hold, and a --not- word excludes last. Under any of them no folder is listed, and the pages of the map and unique tabs chosen are counted apart. `--json` is the same document: the counts, `by_type`, and `rows`, the tabs listed, with `left_out` counting the rest
   search        Search the items the store holds (no daemon): a query over every live item of one realm, answered with the canonical query, the scope searched, the total, and the rows with the lines the query touched — then each term's counts over the scope, matched, failed, lacked, undecided, and the basis. Every count has a route: the command that returns exactly its members, printed where a next step hangs on it and every one under `--routes`. `--json` is the answer whole, in the same order, the query as text and as tree, a count's request where its route is printed; a failure is `{"error", "kind"}`, with `readings` where the query could be read otherwise and `offers`, each `{request, says}`, where a way on is a request `--request` reads. `--describe` prints the language, and what this build refuses by name
@@ -139,12 +139,12 @@ Options:
 ## `acq leagues`
 
 ```text
-List the account's Path of Exile 1 leagues on pc, fetched from GGG: one a line, with its realm, its category and when it started (`--json`: GGG's answer whole). A new league is listed the day it opens. `--stored` reads the list last fetched instead, with no daemon: the newest start first, each league beside when it started, whether the sync policy names it and what the store holds of it, ten unless `--expand`. It also lists the leagues of the other realms (`poe2`, `xbox`, `sony`), which the list does not hold, known from the tabs and characters on disk (`acq characters --realm poe2` fetches yours): ten a realm, in `--json` each with `known_from`: `disk`
+List the account's Path of Exile 1 leagues on pc, fetched from GGG: one a line, with its realm, its category and when it started (`--json`: GGG's answer whole). A new league is listed the day it opens. `--stored` reads the list last fetched instead, with no daemon: the newest start first, each league beside when it started and what the store holds of it, ten unless `--expand`. It also lists the leagues of the other realms (`poe2`, `xbox`, `sony`), which the list does not hold, known from the tabs and characters on disk (`acq characters --realm poe2` fetches yours): ten a realm, in `--json` each with `known_from`: `disk`
 
 Usage: acq leagues [OPTIONS]
 
 Options:
-      --stored             Read the stored list (the latest fetch) with no daemon, the newest start first, each league beside its start, the policy's word and its tabs and characters on disk; then the leagues of the other realms, known only from what is on disk
+      --stored             Read the stored list (the latest fetch) with no daemon, the newest start first, each league beside its start and its tabs and characters on disk; then the leagues of the other realms, known only from what is on disk
       --expand             With `--stored`, list every league, not ten
   -h, --help               Print help
 ```
@@ -623,7 +623,7 @@ The per-account sync policy: the coverage and freshness declared for each league
 Usage: acq policy [OPTIONS] [COMMAND]
 
 Commands:
-  show   Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are stale. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
+  show   Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are stale. Then its stored value, and each realm's leagues on disk, ten a realm
   set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds a league, all of it; to add part of one, read the policy with `acq policy show` and write its realm back with the league added. `--replace` writes the whole policy instead. Prints the policy now stored in words
   keep   Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, at an age of a day. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words. It fetches nothing: `acq refresh --realm <realm> --league <league>` does
   clear  Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
@@ -636,7 +636,7 @@ Options:
 ## `acq policy show`
 
 ```text
-Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are stale. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
+Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are stale. Then its stored value, and each realm's leagues on disk, ten a realm
 
 Usage: acq policy show [OPTIONS]
 

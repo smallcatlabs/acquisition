@@ -30,7 +30,8 @@ use acquisition_client::locator::LocateError;
 use acquisition_plan::place::{self, Asks};
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
-    LeagueNote, PolicyWrite, PutPolicyError, SyncPolicy, league_notes, put_sync_policy,
+    LeagueNote, PolicyWrite, PutPolicyError, StoredPolicy, SyncPolicy, league_notes,
+    put_sync_policy,
 };
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
@@ -44,7 +45,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::fault::{Fault, Unmade};
-use crate::leagues::{LeagueListShown, LeaguesHeld, PolicyRead};
+use crate::leagues::{LeagueListShown, LeaguesHeld};
 use crate::refusal::{self, Pointed, Way, pointed};
 use crate::words::policy_said;
 
@@ -898,23 +899,24 @@ impl Account {
         place::resolve_realm(&facts, realm, character, &self.selector)
     }
 
-    /// The stored sync policy as an answer (C149): the row under
-    /// `policy`, null when none is set, and beside it what the store holds
-    /// of each realm's leagues with the policy's word on each, ten a realm
-    /// unless `expand` ([`LeaguesHeld::every_realm`]). A facts file this
-    /// build cannot read leaves the policy shown (it is intent alone) and
-    /// `leagues_held` unknown, its failure under
-    /// `leagues_held_unavailable`, never a claim the store holds nothing;
-    /// `said` then names a listed tab or character by its id.
+    /// The stored sync policy as an answer (C149): the row under `policy`,
+    /// null when none is set, and beside it what the store holds of each
+    /// realm's leagues, ten a realm unless `expand`
+    /// ([`LeaguesHeld::every_realm`]). A facts file this build cannot read
+    /// leaves the policy shown (it is intent alone) and `leagues_held`
+    /// unknown, its failure under `leagues_held_unavailable`, never a claim
+    /// the store holds nothing; `said` then names a listed tab or character
+    /// by its id.
     pub fn policy_shown(&self, expand: bool) -> Result<PolicyShown, Fault> {
         let row = self.policy()?;
-        let policy = PolicyRead::of(row.as_ref());
         let facts = self.facts().map_err(anyhow::Error::from);
-        let said = policy
-            .policy
-            .as_ref()
-            .map(|p| policy_said(p, facts.as_ref().ok(), expand));
-        let held = facts.and_then(|facts| LeaguesHeld::every_realm(&facts, &policy, expand));
+        let said = match StoredPolicy::of_row(row.as_ref()) {
+            StoredPolicy::Set { policy, .. } => {
+                Some(policy_said(&policy, facts.as_ref().ok(), expand))
+            }
+            StoredPolicy::NotSet | StoredPolicy::Unreadable { .. } => None,
+        };
+        let held = facts.and_then(|facts| LeaguesHeld::every_realm(&facts, expand));
         let (leagues_held, leagues_held_unavailable) = match held {
             Ok(held) => (held, None),
             Err(e) => (Vec::new(), Some(format!("{e:#}"))),
@@ -927,13 +929,10 @@ impl Account {
         })
     }
 
-    /// The stored league list, each league beside the policy's word and
-    /// what the store holds of it, no daemon: ten unless `expand`. An
-    /// intent file that cannot be opened reads as a policy that cannot be
-    /// read ([`PolicyRead::of_account`]): the list is the facts'.
+    /// The stored league list, each league beside what the store holds of
+    /// it, no daemon: ten unless `expand`.
     pub fn league_list(&self, expand: bool) -> Result<LeagueListShown, Fault> {
-        let policy = PolicyRead::of_account(self);
-        LeagueListShown::read(&self.facts()?, &policy, expand, acquisition_store::now())
+        LeagueListShown::read(&self.facts()?, expand, acquisition_store::now())
             .map_err(Fault::Other)
     }
 
@@ -1227,7 +1226,7 @@ fn replaced_realms(value: &Value, prior: Option<&AnnotationRow>, write: PolicyWr
 /// The sync policy as both doors show it (C149: every answer one object,
 /// so a success is never a bare `null`): `policy`, the stored row, null
 /// when none is set; `said`, the same policy in words; `leagues_held`,
-/// one per realm the store holds tabs or characters of, each league beside whether the policy names it.
+/// one per realm the store holds tabs or characters of.
 #[derive(Clone, Debug, Serialize)]
 pub struct PolicyShown {
     /// The stored row whole, its times said as ages at the answer's (C163).
