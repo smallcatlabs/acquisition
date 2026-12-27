@@ -119,11 +119,14 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
             "{holds} under {name}: {names}"
         );
     }
-    let left =
-        "refresh tabs --pages characters --older-than 1h --plan --realm pc --league Standard";
-    let left: Vec<&str> = left.split(' ').chain(["--json"]).collect();
-    let left: Value = serde_json::from_str(&harness::acq(&base, &left)).expect("JSON");
-    assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
+    for part in [&["tabs", "--pages"][..], &["characters"]] {
+        let place = ["--realm", "pc", "--league", "Standard", "--plan", "--json"];
+        let left = [&["refresh"], part, &["--older-than", "1h"], &place].concat();
+        let left: Value = serde_json::from_str(&harness::acq(&base, &left)).expect("JSON");
+        assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
+        let asked = &left["plan"]["basis"]["request"][part[0]];
+        assert_eq!(asked, &serde_json::json!({}), "every one of them: {left}");
+    }
 }
 
 /// C168: a click on a league that is refused writes nothing and starts no
