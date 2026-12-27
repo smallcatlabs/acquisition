@@ -486,26 +486,34 @@ pub fn pages_left_out_said(plan: &RefreshPlan, expand: bool, pages: Option<&str>
     out
 }
 
-/// What a request's command says is left once it has spent its budget:
-/// `left` requests the budget `max_requests` left out, and `command`, the
-/// same command again, where the surface prints it. None where nothing is
+/// What a request's command says is left at its end: `left` requests its
+/// budget left out, and `command`, the same command again, where the
+/// surface prints it. `spent` is the budget where all of it was sent; a
+/// command that sent less, because what it planned was fetched already or
+/// is held by another job, says no budget is spent. None where nothing is
 /// left.
-pub fn budget_spent_said(
+pub fn request_left_said(
     left: u64,
-    max_requests: std::num::NonZeroU64,
+    spent: Option<std::num::NonZeroU64>,
     command: Option<&str>,
 ) -> Option<String> {
     if left == 0 {
         return None;
     }
-    let budget = requests(max_requests.get());
+    let budget = spent.map(|budget| requests(budget.get()));
     let left = requests(left);
     Some(match command {
-        Some(command) => format!(
-            "next: `{command}` — the budget of {budget} is spent and {left} left; the same \
-             command goes on to what is left"
-        ),
-        None => format!("left: {left}, the budget of {budget} spent"),
+        Some(command) => {
+            let budget = budget.map(|budget| format!("the budget of {budget} is spent and "));
+            format!(
+                "next: `{command}` — {}{left} left; the same command goes on to what is left",
+                budget.unwrap_or_default()
+            )
+        }
+        None => {
+            let budget = budget.map(|budget| format!(", the budget of {budget} spent"));
+            format!("left: {left}{}", budget.unwrap_or_default())
+        }
     })
 }
 

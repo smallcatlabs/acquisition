@@ -92,3 +92,6 @@ skipped 1 selected character(s): 1 already fetched (per-character reasons in the
 == a budget spent
 next: `the command` — the budget of 3 requests is spent and 4 requests left; the same command goes on to what is left
 left: 1 request, the budget of 3 requests spent
+== a budget not spent
+next: `the command` — 4 requests left; the same command goes on to what is left
+left: 1 request

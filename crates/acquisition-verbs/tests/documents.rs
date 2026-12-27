@@ -8836,7 +8836,7 @@ fn c240_a_requests_answers_offer_its_own_command() {
 /// C240 in words, each sentence the verbs make of a request's plan, over
 /// [`listed_world`]: the request, its facts, its selection's head, the
 /// pages left out a tab, the skips, why a plan holds nothing, and what a
-/// spent budget leaves. None speaks of a policy or of what one covers.
+/// budget leaves, spent or not. None speaks of a policy or of what one covers.
 /// The golden is `tests/fixtures/request_words.txt`; regenerate it with
 /// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs c240`.
 #[test]
@@ -8881,14 +8881,18 @@ fn c240_a_requests_plan_is_said_in_its_own_words() {
         told += "\n";
     }
     let three = std::num::NonZeroU64::new(3).unwrap();
-    told += "== a budget spent\n";
-    for (left, command) in [(4, Some("the command")), (1, None)] {
-        told += &format!(
-            "{}\n",
-            words::budget_spent_said(left, three, command).unwrap()
-        );
+    for (title, spent) in [
+        ("a budget spent", Some(three)),
+        ("a budget not spent", None),
+    ] {
+        told += &format!("== {title}\n");
+        for (left, command) in [(4, Some("the command")), (1, None)] {
+            let said = words::request_left_said(left, spent, command).unwrap();
+            assert_eq!(said.contains("budget"), spent.is_some(), "{said}");
+            told += &format!("{said}\n");
+        }
+        assert_eq!(words::request_left_said(0, spent, None), None);
     }
-    assert_eq!(words::budget_spent_said(0, three, None), None);
 
     assert!(
         !told.contains("policy") && !told.contains("covered"),

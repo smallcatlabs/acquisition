@@ -325,6 +325,75 @@ fn every_tab_but_map_and_unique_tabs_is_one_command_and_a_budget_goes_on() {
     assert_eq!(asked_for(&base, before), [""; 0]);
 }
 
+/// C111 under a budget: a command whose whole cut another job holds sends
+/// nothing and ends, and says what happened, by its text and by its
+/// document: the job that holds it and how to wait, how many requests are
+/// left, and the same command to go on to them. It says no budget is
+/// spent, having sent none of it.
+#[test]
+fn a_command_whose_cut_another_job_holds_says_so_and_spends_no_budget() {
+    let world = scratch("request-held");
+    let base = world.0.clone();
+    let _daemon = login_as_mock(&base, &[]);
+    let place = ["--realm", "pc", "--league", "Standard"];
+    let ok = |args: &[&str]| {
+        let out = acq(&base, args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        out
+    };
+    ok(&[&["stashes"][..], &place].concat());
+    let one = [
+        &["refresh", "tabs", "--never-fetched", "--max-requests", "1"][..],
+        &place,
+    ]
+    .concat();
+    let planned = sole_json(&ok(&[&one[..], &["--plan", "--json"]].concat()));
+    let left = planned["plan"]["budget"]["left_out"].as_u64().unwrap();
+    assert!(left > 1, "{planned}");
+    let cut = planned["plan"]["actions"][0]["id"].as_str().unwrap();
+
+    // another league's fetches spend the stash route's burst, so the
+    // other client's fetch of the cut waits behind them
+    let fetch = |league: &str, id: &str| {
+        let params = json!({ "realm": "pc", "league": league, "id": id, "deep": false });
+        let params = params.to_string();
+        let out = ok(&["submit", "stash", "--params", &params, "--detach", "--json"]);
+        sole_json(&out)["job_id"].as_u64().unwrap()
+    };
+    for _ in 0..20 {
+        fetch("Hardcore", cut);
+    }
+    let holding = fetch("Standard", cut);
+
+    let text = String::from_utf8_lossy(&ok(&one).stdout).into_owned();
+    assert!(
+        text.contains(&format!("in job {holding} (`acq result {holding} --wait")),
+        "{text}"
+    );
+    assert!(
+        text.lines().last().is_some_and(|line| {
+            line.starts_with("next: `acq refresh tabs --never-fetched --max-requests 1 ")
+                && line.contains(&format!(
+                    "` — {left} requests left; the same command goes on"
+                ))
+        }),
+        "{text}"
+    );
+
+    let ran = sole_json(&ok(&[&one[..], &["--json"]].concat()));
+    assert_eq!(ran["total"], 1, "{ran}");
+    let round = &ran["rounds"][0];
+    assert_eq!(
+        (&round["applied"], &round["requests"]),
+        (&json!(false), &json!(0))
+    );
+    assert_eq!(round["spent"][0]["job_id"], holding, "{ran}");
+    assert_eq!(round["left_out"], left, "{ran}");
+    let offers = round["offers"].as_array().unwrap();
+    let again = harness::offered_line(offers.last().unwrap());
+    assert!(again.contains("refresh tabs --never-fetched"), "{again}");
+}
+
 /// C38: `--plan --json` sends nothing, and its document applied through
 /// `acq refresh --apply=FILE` is exactly its requests, in one round;
 /// applied again it sends nothing new, and is never compiled again, so the
@@ -377,4 +446,6 @@ fn a_requests_plan_file_is_one_round_and_is_applied_once() {
             && text.contains("next: `acq refresh tabs --name old --max-requests 2 --account"),
         "{text}"
     );
+    // it sent one of the two its budget allows, and says no budget is spent
+    assert!(!text.contains("requests is spent"), "{text}");
 }

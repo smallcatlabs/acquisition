@@ -863,8 +863,9 @@ async fn apply_round(
                 offers.line(|way| matches!(way, Way::RefreshPlan { .. })),
             );
             println!("{}", said.unwrap_or_default());
-            if let Some(line) =
-                asked.and_then(|asked| request_left_said(&asked, remaining, &offers))
+            // it sent nothing, so it spent no budget, whatever it leaves
+            if asked.is_some()
+                && let Some(line) = request_left_said(remaining, None, &offers)
             {
                 println!("{line}");
             }
@@ -885,6 +886,7 @@ async fn apply_round(
             )
         );
     }
+    let sending = submitted.requests as u64;
     let mut progress = crate::jobs_cmd::Progressor::new();
     let mut report = |p: &acquisition_verbs::Progress| progress.report(p);
     let mut landed = opened
@@ -901,12 +903,15 @@ async fn apply_round(
     let succeeded = matches!(landed.result.outcome, Outcome::Success { .. });
     // what a request's reviewed plan left out: it counts nothing itself
     let mut left = None;
+    // the request's budget, where all of it was sent
+    let mut spent_budget = None;
     // a plan that cannot be made is said after what this apply landed
     let next = match of {
         _ if !succeeded => Ok(None),
         ApplyOf::Alone => {
-            if asked.is_some() {
+            if let Some(asked) = &asked {
                 left = cut;
+                spent_budget = asked.max_requests.filter(|n| n.get() == sending);
             }
             Ok(None)
         }
@@ -915,6 +920,7 @@ async fn apply_round(
             Ok(After::Next(plan)) => Ok(Some(plan)),
             Ok(After::Spent(rest)) => {
                 landed.remaining_requests = Some(rest.logical_requests);
+                spent_budget = asked.max_requests;
                 Ok(None)
             }
             Ok(After::Done(_)) => {
@@ -965,7 +971,7 @@ async fn apply_round(
     // league just applied as printed
     let command = offers.line(|way| matches!(way, Way::RefreshPlan { .. }));
     let line = match &asked {
-        Some(asked) => request_left_said(asked, remaining, &offers),
+        Some(_) => request_left_said(remaining, spent_budget, &offers),
         None => acquisition_verbs::words::remaining_said(remaining, &plan, command),
     };
     if let Some(line) = line {
@@ -984,11 +990,16 @@ async fn apply_round(
     })
 }
 
-/// What a request's budget left, `left` of its requests, and the same
-/// command again; none where it left nothing.
-fn request_left_said(asked: &Requested, left: Option<u64>, offers: &Offers) -> Option<String> {
+/// What a request's budget left, `left` of its requests, `spent` that
+/// budget where all of it was sent, and the same command again; none where
+/// it left nothing.
+fn request_left_said(
+    left: Option<u64>,
+    spent: Option<std::num::NonZeroU64>,
+    offers: &Offers,
+) -> Option<String> {
     let command = offers.line(|way| matches!(way, Way::Refresh { .. }));
-    acquisition_verbs::words::budget_spent_said(left?, asked.max_requests?, command)
+    acquisition_verbs::words::request_left_said(left?, spent, command)
 }
 
 /// The CLI's way to wait for the job holding a spent request, after the
