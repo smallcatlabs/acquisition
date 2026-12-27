@@ -67,6 +67,10 @@ fn ok() -> Heard {
 fn ok_restricted(secs: u64) -> Heard {
     Heard::of(Some(200), false, false, None, Some(secs))
 }
+/// A 2xx whose body did not arrive is no answer, but its headers did.
+fn cut_restricted(secs: u64) -> Heard {
+    Heard::of(None, false, false, None, Some(secs))
+}
 fn own(status: u16) -> Heard {
     Heard::of(Some(status), false, false, None, None)
 }
@@ -248,6 +252,11 @@ fn an_answer_is_heard_as_a_block_gggs_own_limited_a_2xx_failed_or_nothing() {
             Heard::nothing(),
             [false, false, false, false, true, true],
         ),
+        (
+            "a 2xx that reports a restriction, its body cut",
+            cut_restricted(300),
+            [false, false, true, false, true, true],
+        ),
     ];
     for (name, heard, [block, own, limited, ok, failed, nothing]) in rows {
         assert_eq!(
@@ -296,6 +305,11 @@ fn c216_the_table_of_what_a_trials_answer_does_to_each_kind_of_closure() {
         ("a 401", own(401), [END, AGAIN, AGAIN]),
         ("a 302", own(302), [END, AGAIN, AGAIN]),
         ("nothing", Heard::nothing(), [AGAIN, AGAIN, AGAIN]),
+        (
+            "a 2xx that reports a restriction, its body cut",
+            cut_restricted(60),
+            [AGAIN, TWICE, AGAIN],
+        ),
     ];
     for (name, heard, steps) in rows {
         assert_eq!(
@@ -338,6 +352,13 @@ fn each_kind_is_made_by_its_answer_for_what_it_asked_plus_a_minute() {
             Kind::Limited,
             lane.clone(),
             180,
+        ),
+        (
+            "a restriction reported on a 2xx whose body was cut",
+            cut_restricted(300),
+            Kind::Limited,
+            lane.clone(),
+            360,
         ),
         (
             "the longer of the two is asked",

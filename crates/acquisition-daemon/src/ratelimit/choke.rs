@@ -193,8 +193,8 @@ pub struct ChokePoint {
 }
 
 /// C161 — a send's deadline, the choke point's, on its clock: one instant
-/// per send, this long after the prepared request is handed to the
-/// transport, over the answer and then the body, so that a hung send
+/// per send, this long after the step that starts it, just after its token's
+/// life was judged, over the answer and then the body, so that a hung send
 /// fails as a transport error instead of holding its lane and
 /// scheduling key forever. The one client keeps no timeout of its own.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
@@ -248,7 +248,7 @@ struct Started {
 }
 
 impl Started {
-    /// C161: the send's one deadline, [`REQUEST_TIMEOUT`] from its start.
+    /// C161: the send's one deadline, [`REQUEST_TIMEOUT`] from its step.
     fn deadline(&self) -> Instant {
         self.at + REQUEST_TIMEOUT
     }
@@ -1110,7 +1110,10 @@ impl Lanes<'_> {
         if let Some(cause) = choke.rails.halted() {
             return Step::Halted(cause);
         }
-        match self.limiter.admit(route, choke.now()) {
+        // The caller has just judged its token's life (C226): the deadline
+        // counts from here, before the writes below.
+        let asked = choke.now();
+        match self.limiter.admit(route, asked) {
             Admission::Busy => Step::Busy,
             Admission::Wait(wait) => Step::Wait(wait),
             Admission::Go => match choke.ladder.admit(&self.limiter.lane(route)) {
@@ -1129,8 +1132,7 @@ impl Lanes<'_> {
                         choke.tell_changed();
                         return Step::Halted(UNRECORDED.to_string());
                     }
-                    let at = choke.now();
-                    self.limiter.hand_off(route, !head, at);
+                    self.limiter.hand_off(route, !head, choke.now());
                     Step::Go(Box::new(Leaving {
                         started: Started {
                             choke: choke.clone(),
@@ -1138,8 +1140,8 @@ impl Lanes<'_> {
                             head,
                             ticket: Some(ticket),
                             bearer,
-                            wait: at.saturating_duration_since(since),
-                            at,
+                            wait: asked.saturating_duration_since(since),
+                            at: asked,
                             start: choke.wall(),
                             heard: None,
                         },

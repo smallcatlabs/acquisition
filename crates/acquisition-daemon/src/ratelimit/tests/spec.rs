@@ -3314,25 +3314,29 @@ async fn c222_a_sends_start_is_read_under_the_limiters_lock() {
 }
 
 /// C226: a send's token was judged to outlive a deadline counted from its
-/// step, so a send whose task first runs past that deadline gives the
-/// transport nothing. It ends as one cut does. Breaker: count the deadline
+/// step's beginning, so a send that comes to leave past that deadline gives
+/// the transport nothing. It ends as one cut does. Breaker: count the deadline
 /// from the task, or poll the transport first, and the request goes.
 #[tokio::test]
 async fn c226_a_send_whose_task_runs_past_its_deadline_reaches_no_transport() {
-    let ok = raw_response("200 OK", &roomy_headers("a"), 2, "{}");
-    let (served, sent) = answering(vec![("/a", answer(ok))]);
-    let clock = Arc::new(ParkingClock::new());
-    let choke = parked_on(&clock, served);
-    choke.opened("a");
-    let Ok(Step::Go(leaving)) = choke
-        .lanes()
-        .get("a", &at("/a"), None, clock.now(), || true)
-    else {
-        panic!("the GET is handed off")
-    };
-    clock.advance(crate::ratelimit::REQUEST_TIMEOUT + Duration::from_secs(1));
-    assert!(leaving.carry().await.is_err(), "it ends as a cut");
-    assert_eq!(sent.lock().unwrap().len(), 0, "nothing was sent");
+    let late = crate::ratelimit::REQUEST_TIMEOUT + Duration::from_secs(1);
+    // Late in the task, and late in the write of its row before it.
+    for (in_write, in_task) in [(Duration::ZERO, late), (late, Duration::ZERO)] {
+        let ok = raw_response("200 OK", &roomy_headers("a"), 2, "{}");
+        let (served, sent) = answering(vec![("/a", answer(ok))]);
+        let clock = Arc::new(ParkingClock::new());
+        let choke = parked_on(&clock, served);
+        choke.opened("a");
+        let Ok(Step::Go(leaving)) = choke.lanes().get("a", &at("/a"), None, clock.now(), || {
+            clock.advance(in_write);
+            true
+        }) else {
+            panic!("the GET is handed off")
+        };
+        clock.advance(in_task);
+        assert!(leaving.carry().await.is_err(), "it ends as a cut");
+        assert_eq!(sent.lock().unwrap().len(), 0, "nothing was sent");
+    }
 }
 
 /// C222 with C216 (a 429 closes its lane): the next send on a lane meets

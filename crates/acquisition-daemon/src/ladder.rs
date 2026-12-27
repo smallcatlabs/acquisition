@@ -196,7 +196,7 @@ pub(crate) fn closed_suffix(closed: &[String]) -> String {
 /// method, no route and no body. An answer may be two: a 2xx that reports
 /// a restriction is `ok` and `limited`. Built by [`Heard::of`] alone, so
 /// the fields agree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Heard {
     /// The status that landed; `None`: no answer.
     pub(crate) status: Option<u16>,
@@ -218,7 +218,8 @@ pub(crate) struct Heard {
 }
 
 impl Heard {
-    /// `status` is what landed, `None` for no answer; `block` and
+    /// `status` is what landed, `None` for no answer, which a 2xx whose
+    /// body was cut is too, its headers heard all the same; `block` and
     /// `cloudflare_5xx` are the verdict's (`Verdict::of`, its `block`
     /// and `unreachable`); `retry_after` is the seconds the header
     /// carried, and `restricted` the longest restriction its report
@@ -230,25 +231,20 @@ impl Heard {
         retry_after: Option<u64>,
         restricted: Option<u64>,
     ) -> Heard {
-        let Some(landed) = status else {
-            return Heard {
-                failed: true,
-                ..Heard::default()
-            };
-        };
-        let own = !block && !cloudflare_5xx;
+        let own = status.is_some() && !block && !cloudflare_5xx;
         let restricted = restricted.unwrap_or(0);
         Heard {
             status,
             block,
             own,
-            limited: (own && landed == 429) || restricted > 0,
-            ok: own && (200..300).contains(&landed),
-            failed: match landed {
-                500..600 => !block,
-                401 | 429 => false,
-                400..500 => own,
-                _ => false,
+            limited: (own && status == Some(429)) || restricted > 0,
+            ok: own && matches!(status, Some(200..300)),
+            failed: match status {
+                None => true,
+                Some(401 | 429) => false,
+                Some(400..500) => own,
+                Some(500..600) => !block,
+                Some(_) => false,
             },
             asked: retry_after.unwrap_or(0).max(restricted),
         }
