@@ -8880,6 +8880,16 @@ fn c240_a_requests_plan_is_said_in_its_own_words() {
         }
         told += "\n";
     }
+    // totals no store holds, as an edited plan file can say, saturate
+    let every = requested(&account, Realm::Pc, "Standard", json!({ "tabs": {} }), None);
+    let mut edited = opened.compile_requested(&every, now).unwrap();
+    assert!(edited.pages_left_out.len() > 1, "{edited:?}");
+    for tab in &mut edited.pages_left_out {
+        (tab.pages, tab.items) = (u64::MAX, i64::MAX);
+    }
+    let said = words::pages_left_out_said(&edited, false, None);
+    let most = format!("pages left out: {0} pages, {0} items", i64::MAX);
+    assert!(said.starts_with(&most), "{said}");
     let three = std::num::NonZeroU64::new(3).unwrap();
     for (title, spent) in [
         ("a budget spent", Some(three)),

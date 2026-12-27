@@ -455,12 +455,17 @@ pub fn pages_left_out_said(plan: &RefreshPlan, expand: bool, pages: Option<&str>
             1 => format!("1 {one}"),
             n => format!("{n} {one}s"),
         };
-        format!("{}, {}", of(n as i64, "page"), of(items, "item"))
+        let pages = i64::try_from(n).unwrap_or(i64::MAX);
+        format!("{}, {}", of(pages, "page"), of(items, "item"))
     };
     let mut tabs: Vec<&PagesLeftOut> = plan.pages_left_out.iter().collect();
     tabs.sort_by_key(|tab| std::cmp::Reverse(tab.items));
-    let all = tabs.iter().map(|tab| tab.pages).sum();
-    let items = tabs.iter().map(|tab| tab.items).sum();
+    let (all, items) = tabs.iter().fold((0u64, 0i64), |(pages, items), tab| {
+        (
+            pages.saturating_add(tab.pages),
+            items.saturating_add(tab.items),
+        )
+    });
     let fetches = pages
         .map(|word| format!("; `{word}` fetches them"))
         .unwrap_or_default();
