@@ -413,7 +413,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
 
     // its intent not made yet: a reader's refusal names the act a person
     // takes, as the account, in this world (`Act::FirstRead`): its line
-    // sets this world's provider and store root before `acq policy`, so
+    // sets this world's provider and store root before its command, so
     // a terminal whose own environment names another world runs it here
     // (the CLI runs that line whole under another ambient world:
     // `the_first_policy_a_show_offers_is_the_create_as_its_account`)
@@ -434,8 +434,10 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     let command = line
         .strip_prefix(settings.as_str())
         .unwrap_or_else(|| panic!("not this world's settings first: {next}"));
-    let ["acq", "policy", "--account", named] = command.split(' ').collect::<Vec<_>>()[..] else {
-        panic!("not `acq policy` as an account: {next}")
+    let ["acq", "leagues", "--stored", "--account", named] =
+        command.split(' ').collect::<Vec<_>>()[..]
+    else {
+        panic!("not `acq leagues --stored` as an account: {next}")
     };
     assert_eq!(
         f.account(Some(named)).unwrap().id().ok(),
@@ -491,6 +493,21 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     let stale = twin.clear_policy(Expect::Exactly(1)).unwrap_err();
     for way in kept(&stale) {
         made.push(("a policy clear's conflict", way, "u-b"));
+    }
+
+    // a value a newer build wrote: the policy shown
+    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, "u-b"))
+        .unwrap()
+        .execute(
+            r#"UPDATE annotations SET value = '{"version":99}' WHERE kind = ?1"#,
+            [SYNC_POLICY_KIND],
+        )
+        .unwrap();
+    let unreadable = twin
+        .keep_league(Realm::Pc, "Hardcore", Expect::Current)
+        .unwrap_err();
+    for way in kept(&unreadable) {
+        made.push(("a keep over a newer policy", way, "u-b"));
     }
 
     // a place eleven leagues could be: ten again, and every league
@@ -678,7 +695,8 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             Way::Submit { account, .. } => ("Submit", account.as_ref().map(|a| a.to_string())),
             Way::Result { .. } => ("Result", None),
             Way::Accounts => ("Accounts", None),
-            Way::PolicyShow { account, .. } => ("PolicyShow", Some(account.to_string())),
+            Way::PolicyShow { account } => ("PolicyShow", Some(account.to_string())),
+            Way::LeaguesStored { account } => ("LeaguesStored", Some(account.to_string())),
             Way::Currencies => ("Currencies", None),
             Way::RefusedBodies { account, .. } => ("RefusedBodies", Some(account.to_string())),
             Way::SavedSearches { .. } => ("SavedSearches", None),
@@ -706,6 +724,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             "Again",
             "Characters",
             "Events",
+            "LeaguesStored",
             "PolicyClear",
             "PolicyKeep",
             "PolicySet",
@@ -1148,7 +1167,11 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
             assert!(!words.contains(unsaid), "{unsaid:?} is in: {words}");
         }
         let next = fault.fields()["next"].as_str().unwrap().to_string();
-        for said in [root.as_str(), "ACQ_PROVIDER", "acq policy --account "] {
+        for said in [
+            root.as_str(),
+            "ACQ_PROVIDER",
+            "acq leagues --stored --account ",
+        ] {
             assert!(next.contains(said), "{said:?} is not in: {next}");
         }
     };
@@ -1158,7 +1181,9 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
         Unmade::Intent,
         "this store holds no prices and no sync policy for",
     );
-    drop(account.intent().unwrap());
+    // what the act runs, which makes the missing file
+    account.league_list(false).unwrap();
+    assert!(intent_file.exists(), "{}", intent_file.display());
     std::fs::remove_file(&facts_file).unwrap();
     not_made(
         refused(&account),
@@ -3338,7 +3363,8 @@ fn twelve_leagues_held_list_ten_with_the_one_read_first() {
 /// The stored league list read with no daemon, each league beside what
 /// the store holds of it in its realm, pc for an entry naming none; never
 /// fetched is a document that says so; a list of twelve is ten and the
-/// rest counted, xbox's league on disk beside them.
+/// rest counted, and the leagues on disk it no longer names beside them,
+/// each realm's cut apart.
 #[test]
 fn the_stored_league_list_reads_beside_what_the_store_holds() {
     let s = scratch();
@@ -3412,10 +3438,25 @@ fn the_stored_league_list_reads_beside_what_the_store_holds() {
             &doc["left_out"],
             &doc["left_out_needs"]
         ),
-        (11, &json!(13), &json!(2), &json!("expand")),
+        (14, &json!(16), &json!(2), &json!("expand")),
         "{doc}"
     );
-    assert_eq!(account.league_list(true).unwrap().leagues.len(), 13);
+    // pc's three on disk, which the list has let go of, and xbox's
+    let on_disk: Vec<Value> = (doc["leagues"].as_array().unwrap().iter())
+        .filter(|l| l["known_from"] == "disk")
+        .map(|l| json!([l["realm"], l["id"]]))
+        .collect();
+    assert_eq!(
+        json!(on_disk),
+        json!([
+            ["pc", "Allflame"],
+            ["pc", "Rehearsal"],
+            ["pc", "Standard"],
+            ["xbox", "Standard"]
+        ]),
+        "{doc}"
+    );
+    assert_eq!(account.league_list(true).unwrap().leagues.len(), 16);
 }
 
 /// A PoE2 character list: one in Standard, a name pc's list holds too,
@@ -3439,9 +3480,8 @@ fn poe2_characters(store: &mut FactsWriter, at: i64) {
         .unwrap();
 }
 
-/// A realm whose league list this build does not fetch has its leagues
-/// listed as known from what is on disk, after GGG's list and never
-/// crowding it: a PoE2 league a character is in, apart from the pc league
+/// A league GGG's list does not name is listed as known from what is on
+/// disk, after the list and never crowding it: a PoE2 league a character is in, apart from the pc league
 /// of its name, a character with no league naming none, and the fetch of
 /// the league list still offered where that alone is missing.
 #[test]
@@ -3646,6 +3686,7 @@ impl acquisition_verbs::refusal::Surface for Plain {
             Way::Result { .. } => Some("job_result"),
             Way::Accounts => Some("accounts"),
             Way::PolicyShow { .. } => Some("sync_policy"),
+            Way::LeaguesStored { .. } => Some("leagues"),
             Way::Currencies => Some("reference_currency"),
             Way::RefusedBodies { .. } => Some("store_refused"),
             Way::SavedSearches { .. } | Way::SavedSearchShow { .. } => Some("saved_searches"),
@@ -4034,7 +4075,8 @@ fn c236_every_request_is_settled_by_the_places_the_store_holds() {
                     };
                     assert_eq!(at.ok(), *realm, "{case}: {way:?}");
                 }
-                Way::PolicyShow { .. } | Way::Characters { .. } => {}
+                Way::LeaguesStored { .. } => every_place_is_listed(&account, &doc),
+                Way::Characters { .. } => {}
                 way => panic!("{case}: no way on of a place's: {way:?}"),
             }
         }
@@ -4160,6 +4202,69 @@ fn c236_every_request_is_settled_by_the_places_the_store_holds() {
     assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
 }
 
+/// What [`Way::LeaguesStored`] answers holds every place the store does,
+/// with what it holds there, and so each one the refusal `doc` counted and
+/// did not list.
+fn every_place_is_listed(account: &Account, doc: &Value) {
+    let shown = account.league_list(true).unwrap();
+    assert_eq!(shown.left_out, 0);
+    let facts = account.facts().unwrap();
+    let mut places = 0;
+    for realm in Realm::ALL.map(Realm::as_str) {
+        for place in facts.places_held(realm).unwrap() {
+            let Some(league) = place.league else { continue };
+            let listed = shown
+                .leagues
+                .iter()
+                .find(|l| l.realm == realm && l.id == league)
+                .unwrap_or_else(|| panic!("{realm} {league} is held and not listed"));
+            assert_eq!(listed.held.tabs, place.tabs, "{realm} {league}");
+            places += 1;
+        }
+    }
+    let total = doc["total"].as_u64().unwrap();
+    assert!(total > 10 && total <= places, "{doc}");
+}
+
+/// C53 with C235: the places a refusal counts past its ten are in the one
+/// request it offers for them, before a league list is fetched and after:
+/// leagues of pc that GGG's list no longer names, one it does, and another
+/// realm's.
+#[test]
+fn c53_every_place_past_a_refusals_ten_is_in_the_league_list_it_offers() {
+    use acquisition_plan::place::Asks;
+    let s = scratch();
+    let account = profiled(&s.mock);
+    for n in 0..12 {
+        fetched(&account, "pc", &format!("C{n}"), &format!("Ended{n:02}"));
+    }
+    fetched(&account, "poe2", "P1", "Standard");
+    let refused = || {
+        let refused = account.place(None, None, &Asks::League).unwrap_err();
+        let sent = Sent::default();
+        let doc = acquisition_verbs::refusal::document(&refused, &sent);
+        assert_eq!(doc["total"], 13, "{doc}");
+        assert_eq!(doc["left_out"], 3, "{doc}");
+        let ways = sent.0.into_inner();
+        assert!(
+            matches!(ways.last(), Some(Way::LeaguesStored { .. })),
+            "{ways:?}"
+        );
+        doc
+    };
+    every_place_is_listed(&account, &refused());
+    ingest(&account)
+        .record(
+            &Endpoint::Leagues,
+            &json!({}),
+            200,
+            &json!({ "leagues": [{ "id": "Ended11" }, { "id": "Mirage" }] }),
+            1_100,
+        )
+        .unwrap();
+    every_place_is_listed(&account, &refused());
+}
+
 /// C236, over a refusal the unnamed place's writer wrote (any other
 /// passes): the places its sentence says are its rows, in order; each row
 /// that fits the realm and the league named has one offer, the same
@@ -4186,7 +4291,7 @@ fn the_rows_are_the_list(
     let past = doc["left_out"].as_u64().is_some_and(|n| n > 0);
     // past the bound, the last offer is the one that lists every place
     let ends = |rest: &[&Way]| {
-        let every = matches!(rest[..], [Way::PolicyShow { expand: true, .. }]);
+        let every = matches!(rest[..], [Way::LeaguesStored { .. }]);
         assert!(
             if past { every } else { rest.is_empty() },
             "{case}: {rest:?}"
@@ -4348,7 +4453,7 @@ fn answers(account: &Account, named: &[&str], way: &Way) -> anyhow::Result<()> {
         Way::PriceShow { realm: None, .. }
         | Way::PriceSet { .. }
         | Way::PriceClear { .. }
-        | Way::PolicyShow { .. }
+        | Way::LeaguesStored { .. }
         | Way::Search(_) => Ok(()),
         _ => anyhow::bail!("no way on of a place's"),
     }
@@ -4669,7 +4774,6 @@ fn a_league_kept_is_added_over_the_revision_read_and_loses_none() {
         rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID)).unwrap();
     let show = Way::PolicyShow {
         account: Selector::typed(USER),
-        expand: false,
     };
     for (stored, offered) in [
         (r#"{"version":99,"realms":{}}"#, vec![show]),

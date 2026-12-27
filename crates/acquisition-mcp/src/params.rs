@@ -287,7 +287,7 @@ pub(crate) struct LeaguesParams {
     /// Must be true: this tool reads the league list last fetched, with no
     /// daemon. A `leagues` job (submit_job) fetches it anew.
     pub(crate) stored: bool,
-    /// List every league of the list, not ten.
+    /// List every league, not ten.
     pub(crate) expand: Option<bool>,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,

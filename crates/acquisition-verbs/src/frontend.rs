@@ -530,8 +530,8 @@ impl Frontend {
             Act::FirstRead { account } => (
                 "",
                 "makes it",
-                policy_line(shell, account),
-                " (showing the account's sync policy makes each of its files that is missing)",
+                first_read_line(shell, account),
+                " (listing the leagues on disk makes each of the account's files that is missing)",
             ),
             // no account named: the reader has several, and the command
             // named alone answers with a line for each; an account
@@ -551,13 +551,13 @@ impl Frontend {
     }
 }
 
-/// `acq policy` as `account`, the line [`Act::FirstRead`] prints, each
-/// word quoted for `shell`: the account
-/// through [`option_words`], so a name that opens with a hyphen is the
-/// option's value and never a flag.
-fn policy_line(shell: Shell, account: &str) -> String {
+/// `acq leagues --stored` as `account`, the line [`Act::FirstRead`]
+/// prints, each word quoted for `shell`: the account through
+/// [`option_words`], so a name that opens with a hyphen is the option's
+/// value and never a flag.
+fn first_read_line(shell: Shell, account: &str) -> String {
     [
-        vec!["acq".to_string(), "policy".into()],
+        vec!["acq".to_string(), "leagues".into(), "--stored".into()],
         option_words("--account", account),
     ]
     .concat()
@@ -611,9 +611,8 @@ pub enum Act<'a> {
     FreeStore,
     /// C124 (a reader makes no file): the account `account` names opened
     /// once in this world through the writing door, which makes each of
-    /// its files that is missing: `acq policy`, which opens the intent to
-    /// read the sync policy and the facts to count what is held, and needs
-    /// no daemon.
+    /// its files that is missing: `acq leagues --stored`
+    /// ([`Account::league_list`]), which needs no daemon.
     FirstRead { account: &'a Selector },
     /// The files a restore left standing moved aside, which frees each
     /// for the same restore run again.
@@ -929,10 +928,13 @@ impl Account {
         })
     }
 
-    /// The stored league list, each league beside what the store holds of
-    /// it, no daemon: ten unless `expand`.
+    /// The stored league list and every league on disk, each beside what
+    /// the store holds of it, no daemon: ten unless `expand`. Both files
+    /// are opened though the facts answer alone: this is the command a
+    /// reader's refusal names to make the account's missing files
+    /// ([`Act::FirstRead`]), and the writing door makes each as it opens.
     pub fn league_list(&self, expand: bool) -> Result<LeagueListShown, Fault> {
-        LeagueListShown::read(&self.facts()?, expand, acquisition_store::now())
+        LeagueListShown::read(&self.open()?.facts, expand, acquisition_store::now())
             .map_err(Fault::Other)
     }
 

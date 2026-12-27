@@ -96,9 +96,9 @@ pub(crate) fn list_text(l: &LeagueListShown, offers: &Offers) -> String {
     fetched_text(l, offers) + &on_disk_text(l, offers)
 }
 
-/// The leagues of the realms GGG's list as fetched here is not of, known
-/// from the tabs and characters on disk: each with its realm and what is
-/// on disk. Nothing where there is none.
+/// The leagues on disk GGG's list as fetched here does not name, known from
+/// their tabs and characters: each with its realm and what is on disk.
+/// Nothing where there is none.
 fn on_disk_text(l: &LeagueListShown, offers: &Offers) -> String {
     let leagues: Vec<String> = l
         .leagues
@@ -113,8 +113,12 @@ fn on_disk_text(l: &LeagueListShown, offers: &Offers) -> String {
     if leagues.is_empty() {
         return String::new();
     }
+    let beside = match l.fetched_at {
+        Some(_) => "not in the league list, fetched for pc alone; ",
+        None => "",
+    };
     format!(
-        "not in the league list, fetched for pc alone; known from what is on disk: {}{}\n",
+        "{beside}known from what is on disk: {}{}\n",
         leagues.join(", "),
         more(l.on_disk_left_out, offers.whole())
     )

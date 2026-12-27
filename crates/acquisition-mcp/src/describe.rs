@@ -79,7 +79,7 @@ const STORE: [(&str, &str); 8] = [
     ),
     (
         "league list",
-        "leagues (`stored: true`): the list last fetched, `fetched_at` with its age (null if never), `leagues_total` all, `leagues` ten, the newest `started_at` first, then those with none in the list's order (`expand` all), each with `realm`, `started_at` with its age, GGG's start (null where it gives none), `known_from` (`disk`: a realm but pc, whose leagues the list does not hold, known from the tabs and characters on disk; ten a realm, last) and `held`, its tabs and characters on disk in that realm",
+        "leagues (`stored: true`): the list last fetched, `fetched_at` with its age (null if never), `leagues_total` all, `leagues` ten, the newest `started_at` first, then those with none in the list's order (`expand` all), each with `realm`, `started_at` with its age, GGG's start (null where it gives none), `known_from` (`disk`: a league the list does not name, in any realm, known from the tabs and characters on disk; ten a realm, last) and `held`, its tabs and characters on disk in that realm",
     ),
     ("ages", acquisition_store::age::SAID),
 ];

@@ -74,7 +74,6 @@ impl Account {
             Some((row, Err(why))) => {
                 let show = Way::PolicyShow {
                     account: self.selector.clone(),
-                    expand: false,
                 };
                 let ways = vec![(show, "the policy as it is stored".to_string())];
                 return Err(unreadable(row.revision, &why.to_string(), ways));

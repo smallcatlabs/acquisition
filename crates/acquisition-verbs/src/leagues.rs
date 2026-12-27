@@ -6,16 +6,18 @@
 //!   status`, `shop render` and `tabs` beside the league they read
 //!   ([`Held`]), and by `policy show` once per realm the store holds.
 //! - [`LeagueListShown`]: the stored league list (C126: the latest
-//!   successful leagues response) and, for each realm this build has no
-//!   league list of ([`Family::Leagues`]), the leagues its tabs and
-//!   characters on disk are in; each league beside what the store holds
-//!   of it; `acq leagues --stored`, the MCP's `leagues` read it, no daemon.
+//!   successful leagues response) and every league on disk, in any realm,
+//!   that the list does not name; each beside what the store holds of it.
+//!   So no league the store holds is missing from it, and a refusal that
+//!   counts places past its ten sends a reader here
+//!   (`Way::LeaguesStored`). `acq leagues --stored`, the MCP's `leagues`
+//!   read it, no daemon.
 //!
 //! Both lists are bounded by the one bound (C53), counted whole beside
 //! the rows they keep, `expand` listing all (C149).
 
 use acquisition_plan::place::Place;
-use acquisition_protocol::realm::{Family, Realm};
+use acquisition_protocol::realm::Realm;
 use acquisition_store::bound::bounded;
 use acquisition_store::{LeagueHeld, Store};
 use serde::Serialize;
@@ -197,11 +199,11 @@ impl<T> At<T> {
 }
 
 /// The stored league list (C126: the latest successful leagues response,
-/// never an accumulated table), and after it the leagues on disk of each
-/// realm that list is not of, so a PoE2 league is listed as what is known
-/// of it; each league beside what the store holds of it, read with no
-/// daemon ([`acquisition_store::LeagueListings`], the read a league's note
-/// is made from too).
+/// never an accumulated table), and after it every league on disk the list
+/// does not name: another realm's, one that has ended, and all of them
+/// where no list was fetched; each league beside what the store holds of
+/// it, read with no daemon ([`acquisition_store::LeagueListings`], the read
+/// a league's note is made from too).
 #[derive(Clone, Debug, Serialize)]
 pub struct LeagueListShown {
     /// When the list was fetched; null when it never was.
@@ -213,7 +215,7 @@ pub struct LeagueListShown {
     /// The leagues listed: ten, the newest start first, those with no
     /// start after them in the list's order; every one under `expand`
     /// (in the list's order alone, nothing marked the new league). After
-    /// them ten of each realm the list is not of, by name.
+    /// them those the list does not name, ten of each realm, by name.
     pub leagues: Vec<ListedLeague>,
     /// The leagues not in `leagues`.
     pub left_out: usize,
@@ -262,8 +264,8 @@ pub struct Holding {
 impl LeagueListShown {
     /// The stored list read from `store`, each entry beside the store's
     /// holdings, said at `now`, cut by the one bound (C53) unless `expand`;
-    /// the leagues on disk of a realm the list is not of cut apart, so
-    /// neither crowds the other out.
+    /// the leagues on disk it does not name cut apart, a realm at a time,
+    /// so neither crowds the other out.
     pub fn read(store: &Store, expand: bool, now: i64) -> anyhow::Result<LeagueListShown> {
         let listings = store.league_listings(&Realm::ALL.map(Realm::as_str))?;
         let held: Vec<(Realm, &[LeagueHeld])> = Realm::ALL
@@ -305,13 +307,9 @@ impl LeagueListShown {
         rows.sort_by_key(|l| std::cmp::Reverse(l.started_at.unwrap_or(i64::MIN)));
         let mut leagues_total = rows.len();
         let (mut leagues, mut left_out) = bounded(rows, None, expand);
-        // a realm with no league list here: its leagues on disk, but one the
-        // list named all the same
+        // the leagues on disk the list does not name
         let mut on_disk_left_out = 0;
         for (realm, held) in &held {
-            if Family::Leagues.accepts(*realm) {
-                continue;
-            }
             let rows: Vec<ListedLeague> = held
                 .iter()
                 .filter_map(|row| Some((row.league.as_deref()?, row)))

@@ -358,9 +358,10 @@ impl refusal::Surface for Spoken {
                 }),
             ),
             Way::Accounts => ("accounts", json!({})),
-            Way::PolicyShow { account, expand } => (
-                "sync_policy",
-                json!({ "account": account, "expand": set(*expand) }),
+            Way::PolicyShow { account } => ("sync_policy", json!({ "account": account })),
+            Way::LeaguesStored { account } => (
+                "leagues",
+                json!({ "stored": true, "expand": true, "account": account }),
             ),
             Way::Currencies => ("reference_currency", json!({})),
             Way::RefusedBodies { account, limit } => (

@@ -11,9 +11,10 @@ next: `acq price list --account 'Alice#1234' --realm pc --league Standard` group
 
 $ acq leagues --stored
 # holds "no league list on record; `acq leagues --account 'Alice#1234'` fetches it"
+# holds "known from what is on disk: Allflame (pc, 1 tab), Rehearsal (pc, 3 tabs, 2 characters), Standard (pc, 1 tab), Standard (xbox, 1 tab)"
 --- stdout
 no league list on record; `acq leagues --account 'Alice#1234'` fetches it
-not in the league list, fetched for pc alone; known from what is on disk: Standard (xbox, 1 tab)
+known from what is on disk: Allflame (pc, 1 tab), Rehearsal (pc, 3 tabs, 2 characters), Standard (pc, 1 tab), Standard (xbox, 1 tab)
 
 $ acq price status --league Allflame
 # holds "leagues: Allflame (this); also held: Rehearsal (3 tabs, 2 characters), Standard (1 tab), no league (1 character)"
@@ -80,9 +81,10 @@ held: pc Allflame, Rehearsal, Standard, characters with no league; xbox Standard
 
 $ acq leagues --stored
 # holds "Standard (pc, no start given, 1 tab on disk), Rehearsal (pc, no start given, 3 tabs, 2 characters), Mirage (pc, no start given, nothing on disk)"
+# holds "not in the league list, fetched for pc alone; known from what is on disk: Allflame (pc, 1 tab), Standard (xbox, 1 tab)"
 --- stdout
 league list fetched <age> ago: Standard (pc, no start given, 1 tab on disk), Rehearsal (pc, no start given, 3 tabs, 2 characters), Mirage (pc, no start given, nothing on disk)
-not in the league list, fetched for pc alone; known from what is on disk: Standard (xbox, 1 tab)
+not in the league list, fetched for pc alone; known from what is on disk: Allflame (pc, 1 tab), Standard (xbox, 1 tab)
 
 $ acq tabs --realm pc --league Standard
 # holds "Extra8 (1 tab) … and 2 more: `acq --account 'Alice#1234' tabs --league=Standard --realm=pc --expand` lists them"

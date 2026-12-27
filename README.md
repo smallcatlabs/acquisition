@@ -288,7 +288,7 @@ acq price clear <target> [--if-revision N]   # remove a price, with undo
 acq shop render [--size N] [--template FILE] [--page N] [--expand]   # forum pages to paste, omissions counted
 
 # the store: no daemon, no network
-acq leagues --stored [--expand]   # the league list last fetched, the newest start first, each league beside when it started and its tabs and characters on disk; then the leagues of other realms (poe2) known from what is on disk
+acq leagues --stored [--expand]   # the league list last fetched, the newest start first, each league beside when it started and its tabs and characters on disk; then every other league on disk, in any realm
 acq tabs [--league L] [--realm R] [--type T] [--name TEXT] [--folder TEXT] [--not-type T] [--not-name TEXT] [--not-folder TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then the ten tabs with the most items; --limit more, --expand all; the filter and age words are `acq refresh tabs`'s (an ID is not among them): under the same ones, at the same --realm and --league, the list counts what that refresh selects, and an --older-than adds to the refresh what a newer listing disputes, which no list shows
 acq store characters [--realm R] [--league L] [--class C] [--name TEXT] [--not-class C] [--not-name TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then ten characters: locations, ages and live items; --expand all; the filter and age words are `acq refresh characters`'s (an ID is not among them): under the same ones, at the same --realm and --league, the list counts what that refresh selects, and an --older-than adds to the refresh what a newer listing disputes, which no list shows
 acq search [--realm R] ['<query>'] [--sort V [--desc]] [--value V …] [--limit N] [--fields icon,item] [--routes]   # item search, items as they lie in their place unless --sort names a value, a sum of several among them ('sum(pseudo.total_res, 2*"# to maximum Life")'), or an order word of a table's columns (--help names them, --describe answer says how each orders); a store of two realms needs --realm (pc, poe2, all)
@@ -346,28 +346,30 @@ else every known account's.
   `character <name>`, `refresh tabs <id>` and `price show` go where the
   store holds that tab, character or item. Over several, the verb is
   refused and nothing is read or sent; where naming a league or a realm
-  settles it, the refusal gives a command for each of the first ten. A
-  saved plan carries its own.
-  `store characters` lists every league, and `acq leagues` yours on pc.
+  settles it, the refusal gives a command for each of the first ten, and
+  `acq leagues --stored --expand` lists every league you hold. A saved
+  plan carries its own.
 - **A new league.** `acq leagues --stored` reads the list last
   fetched with no daemon, the league that started last first, each
-  beside when it started and what the store holds of it; `acq leagues` fetches the list anew, a new league
-  among it the day it opens. That list is Path of Exile 1's on pc. A
-  Path of Exile 2 league is known from your characters: `acq characters
-  --realm poe2` fetches their list, and `acq leagues --stored` then names
-  each league one is in. `acq refresh --realm <realm> --league <name>`
-  fetches every tab and character of the new league, planning again as
-  each round lands; the realm is `poe2` for a Path of Exile 2 league and
-  `pc` for one on that list. Interrupted, it goes on with `--older-than
-  6h`, which fetches only what is older or missing. To read a plan before
-  it runs, add `--plan`: the first plan of a new league is its listings,
-  one or two, and what they name is planned once they land. For `shop
-  render` to say what is stale in it, `acq policy keep --realm <realm>
-  --league <name>` adds it to the policy and leaves the others as they
-  are. The first policy is written with `--if-revision 0` (the MCP's
-  `if_revision: 0` the same), which lands only where none is stored, and
-  `acq policy clear` undoes it; `policy set` writes a realm back whole,
-  so name every league it keeps.
+  beside when it started and what the store holds of it; `acq leagues`
+  fetches the list anew, a new league among it the day it opens. That
+  list is Path of Exile 1's on pc. A Path of Exile 2 league is known
+  from your characters: `acq characters --realm poe2` fetches their
+  list, and `acq leagues --stored` then names each league one is in, as
+  it does every league on disk that GGG's list does not name. `acq
+  refresh --realm <realm> --league <name>` fetches every tab and
+  character of the new league, planning again as each round lands; the
+  realm is `poe2` for a Path of Exile 2 league and `pc` for one on that
+  list. Interrupted, it goes on with `--older-than 6h`, which fetches
+  only what is older or missing. To read a plan before it runs, add
+  `--plan`: the first plan of a new league is its listings, one or two,
+  and what they name is planned once they land. For `shop render` to say
+  what is stale in it, `acq policy keep --realm <realm> --league <name>`
+  adds it to the policy and leaves the others as they are. The first
+  policy is written with `--if-revision 0` (the MCP's `if_revision: 0`
+  the same), which lands only where none is stored, and `acq policy
+  clear` undoes it; `policy set` writes a realm back whole, so name
+  every league it keeps.
 - **Your data stays on your machine**, under
   `~/Library/Application Support/com.smallcatlabs.acq` on macOS,
   `~/.local/share/acq` on Linux and `%APPDATA%\smallcatlabs\acq\data`

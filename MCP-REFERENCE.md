@@ -79,10 +79,10 @@ A job's state, ETA, retries, an apply's `children` counted while the daemon list
 
 ### `leagues`
 
-The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then other realms' leagues (`poe2`), known from disk alone. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names ["store"] says what each count counts.
+The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then every other league on disk, in any realm (an ended one, `poe2`'s), with `known_from` `disk`. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names ["store"] says what each count counts.
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `expand` (boolean | null) — List every league of the list, not ten.
+- `expand` (boolean | null) — List every league, not ten.
 - `stored` (boolean, required) — Must be true: this tool reads the league list last fetched, with no daemon. A `leagues` job (submit_job) fetches it anew.
 
 ### `list_jobs`

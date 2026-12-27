@@ -208,7 +208,7 @@ fn a_poe2_league_is_known_from_the_characters_listed() {
             r#"{{"version":3,"realms":{{"poe2":{{"leagues":{{"{league}":{{"characters":"all","max_age_seconds":3600}}}}}}}}}}"#
         )
     };
-    let on_disk = "not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, ";
+    let on_disk = "known from what is on disk: Standard (poe2, ";
     let mut t = Transcript::new(&base);
     t.run(
         &["policy", "set", &policy("Standard")],
@@ -223,7 +223,12 @@ fn a_poe2_league_is_known_from_the_characters_listed() {
     assert!(!harness::text(&fetched).contains("poe2"), "{fetched:?}");
     t.run(
         &["leagues", "--stored"],
-        &["league list fetched ", "Standard (pc, ", on_disk],
+        &[
+            "league list fetched ",
+            "Standard (pc, ",
+            "not in the league list, fetched for pc alone; ",
+            on_disk,
+        ],
     );
     let right = t.run(&["policy", "set", &policy("Standard")], &["revision 2"]);
     assert!(!harness::text(&right).contains("note:"), "{right:?}");

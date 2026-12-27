@@ -396,7 +396,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then other realms' leagues (`poe2`), known from disk alone. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names [\"store\"] says what each count counts."
+        description = "The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then every other league on disk, in any realm (an ended one, `poe2`'s), with `known_from` `disk`. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names [\"store\"] says what each count counts."
     )]
     fn leagues(&self, Parameters(p): Parameters<Args<LeaguesParams>>) -> Told {
         answer(|| {

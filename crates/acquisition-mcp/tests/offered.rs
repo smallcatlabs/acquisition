@@ -5,6 +5,8 @@
 
 use crate::harness;
 
+use acquisition_store::index::account_path;
+use acquisition_store::{Endpoint, FactsWriter};
 use harness::seeded::{ALICE, SAVED_ID, Seeded};
 use harness::{Mcp, scratch};
 use serde_json::{Value, json};
@@ -151,6 +153,39 @@ fn c238_an_offered_fetch_is_submitted_as_printed() {
     ] {
         assert_eq!(sent_back(&mut mcp, tool, args), offers, "{tool} {args}");
     }
+}
+
+/// A refusal over more places than its ten offers the call in each of the
+/// ten, then every league on disk, and each is taken.
+#[test]
+fn every_offer_of_a_refusal_past_its_ten_places_is_taken_as_printed() {
+    let scratch = scratch("offered-places");
+    let mock = Seeded::home().write(&scratch.0.join("store"), harness::now());
+    let mut store = FactsWriter::open(&account_path(&mock, ALICE)).unwrap();
+    for n in 0..11 {
+        let league = format!("L{n:02}");
+        let tab = json!({ "id": format!("l{n}"), "name": "Gear", "type": "QuadStash" });
+        let endpoint = Endpoint::Stashes {
+            realm: "pc".into(),
+            league: league.clone(),
+        };
+        let params = json!({ "league": league });
+        store
+            .record(&endpoint, &params, 200, &json!({ "stashes": [tab] }), 40)
+            .unwrap();
+    }
+    let mut mcp = Mcp::start(&scratch.0, &[("ACQ_NO_SPAWN", "1")]);
+    let args = json!({});
+    let result = mcp.result("price_status", args.clone());
+    let document = harness::document(&result);
+    assert_eq!(result["isError"], json!(true), "{document}");
+    let mut offers = vec!["price_status"; 10];
+    offers.push("leagues");
+    assert_eq!(
+        taken(&mut mcp, "price_status", &args, &document),
+        offers,
+        "{document}"
+    );
 }
 
 /// Over a Path of Exile 2 league, which has no stash tabs and no item the

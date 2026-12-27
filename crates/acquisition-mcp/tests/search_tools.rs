@@ -1559,7 +1559,7 @@ fn c149_every_answer_the_step_wrapped_is_one_object() {
 fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_else_is_held() {
     let scratch = scratch("mcp-leagues");
     let base = scratch.0.clone();
-    // no list fetched yet and no policy: the answer says never
+    // no list fetched yet: the answer says never, and lists what is held
     Seeded::home()
         .without_league_list()
         .without_intent()
@@ -1573,8 +1573,11 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
         json!({ "offers": [ { "tool": "submit_job",
                               "request": { "account": USER, "kind": "leagues", "params": {} },
                               "says": "the league list, fetched" } ],
-                "fetched_at": null, "fetched_at_age": "never", "leagues_total": 0,
-                "leagues": [], "left_out": 0 })
+                "fetched_at": null, "fetched_at_age": "never", "leagues_total": 1,
+                "leagues": [ { "id": "Standard", "realm": "pc", "known_from": "disk",
+                               "started_at": null, "started_at_age": "never",
+                               "held": { "tabs": 7, "characters": 1 } } ],
+                "left_out": 0 })
     );
     let (e, refused) = seat.call("leagues", &json!({ "stored": false }));
     assert!(refused, "{e}");

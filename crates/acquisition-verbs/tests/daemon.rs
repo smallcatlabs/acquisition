@@ -3588,7 +3588,7 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
     let root_text = default_root().display().to_string();
     // an account whose name opens with a hyphen is its option's value in
     // one word, never a flag of the line
-    let hyphened = format!("acq policy {}", shell.quoted("--account=-Alice"));
+    let hyphened = format!("acq leagues --stored {}", shell.quoted("--account=-Alice"));
     // the words an act names its account by, typed: no index stands here
     let (alice, minus) = (
         acquisition_store::Selector::typed("Alice"),
@@ -3610,7 +3610,7 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
         ),
         (
             acquisition_verbs::frontend::Act::FirstRead { account: &alice },
-            "acq policy --account Alice",
+            "acq leagues --stored --account Alice",
         ),
         (
             acquisition_verbs::frontend::Act::FirstRead { account: &minus },

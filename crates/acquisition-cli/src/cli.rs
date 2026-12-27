@@ -101,15 +101,15 @@ pub(crate) enum Cmd {
     /// (`--json`: GGG's answer whole). A new league is listed the day it
     /// opens. `--stored` reads the list last fetched instead, with no
     /// daemon: the newest start first, each league beside when it started
-    /// and what the store holds of it, ten unless `--expand`. It also lists
-    /// the leagues of the other realms (`poe2`, `xbox`, `sony`), which the
-    /// list does not hold, known from the tabs and characters on disk (`acq
-    /// characters --realm poe2` fetches yours): ten a realm, in `--json`
-    /// each with `known_from`: `disk`.
+    /// and what the store holds of it, ten unless `--expand`. Then every
+    /// other league the store holds tabs or characters of, in any realm,
+    /// which the list does not name: one that has ended, or one of `poe2`,
+    /// `xbox` or `sony` (`acq characters --realm poe2` fetches yours): ten a
+    /// realm, in `--json` each with `known_from`: `disk`.
     Leagues {
         /// Read the stored list (the latest fetch) with no daemon, the
         /// newest start first, each league beside its start and its tabs and
-        /// characters on disk; then the leagues of the other realms, known only from what is on disk.
+        /// characters on disk; then every other league on disk, in any realm.
         #[arg(long)]
         stored: bool,
         /// With `--stored`, list every league, not ten.

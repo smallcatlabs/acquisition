@@ -3138,7 +3138,10 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     );
     t.run(
         &["leagues", "--stored"],
-        &["no league list on record; `acq leagues --account 'Alice#1234'` fetches it"],
+        &[
+            "no league list on record; `acq leagues --account 'Alice#1234'` fetches it",
+            "known from what is on disk: Allflame (pc, 1 tab), Rehearsal (pc, 3 tabs, 2 characters), Standard (pc, 1 tab), Standard (xbox, 1 tab)",
+        ],
     );
     let out = acq(
         &base,
@@ -3209,11 +3212,12 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         .unwrap();
     t.run(
         &["leagues", "--stored"],
-        &["Standard (pc, no start given, 1 tab on disk), Rehearsal (pc, no start given, 3 tabs, 2 characters), Mirage (pc, no start given, nothing on disk)"],
+        &["Standard (pc, no start given, 1 tab on disk), Rehearsal (pc, no start given, 3 tabs, 2 characters), Mirage (pc, no start given, nothing on disk)", "not in the league list, fetched for pc alone; known from what is on disk: Allflame (pc, 1 tab), Standard (xbox, 1 tab)"],
     );
     let listed = sole_json(&acq(&base, &["leagues", "--stored", "--json"]));
-    // xbox's Standard, known from its tab alone, is the fourth
-    assert_eq!(listed["leagues_total"], 4, "{listed}");
+    // pc's Allflame, which the list does not name, and xbox's Standard
+    // follow its three
+    assert_eq!(listed["leagues_total"], 5, "{listed}");
 
     // twelve leagues on disk (the no-league characters one of them): ten
     // named, the rest counted, `--expand` all
@@ -4812,14 +4816,20 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
         &["policy", "show", "--account", "u-seat", "--json"],
     ));
     assert_eq!(shown["policy"]["revision"], json!(1), "{shown}");
-    // the twin's files not made yet: the line a reader's refusal emits
+    // neither of the twin's files standing: the line a reader's refusal emits
     // for it (`Act::FirstRead`, taken whole from the verbs, its world
     // settings and all), run as printed from a terminal whose own
-    // environment names another world holding the same twin, makes this
-    // world's twin's files and none of the other's, and shows it no
-    // policy: hers stands at 1
+    // environment names another world holding the same twin, exits 0 and
+    // makes both of this world's twin's files and none of the other's, and
+    // she has no policy: hers stands at 1
     let intent = acquisition_store::annotations_path(&base.join("store").join("mock"), "u-twin");
     assert!(!intent.exists(), "{}", intent.display());
+    let facts = Index::load(&base.join("store").join("mock"))
+        .unwrap()
+        .resolve(Some("u-twin"))
+        .unwrap()
+        .facts_path(&base.join("store").join("mock"));
+    std::fs::remove_file(&facts).unwrap();
     let frontend = acquisition_verbs::Frontend {
         via: "cli",
         door: acquisition_verbs::Door::Human,
@@ -4848,7 +4858,9 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
     cmd.env("ACQ_NO_SPAWN", "1");
     let run = cmd.output().unwrap();
     assert!(run.status.success(), "`{line}`: {}", text(&run));
-    assert!(intent.exists(), "{}", intent.display());
+    for made in [&intent, &facts] {
+        assert!(made.exists(), "{}", made.display());
+    }
     assert!(!theirs.exists(), "{}", theirs.display());
     let twin = sole_json(&acq(
         &base,

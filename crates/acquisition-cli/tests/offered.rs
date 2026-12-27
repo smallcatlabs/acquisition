@@ -696,6 +696,26 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
     );
 }
 
+/// A refusal over more places than its ten offers the request in each of
+/// the ten, then every league on disk, and each runs as printed.
+#[test]
+fn every_offer_of_a_refusal_past_its_ten_places_runs() {
+    let world = scratch("offered-places");
+    wide(&world.0);
+    let out = offline_acq(&world.0, &["price", "status", "--json"]);
+    assert!(!out.status.success(), "{out:?}");
+    let document = sole_json(&out);
+    let offers = document["offers"].as_array().unwrap();
+    assert_eq!(offers.len(), 11, "{document}");
+    assert_eq!(
+        harness::offered_line(&offers[10]),
+        "acq leagues --stored --account 'Alice#1234' --expand"
+    );
+    for offer in offers {
+        sends(&world.0, offer);
+    }
+}
+
 /// No answer over a Path of Exile 2 league, a refusal among them, offers
 /// a command that league refuses: GGG serves no stash there, and the shop
 /// lists no item of it.
@@ -797,7 +817,7 @@ const SPELLED: &[(&str, Class)] = &[
     ("acq auth check", Class::Act),
     ("acq accounts forget", Class::Act),
     ("acq daemon stop", Class::Act),
-    ("acq policy --account Alice#1234", Class::Act),
+    ("acq leagues --stored --account Alice#1234", Class::Act),
     ("acq cancel <id>", Class::Hole),
     ("acq policy set {}", Class::Hole),
     (

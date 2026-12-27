@@ -739,9 +739,10 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 .flag("--summary", *summary)
                 .flag("--expand", *expand),
             Way::Accounts => acq(&["accounts"]),
-            Way::PolicyShow { account, expand } => acq(&["policy", "show"])
+            Way::PolicyShow { account } => acq(&["policy", "show"]).option("--account", account),
+            Way::LeaguesStored { account } => acq(&["leagues", "--stored"])
                 .option("--account", account)
-                .flag("--expand", *expand),
+                .flag("--expand", true),
             Way::Currencies => acq(&["reference", "currency"]),
             Way::RefusedBodies { account, limit } => acq(&["store", "refused"])
                 .option("--account", account)

@@ -195,9 +195,11 @@ pub enum Way {
     /// what a name no listed account has is checked against.
     Accounts,
     /// An account's sync policy shown, with its revision: what lists every
-    /// league a policy covers, and names a value this build cannot read;
-    /// under `expand`, beside every league on disk.
-    PolicyShow { account: Selector, expand: bool },
+    /// league a policy covers, and names a value this build cannot read.
+    PolicyShow { account: Selector },
+    /// The stored league list and every league on disk, all of them listed
+    /// ([`crate::LeagueListShown`] under `expand`).
+    LeaguesStored { account: Selector },
     /// The currency table this build ships, every word listed.
     Currencies,
     /// The bodies the store refused as malformed, listed with their ids,
@@ -527,7 +529,6 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
         (
             Way::PolicyShow {
                 account: account.clone(),
-                expand: false,
             },
             format!("the sync policy of {username}, with its revision"),
         )
@@ -639,11 +640,10 @@ fn showing(shown: &acquisition_plan::pricing::Shown) -> (Way, String) {
 /// on disk.
 fn every_league(account: &Selector) -> (Way, String) {
     (
-        Way::PolicyShow {
+        Way::LeaguesStored {
             account: account.clone(),
-            expand: true,
         },
-        "the sync policy, and every league on disk in every realm".into(),
+        "every league on disk in every realm".into(),
     )
 }
 

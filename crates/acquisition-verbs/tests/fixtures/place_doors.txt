@@ -523,9 +523,9 @@
       "tool": "characters"
     },
     {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
+      "request": "LeaguesStored { account: \"Alice#1234\" }",
+      "says": "every league on disk in every realm",
+      "tool": "leagues"
     }
   ]
 }

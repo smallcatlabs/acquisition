@@ -418,7 +418,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         Fault::NotMadeYet {
             username: account.clone(),
             file: crate::fault::Unmade::Intent,
-            next: "a person makes it from a terminal: `acq policy --account Alice#1234`".into(),
+            next: "a person makes it from a terminal: `acq leagues --stored --account Alice#1234`".into(),
         },
         Fault::Held {
             write: crate::fault::FactsWrite::Migrate,
