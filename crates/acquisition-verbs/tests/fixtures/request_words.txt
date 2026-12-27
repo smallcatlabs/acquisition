@@ -40,8 +40,8 @@ unknown tabs (not fetched): nope
 never-fetched MapStash tabs
 facts: stash listed 2h before the plan; plan made 0s ago
 selected: 1, fetched 2h before the plan
-pages left out: 2 pages, 7 items by GGG's count, of 1 tab; `--pages` fetches them
-  Maps: 2 pages, 7 items
+pages left out: 1 page, 5 items by GGG's count, of 1 tab; `--pages` fetches them
+  Maps: 1 page, 5 items
 skipped 1 tab: 1 already fetched
 skipped 1 selected tab(s): 1 already fetched (per-tab reasons in the plan)
 -- applied
@@ -81,8 +81,8 @@ selected: 3, 1 never fetched, fetched 1h before the plan
 never-fetched tabs; 1 character named by id, where never fetched
 facts: stash listed 2h before the plan; characters listed 2h before the plan; plan made 0s ago
 selected: 6, 2 never fetched, the oldest fetch 2h before the plan and the newest 1h
-pages left out: 3 pages, 8 items by GGG's count, of 2 tabs; `--pages` fetches them
-  Maps: 2 pages, 7 items
+pages left out: 2 pages, 6 items by GGG's count, of 2 tabs; `--pages` fetches them
+  Maps: 1 page, 5 items
   Uniques: 1 page, 1 item
 skipped 3 tabs: 3 already fetched
 skipped 1 character: 1 already fetched

@@ -1263,9 +1263,10 @@ pub struct PlanHead {
 /// C240 (a page of a map or unique tab is fetched only where the request
 /// asks for pages or names it): the pages on record of one selected tab
 /// that a request's plan does not fetch, because the request neither
-/// asked for pages nor named them. A page left out as empty either way
-/// ([`SkipReason::EmptyStub`]) is not counted, so `pages` is the requests
-/// that asking for pages would add for this tab.
+/// asked for pages nor named them. A page left as it is either way, empty
+/// ([`SkipReason::EmptyStub`]) or not taken by the request's age, is not
+/// counted, so `pages` is the requests that asking for pages would add
+/// for this tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PagesLeftOut {
@@ -2679,7 +2680,8 @@ impl<'a> Compile<'a> {
     }
 
     /// What a request's plan says of `selected` beside its actions: the
-    /// pages left out per tab, and the head.
+    /// pages left out per tab, each of which the same request with pages
+    /// would fetch, and the head.
     fn said(&self, selected: &Selected<'a>) -> Said {
         let mut pages_left_out: Vec<PagesLeftOut> = Vec::new();
         for page in &self.snapshot.tabs {
@@ -2687,6 +2689,10 @@ impl<'a> Compile<'a> {
                 continue;
             };
             if !selected.holds_tab(parent) || selected.holds_tab(page) || self.is_empty_page(page) {
+                continue;
+            }
+            // judged as it would be if it were selected
+            if self.judge.fetch(Evidence::of_tab(page), self.now).is_err() {
                 continue;
             }
             let counted = page.metadata.get("items").and_then(Value::as_i64);

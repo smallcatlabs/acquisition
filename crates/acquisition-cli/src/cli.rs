@@ -631,8 +631,8 @@ pub(crate) struct RefreshTabsArgs {
     #[command(flatten)]
     pub filter: TabWords,
     /// With each map or unique tab chosen, its pages, each judged by its
-    /// own age. Without it the plan says which pages it leaves out and how
-    /// many items GGG counts in them.
+    /// own age. Without it the plan says how many pages it would add and
+    /// how many items GGG counts in them.
     #[arg(long)]
     pub pages: bool,
     #[command(flatten)]

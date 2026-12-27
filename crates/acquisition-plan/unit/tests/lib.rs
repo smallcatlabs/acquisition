@@ -3361,6 +3361,20 @@ fn league_tab(id: &str) -> Value {
     json!({ "id": id, "name": name, "type": kind, "items": [] })
 }
 
+/// That league's page `id` of its map tab, fetched at `at`.
+fn fetch_page(s: &mut FactsWriter, id: &str, at: i64) {
+    let action = RefreshAction::FetchSubstash {
+        realm: Realm::Pc,
+        league: "Standard".into(),
+        parent: "m1".into(),
+        id: id.into(),
+        name: "".into(),
+        tab_type: "MapStash".into(),
+        reason: FetchReason::Selected,
+    };
+    answer(s, &action, at);
+}
+
 /// The realm's two characters, both in the league.
 fn league_characters() -> Value {
     json!([
@@ -3509,13 +3523,14 @@ fn c240_a_request_fetches_what_its_filter_chooses_of_the_listing_as_it_stands() 
 /// its own id, or where the request asks for pages and selects its tab,
 /// never by its tab's selection alone; the tab is fetched either way. A
 /// plan that leaves pages out says, per tab, how many and the items GGG
-/// counts in them, in its document, a page left out as empty apart; one
+/// counts in them, in its document: those asking for pages would fetch, so
+/// neither an empty page nor one the request's age leaves as it is; one
 /// that leaves none out says nothing.
 #[test]
 fn c240_a_page_is_fetched_by_its_id_or_under_pages_and_what_is_left_out_is_said() {
-    let s = request_league();
-    let facts = facts(&s);
-    let plan = |words: Value| plan_request("mock", &facts, &request(words), 2000, None).unwrap();
+    let mut s = request_league();
+    let listed = facts(&s);
+    let plan = |words: Value| plan_request("mock", &listed, &request(words), 2000, None).unwrap();
     let left = |parent: &str, name: &str, pages: u64, items: i64| PagesLeftOut {
         parent: parent.into(),
         name: name.into(),
@@ -3601,6 +3616,38 @@ fn c240_a_page_is_fetched_by_its_id_or_under_pages_and_what_is_left_out_is_said(
             .into_iter()
             .collect();
         assert_eq!(plan.pages_left_out, want, "{words}");
+    }
+
+    // each page is judged by the request's age, as if `pages` were asked
+    // for: what is left out is what asking for them would fetch, no page
+    // the age leaves as it is. Both pages fetched, one 500 seconds ago
+    // and one 800
+    fetch_page(&mut s, "s1", 1500);
+    fetch_page(&mut s, "s3", 1200);
+    let fetched = facts(&s);
+    for (facts, age, left_out) in [
+        (&listed, json!({ "never_fetched": true }), Some((2, 7))),
+        (&listed, json!({ "older_than": 86_400 }), Some((2, 7))),
+        (&fetched, json!({}), Some((2, 7))),
+        (&fetched, json!({ "older_than": 600 }), Some((1, 5))),
+        (&fetched, json!({ "older_than": 86_400 }), None),
+        (&fetched, json!({ "never_fetched": true }), None),
+    ] {
+        let plan = |pages: bool| {
+            let mut words = json!({ "tabs": { "type": "MapStash" }, "pages": pages });
+            for (word, value) in age.as_object().unwrap() {
+                words[word] = value.clone();
+            }
+            plan_request("mock", facts, &request(words), 2000, None).unwrap()
+        };
+        let want: Vec<PagesLeftOut> = left_out
+            .map(|(pages, items)| left("m1", "Maps", pages, items))
+            .into_iter()
+            .collect();
+        let without = plan(false);
+        assert_eq!(without.pages_left_out, want, "{age}");
+        let added = plan(true).logical_requests - without.logical_requests;
+        assert_eq!(added, left_out.map_or(0, |(pages, _)| pages), "{age}");
     }
 }
 

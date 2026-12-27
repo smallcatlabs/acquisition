@@ -8894,7 +8894,14 @@ fn c240_a_requests_plan_is_said_in_its_own_words() {
         !told.contains("policy") && !told.contains("covered"),
         "{told}"
     );
-    for fact in ["7 items by GGG's count", "never fetched", "1h", "nope"] {
+    // the never fetched leave out the map tab's page that was fetched
+    for fact in [
+        "8 items by GGG's count",
+        "Maps: 1 page, 5 items",
+        "never fetched",
+        "1h",
+        "nope",
+    ] {
         assert!(told.contains(fact), "{fact}: {told}");
     }
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/request_words.txt");
