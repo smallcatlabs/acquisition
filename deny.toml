@@ -13,6 +13,13 @@ yanked = "deny"
 # Transitive crates nobody maintains are a warning; a vulnerability
 # anywhere in the graph still fails.
 unmaintained = "workspace"
+# One advisory is let through, by its id, so any other against the same
+# crate still fails: `zbus` 4 comes with `keyring` 3, whose newest stable
+# release takes no patched one. A program on the user's own session bus
+# can fail a keyring call and read nothing. It goes with #708.
+ignore = [
+    { id = "RUSTSEC-2026-0724", reason = "keyring 3 pins zbus 4; #708" },
+]
 
 # The licences the graph carried when the list was ruled; a crate under
 # any other fails until someone reads it. Two are admitted for one crate
