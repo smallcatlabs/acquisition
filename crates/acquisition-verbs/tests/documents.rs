@@ -1448,7 +1448,7 @@ fn the_reader_knows_every_member_a_plan_document_writes() {
             realm: Realm::Pc,
             league: "Standard".into(),
             list: NotedList::Characters,
-            list_fetched_at: Some(1_000),
+            list_fetched_at: 1_000,
             list_fetched_at_age: "16m ago".into(),
         }),
         no_characters_listed: true,
@@ -7139,7 +7139,7 @@ fn c240_a_request_takes_the_stores_place() {
     let opened = account.open().unwrap();
     let plan = opened.compile_requested(&asked, 20).unwrap();
     assert_eq!(plan.league, "Settlers");
-    assert_eq!(plan.head.as_ref().map(|h| h.selected), Some(2));
+    assert_eq!(plan.head.selected, 2);
 }
 
 /// C240: words that name neither tabs nor characters ask for the league
@@ -7392,7 +7392,7 @@ fn c240_a_requests_plan_is_said_in_its_own_words() {
         let plan = opened.compile_requested(&asked, now).unwrap();
         told += &format!("== {said}\n{}\n", words::request_said(&asked.request));
         told += &words::facts_line(&plan, now);
-        told += &format!("{}\n", words::head_said(&plan).unwrap());
+        told += &format!("{}\n", words::head_said(&plan));
         told += &words::pages_left_out_said(&plan, false, Some("--pages"));
         told += &words::render_skips(&plan, false, None);
         told += &words::render_skips(&plan, true, Some("the plan"));

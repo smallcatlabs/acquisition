@@ -766,8 +766,8 @@ fn the_report_json_matches_the_committed_fixture() {
 }
 
 /// C70 (a priced tab covers its children; retired, its rule and reason
-/// are this comment): a priced tab covers that tab and its children, as
-/// a policy id does (C37, a tab covers its children). A substash row
+/// are this comment): a priced tab covers that tab and its children.
+/// A substash row
 /// overrides its parent's for that substash; an item row overrides both;
 /// a character row covers its items. Coverage is the manual side's
 /// inheritance only and says nothing of eligibility (C74, the shop

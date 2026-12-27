@@ -77,8 +77,8 @@ pub struct PlanAges {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub character_listing_fetched_at_age: Option<String>,
     /// `plan.head.oldest_fetch` measured from the plan's own
-    /// `generated_at`, as the listings' are; absent where the plan has no
-    /// head, or its selection holds nothing fetched.
+    /// `generated_at`, as the listings' are; absent where its selection
+    /// holds nothing fetched.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub head_oldest_fetch_age: Option<String>,
     /// `plan.head.newest_fetch`, the same way.
@@ -108,8 +108,8 @@ pub struct PlanSpans {
     pub stash_listing: Option<i64>,
     /// The same for the character listing.
     pub character_listing: Option<i64>,
-    /// `generated_at` less the oldest fetch of a request's selection; none
-    /// where the plan has no head or its selection holds nothing fetched.
+    /// `generated_at` less the oldest fetch of the selection; none where it
+    /// holds nothing fetched.
     pub oldest_fetch: Option<i64>,
     /// The same for the newest.
     pub newest_fetch: Option<i64>,
@@ -120,13 +120,12 @@ impl PlanSpans {
     pub fn of(plan: &RefreshPlan, now: i64) -> PlanSpans {
         let since = |at: i64| plan.generated_at.saturating_sub(at);
         let before = |l: Option<&acquisition_store::ListingBasis>| l.map(|l| since(l.fetched_at));
-        let head = plan.head.as_ref();
         PlanSpans {
             plan: now.saturating_sub(plan.generated_at),
             stash_listing: before(plan.basis.stash_listing.as_ref()),
             character_listing: before(plan.basis.character_listing.as_ref()),
-            oldest_fetch: head.and_then(|h| h.oldest_fetch).map(since),
-            newest_fetch: head.and_then(|h| h.newest_fetch).map(since),
+            oldest_fetch: plan.head.oldest_fetch.map(since),
+            newest_fetch: plan.head.newest_fetch.map(since),
         }
     }
 }
@@ -150,7 +149,7 @@ impl Planned {
     /// The envelope is untouched.
     pub fn aged(mut self, now: i64) -> Planned {
         if let Some(note) = &mut self.notes.league {
-            note.list_fetched_at_age = acquisition_store::age::ago(now, note.list_fetched_at);
+            note.list_fetched_at_age = acquisition_store::age::ago(now, Some(note.list_fetched_at));
         }
         use acquisition_store::age::{ago, before, span, span_ago};
         let plan = &self.plan;
@@ -437,16 +436,15 @@ impl Requested {
         }
     }
 
-    /// The command whose first plan `plan` is; none for an older plan, of
-    /// a policy or a selection. Never of a later round's, whose budget is
-    /// what the rounds before it left.
-    pub fn of(plan: &RefreshPlan) -> Option<Requested> {
-        Some(Requested {
-            request: plan.basis.request.clone()?,
+    /// The command whose first plan `plan` is. Never of a later round's,
+    /// whose budget is what the rounds before it left.
+    pub fn of(plan: &RefreshPlan) -> Requested {
+        Requested {
+            request: plan.basis.request.clone(),
             realm: plan.realm,
             league: plan.league.clone(),
             max_requests: plan.budget.map(|b| b.max_requests),
-        })
+        }
     }
 
     /// The request that fetches the pages of map and unique tabs `plan`
@@ -458,7 +456,7 @@ impl Requested {
         if plan.pages_left_out.is_empty() {
             return None;
         }
-        let asked = Requested::of(plan)?;
+        let asked = Requested::of(plan);
         let words = RequestWords {
             characters: None,
             pages: true,
@@ -771,8 +769,7 @@ impl crate::frontend::Account {
 
 impl Opened {
     /// C240: what a request's plan is compiled from and every plan is spent
-    /// against, the facts with no policy row read, so a row that moved, is
-    /// gone or this build cannot read stops none of it.
+    /// against: the facts, and nothing a person set.
     fn facts_alone(&self, realm: Realm, league: &str) -> Result<RefreshSnapshot, Fault> {
         self.facts
             .refresh_facts(realm.as_str(), league, &self.intent)

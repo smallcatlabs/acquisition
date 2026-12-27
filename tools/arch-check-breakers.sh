@@ -416,7 +416,7 @@ run_case 'the CLI opens an intent file'                          refuse "$DR" do
 run_case 'the CLI opens an intent file read-only'                refuse "$DR" door_in acquisition-cli 'Annotations::open_read_only_for(dir, uuid)'
 run_case 'the MCP opens an intent file read-only by its path'    refuse "$DR" door_in acquisition-mcp 'Annotations::open_read_only_at(path)'
 run_case 'the CLI opens the user file read-only'                 refuse "$DR" door_in acquisition-cli 'User::open_read_only_for(dir)'
-run_case 'the MCP compiles a plan'                               refuse "$DR" door_in acquisition-mcp 'plan_refresh(provider, snapshot, now)'
+run_case 'the MCP compiles a plan'                               refuse "$DR" door_in acquisition-mcp 'plan_request(provider, snapshot, request, now)'
 run_case 'the CLI compiles a request'"'"'s plan'                    refuse "$DR" door_in acquisition-cli 'plan_request(provider, snapshot, request, now)'
 run_case 'the CLI imports the request'"'"'s compile by another name'  refuse "$DR" door_use acquisition-cli 'acquisition_plan::plan_request as compile'
 run_case 'the CLI names the layer'"'"'s own door for a request'     pass   'ok      dependencies'       door_in acquisition-cli 'opened.plan_requested(asked)'

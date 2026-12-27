@@ -55,7 +55,7 @@ cargo run -q -p acquisition-verbs --example seeded-world -- <scratch>/store
 in_world env ACQ_NO_SPAWN=1 ./target/debug/acq accounts   # no daemon: any contact is an error. Alice#1234, Bob#9, Carol#77; name one with --account
 ```
 
-It is for reads: a mock login over it orphans its prices and policy,
+It is for reads: a mock login over it orphans its prices,
 and an apply runs over the mock's own world. Its rows are
 `crates/acquisition-client/tests/worlds/seeded.world`.
 

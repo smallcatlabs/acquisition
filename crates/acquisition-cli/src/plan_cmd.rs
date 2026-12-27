@@ -47,7 +47,7 @@ use std::collections::BTreeSet;
 
 use acquisition_plan::{
     After, Chosen, FetchReason, LeagueNote, ListingReason, NotedList, PlanNotes, RefreshAction,
-    RefreshPlan, RefreshRequest, RequestWords, Spent,
+    RefreshPlan, RequestWords, Spent,
 };
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
@@ -80,78 +80,33 @@ pub(crate) const WRITTEN_VIA: &str = "cli";
 /// groups are counted (the ruling's threshold; `--expand` lists every one).
 const LIST_UP_TO: usize = 10;
 
-/// C126 (a league no listing names is a note): one line for each league
-/// no listing names, or for each list never fetched one line naming every
-/// league to be read against it. Nothing refuses on it. The fetch it
-/// names is the document's offer; none where no words pick the account
-/// alone.
-fn league_note_lines(notes: &[LeagueNote], now: i64, offers: &Offers) -> String {
-    // the note's list: the league list, or a realm's characters
-    let of = |n: &LeagueNote| (n.list == NotedList::Characters).then_some(n.realm);
-    let fetch = |list: Option<Realm>| {
-        offers.line(|way| match (way, list) {
-            (Way::Submit { kind, .. }, None) => kind == "leagues",
-            (Way::Submit { kind, params, .. }, Some(realm)) => {
-                kind == "characters" && params["realm"] == realm.as_str()
-            }
-            _ => false,
-        })
-    };
-    let league = |n: &LeagueNote| {
-        format!(
-            "{}{}",
-            acquisition_verbs::words::realm_prefix(n.realm),
-            n.league
-        )
-    };
-    let mut out = String::new();
-    let mut said = Vec::new();
-    for list in notes.iter().filter(|n| n.list_fetched_at.is_none()).map(of) {
-        if said.contains(&list) {
-            continue;
+/// C126 (a league no listing names is a note): the line for the plan's
+/// league. Nothing refuses on it. The fetch it names is the document's
+/// offer; none where no words pick the account alone.
+fn league_note_line(note: &LeagueNote, now: i64, offers: &Offers) -> String {
+    let characters = note.list == NotedList::Characters;
+    let fetch = offers.line(|way| match way {
+        Way::Submit { kind, params, .. } if characters => {
+            kind == "characters" && params["realm"] == note.realm.as_str()
         }
-        said.push(list);
-        let unread: Vec<String> = notes
-            .iter()
-            .filter(|n| n.list_fetched_at.is_none() && of(n) == list)
-            .map(league)
-            .collect();
-        let name = match list {
-            None => "league list".to_string(),
-            Some(realm) => format!("{realm} character list"),
-        };
-        out.push_str(&format!(
-            "note: the {name} was never fetched, so {} {} not read against it{}\n",
-            unread.join(", "),
-            if unread.len() == 1 { "is" } else { "are" },
-            fetch(list)
-                .map(|f| format!(" (`{f}` fetches it)"))
-                .unwrap_or_default()
-        ));
-    }
-    for note in notes {
-        if let Some(at) = note.list_fetched_at {
-            out.push_str(&format!(
-                "note: {} is not among the leagues {}fetched {}{}\n",
-                league(note),
-                match note.list {
-                    NotedList::Leagues => "",
-                    NotedList::Characters => "of the characters ",
-                },
-                acquisition_store::age::ago(now, Some(at)),
-                fetch(of(note))
-                    .map(|f| format!(" (`{f}`)"))
-                    .unwrap_or_default()
-            ));
-        }
-    }
-    out
+        Way::Submit { kind, .. } => kind == "leagues",
+        _ => false,
+    });
+    format!(
+        "note: {}{} is not among the leagues {}fetched {}{}\n",
+        acquisition_verbs::words::realm_prefix(note.realm),
+        note.league,
+        if characters { "of the characters " } else { "" },
+        acquisition_store::age::ago(now, Some(note.list_fetched_at)),
+        fetch.map(|f| format!(" (`{f}`)")).unwrap_or_default()
+    )
 }
 
 /// The compile's notes under a plan (C126; a league with no character
 /// listed in it, where the plan selects its characters).
 fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64, offers: &Offers) -> String {
-    let mut out = league_note_lines(notes.league.as_slice(), now, offers);
+    let league = notes.league.as_ref();
+    let mut out = league.map_or_else(String::new, |note| league_note_line(note, now, offers));
     if notes.no_characters_listed {
         let listed = plan
             .basis
@@ -502,7 +457,7 @@ async fn apply_round(
     // whose budget a later round's plan no longer says, or a reviewed
     // plan's own
     let asked = match &of {
-        ApplyOf::Request(asked, _) => Some((*asked).clone()),
+        ApplyOf::Request(asked, _) => (*asked).clone(),
         ApplyOf::Alone => Requested::of(&plan),
     };
     // what this plan's own budget left out
@@ -511,10 +466,8 @@ async fn apply_round(
     let account = opened.account.selector().clone();
     // what the apply offers next
     let onward = |spent: &[Spent], remaining: Option<u64>, changed: bool| {
-        let mut ways: Vec<Said> = match &asked {
-            Some(asked) => onward::requested(asked, remaining.unwrap_or(0), spent, &account),
-            None => onward::applied(&plan, spent, &account),
-        };
+        let mut ways: Vec<Said> =
+            onward::requested(&asked, remaining.unwrap_or(0), spent, &account);
         if changed {
             ways.push(onward::landed_events(&account));
         }
@@ -744,81 +697,14 @@ fn columns(rows: &[(usize, String, String)]) -> String {
     out
 }
 
-/// What the plan was made from (C44): the request, in words, or in an
-/// older plan the policy at a revision, or a selection.
-fn authority(plan: &RefreshPlan) -> String {
-    if let Some(request) = &plan.basis.request {
-        return request_said(request);
-    }
-    match (&plan.basis.policy_revision, &plan.basis.selection) {
-        (Some(revision), _) => format!("policy {revision}"),
-        (None, Some(selection)) if selection.deep => {
-            "a selection, with its map and unique tabs' pages".to_string()
-        }
-        _ => "a selection".to_string(),
-    }
-}
-
-/// Under a deep selection, the map and unique tabs with no page to fetch
-/// on record. The plan cannot tell a tab never fetched from one fetched
-/// that has none, so the line says only what is true of both. It never
-/// says to apply and select again, which looped over a tab with none. Nor
-/// is it said of a plan whose budget left anything out (C42): a page on
-/// record the budget cut would read as none.
-///
-/// A request's lines are its own ([`request_awaiting`]).
-fn pages_awaiting(plan: &RefreshPlan) -> String {
-    if let Some(request) = &plan.basis.request {
-        return request_awaiting(plan, request);
-    }
-    let mut out = String::new();
-    // C76: the selection's listing is refreshed beside its fetches, and a
-    // tab or character it newly lists takes the next plan
-    if plan.actions.iter().any(|a| {
-        matches!(
-            a,
-            RefreshAction::ListStashes {
-                reason: ListingReason::Selected,
-                ..
-            } | RefreshAction::ListCharacters {
-                reason: ListingReason::Selected,
-                ..
-            }
-        )
-    }) {
-        out.push_str("the listing is fetched beside the selection: what it newly lists takes the next plan\n");
-    }
-    if !plan.basis.selection.as_ref().is_some_and(|s| s.deep)
-        || plan.budget.is_some_and(|b| b.left_out > 0)
-    {
-        return out;
-    }
-    for action in &plan.actions {
-        if let RefreshAction::FetchTab {
-            id, name, tab_type, ..
-        } = action
-            && holds_pages(tab_type)
-            && !plan
-                .actions
-                .iter()
-                .any(|a| matches!(a, RefreshAction::FetchSubstash { parent, .. } if parent == id))
-        {
-            out.push_str(&format!(
-                "pages of {}: none to fetch on record — its fetch lists any it has, and one that lists none means it has none\n",
-                label(name)
-            ));
-        }
-    }
-    out
-}
-
-/// What a request's plan cannot hold yet, which its command goes on to and
+/// What a plan cannot hold yet, which its command goes on to and
 /// one plan applied alone does not: what the listing it fetches newly
 /// lists, where a filter chooses, and the pages of the map and unique tabs
 /// it fetches with none on record, counted, since a filter may choose a
 /// hundred. Nothing under a budget that left anything out: no round
 /// follows, and a page on record the budget cut would read as none.
-fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
+fn awaiting(plan: &RefreshPlan) -> String {
+    let request = &plan.basis.request;
     let filters = |action: &RefreshAction| match action {
         RefreshAction::ListStashes { .. } => {
             matches!(request.tabs(), Some(Chosen::Filter(_)))
@@ -880,18 +766,16 @@ fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
     out
 }
 
-/// A request's plan of its whole selection: how old it is, and the pages
+/// A plan's whole selection: how old it is, and the pages
 /// left out of it, with what fetches them: the flag, for a plan of tabs
-/// alone, whose command takes it, else the command `offers` has. Nothing
-/// for any other plan.
+/// alone, whose command takes it, else the command `offers` has.
 fn selection_lines(plan: &RefreshPlan, expand: bool, offers: &Offers) -> String {
-    let head = head_said(plan).map(|line| format!("{line}\n"));
-    let request = plan.basis.request.as_ref();
-    let fetches = match request.is_some_and(|request| request.characters().is_none()) {
+    let fetches = match plan.basis.request.characters().is_none() {
         true => Some("--pages"),
         false => offers.line(|way| is_of(way, Requested::of_pages_left_out(plan).as_ref())),
     };
-    head.unwrap_or_default() + &pages_left_out_said(plan, expand, fetches)
+    let head = head_said(plan);
+    format!("{head}\n{}", pages_left_out_said(plan, expand, fetches))
 }
 
 /// Whether `way` is the refresh `asked`.
@@ -909,10 +793,7 @@ fn render_header(plan: &RefreshPlan, now: i64, audit: bool, offers: &Offers) -> 
         acquisition_verbs::words::realm_prefix(plan.realm),
         plan.league,
         plan.provider,
-        match plan.basis.policy_revision {
-            Some(revision) if audit => format!("policy revision {revision}"),
-            _ => authority(plan),
-        },
+        request_said(&plan.basis.request),
     );
     if !audit {
         // the plan's age is the facts line's, beside the listings' it
@@ -1003,17 +884,14 @@ fn render_plan(
     if plan.actions.is_empty() && expand {
         out.push_str(&render_nothing_to_do(plan, now, false));
     }
-    // a request's plan with nothing to send says all the same what was
-    // asked, which a header says of any other
-    if let Some(request) = plan.basis.request.as_ref()
-        && plan.actions.is_empty()
-        && !expand
-    {
-        out.push_str(&format!("request: {}\n", request_said(request)));
+    // a plan with nothing to send says all the same what was asked, which
+    // the header says of any other
+    if plan.actions.is_empty() && !expand {
+        out.push_str(&format!("request: {}\n", request_said(&plan.basis.request)));
         out.push_str(&selection_lines(plan, expand, offers));
     }
     if !plan.actions.is_empty() {
-        out.push_str(&pages_awaiting(plan));
+        out.push_str(&awaiting(plan));
         if expand {
             out.push_str(&render_verdict(plan));
             for action in &plan.actions {
@@ -1064,7 +942,7 @@ fn render_plan(
         }
     }
     let own = Requested::of(plan);
-    let applies = |way: &Way| matches!(way, Way::RefreshApply { .. }) || is_of(way, own.as_ref());
+    let applies = |way: &Way| matches!(way, Way::RefreshApply { .. }) || is_of(way, Some(&own));
     if let Some(apply) = offers.line(applies) {
         out.push_str(&format!("next: {apply}\n"));
     } else if source == Some("-") {
@@ -1613,10 +1491,10 @@ mod tests {
     use acquisition_verbs::refresh::PlanAges;
     use serde_json::json;
 
-    /// A plan as a file one kept holds it, with no store behind it: made
-    /// from what `basis` names, over a stash list and a character list, or
-    /// the actions given in their place.
-    fn kept(basis: Value, actions: Option<Value>, budget: Option<Value>) -> RefreshPlan {
+    /// A plan as a file one kept holds it, with no store behind it: of the
+    /// request `words`, over a stash list and a character list, or the
+    /// actions given in their place.
+    fn kept(words: Value, actions: Option<Value>, budget: Option<Value>) -> RefreshPlan {
         let never = json!({ "kind": "never_listed" });
         let actions = actions.unwrap_or_else(|| {
             json!([
@@ -1630,8 +1508,9 @@ mod tests {
             "account_uuid": "u-cli", "account_name": "Alice#1234",
             "realm": "pc", "league": "Standard", "generated_at": 2_000,
             "basis": { "snapshot_taken_at": 1_000, "snapshot_response": 0,
-                       "stash_listing": null, "character_listing": null },
-            "max_age_seconds": 0, "actions": actions,
+                       "stash_listing": null, "character_listing": null, "request": words },
+            "max_age_seconds": words["older_than"].as_u64().unwrap_or(0),
+            "head": { "selected": 0, "never_fetched": 0 }, "actions": actions,
             "skipped_tabs": [], "unknown_tabs": [],
             "skipped_characters": [], "unknown_characters": [],
             "logical_requests": requests,
@@ -1640,25 +1519,15 @@ mod tests {
                 "an OAuth token refresh if the access token has expired",
             ] },
         });
-        for (member, value) in basis.as_object().unwrap() {
-            match member.as_str() {
-                "max_age_seconds" | "head" => plan[member] = value.clone(),
-                _ => plan["basis"][member] = value.clone(),
-            }
-        }
         if let Some(budget) = budget {
             plan["budget"] = budget;
         }
         acquisition_verbs::refresh::read_plan(&plan).unwrap().plan
     }
 
-    /// An older plan, of a policy.
     fn tiny_plan() -> RefreshPlan {
-        kept(
-            json!({ "policy_revision": 1, "max_age_seconds": 3_600 }),
-            None,
-            None,
-        )
+        let league = json!({ "tabs": {}, "characters": {}, "older_than": 3_600 });
+        kept(league, None, None)
     }
 
     /// The CLI's own flag check, before the layer's staleness gate:
@@ -1821,8 +1690,7 @@ mod tests {
         assert!(!text.contains("T0") && !text.contains("Exile0"), "{text}");
     }
 
-    /// C42: an older plan of tabs named with their pages, cut by a budget,
-    /// can keep a map tab and leave its page on record out, so the plan's
+    /// C42: a plan of tabs named with their pages, cut by a budget, can keep a map tab and leave its page on record out, so the plan's
     /// actions cannot say the tab has no page to fetch: the line is said of
     /// no tab of a plan whose budget left anything out, and of a tab whose
     /// pages none are on record where it left nothing out.
@@ -1843,10 +1711,9 @@ mod tests {
         let mut whole = tab.clone();
         whole.as_array_mut().unwrap().push(page);
         let awaiting = |actions: &Value, left_out: Option<u64>| {
-            let basis = json!({ "selection": { "tabs": ["maps"], "deep": true },
-                                "stash_listing": { "response_id": 1, "fetched_at": 1_500 } });
+            let words = json!({ "tabs": { "ids": ["maps"] }, "pages": true });
             let budget = left_out.map(|n| json!({ "max_requests": 2, "left_out": n }));
-            pages_awaiting(&kept(basis, Some(actions.clone()), budget))
+            super::awaiting(&kept(words, Some(actions.clone()), budget))
         };
         let cut = awaiting(&tab, Some(1));
         assert!(!cut.contains("pages of"), "{cut}");
@@ -1857,7 +1724,7 @@ mod tests {
         for budget in [None, Some(0)] {
             let said = awaiting(&tab, budget);
             assert!(
-                said.contains("pages of \"Maps maps\": none to fetch on record"),
+                said.contains("pages of 1 map or unique tab: none to fetch on record"),
                 "{budget:?}: {said}"
             );
         }
@@ -2003,12 +1870,7 @@ mod tests {
 
     #[test]
     fn the_expanded_form_keeps_one_line_per_action_and_the_default_groups_them() {
-        let mut plan = kept(
-            json!({ "request": { "tabs": {}, "characters": {} },
-                    "head": { "selected": 0, "never_fetched": 0 } }),
-            None,
-            None,
-        );
+        let mut plan = kept(json!({ "tabs": {}, "characters": {} }), None, None);
         plan.actions = wall();
         plan.logical_requests = plan.actions.len() as u64;
         let grouped = render_plan(

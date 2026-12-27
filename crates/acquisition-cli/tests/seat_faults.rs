@@ -4663,8 +4663,8 @@ fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone()
     document["notes"] = json!({ "league": {
         "realm": "pc",
         "league": "Standard",
-        "list_fetched_at": null,
-        "list_fetched_at_age": "never",
+        "list_fetched_at": 1_000,
+        "list_fetched_at_age": "a year ago",
     } });
     let elsewhere = base.join("elsewhere");
     let theirs = seed_one_account(&elsewhere, "u-a#1", "u-b");
@@ -4679,7 +4679,10 @@ fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone()
     let out = render();
     let rendered = stdout(&out);
     assert!(out.status.success(), "{}", text(&out));
-    assert!(rendered.contains("never fetched"), "{rendered}");
+    assert!(
+        rendered.contains("is not among the leagues fetched"),
+        "{rendered}"
+    );
     assert!(!rendered.contains("--account"), "{rendered}");
     assert!(!rendered.contains("acq refresh"), "{rendered}");
     let index = theirs.join("accounts.json");

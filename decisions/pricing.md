@@ -39,6 +39,6 @@ What someone would propose and the project declines, each until the trigger it n
 Rulings retired to the comment under their id at each file that holds them; the first file named carries the reason, and an id here is never reused (`tools/bothy.py`, the retired rule).
 
 - **C69 — A listing is two independent resolutions, their relation, and the effective price (C81, the most specific statement).** *Held by:* `crates/acquisition-plan/unit/tests/listing.rs`, `crates/acquisition-plan/unit/tests/game_side.rs`.
-- **C70 — A priced tab covers that tab and its children, as a policy id does (C37, a tab covers its children).** *Held by:* `crates/acquisition-plan/unit/tests/listing.rs`.
+- **C70 — A priced tab covers that tab and its children.** *Held by:* `crates/acquisition-plan/unit/tests/listing.rs`.
 - **C81 — The effective price is the most specific statement, the game's on a tie, and only a public tab's game side is a statement.** *Held by:* `crates/acquisition-plan/unit/tests/listing.rs`.
 - **C80 — The game side's tab for a nested item is the tab a user can name and publish.** *Held by:* `crates/acquisition-plan/unit/tests/listing.rs`.

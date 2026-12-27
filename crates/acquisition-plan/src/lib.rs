@@ -1,13 +1,14 @@
-//! The planner: policy compilation and Plan construction (C39). This crate
-//! turns a neutral store snapshot ([`acquisition_store::RefreshSnapshot`] —
-//! facts and intent named together, nothing derived) plus the sync policy
-//! into a [`RefreshPlan`]: a serializable, immutable authorization
-//! envelope, computable with the daemon down.
+//! The planner: a refresh request compiled into a plan (C39). This crate
+//! turns a neutral store snapshot ([`acquisition_store::RefreshSnapshot`],
+//! facts alone, nothing derived) and a refresh request
+//! ([`RefreshRequest`], C240) into a [`RefreshPlan`]: a serializable,
+//! immutable authorization envelope, computable with the daemon down.
 //!
-//! Rulings: `decisions/plans.md`, `decisions/pricing.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/plans.md`, `decisions/pricing.md`; the cross-cutting
+//! ones are `AGENTS.md`'s.
 //!
 //! C39: the daemon never links this crate (`tools/arch-check.sh` refuses
-//! the edge), so policy execution cannot reach the daemon by
+//! the edge), so deciding what to fetch cannot reach the daemon by
 //! construction.
 //!
 //! # Modules
@@ -19,7 +20,7 @@
 //!   `reference/currency-v1.toml` compiled into the binary.
 //! - [`mod@price`]: the typed `buyout` value and its target (C67), and the
 //!   one write path ([`price::set_buyout`], [`price::clear_buyout`]; C78),
-//!   built once for every frontend as [`put_sync_policy`] is.
+//!   built once for every frontend.
 //! - [`mod@game_side`]: what a note or a tab name says (C69).
 //! - [`mod@listing`]: the listing state, [`listing::resolve`] over the
 //!   store's [`acquisition_store::PricingSnapshot`] (C69, C70, C80), each
@@ -32,26 +33,23 @@
 //!
 //! # As built
 //!
-//! [`plan_refresh`] compiles a snapshot's sync-policy row ([`SyncPolicy`]),
-//! [`plan_selection`] an explicit selection (C44) and [`plan_request`] a
-//! refresh request ([`RefreshRequest`], C240), into a [`RefreshPlan`]: the
-//! exact requests, each with its reason, and what was covered and left
-//! out, each with why. The three are one compile (`Compile`): each says
-//! who is chosen and how what is chosen is judged (`Judge`), and the
-//! verdicts, the order and the cut are the same code.
+//! [`plan_request`] compiles a refresh request into a [`RefreshPlan`]: the
+//! exact requests, each with its reason, and what was chosen and left out,
+//! each with why. The request says who is chosen and how what is chosen
+//! is judged (`Judge`), and [`plan_request_after`] compiles it again for
+//! each later round.
 //!
 //! - **A plan acts only on facts on record** (C38). A league never listed,
 //!   or a realm for characters, plans the listing alone; a tab, a substash
 //!   or a character the facts do not hold yet waits for the next plan, and
 //!   an id they lack is reported, never made into a request.
 //! - **A count or an experience forces a fetch and never skips one** (C36):
-//!   only a window skips, the policy's or a request's `older_than`
+//!   only a window skips, a request's `older_than`
 //!   (`Evidence`). A request for the never fetched alone is the one
 //!   compile a count forces nothing in: what was fetched is left, saying
 //!   so (`Judge`).
-//! - **A request reads no stored policy** (C240): its compile reads the
-//!   snapshot's facts and never its `policy`, so it is given the store's
-//!   facts alone (`Store::refresh_facts`), and its place is resolved over
+//! - **A request reads nothing a person stored** (C240): it is given the
+//!   store's facts (`Store::refresh_facts`), and its place is resolved over
 //!   what the store holds ([`place::resolve_request`]).
 //! - **The store owns liveness.** The planner reads a character's
 //!   `fetched_at`, its listed entry and its fetched envelope, and restates
@@ -67,7 +65,7 @@
 
 // The lint ratchet (C47, "Panics are for broken internal invariants
 // only"): the planner's production code panics on nothing external — a
-// user-authored policy value or a store row is a structured error.
+// person's request or a store row is a structured error.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod currency;
@@ -87,7 +85,7 @@ pub mod request;
 pub mod shop;
 pub mod site;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::num::NonZeroU64;
 
 use serde::{Deserialize, Serialize};
@@ -103,9 +101,7 @@ pub(crate) use acquisition_store::age::past_window;
 use acquisition_store::coverage::FetchedLocation;
 use acquisition_store::filter::{Standing, TabRows};
 use acquisition_store::{
-    AnnotationError, AnnotationRow, Annotations, CharacterSnapshot, Endpoint, IntentValue,
-    LeagueListings, ListingBasis, Provenance, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
-    SYNC_POLICY_SCOPE, TabSnapshot, ValueError, check_value,
+    CharacterSnapshot, Endpoint, LeagueListings, ListingBasis, RefreshSnapshot, TabSnapshot,
 };
 
 pub use request::{Chosen, FacetWords, RefreshRequest, RequestError, RequestWords};
@@ -114,43 +110,18 @@ pub use request::{Chosen, FacetWords, RefreshRequest, RequestError, RequestWords
 /// Any change of shape or wording in the envelope, the embedded [`Quote`]
 /// and the wire estimate's prerequisites included, bumps it, so another
 /// build's plan is refused by its stamp and not as malformed.
-pub const REFRESH_PLAN_SCHEMA: i64 = 9;
-
-/// The one sync-policy schema this build reads: an older value is refused
-/// with its remedy, never upgraded (C66).
-pub const SYNC_POLICY_VERSION: i64 = 3;
+pub const REFRESH_PLAN_SCHEMA: i64 = 10;
 
 /// A planner failure with a stable kind (C47: malformed external
 /// input is a structured error, never a panic and never a bare string).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlanError {
-    /// The snapshot carries no sync-policy row: there is no declared
-    /// intent to compile. Distinct from "covered and fresh" (a valid plan
-    /// with zero actions).
-    NoSyncPolicy,
-    /// The sync-policy value did not parse as this build's schema. The
-    /// policy is user-authored intent, so an unknown field is malformed
-    /// too — a typo must not be silently ignored into a different policy.
-    MalformedPolicy { detail: String },
-    /// The policy declares a version this build does not read. Refused,
-    /// never guessed at — same rule as the store's schema stamps.
-    PolicyVersionUnsupported { found: i64, supported: i64 },
-    /// The policy declares nothing for the snapshot's (realm, league);
-    /// there is no authorized work to derive. `covered` is the leagues it
-    /// does declare on that realm, in its order, so the refusal names
-    /// them.
-    LeagueNotCovered {
-        realm: Realm,
-        league: String,
-        covered: Vec<String>,
-    },
     /// The snapshot names a realm this build does not know. Facts are
     /// stamped with the request's realm, so this is a store written by a
     /// build with a wider table — refused, never guessed at.
     UnknownRealm { realm: String },
-    /// A selection names tabs under a realm the stash endpoints do not
-    /// take (poe2): refused before a plan exists, in the words the policy
-    /// refuses `tabs` there with.
+    /// A request names tabs under a realm the stash endpoints do not take
+    /// (poe2): refused before a plan exists.
     TabsNotTaken { realm: Realm },
     /// The words given are no refresh request (C240): its own reading's
     /// refusal, the same on every surface that takes one.
@@ -172,47 +143,16 @@ pub enum PlanError {
 impl std::fmt::Display for PlanError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PlanError::NoSyncPolicy => {
-                write!(f, "no sync policy is set for this account")
-            }
-            PlanError::MalformedPolicy { detail } => {
-                write!(f, "malformed sync policy: {detail}")
-            }
-            PlanError::PolicyVersionUnsupported { found, supported } => write!(
-                f,
-                "sync policy declares version {found}, newer than this build's v{supported}"
-            ),
-            PlanError::LeagueNotCovered {
-                realm,
-                league,
-                covered,
-            } => match covered.is_empty() {
-                true => write!(
-                    f,
-                    "the sync policy covers no league on realm {realm}, so not {league}"
-                ),
-                false => {
-                    // C53: ten named, the rest counted
-                    let (named, more) =
-                        acquisition_store::bound::bounded(covered.clone(), None, false);
-                    let more = match more {
-                        0 => String::new(),
-                        n => format!(" and {n} more"),
-                    };
-                    write!(
-                        f,
-                        "the sync policy covers {}{more} on realm {realm}, not {league}",
-                        named.join(", ")
-                    )
-                }
-            },
             PlanError::UnknownRealm { realm } => {
                 write!(
                     f,
                     "the snapshot names realm {realm:?}, which this build does not know"
                 )
             }
-            PlanError::TabsNotTaken { realm } => f.write_str(&tabs_not_taken(*realm)),
+            PlanError::TabsNotTaken { realm } => write!(
+                f,
+                "tabs under realm {realm}: the stash endpoints do not take it (PoE1 only)"
+            ),
             PlanError::Request(e) => write!(f, "{e}"),
             PlanError::BudgetOnListings { budget, listings } => {
                 let spent_on = match listings {
@@ -245,293 +185,14 @@ impl From<RequestError> for PlanError {
     }
 }
 
-/// Tabs named under a realm the stash family does not take: the one
-/// sentence a policy and a selection are refused with.
-fn tabs_not_taken(realm: Realm) -> String {
-    format!("tabs under realm {realm}: the stash endpoints do not take it (PoE1 only)")
-}
-
-/// The per-account sync policy: an inspectable declaration of desired
-/// coverage and freshness — not a scheduler. Stored as the
-/// `("account", "", "sync-policy")` annotation; written by frontends,
-/// compiled here into minimal requests. Realm stands above league (C58).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct SyncPolicy {
-    /// [`SYNC_POLICY_VERSION`].
-    pub version: i64,
-    /// Coverage per realm, then per league. A (realm, league) not named
-    /// here compiles to [`PlanError::LeagueNotCovered`], never to
-    /// implicit work.
-    pub realms: BTreeMap<Realm, RealmPolicy>,
-}
-
-/// One realm's coverage: its leagues. The realm key is what the requests
-/// are rendered with; a league entry that names work an endpoint family
-/// does not take on this realm (tabs under `poe2`, PoE1-only stashes) is
-/// a parse error, so no policy can ask for an unobserved URL shape.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct RealmWire")]
-pub struct RealmPolicy {
-    pub leagues: BTreeMap<String, LeaguePolicy>,
-}
-
-/// One league's coverage: per facet — tabs, characters — plus the
-/// freshness window they share. `None` is exactly "no coverage of that
-/// facet": no listing, no fetches, nothing skipped or reported for it.
-/// At least one facet is `Some`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct LeagueWireV3")]
-pub struct LeaguePolicy {
-    #[serde(
-        default,
-        deserialize_with = "covering",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub tabs: Option<Selection>,
-    #[serde(
-        default,
-        deserialize_with = "covering",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub characters: Option<Selection>,
-    /// The freshness declaration: facts older than this want refreshing.
-    /// Applies to each facet's listing and to each covered fetch alike.
-    pub max_age_seconds: u32,
-}
-
-/// A facet as written, an empty id list read as none, so that an entry
-/// naming no work is refused as that. The list itself never gets past the
-/// store's door, which refuses it as non-canonical (C66).
-fn covering<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Selection>, D::Error> {
-    let facet = Option::<Selection>::deserialize(d)?;
-    Ok(facet.filter(|s| !matches!(s, Selection::Ids(ids) if ids.is_empty())))
-}
-
-/// The policy's raw JSON shape, unknown fields refused at every depth.
-/// [`SyncPolicy`]'s own `Deserialize` goes through [`parse_policy`], so no
-/// path reads a policy without its rules.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SyncPolicyWireV3 {
-    /// The stamp [`parse_policy`] already read; named so the strict parse
-    /// does not refuse the key.
-    #[serde(rename = "version")]
-    _version: i64,
-    realms: BTreeMap<Realm, RealmPolicy>,
-}
-
-impl<'de> Deserialize<'de> for SyncPolicy {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let value = Value::deserialize(d)?;
-        SyncPolicy::from_value(&value).map_err(serde::de::Error::custom)
-    }
-}
-
-/// The sync policy as an intent kind (C66): the store's version gate,
-/// exact round-trip and compare-and-swap around this crate's strict parse.
-impl IntentValue for SyncPolicy {
-    const KIND: &'static str = SYNC_POLICY_KIND;
-    const VERSION: i64 = SYNC_POLICY_VERSION;
-    fn parse(value: &Value) -> Result<Self, String> {
-        parse_policy(value)
-    }
-}
-
-impl From<ValueError> for PlanError {
-    fn from(e: ValueError) -> PlanError {
-        match e {
-            ValueError::VersionUnsupported {
-                found, supported, ..
-            } => PlanError::PolicyVersionUnsupported { found, supported },
-            ValueError::MissingVersion { .. } => PlanError::MalformedPolicy {
-                detail: "missing integer `version`".into(),
-            },
-            ValueError::Malformed { detail, .. } => PlanError::MalformedPolicy { detail },
-            // The policy has no writer's rule today; one would be a
-            // refusal in its own words, like a malformed value.
-            e @ (ValueError::NotCanonical { .. } | ValueError::RefusedForWrite { .. }) => {
-                PlanError::MalformedPolicy {
-                    detail: e.to_string(),
-                }
-            }
-        }
-    }
-}
-
-/// The one parse, of a value the store's door ([`check_value`]) found no
-/// newer than this build: an older one is refused with its remedy, every
-/// entry must name work, and no facet may name work its endpoint family
-/// does not take on that realm (`tabs` under poe2).
-fn parse_policy(value: &Value) -> Result<SyncPolicy, String> {
-    let version = value
-        .get("version")
-        .and_then(Value::as_i64)
-        .ok_or_else(|| "missing integer `version`".to_string())?;
-    if version < SYNC_POLICY_VERSION {
-        return Err(format!(
-            "sync policy declares version {version}, older than this build's \
-             v{SYNC_POLICY_VERSION}, which reads no older one: write the whole policy \
-             again (`replace`)"
-        ));
-    }
-    let SyncPolicyWireV3 { realms, .. } =
-        serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
-    for (realm, policy) in &realms {
-        for (league, entry) in &policy.leagues {
-            if entry.tabs.is_none() && entry.characters.is_none() {
-                return Err(format!(
-                    "{realm}/{league}: names no work — neither `tabs` nor `characters` \
-                     covers anything (absent, or an empty list)"
-                ));
-            }
-            if entry.tabs.is_some() && !Family::Stashes.accepts(*realm) {
-                return Err(tabs_not_taken(*realm));
-            }
-        }
-    }
-    Ok(SyncPolicy {
-        version: SYNC_POLICY_VERSION,
-        realms,
-    })
-}
-
-/// What a facet covers: `"all"` or an explicit id list. For tabs an id
-/// covers the tab and its children (`covers_tab`): a map/unique tab's
-/// substashes (their own GGG ids; the `parent/id` display convention is a
-/// frontend matter) and a folder's children. For characters an id is the
-/// GGG character id, matched exactly.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "SelectionRepr", into = "SelectionRepr")]
-pub enum Selection {
-    All,
-    Ids(Vec<String>),
-}
-
-impl Selection {
-    /// Whether `id` itself is named.
-    pub fn covers_id(&self, id: &str) -> bool {
-        match self {
-            Selection::All => true,
-            Selection::Ids(ids) => ids.iter().any(|i| i == id),
-        }
-    }
-
-    /// C37 — a tab is covered when its own id is named or its parent's
-    /// is; the one rule for a folder child and a substash alike. Public
-    /// so a consumer that reports coverage rather than compiling it
-    /// (`shop render`, C72) asks the same question the planner does.
-    pub fn covers_tab(&self, id: &str, parent: Option<&str>) -> bool {
-        self.covers_id(id) || parent.is_some_and(|p| self.covers_id(p))
-    }
-}
-
-/// A tab is covered when its own id is named or its parent's is.
-fn covers_tab(selection: &Selection, tab: &TabSnapshot) -> bool {
-    selection.covers_tab(&tab.id, tab.parent.as_deref())
-}
-
-/// The JSON shape: the string `"all"` or an array of ids.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-enum SelectionRepr {
-    Word(String),
-    Ids(Vec<String>),
-}
-
-impl TryFrom<SelectionRepr> for Selection {
-    type Error = String;
-    fn try_from(repr: SelectionRepr) -> Result<Self, String> {
-        match repr {
-            SelectionRepr::Word(w) if w == "all" => Ok(Selection::All),
-            SelectionRepr::Word(w) => Err(format!(
-                "coverage must be \"all\" or a list of ids, not \"{w}\""
-            )),
-            SelectionRepr::Ids(ids) => Ok(Selection::Ids(ids)),
-        }
-    }
-}
-
-impl From<Selection> for SelectionRepr {
-    fn from(sel: Selection) -> SelectionRepr {
-        match sel {
-            Selection::All => SelectionRepr::Word("all".into()),
-            Selection::Ids(ids) => SelectionRepr::Ids(ids),
-        }
-    }
-}
-
-impl SyncPolicy {
-    /// Parse a stored sync-policy value through the store's generic
-    /// ([`check_value`], C66): the version stamp is read before the shape,
-    /// so a newer policy reports as newer and not as an unknown field, and
-    /// a second spelling of the same intent (`tabs: []`, `characters:
-    /// null`) is refused naming its path.
-    pub fn from_value(value: &Value) -> Result<SyncPolicy, PlanError> {
-        check_value::<SyncPolicy>(value).map_err(PlanError::from)
-    }
-
-    /// One (realm, league)'s coverage, if the policy names it.
-    pub fn league(&self, realm: Realm, league: &str) -> Option<&LeaguePolicy> {
-        self.realms.get(&realm).and_then(|r| r.leagues.get(league))
-    }
-}
-
-/// The stored sync policy as every reader of it takes it (C151, a row
-/// this build cannot read is named, never a wall): none set, a row this
-/// build cannot read — a value that is not JSON, or one the policy's
-/// parse refuses, such as a newer version — with its revision and why,
-/// or the policy at its revision. A reader that reports the policy
-/// rather than writing it answers on the first two too; the write's own
-/// read refuses them (C52).
-#[derive(Debug, Clone)]
-pub enum StoredPolicy {
-    NotSet,
-    Unreadable { revision: i64, why: String },
-    Set { revision: i64, policy: SyncPolicy },
-}
-
-/// The account's stored sync policy ([`StoredPolicy`]). A fault reading
-/// the file itself, not the row, is the store's error.
-pub fn stored_policy(annotations: &Annotations) -> Result<StoredPolicy, AnnotationError> {
-    match annotations.get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND) {
-        Ok(row) => Ok(StoredPolicy::of_row(row.as_ref())),
-        Err(AnnotationError::Unreadable(row)) => Ok(StoredPolicy::Unreadable {
-            revision: row.revision,
-            why: row.fault,
-        }),
-        Err(e) => Err(e),
-    }
-}
-
-impl StoredPolicy {
-    /// A row already read, or none: the policy its value parses to, or
-    /// the row named unreadable.
-    pub fn of_row(row: Option<&AnnotationRow>) -> StoredPolicy {
-        match row {
-            None => StoredPolicy::NotSet,
-            Some(row) => match SyncPolicy::from_value(&row.value) {
-                Ok(policy) => StoredPolicy::Set {
-                    revision: row.revision,
-                    policy,
-                },
-                Err(e) => StoredPolicy::Unreadable {
-                    revision: row.revision,
-                    why: e.to_string(),
-                },
-            },
-        }
-    }
-}
-
-/// C126 — a league no listing names is a note: a league a policy or a
-/// plan names that no listing of its realm does ([`LeagueListings::names`]),
-/// with the list whose fetch could name it ([`NotedList`]) and when that
-/// was fetched. Nothing refuses on it: the list is stale on launch morning
-/// before the user fetches it, and the note is what keeps a typo from
-/// spending a request on a league that does not exist. The policy receipt
-/// says it always, once, when the policy is written; a plan says it only
-/// when a fetched list lacks its league, so a user who never asks for the
-/// list meets the note once, not on every plan.
+/// C126 — a league no listing names is a note: a plan's league that no
+/// listing of its realm names ([`LeagueListings::names`]), with the list
+/// whose fetch could name it ([`NotedList`]) and when that was fetched.
+/// Nothing refuses on it: the list is stale on launch morning before the
+/// user fetches it, and the note is what keeps a typo from spending a
+/// request on a league that does not exist. It is said only where a
+/// fetched list lacks the league, so a user who never asks for the list
+/// does not meet it on every plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LeagueNote {
@@ -543,7 +204,7 @@ pub struct LeagueNote {
     /// league list.
     #[serde(default, skip_serializing_if = "NotedList::is_leagues")]
     pub list: NotedList,
-    pub list_fetched_at: Option<i64>,
+    pub list_fetched_at: i64,
     pub list_fetched_at_age: String,
 }
 
@@ -565,51 +226,32 @@ impl NotedList {
     }
 }
 
-/// C126: a note for each of `leagues`, each a (realm, league), that no
-/// listing names ([`LeagueListings::names`]), in the order given, each
-/// once, its list's fetch said as an age at `now`, the answer's time
-/// (C53).
-pub fn league_notes<'a>(
-    leagues: impl IntoIterator<Item = (Realm, &'a str)>,
+/// C126: the note on (`realm`, `league`), where no listing names it and
+/// the list that could was fetched, that fetch said as an age at `now`,
+/// the answer's time (C53).
+fn league_note(
+    realm: Realm,
+    league: &str,
     listings: &LeagueListings,
     now: i64,
-) -> Vec<LeagueNote> {
-    let mut notes: Vec<LeagueNote> = Vec::new();
-    for (realm, league) in leagues {
-        let named = listings.names(realm.as_str(), league);
-        if !named && !notes.iter().any(|n| n.realm == realm && n.league == league) {
-            let (list, fetched_at) = match Family::Leagues.accepts(realm) {
-                true => (
-                    NotedList::Leagues,
-                    listings.list.as_ref().map(|l| l.fetched_at),
-                ),
-                false => (
-                    NotedList::Characters,
-                    listings
-                        .realm(realm.as_str())
-                        .and_then(|r| r.characters_fetched_at),
-                ),
-            };
-            notes.push(LeagueNote {
-                realm,
-                league: league.to_string(),
-                list,
-                list_fetched_at: fetched_at,
-                list_fetched_at_age: acquisition_store::age::ago(now, fetched_at),
-            });
-        }
+) -> Option<LeagueNote> {
+    if listings.names(realm.as_str(), league) {
+        return None;
     }
-    notes
-}
-
-impl SyncPolicy {
-    /// Every (realm, league) the policy names, realm by realm.
-    pub fn leagues(&self) -> Vec<(Realm, &str)> {
-        self.realms
-            .iter()
-            .flat_map(|(realm, policy)| policy.leagues.keys().map(|l| (*realm, l.as_str())))
-            .collect()
-    }
+    let (list, fetched_at) = match Family::Leagues.accepts(realm) {
+        true => (NotedList::Leagues, listings.list.as_ref()?.fetched_at),
+        false => (
+            NotedList::Characters,
+            listings.realm(realm.as_str())?.characters_fetched_at?,
+        ),
+    };
+    Some(LeagueNote {
+        realm,
+        league: league.to_string(),
+        list,
+        list_fetched_at: fetched_at,
+        list_fetched_at_age: acquisition_store::age::ago(now, Some(fetched_at)),
+    })
 }
 
 /// What a compile saw beside the plan it made: observations of the store
@@ -620,8 +262,7 @@ impl SyncPolicy {
 #[serde(deny_unknown_fields)]
 pub struct PlanNotes {
     /// C126: the plan's league, when no listing names it and the list it
-    /// was read against was fetched; none when that never was (the
-    /// receipt said so).
+    /// was read against was fetched.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub league: Option<LeagueNote>,
     /// The request chooses this league's characters, the realm's character
@@ -660,11 +301,8 @@ pub fn plan_notes(
     let no_characters_listed = matches!(request.characters(), Some(Chosen::Filter(_)))
         && snapshot.character_listing.is_some()
         && snapshot.characters.is_empty();
-    let league = (realm, snapshot.league.as_str());
     PlanNotes {
-        league: league_notes([league], &snapshot.league_listings, now)
-            .pop()
-            .filter(|note| note.list_fetched_at.is_some()),
+        league: league_note(realm, &snapshot.league, &snapshot.league_listings, now),
         no_characters_listed,
         character_listing_fetched_at_age: snapshot
             .character_listing
@@ -675,163 +313,6 @@ pub fn plan_notes(
     }
 }
 
-/// What a sync-policy write replaces (C36).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PolicyWrite {
-    /// The realms the value names, each whole; a realm it names with no
-    /// leagues is removed, stored or not, and a realm it does not name
-    /// stays. The first write, with nothing stored, is stored as written
-    /// unless it names an empty realm.
-    Merge,
-    /// The whole policy: what the value does not name is gone.
-    Replace,
-}
-
-/// Why a sync-policy write was refused: the value is not a policy this
-/// build compiles, the stored policy cannot be merged into, or the
-/// store's compare-and-swap (or the store itself) refused the put. Split
-/// so a caller can render a CAS conflict — which carries the current row
-/// to re-read — differently from a typo.
-#[derive(Debug)]
-pub enum PutPolicyError {
-    Invalid(PlanError),
-    /// The stored policy is not one this build reads (a newer build's),
-    /// so nothing can be merged into it; a whole replacement still can.
-    StoredUnreadable(PlanError),
-    /// A create (no revision named: 0 at a terminal, an omitted
-    /// `if_revision` on the MCP) refused over the policy that stands,
-    /// carried whole: the create-only form doing its job, said in its own
-    /// words rather than the compare-and-swap's. The one refusal shape
-    /// gives it the conflict's
-    /// kind, `revision` and `current`.
-    Standing(Box<AnnotationRow>),
-    Store(AnnotationError),
-}
-
-impl std::fmt::Display for PutPolicyError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            PutPolicyError::Invalid(e) => write!(f, "{e}"),
-            PutPolicyError::StoredUnreadable(e) => write!(
-                f,
-                "the stored sync policy cannot be read by this build ({e}), so the realms \
-                 written cannot be merged into it: write the whole policy instead (`replace`)"
-            ),
-            PutPolicyError::Standing(row) => write!(
-                f,
-                "a sync policy stands at revision {0}; 0 writes only where none is stored: \
-                 name {0} to replace it",
-                row.revision
-            ),
-            // the policy's words, never the store's (C116)
-            PutPolicyError::Store(AnnotationError::Conflict { current: Some(row) }) => write!(
-                f,
-                "the sync policy is at revision {} (re-read and retry)",
-                row.revision
-            ),
-            PutPolicyError::Store(AnnotationError::Conflict { current: None }) => {
-                write!(
-                    f,
-                    "no sync policy is stored at that revision (re-read and retry)"
-                )
-            }
-            PutPolicyError::Store(AnnotationError::Unreadable(row)) => write!(
-                f,
-                "the stored sync policy holds a value this build cannot read (revision {0}: \
-                 {1}); a clear naming revision {0} clears it deliberately",
-                row.revision, row.fault
-            ),
-            PutPolicyError::Store(AnnotationError::RevisionExhausted { revision, .. }) => write!(
-                f,
-                "the sync policy is at revision {revision}, the last a row can take: nothing was written"
-            ),
-            PutPolicyError::Store(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl std::error::Error for PutPolicyError {}
-
-/// Write the sync policy, validated first — the one shared write path for
-/// every frontend's policy surface. A typo'd or newer value is refused
-/// before the put, never stored for the next plan to refuse.
-///
-/// `prior` is the row the write replaces, read and checked by the caller at
-/// the revision the write names ([`Annotations::at_revision`]), or none for
-/// a create, which is refused over a live row, carrying that row. One read
-/// so serves the check, the merge and a receipt's `prior`: the put names
-/// `prior`'s revision, and a row that moved since the read is the conflict.
-///
-/// `write` is what the value replaces (C36): under [`PolicyWrite::Merge`]
-/// the realms it names replace `prior`'s own, so a poe2 policy written
-/// alone leaves the pc one standing. `provenance` names the frontend (C65).
-pub fn put_sync_policy(
-    annotations: &mut Annotations,
-    value: &Value,
-    prior: Option<&AnnotationRow>,
-    write: PolicyWrite,
-    provenance: &Provenance,
-) -> Result<AnnotationRow, PutPolicyError> {
-    let expected_revision = prior.map(|row| row.revision);
-    let merged;
-    let value = match write {
-        PolicyWrite::Replace => value,
-        PolicyWrite::Merge => {
-            let mut written = SyncPolicy::from_value(value).map_err(PutPolicyError::Invalid)?;
-            let policy = match prior {
-                // Nothing to merge into: the put creates, or refuses a
-                // revision that names nothing, as it always has. A realm
-                // named with no leagues goes here as it does from a merge;
-                // a policy naming none is stored as written.
-                None => {
-                    let named = written.realms.len();
-                    written.realms.retain(|_, entry| !entry.leagues.is_empty());
-                    (written.realms.len() != named).then_some(written)
-                }
-                Some(row) => {
-                    let mut policy = SyncPolicy::from_value(&row.value)
-                        .map_err(PutPolicyError::StoredUnreadable)?;
-                    for (realm, entry) in written.realms {
-                        if entry.leagues.is_empty() {
-                            policy.realms.remove(&realm);
-                        } else {
-                            policy.realms.insert(realm, entry);
-                        }
-                    }
-                    Some(policy)
-                }
-            };
-            match policy {
-                None => value,
-                Some(policy) => {
-                    merged = serde_json::to_value(&policy).map_err(|e| {
-                        PutPolicyError::Invalid(PlanError::MalformedPolicy {
-                            detail: e.to_string(),
-                        })
-                    })?;
-                    &merged
-                }
-            }
-        }
-    };
-    annotations
-        .put::<SyncPolicy>(
-            SYNC_POLICY_SCOPE,
-            SYNC_POLICY_KEY,
-            value,
-            expected_revision,
-            provenance,
-        )
-        .map_err(|e| match e {
-            AnnotationError::Invalid(v) => PutPolicyError::Invalid(v.into()),
-            // a create over a live row: the create-only refusal
-            AnnotationError::Conflict { current: Some(row) } if expected_revision.is_none() => {
-                PutPolicyError::Standing(row)
-            }
-            other => PutPolicyError::Store(other),
-        })
-}
-
 /// Why the plan re-lists the league.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -840,8 +321,9 @@ pub enum ListingReason {
     Stale {
         age_seconds: i64,
     },
-    /// A selection plan's listing (C76): the selection is read from the
-    /// listing, which every run refreshes, so a tab added since is seen.
+    /// The listing of a request that gives no age (C76): what it selects is
+    /// read from the listing, which every run refreshes, so a tab added since
+    /// is seen.
     Selected,
 }
 
@@ -852,8 +334,8 @@ pub enum ListingReason {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FetchReason {
     NeverFetched,
-    /// A selection plan names it (C44): fetched however fresh,
-    /// since it was asked for by name.
+    /// A request that gives no age selects it (C240): fetched however
+    /// fresh.
     Selected,
     Stale {
         age_seconds: i64,
@@ -880,18 +362,18 @@ pub enum FetchReason {
     },
 }
 
-/// Why a covered tab is not in the action set.
+/// Why a selected tab is not in the action set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SkipReason {
-    /// Fetched within the window, the policy's or a request's
-    /// `older_than`, and nothing proved a change.
+    /// Fetched within the request's `older_than`, and nothing proved a
+    /// change.
     Fresh { age_seconds: i64 },
     /// Fetched once, and the request asks for the never fetched alone
     /// (C240): left whatever its age and whatever a listing says of it.
     Fetched { age_seconds: i64 },
     /// Folders hold tabs, never items, and are never fetched — their
-    /// children are covered individually.
+    /// children are selected individually.
     Folder,
     /// The league has never been listed, so the plan is the listing
     /// alone: membership is unconfirmed, and every fetch waits for the
@@ -919,14 +401,14 @@ pub struct SkippedTab {
     pub reason: SkipReason,
 }
 
-/// Why a covered character is not in the action set. Its own enum: a
+/// Why a selected character is not in the action set. Its own enum: a
 /// `folder` reason on a character is malformed, and the strict parse
 /// should say so.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CharacterSkipReason {
-    /// Fetched within the window, the policy's or a request's
-    /// `older_than`, and nothing proved a change.
+    /// Fetched within the request's `older_than`, and nothing proved a
+    /// change.
     Fresh { age_seconds: i64 },
     /// Fetched once, and the request asks for the never fetched alone
     /// (C240).
@@ -934,9 +416,9 @@ pub enum CharacterSkipReason {
     /// The realm's characters were never listed, so the plan is the
     /// listing alone — membership and addresses are unconfirmed.
     AwaitingListing,
-    /// The listing gave this character no league, so no (realm, league)
-    /// policy can cover it; reported by every league plan of the realm
-    /// (C61: uncovered, never a failure).
+    /// The listing gave this character no league, so no league's
+    /// refresh takes it: a filter never chooses it, and one named by its
+    /// id is skipped so (C61: uncovered, never a failure).
     NoLeague,
     /// The listing flags it deleted: not fetched — a 404 hunt counts
     /// against the invalid-request threshold.
@@ -1075,43 +557,15 @@ pub struct PlanBasis {
     pub snapshot_response: i64,
     /// The stash listing the tab set derives from; `None` when the league
     /// was never listed (then the listing is the tab facet's only action).
-    /// Carried whenever the snapshot had one, whether or not the policy
-    /// covers tabs — the basis is the facts as of the read.
+    /// Carried whenever the snapshot had one, whether or not the request
+    /// selects tabs — the basis is the facts as of the read.
     pub stash_listing: Option<ListingBasis>,
     /// The realm's character listing the character set derives from;
     /// `None` when the realm was never listed. Same carrying rule.
     pub character_listing: Option<ListingBasis>,
-    /// The sync-policy annotation revision a policy plan was compiled
-    /// from, which apply checks against the current row (C44); none for a
-    /// selection plan.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy_revision: Option<i64>,
-    /// The explicit selection a selection plan was compiled from: its
-    /// authorization, in place of a policy revision (C44); none
-    /// for a policy plan.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub selection: Option<PlanSelection>,
-    /// The refresh request a request's plan was compiled from (C240):
-    /// its authorization, and what each round of a command compiles
-    /// again. Exactly one of the three is present.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request: Option<RefreshRequest>,
-}
-
-/// An explicit selection, as a person ticks it or names it on a command
-/// line: tabs by id, or every tab the listing names; characters by id;
-/// and whether a ticked map or unique tab's pages are fetched with it.
-/// Freshness never skips what a selection names: it is asked for by name
-/// (C111).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PlanSelection {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tabs: Option<Selection>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub characters: Vec<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub deep: bool,
+    /// The refresh request the plan was compiled from (C240): its
+    /// authorization, and what each round of a command compiles again.
+    pub request: RefreshRequest,
 }
 
 /// The coarse wire projection: the authorized requests and their bounded
@@ -1162,7 +616,7 @@ pub struct PlanBudget {
 }
 
 /// A refresh authorization: the bounded work the user reviewed, derived
-/// from one snapshot of facts + intent. Immutable by convention — new
+/// from one snapshot of facts and one request. Immutable by convention — new
 /// facts produce a new plan, never an edit — and serializable so it can
 /// cross a socket, land in a journal, or be read back by apply.
 ///
@@ -1192,31 +646,29 @@ pub struct RefreshPlan {
     pub generated_at: i64,
     pub basis: PlanBasis,
     /// The freshness assumption applied: facts younger than this (with no
-    /// count disagreement) were left alone. A selection's is 0; a
-    /// request's is the span of its `older_than`, and 0 where it gives
-    /// none.
+    /// count disagreement) were left alone: the span of the request's
+    /// `older_than`, and 0 where it gives none.
     pub max_age_seconds: u32,
-    /// What a request's plan says of its selection before its actions
-    /// ([`PlanHead`], C240); none on a policy's or a selection's plan.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub head: Option<PlanHead>,
+    /// What the plan says of its selection before its actions
+    /// ([`PlanHead`], C240).
+    pub head: PlanHead,
     /// The explicit action set, likeliest changed first (C42, `ranked`).
     /// Applying executes exactly this or a strict subset.
     pub actions: Vec<RefreshAction>,
-    /// Covered tabs left out, each with why — the plan shows its
+    /// Selected tabs left out, each with why — the plan shows its
     /// reasoning, not just its conclusions.
     pub skipped_tabs: Vec<SkippedTab>,
-    /// Tab ids the policy names that the facts on record do not: vanished
+    /// Tab ids the request names that the facts on record do not: vanished
     /// tabs (or typos). Reported, never invented into actions.
     pub unknown_tabs: Vec<String>,
-    /// The pages a request's plan left out because the request did not
-    /// ask for pages, per tab ([`PagesLeftOut`], C240); empty, and
-    /// absent, where it left none out and on any other plan.
+    /// The pages left out because the request did not ask for pages, per
+    /// tab ([`PagesLeftOut`], C240); empty, and absent, where it left none
+    /// out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pages_left_out: Vec<PagesLeftOut>,
-    /// Covered characters left out, each with why.
+    /// Selected characters left out, each with why.
     pub skipped_characters: Vec<SkippedCharacter>,
-    /// Character ids the policy names that the facts on record do not.
+    /// Character ids the request names that the facts on record do not.
     pub unknown_characters: Vec<String>,
     /// Exact for a refresh: one logical request per action.
     pub logical_requests: u64,
@@ -1233,15 +685,15 @@ pub struct RefreshPlan {
     pub quote: Option<Quote>,
 }
 
-/// C240: what a request's plan says of its selection, whatever its age
-/// then fetches of it: how many things it selects, how many of those were
-/// never fetched, a page with nothing to fetch apart (it is said among the
-/// skips, [`SkipReason::EmptyStub`], and no refresh ever fetches it), and the oldest and the newest fetch among the rest,
-/// each with its location, under the names every document says them by
-/// (C162, coverage and age are the store's one derivation). The
-/// selection is every tab, page and character the request selects, a
-/// folder apart, before any is skipped and before the budget. Epochs
-/// alone: the words for them stand beside the envelope, as the plan's
+/// C240: what a plan says of its selection, whatever its age then fetches of
+/// it: how many things it selects, how many of those were never fetched, a
+/// page with nothing to fetch apart (it is said among the skips,
+/// [`SkipReason::EmptyStub`], and no refresh ever fetches it), and the oldest
+/// and the newest fetch among the rest, each with its location, under the
+/// names every document says them by (C162, coverage and age are the store's
+/// one derivation). The selection is every tab, page and character the request
+/// selects, a folder apart, before any is skipped and before the budget.
+/// Epochs alone: the words for them stand beside the envelope, as the plan's
 /// other ages do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1260,7 +712,7 @@ pub struct PlanHead {
 
 /// C240 (a page of a map or unique tab is fetched only where the request
 /// asks for pages or names it): the pages on record of one selected tab
-/// that a request's plan does not fetch, because the request neither
+/// that a plan does not fetch, because the request neither
 /// asked for pages nor named them. A page left as it is either way, empty
 /// ([`SkipReason::EmptyStub`]) or not taken by the request's age, is not
 /// counted, so `pages` is the requests that asking for pages would add
@@ -1345,7 +797,7 @@ impl RefreshPlan {
 }
 
 /// Why a plan must not be spent (C44): it is for another identity.
-/// Neither a fact that moved since nor the stored policy refuses one: the
+/// A fact that moved since refuses none: the
 /// authorization is the bounded action set reviewed, not a claim about
 /// the world, and the next plan reconciles.
 #[derive(Debug)]
@@ -1385,8 +837,6 @@ impl std::error::Error for SpendError {}
 impl RefreshPlan {
     /// The apply-time gate, run by the frontend immediately before submit:
     /// the provider the plan names and the account it was derived for.
-    /// Nothing stored is read, so an older plan that cites a sync-policy
-    /// revision is spent as it is, whatever the policy now holds.
     pub fn check_spendable(
         &self,
         provider: &str,
@@ -1608,8 +1058,7 @@ struct RefreshPlanWire {
     generated_at: i64,
     basis: PlanBasis,
     max_age_seconds: u32,
-    #[serde(default)]
-    head: Option<PlanHead>,
+    head: PlanHead,
     actions: Vec<RefreshAction>,
     skipped_tabs: Vec<SkippedTab>,
     unknown_tabs: Vec<String>,
@@ -1640,61 +1089,16 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
                 wire.operation
             ));
         }
-        // C44: a plan is authorized by a policy revision, by an explicit
-        // selection or by a request (C240), exactly one
-        let basis = &wire.basis;
-        let authorities = (
-            basis.policy_revision.is_some(),
-            basis.selection.is_some(),
-            basis.request.is_some(),
-        );
-        match authorities {
-            (true, false, false) | (false, true, false) | (false, false, true) => {}
-            (true, true, false) => {
-                return Err(
-                    "a plan's basis names a policy revision or a selection, never both".into(),
-                );
-            }
-            (_, _, true) => {
-                return Err(
-                    "a plan's basis names a request beside a policy revision or a selection: \
-                     it names one of the three"
-                        .into(),
-                );
-            }
-            (false, false, false) => {
-                return Err(
-                    "a plan's basis names none of a policy revision, a selection and a request"
-                        .into(),
-                );
-            }
-        }
-        // C240: what a request's plan says of its selection is a
-        // request's plan's alone, and its window is its request's
-        match &basis.request {
-            Some(request) => {
-                if wire.head.is_none() {
-                    return Err("a request's plan carries no `head`".into());
-                }
-                let window = match request.age() {
-                    Some(Age::OlderThan(seconds)) => seconds,
-                    Some(Age::NeverFetched) | None => 0,
-                };
-                if wire.max_age_seconds != window {
-                    return Err(format!(
-                        "max_age_seconds says {}, but the plan's request gives {window}",
-                        wire.max_age_seconds
-                    ));
-                }
-            }
-            None if wire.head.is_some() || !wire.pages_left_out.is_empty() => {
-                return Err(
-                    "`head` and `pages_left_out` are a request's plan's, and this plan's basis \
-                     names no request"
-                        .into(),
-                );
-            }
-            None => {}
+        // C240: the plan's window is its request's
+        let window = match wire.basis.request.age() {
+            Some(Age::OlderThan(seconds)) => seconds,
+            Some(Age::NeverFetched) | None => 0,
+        };
+        if wire.max_age_seconds != window {
+            return Err(format!(
+                "max_age_seconds says {}, but the plan's request gives {window}",
+                wire.max_age_seconds
+            ));
         }
         // Every action is on the envelope's realm, and every league-bearing
         // action on its league; a realm-wide action (the character list)
@@ -1780,134 +1184,27 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
     }
 }
 
-/// Compile the snapshot's own sync-policy row into a plan, cut to
-/// `budget` where one is given (C42: its first N actions kept, the rest
-/// counted). Plans from stored intent carry its revision; an explicit
-/// selection is [`plan_selection`], and a request [`plan_request`].
-pub fn plan_refresh(
-    provider: &str,
-    snapshot: &RefreshSnapshot,
-    now: i64,
-    budget: Option<NonZeroU64>,
-) -> Result<RefreshPlan, PlanError> {
-    let row = snapshot.policy.as_ref().ok_or(PlanError::NoSyncPolicy)?;
-    let policy = SyncPolicy::from_value(&row.value)?;
-    let realm = realm_of(snapshot)?;
-    let league_policy =
-        policy
-            .league(realm, &snapshot.league)
-            .ok_or_else(|| PlanError::LeagueNotCovered {
-                realm,
-                league: snapshot.league.clone(),
-                covered: policy
-                    .realms
-                    .get(&realm)
-                    .map(|r| r.leagues.keys().cloned().collect())
-                    .unwrap_or_default(),
-            })?;
-    let judge = Judge::Window(i64::from(league_policy.max_age_seconds));
-    let compile = Compile::of(realm, snapshot, judge, now);
-    // Each facet compiles on its own: an absent facet contributes no
-    // listing, no fetches, nothing skipped, nothing unknown; the two are
-    // then put in one order (`ranked`).
-    let named = |selection: &Selection| match selection {
-        Selection::All => Vec::new(),
-        Selection::Ids(ids) => ids.clone(),
-    };
-    let tabs = match &league_policy.tabs {
-        Some(selection) => compile.tabs(|tab| covers_tab(selection, tab), &named(selection)),
-        None => Facet::empty(),
-    };
-    let characters = match &league_policy.characters {
-        Some(selection) => compile.characters(|c| selection.covers_id(&c.id), &named(selection)),
-        None => Facet::empty(),
-    };
-    let mut compiled = Compiled::of(tabs, characters, |_| None);
-    let (actions, budget) = cut(std::mem::take(&mut compiled.actions), budget);
-    Ok(compile.plan(
-        provider,
-        Authority::Policy(row.revision),
-        league_policy.max_age_seconds,
-        compiled,
-        actions,
-        budget,
-        None,
-    ))
-}
-
-/// C44: a plan compiled from an explicit selection over the
-/// same snapshot a policy plan reads, with no stored policy. Each named
-/// tab and character is fetched however fresh it is, since it is asked
-/// for by name; under `deep`, the pages on record of each named map or
-/// unique tab are fetched with it (a never-fetched one has none on record
-/// yet: they arrive with its fetch, for the next plan). The listing a
-/// selection is read from is refreshed on every run (C76): never listed,
-/// it is listed first and the fetches wait; listed, it is fetched beside
-/// them, and a tab it newly lists takes the next plan. A folder and an
-/// empty page stub are skipped, and an id the facts lack is unknown. The
-/// basis carries the selection in place of a revision. Its actions are in
-/// a policy plan's order, and a `budget` cuts it as it cuts one (C42).
-pub fn plan_selection(
-    provider: &str,
-    snapshot: &RefreshSnapshot,
-    selection: &PlanSelection,
-    now: i64,
-    budget: Option<NonZeroU64>,
-) -> Result<RefreshPlan, PlanError> {
-    let realm = realm_of(snapshot)?;
-    if selection.tabs.is_some() && !Family::Stashes.accepts(realm) {
-        return Err(PlanError::TabsNotTaken { realm });
-    }
-    let compile = Compile::of(realm, snapshot, Judge::Named, now);
-    let tabs = match &selection.tabs {
-        // every tab the listing names, and under deep their pages
-        Some(Selection::All) => compile.tabs(|tab| selection.deep || !compile.is_page(tab), &[]),
-        Some(Selection::Ids(ids)) => {
-            compile.tabs(|tab| compile.names(ids, selection.deep, tab), ids)
-        }
-        None => Facet::empty(),
-    };
-    let characters = match selection.characters.as_slice() {
-        [] => Facet::empty(),
-        ids => compile.characters(|c| ids.contains(&c.id), ids),
-    };
-    let mut compiled = Compiled::of(tabs, characters, |_| None);
-    let (actions, budget) = cut(std::mem::take(&mut compiled.actions), budget);
-    Ok(compile.plan(
-        provider,
-        Authority::Selection(selection.clone()),
-        0,
-        compiled,
-        actions,
-        budget,
-        None,
-    ))
-}
-
 /// C240 — a plan compiled from a refresh request over the store's facts
-/// (`Store::refresh_facts`), with no stored policy read: the snapshot's
-/// `policy` is never looked at. The first plan of a command, and the one
+/// (`Store::refresh_facts`). The first plan of a command, and the one
 /// plan of a surface that sends no round of its own (`--plan`, the MCP):
 /// [`plan_request_after`] with nothing sent.
 ///
-/// - **Who is chosen.** A facet's ids name its things as an explicit
-///   selection's do: a folder and a page whose parent is off the record
-///   are skipped saying so, and an id the facts lack is unknown. A filter
-///   chooses by the store's one predicate (C241), which chooses neither,
-///   so neither is skipped. A page is fetched where it is named by its
-///   own id, or where the request asks for pages and selects its tab,
-///   never by its tab's selection alone; the pages so left out are said
-///   per tab ([`PagesLeftOut`]).
-/// - **How it is judged.** With no age, as a selection: everything
-///   selected is fetched however fresh, the listing it is read from
-///   first. Under `older_than`, as the policy's window judges, by the
-///   same two functions: what was never fetched, is older, or is disputed
+/// - **Who is chosen.** A facet's ids name its things: a folder and a page
+///   whose parent is off the record are skipped saying so, and an id the facts
+///   lack is unknown. A filter chooses by the store's one predicate (C241),
+///   which chooses neither, so neither is skipped. A page is fetched where it
+///   is named by its own id, or where the request asks for pages and selects
+///   its tab, never by its tab's selection alone; the pages so left out are
+///   said per tab ([`PagesLeftOut`]).
+/// - **How it is judged.** With no age, everything selected is fetched
+///   however fresh, the listing it is read from first. Under
+///   `older_than`, what was never fetched, is older, or is disputed
 ///   by a newer listing, and a listing never fetched or older. Under
 ///   `never_fetched`, the never fetched alone, and a listing only where
 ///   none is on record. Each selected thing is judged alone, a page
 ///   apart from its tab.
-/// - **What it says.** Its `basis.request`, the one authority it names;
-///   its `head`, over the whole selection ([`PlanHead`]).
+/// - **What it says.** Its `basis.request`, its authority; its `head`, over
+///   the whole selection ([`PlanHead`]).
 ///
 /// `budget` cuts it as it cuts any plan (C42), and one that its listings
 /// alone would spend is refused ([`PlanError::BudgetOnListings`]): every
@@ -1966,10 +1263,10 @@ pub fn plan_request_after(
     if request.tabs().is_some() && !Family::Stashes.accepts(realm) {
         return Err(PlanError::TabsNotTaken { realm });
     }
-    let (judge, max_age_seconds) = match request.age() {
-        None => (Judge::Named, 0),
-        Some(Age::OlderThan(seconds)) => (Judge::Window(i64::from(seconds)), seconds),
-        Some(Age::NeverFetched) => (Judge::NeverFetched, 0),
+    let judge = match request.age() {
+        None => Judge::Named,
+        Some(Age::OlderThan(seconds)) => Judge::Window(seconds),
+        Some(Age::NeverFetched) => Judge::NeverFetched,
     };
     let compile = Compile::of(realm, snapshot, judge, now);
     let selected = compile.selected(request);
@@ -2003,19 +1300,8 @@ pub fn plan_request_after(
     let unsent: Vec<RefreshAction> = compiled.actions.iter().filter(unsent).cloned().collect();
     // what the budget has left for this round; none where there is none
     let left = budget.map(|budget| budget.get().saturating_sub(sent.count()));
-    let plan = |actions, budget| {
-        let authority = Authority::Request(request.clone());
-        let window = max_age_seconds;
-        compile.plan(
-            provider,
-            authority,
-            window,
-            compiled,
-            actions,
-            budget,
-            Some(said),
-        )
-    };
+    let plan =
+        |actions, budget| compile.plan(provider, request.clone(), compiled, said, actions, budget);
     Ok(match left {
         Some(0) if !unsent.is_empty() => After::Spent(plan(unsent, None)),
         left => {
@@ -2079,14 +1365,6 @@ fn realm_of(snapshot: &RefreshSnapshot) -> Result<Realm, PlanError> {
     })
 }
 
-/// What a plan is authorized by: the one member of its basis that is
-/// present (C44, and C240 for a request).
-enum Authority {
-    Policy(i64),
-    Selection(PlanSelection),
-    Request(RefreshRequest),
-}
-
 /// Both facets of a compile in the plan's one order ([`ranked`]), uncut,
 /// with how many of its actions are listings, and what it left out.
 struct Compiled {
@@ -2122,15 +1400,15 @@ impl Compiled {
     }
 }
 
-/// What a request's plan says of its selection beside its actions.
+/// What a plan says of its selection beside its actions.
 struct Said {
     head: PlanHead,
     pages_left_out: Vec<PagesLeftOut>,
 }
 
 /// One facet's compiled output: its listing, its fetches each with its
-/// [`Rank`], the covered entities it left out with why, and the policy
-/// ids the facts lack.
+/// [`Rank`], the selected things it left out with why, and the
+/// ids named that the facts lack.
 struct Facet<S> {
     listing: Option<RefreshAction>,
     fetches: Vec<(Rank, RefreshAction)>,
@@ -2149,18 +1427,16 @@ impl<S> Facet<S> {
     }
 }
 
-/// C42 (a plan's actions are in one order, likeliest changed first): a
-/// plan's actions, of a policy plan and a selection plan alike, are the
-/// stash listing, then the character listing, then every fetch of both
-/// facets together, ranked: first those a listing newer than their fetch
-/// disputes, then those never fetched, then the rest; within each, the
-/// oldest fetch first; then, of fetches of one second, the one that
-/// `landed` in the earlier response, which a request's compile alone
-/// tells; then as `fetches` has them, tabs before characters and each in
-/// the snapshot's order, for the sort is stable. A disputed target is
-/// proof of change, and one never fetched holds nothing at all; the
-/// oldest fetch has had the longest to drift. A budget keeps the first
-/// actions of this order, so what it keeps is what most likely changed.
+/// C42 (a plan's actions are in one order, likeliest changed first): a plan's
+/// actions are the stash listing, then the character listing, then every fetch
+/// of both facets together, ranked: first those a listing newer than their
+/// fetch disputes, then those never fetched, then the rest; within each, the
+/// oldest fetch first; then, of fetches of one second, the one that `landed`
+/// in the earlier response; then as `fetches` has them, tabs before characters
+/// and each in the snapshot's order, for the sort is stable. A disputed target
+/// is proof of change, and one never fetched holds nothing at all; the oldest
+/// fetch has had the longest to drift. A budget keeps the first actions of
+/// this order, so what it keeps is what most likely changed.
 fn ranked(
     listings: impl IntoIterator<Item = RefreshAction>,
     mut fetches: Vec<(Rank, RefreshAction)>,
@@ -2205,16 +1481,15 @@ fn cut(
 /// fetched at a time, then the fetch its target's facts hold.
 type Rank = (u8, Option<i64>);
 
-/// C42: the one reading of the evidence that gives a fetch its reason
-/// and its rank, of a tab or a character the checks before it let
-/// through (a folder, an empty page, a character deleted, expired or of
-/// no league stand first). A listing newer than the target's fetch (one as
-/// old, or of the same second, says nothing of it) disagrees with it (a tab's count; a character's experience, else its
-/// league), or it was never fetched, or it was fetched at a time. A
-/// window fetches the first two and judges the third
+/// C42: the one reading of the evidence that gives a fetch its reason and its
+/// rank, of a tab or a character the checks before it let through (a folder,
+/// an empty page, a character deleted, expired or of no league stand first). A
+/// listing newer than the target's fetch (one as old, or of the same second,
+/// says nothing of it) disagrees with it (a tab's count; a character's
+/// experience, else its league), or it was never fetched, or it was fetched at
+/// a time. A window fetches the first two and judges the third
 /// ([`Evidence::by_window`]); what is named fetches all three, ranked the
-/// same; a request for the never fetched takes the second alone
-/// (`Judge`).
+/// same; a request for the never fetched takes the second alone (`Judge`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Evidence {
     Disputed {
@@ -2291,12 +1566,11 @@ impl Evidence {
         }
     }
 
-    /// A window's verdict, the policy's or a request's `older_than`: the
-    /// disputed and the never fetched are
-    /// fetched, saying so, whatever their age; a fetch at a time is
-    /// fetched past the window (`Stale`), and inside it is `Err(age)`.
-    /// `fetched_at` is the store's word: `None` covers a location a
-    /// listing revived, whose old facts went with the retirement.
+    /// A window's verdict, a request's `older_than`: the disputed and the
+    /// never fetched are fetched, saying so, whatever their age; a fetch at a
+    /// time is fetched past the window (`Stale`), and inside it is `Err(age)`.
+    /// `fetched_at` is the store's word: `None` covers a location a listing
+    /// revived, whose old facts went with the retirement.
     fn by_window(self, max_age: i64, now: i64) -> Result<FetchReason, i64> {
         match self {
             Evidence::Disputed { reason, .. } => Ok(reason),
@@ -2326,14 +1600,14 @@ fn listing_verdict(basis: Option<&ListingBasis>, max_age: i64, now: i64) -> Opti
 /// is.
 enum Judge {
     /// What is asked for by name is fetched however fresh, and the
-    /// listing it is read from on every run (C76): an explicit
-    /// selection, and a request that gives no age.
+    /// listing it is read from on every run (C76): a request that gives
+    /// no age.
     Named,
-    /// A window of seconds, the policy's or a request's `older_than`:
+    /// A window of seconds, a request's `older_than`:
     /// the disputed, the never fetched and what is past it are fetched,
     /// and a listing never fetched or past it ([`Evidence::by_window`],
     /// [`listing_verdict`]).
-    Window(i64),
+    Window(u32),
     /// A request's `never_fetched` (C240): the never fetched alone, and
     /// a listing only where none is on record.
     NeverFetched,
@@ -2354,7 +1628,7 @@ impl Judge {
                 None => ListingReason::NeverListed,
                 Some(_) => ListingReason::Selected,
             }),
-            Judge::Window(max_age) => listing_verdict(basis, *max_age, now),
+            Judge::Window(max_age) => listing_verdict(basis, i64::from(*max_age), now),
             Judge::NeverFetched => basis.is_none().then_some(ListingReason::NeverListed),
         }
     }
@@ -2362,9 +1636,9 @@ impl Judge {
     fn fetch(&self, evidence: Evidence, now: i64) -> Result<FetchReason, Kept> {
         match (self, evidence) {
             (Judge::Named, _) => Ok(FetchReason::Selected),
-            (Judge::Window(max_age), evidence) => {
-                evidence.by_window(*max_age, now).map_err(Kept::Fresh)
-            }
+            (Judge::Window(max_age), evidence) => evidence
+                .by_window(i64::from(*max_age), now)
+                .map_err(Kept::Fresh),
             (Judge::NeverFetched, Evidence::NeverFetched) => Ok(FetchReason::NeverFetched),
             (
                 Judge::NeverFetched,
@@ -2378,9 +1652,8 @@ impl Judge {
     }
 }
 
-/// One compile, for a policy, a selection and a request alike (C240): a
-/// snapshot at a time, under one judge. Its caller says who is chosen;
-/// the checks that stand before any reading of freshness, the verdicts,
+/// One compile of a request (C240): a snapshot at a time, under one
+/// judge. The checks that stand before any reading of freshness, the verdicts,
 /// and the envelope are here once.
 struct Compile<'a> {
     realm: Realm,
@@ -2634,7 +1907,7 @@ impl<'a> Compile<'a> {
         }
     }
 
-    /// What a request's plan says of `selected` beside its actions: the
+    /// What the plan says of `selected` beside its actions: the
     /// pages left out per tab, each of which the same request with pages
     /// would fetch, and the head.
     fn said(&self, selected: &Selected<'a>) -> Said {
@@ -2716,26 +1989,19 @@ impl<'a> Compile<'a> {
 
     /// The envelope: `actions` are `compiled`'s, cut or not, and `budget`
     /// what cut them.
-    #[allow(clippy::too_many_arguments)]
     fn plan(
         &self,
         provider: &str,
-        authority: Authority,
-        max_age_seconds: u32,
+        request: RefreshRequest,
         compiled: Compiled,
+        said: Said,
         actions: Vec<RefreshAction>,
         budget: Option<PlanBudget>,
-        said: Option<Said>,
     ) -> RefreshPlan {
         let snapshot = self.snapshot;
-        let (policy_revision, selection, request) = match authority {
-            Authority::Policy(revision) => (Some(revision), None, None),
-            Authority::Selection(selection) => (None, Some(selection), None),
-            Authority::Request(request) => (None, None, Some(request)),
-        };
-        let (head, pages_left_out) = match said {
-            Some(said) => (Some(said.head), said.pages_left_out),
-            None => (None, Vec::new()),
+        let max_age_seconds = match self.judge {
+            Judge::Window(seconds) => seconds,
+            Judge::Named | Judge::NeverFetched => 0,
         };
         let logical_requests = actions.len() as u64;
         RefreshPlan {
@@ -2752,16 +2018,14 @@ impl<'a> Compile<'a> {
                 snapshot_response: snapshot.response_watermark,
                 stash_listing: snapshot.stash_listing,
                 character_listing: snapshot.character_listing,
-                policy_revision,
-                selection,
                 request,
             },
             max_age_seconds,
-            head,
+            head: said.head,
             actions,
             skipped_tabs: compiled.skipped_tabs,
             unknown_tabs: compiled.unknown_tabs,
-            pages_left_out,
+            pages_left_out: said.pages_left_out,
             skipped_characters: compiled.skipped_characters,
             unknown_characters: compiled.unknown_characters,
             logical_requests,

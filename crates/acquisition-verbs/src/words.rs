@@ -136,42 +136,23 @@ fn name_or_id(name: String, id: String) -> String {
 pub fn facts_line(plan: &RefreshPlan, now: i64) -> String {
     // what a request asks for is what its facts are of, however little of
     // it the store holds
-    let request = plan.basis.request.as_ref();
-    let has_tabs = request.is_some_and(|r| r.tabs().is_some())
-        || plan.actions.iter().any(|a| {
-            matches!(
-                a,
-                RefreshAction::ListStashes { .. }
-                    | RefreshAction::FetchTab { .. }
-                    | RefreshAction::FetchSubstash { .. }
-            )
-        })
-        || !plan.skipped_tabs.is_empty()
-        || !plan.unknown_tabs.is_empty();
-    let has_characters = request.is_some_and(|r| r.characters().is_some())
-        || plan.actions.iter().any(|a| {
-            matches!(
-                a,
-                RefreshAction::ListCharacters { .. } | RefreshAction::FetchCharacter { .. }
-            )
-        })
-        || !plan.skipped_characters.is_empty()
-        || !plan.unknown_characters.is_empty();
+    let request = &plan.basis.request;
     let spans = PlanSpans::of(plan, now);
     let parts: Vec<String> = [
-        (has_tabs, "stash", spans.stash_listing),
-        (has_characters, "characters", spans.character_listing),
+        (request.tabs().is_some(), "stash", spans.stash_listing),
+        (
+            request.characters().is_some(),
+            "characters",
+            spans.character_listing,
+        ),
     ]
     .into_iter()
     .filter(|(has, ..)| *has)
     .map(|(_, what, age)| format!("{what} {}", basis_age(age)))
     .collect();
-    let facts = match parts.is_empty() {
-        true => "no covered facts".into(),
-        false => parts.join("; "),
-    };
     format!(
-        "facts: {facts}; plan made {}\n",
+        "facts: {}; plan made {}\n",
+        parts.join("; "),
         acquisition_store::age::span_ago(spans.plan)
     )
 }
@@ -188,12 +169,7 @@ fn basis_age(age: Option<i64>) -> String {
 /// caller's way to the envelope's per-entity reasons, which the audit
 /// view's lines name.
 pub fn render_skips(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> String {
-    let named_by = match plan.basis.request {
-        Some(_) => ("selected", "the request"),
-        None => ("covered", "policy"),
-    };
     let tabs = skip_lines(
-        named_by,
         "tab",
         plan.skipped_tabs.len(),
         &tab_reasons(plan),
@@ -202,7 +178,6 @@ pub fn render_skips(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> S
         reasons,
     );
     let characters = skip_lines(
-        named_by,
         "character",
         plan.skipped_characters.len(),
         &character_reasons(plan),
@@ -215,10 +190,8 @@ pub fn render_skips(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> S
 
 /// One facet's lines: what it skipped, one line of counts by reason (a
 /// real account skips hundreds of fresh entries), and the ids the facts
-/// lack; `chosen` what its things are to the plan, and `by` what named
-/// them.
+/// lack.
 fn skip_lines(
-    (chosen, by): (&str, &str),
     noun: &str,
     skipped: usize,
     counted: &str,
@@ -229,7 +202,7 @@ fn skip_lines(
     let mut out = String::new();
     if skipped > 0 {
         let what = match audit {
-            true => format!("{skipped} {chosen} {noun}(s)"),
+            true => format!("{skipped} selected {noun}(s)"),
             false => plural(skipped, noun, &format!("{noun}s")),
         };
         let detail = match reasons.filter(|_| audit) {
@@ -241,7 +214,7 @@ fn skip_lines(
     if !unknown.is_empty() {
         let what = match audit {
             true => format!(
-                "{by} names {} {noun} id(s) the facts lack (reported, never fetched)",
+                "the request names {} {noun} id(s) the facts lack (reported, never fetched)",
                 unknown.len()
             ),
             false => format!("unknown {noun}s (not fetched)"),
@@ -353,13 +326,13 @@ pub fn request_said(request: &RefreshRequest) -> String {
     facets.join("; ")
 }
 
-/// What a request's plan says of its whole selection, whatever its age
+/// What a plan says of its whole selection, whatever its age
 /// then fetches of it: how many it selects, how many were never fetched,
 /// and how long before the plan the oldest and the newest of the rest were
 /// (C53, the plan's one clock for its facts; the epochs and these ages
-/// stand in its document). None for a plan of a policy or a selection.
-pub fn head_said(plan: &RefreshPlan) -> Option<String> {
-    let head = plan.head.as_ref()?;
+/// stand in its document).
+pub fn head_said(plan: &RefreshPlan) -> String {
+    let head = &plan.head;
     let spans = PlanSpans::of(plan, plan.generated_at);
     let never = match head.never_fetched {
         0 => String::new(),
@@ -376,10 +349,10 @@ pub fn head_said(plan: &RefreshPlan) -> Option<String> {
         ),
         _ => String::new(),
     };
-    Some(format!("selected: {}{never}{fetched}", head.selected))
+    format!("selected: {}{never}{fetched}", head.selected)
 }
 
-/// The pages of map and unique tabs a request's plan leaves out, since it
+/// The pages of map and unique tabs a plan leaves out, since it
 /// asked for none: a line for them all with the items GGG counts in them,
 /// then one a tab, the most items first, ten and the rest counted, every
 /// one under `expand` (C53). `pages`, where given, is the surface's own
@@ -504,11 +477,11 @@ pub fn render_nothing_to_do(plan: &RefreshPlan, now: i64, facts: bool) -> String
     }
 }
 
-/// What a request's plan with no actions says in place of the policy's
-/// sentence: why, in the request's terms, and the skips where a count of
+/// Why a plan has no actions, in the request's terms, and the skips where a count of
 /// one reason does not say it all.
-fn nothing_requested(plan: &RefreshPlan, age: i64, request: &RefreshRequest) -> (String, bool) {
-    let selected = plan.head.as_ref().map_or(0, |head| head.selected);
+fn nothing_requested(plan: &RefreshPlan, age: i64) -> (String, bool) {
+    let request = &plan.basis.request;
+    let selected = plan.head.selected;
     let skipped = plan.skipped_tabs.len() + plan.skipped_characters.len();
     let unknown = plan.unknown_tabs.len() + plan.unknown_characters.len();
     let what = match (request.tabs(), request.characters()) {
@@ -560,66 +533,10 @@ fn nothing_to_do(plan: &RefreshPlan, now: i64) -> String {
         realm_prefix(plan.realm),
         plan.league
     );
-    if let Some(request) = &plan.basis.request {
-        let age = PlanSpans::of(plan, now).plan;
-        let (said, skips) = nothing_requested(plan, age, request);
-        let skips = match skips {
-            true => render_skips(plan, false, None),
-            false => String::new(),
-        };
-        return format!("{head}: {said}\n{skips}");
-    }
-    let fresh_tabs = plan
-        .skipped_tabs
-        .iter()
-        .filter(|t| matches!(t.reason, SkipReason::Fresh { .. }))
-        .count();
-    let fresh_characters = plan
-        .skipped_characters
-        .iter()
-        .filter(|c| matches!(c.reason, CharacterSkipReason::Fresh { .. }))
-        .count();
-    let mut fresh = Vec::new();
-    if fresh_tabs > 0 {
-        fresh.push(plural(fresh_tabs, "tab", "tabs"));
-    }
-    if fresh_characters > 0 {
-        fresh.push(plural(fresh_characters, "character", "characters"));
-    }
-    let only_fresh = fresh_tabs == plan.skipped_tabs.len()
-        && fresh_characters == plan.skipped_characters.len()
-        && plan.unknown_tabs.is_empty()
-        && plan.unknown_characters.is_empty();
-    let only_fresh = only_fresh && !fresh.is_empty();
-    let covered = !plan.skipped_tabs.is_empty() || !plan.skipped_characters.is_empty();
-    let age = PlanSpans::of(plan, now).plan;
-    let old = (age >= 90).then(|| format!("this {}-old plan", dur(age)));
-    let under = format!("(under {})", window(plan.max_age_seconds));
-    let said = match (old, covered) {
-        (Some(plan), _) if only_fresh => {
-            format!("{plan} found {} fresh {under}", fresh.join(" and "))
-        }
-        (None, _) if only_fresh => {
-            let are = match fresh_tabs + fresh_characters {
-                1 => "is",
-                _ => "are",
-            };
-            format!("{} {are} fresh {under}", fresh.join(" and "))
-        }
-        (Some(plan), true) if fresh.is_empty() => {
-            format!("{plan} found covered entries that did not need fetching")
-        }
-        (Some(plan), true) => {
-            format!("{plan} found covered entries fresh {under} or not needing a fetch")
-        }
-        (Some(plan), false) => format!("{plan} authorizes no requests"),
-        (None, true) if fresh.is_empty() => "covered entries do not need fetching".to_string(),
-        (None, true) => format!("covered entries are fresh {under} or do not need fetching"),
-        (None, false) => "no requests authorized".to_string(),
-    };
-    let skips = match only_fresh {
-        true => String::new(),
-        false => render_skips(plan, false, None),
+    let (said, skips) = nothing_requested(plan, PlanSpans::of(plan, now).plan);
+    let skips = match skips {
+        true => render_skips(plan, false, None),
+        false => String::new(),
     };
     format!("{head}: {said}\n{skips}")
 }

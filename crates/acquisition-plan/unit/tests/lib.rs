@@ -1,24 +1,8 @@
 use super::*;
-use acquisition_store::{Annotations, Endpoint, FactsWriter, Fetched, SYNC_POLICY_KIND, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Fetched, Store};
 
 fn item(id: &str) -> Value {
     json!({ "id": id, "name": "Foo", "typeLine": "Imperial Bow", "baseType": "Imperial Bow", "x": 0, "y": 0 })
-}
-
-/// The policy written over the row at `expected_revision`, read and checked
-/// as `Account::set_policy` reads it.
-fn put_sync_policy(
-    a: &mut Annotations,
-    value: &Value,
-    expected_revision: Option<i64>,
-    write: PolicyWrite,
-    provenance: &Provenance,
-) -> Result<AnnotationRow, PutPolicyError> {
-    let prior = expected_revision
-        .map(|r| a.at_revision(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND, r))
-        .transpose()
-        .map_err(PutPolicyError::Store)?;
-    super::put_sync_policy(a, value, prior.as_ref(), write, provenance)
 }
 
 /// A store with its account identity on record, as every real store's
@@ -67,296 +51,50 @@ fn fetch(s: &mut FactsWriter, stash: Value, at: i64) {
     .unwrap();
 }
 
-fn policy(value: Value) -> SyncPolicy {
-    SyncPolicy::from_value(&value).unwrap()
+/// The request `words` say.
+fn request(words: Value) -> RefreshRequest {
+    serde_json::from_value(words).unwrap()
 }
 
-fn all_policy_value(max_age_seconds: u32) -> Value {
-    json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": max_age_seconds } } } }
-    })
+/// The league's facts, as a request's compile takes them.
+fn facts(s: &Store) -> RefreshSnapshot {
+    facts_of(s, "pc", "Standard")
 }
 
-fn snapshot(s: &Store) -> RefreshSnapshot {
+fn facts_of(s: &Store, realm: &str, league: &str) -> RefreshSnapshot {
     let a = Annotations::open_memory_for("u-1").unwrap();
-    s.refresh_snapshot("pc", "Standard", &a).unwrap()
+    s.refresh_facts(realm, league, &a).unwrap()
 }
 
-/// Snapshot with `policy` installed as the stored sync-policy row —
-/// the only way plans are made: from stored intent, at its revision.
-fn snapshot_with(s: &Store, policy: &Value) -> RefreshSnapshot {
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    store_policy(&mut a, policy);
-    s.refresh_snapshot("pc", "Standard", &a).unwrap()
+/// Every tab with its pages, where fetched longer ago than `older_than`
+/// seconds, or never.
+fn every_tab(older_than: u32) -> Value {
+    json!({ "tabs": {}, "pages": true, "older_than": older_than })
 }
 
-/// The provenance every test write carries.
-fn via_test() -> Provenance {
-    Provenance::via("test")
+/// The tabs of these ids, each with its pages, by the same age.
+fn tabs_named(ids: &[&str], older_than: u32) -> Value {
+    json!({ "tabs": { "ids": ids }, "pages": true, "older_than": older_than })
 }
 
-/// Land `policy` as the stored sync-policy row through the typed door
-/// — the only door there is.
-fn store_policy(a: &mut Annotations, policy: &Value) -> AnnotationRow {
-    a.put::<SyncPolicy>(
-        SYNC_POLICY_SCOPE,
-        SYNC_POLICY_KEY,
-        policy,
-        None,
-        &via_test(),
-    )
-    .unwrap()
+/// Every character, by the same age.
+fn every_character(older_than: u32) -> Value {
+    json!({ "characters": {}, "older_than": older_than })
 }
 
-fn plan(s: &Store, policy: &Value, now: i64) -> RefreshPlan {
-    plan_refresh("mock", &snapshot_with(s, policy), now, None).unwrap()
+/// The characters of these ids, by the same age.
+fn characters_named(ids: &[&str], older_than: u32) -> Value {
+    json!({ "characters": { "ids": ids }, "older_than": older_than })
 }
 
-/// C36 (the sync policy; retired, its rule and reason are this
-/// comment): the sync policy is the first annotation, a per-account
-/// declaration of desired coverage and freshness, compiled by the
-/// frontend's planner into minimal requests. It is not a scheduler (C34,
-/// the daemon runs no schedule). A `metadata.items` count can prove a tab
-/// changed, never that it did not. A `policy set` replaces only the
-/// realms it names, and a realm named with no leagues is dropped;
-/// `--replace` (MCP `replace`) replaces the whole; `policy clear` (MCP
-/// `policy_clear`) leaves none, as before the first write; the MCP names
-/// the revision it replaces or clears (C52, no blind replace). The
-/// C++ app's tracked set and its clean refresh describe this one object.
-/// This file holds the strict parse (this test: a value that half-parses
-/// never lands), minimal requests under the window
-/// (`fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis`,
-/// `staleness_forces_fetches_and_a_stale_listing_relists`), the count
-/// (`a_disagreeing_count_proves_change_and_an_agreeing_one_proves_nothing`)
-/// and the write kinds (`a_poe2_policy_set_alone_leaves_the_pc_policy_standing`,
-/// `a_first_merge_drops_a_realm_named_with_no_leagues`);
-/// `acquisition-cli/tests/plan_json.rs` holds them through `policy set`
-/// and `--replace`, `acquisition-mcp/tests/plan_loop.rs` through the MCP
-/// tool, `replace` and the revision it names.
-#[test]
-fn the_policy_parses_strictly_and_versions_are_refused_not_guessed() {
-    // The valid shapes: "all" and an explicit id list.
-    let p = policy(json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": {
-            "Standard": { "tabs": "all", "max_age_seconds": 3600 },
-            "Hardcore": { "tabs": ["t1", "s1"], "max_age_seconds": 60 },
-        } } }
-    }));
-    assert_eq!(p.version, SYNC_POLICY_VERSION);
-    let pc = &p.realms[&Realm::Pc].leagues;
-    assert_eq!(pc["Standard"].tabs, Some(Selection::All));
-    assert_eq!(
-        pc["Hardcore"].tabs,
-        Some(Selection::Ids(vec!["t1".into(), "s1".into()]))
-    );
-    // Leagues under each realm.
-    let v2 = policy(json!({
-        "version": 3,
-        "realms": {
-            "pc": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 3600 } } },
-            "xbox": { "leagues": { "Standard": { "tabs": ["x1"], "max_age_seconds": 60 } } },
-        }
-    }));
-    assert_eq!(
-        v2.realms[&Realm::Xbox].leagues["Standard"].tabs,
-        Some(Selection::Ids(vec!["x1".into()]))
-    );
-    // Tabs under poe2 name a URL shape the stash endpoints do not
-    // have (PoE1 only): a parse error, never a request.
-    let err = SyncPolicy::from_value(&json!({
-            "version": 3,
-            "realms": { "poe2": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 60 } } } }
-        }))
-        .unwrap_err();
-    assert!(err.to_string().contains("poe2"), "{err}");
-    // An unknown realm key, leagues outside a realm, and a stray
-    // top-level field are all malformed — the strict parse holds the
-    // top level too.
-    for bad in [
-        json!({ "version": 3, "realms": { "ps5": { "leagues": {} } } }),
-        json!({ "version": 3, "leagues": {} }),
-        json!({ "version": 3, "realms": {}, "typo": true }),
-        json!({ "version": 3, "realms": {}, "leagues": {} }),
-    ] {
-        let err = SyncPolicy::from_value(&bad).unwrap_err();
-        assert!(
-            matches!(err, PlanError::MalformedPolicy { .. }),
-            "{bad}: {err}"
-        );
-    }
-    // A typo'd field is malformed, never silently ignored — the policy
-    // is intent, and intent that half-parses is worse than an error.
-    let err = SyncPolicy::from_value(&json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": { "tabs": "all", "max_age_secs": 60 } } } }
-    }))
-    .unwrap_err();
-    assert!(matches!(err, PlanError::MalformedPolicy { .. }), "{err}");
-    // So is a selection word that isn't "all", and a missing version.
-    let err = SyncPolicy::from_value(&json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": { "tabs": "everything", "max_age_seconds": 60 } } } }
-    }))
-    .unwrap_err();
-    assert!(matches!(err, PlanError::MalformedPolicy { .. }), "{err}");
-    let err = SyncPolicy::from_value(&json!({ "leagues": {} })).unwrap_err();
-    assert!(matches!(err, PlanError::MalformedPolicy { .. }), "{err}");
-    // An older version is refused with its remedy, whatever its shape:
-    // never upgraded (C66).
-    for older in [
-        json!({ "version": 1, "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 60 } } }),
-        json!({ "version": 2, "realms": { "pc": { "leagues": { "Standard": {
-            "tabs": "all", "max_age_seconds": 60 } } } } }),
-    ] {
-        let err = SyncPolicy::from_value(&older).unwrap_err();
-        // the words whole: the version, the floor and the remedy, and no
-        // claim on where the value came from (a release stored one too)
-        let v = older["version"].as_i64().unwrap();
-        assert_eq!(
-            err,
-            PlanError::MalformedPolicy {
-                detail: format!(
-                    "sync policy declares version {v}, older than this build's v3, which \
-                     reads no older one: write the whole policy again (`replace`)"
-                )
-            },
-            "{older}"
-        );
-    }
-    // A newer version is refused as such — checked before the shape,
-    // so a v3 policy with v3 fields is not misreported as a typo.
-    let err = SyncPolicy::from_value(&json!({
-        "version": 4,
-        "realms": {},
-        "some_v4_field": true
-    }))
-    .unwrap_err();
-    assert_eq!(
-        err,
-        PlanError::PolicyVersionUnsupported {
-            found: 4,
-            supported: 3
-        }
-    );
-    // The policy round-trips: what a frontend writes is inspectable.
-    let back: SyncPolicy = serde_json::from_value(serde_json::to_value(&p).unwrap()).unwrap();
-    assert_eq!(back, p);
+/// Both facets whole, by the same age.
+fn everything(older_than: u32) -> Value {
+    json!({ "tabs": {}, "characters": {}, "pages": true, "older_than": older_than })
 }
 
-/// C66 — the policy through the store's generic: a v3 value must
-/// re-serialize to exactly what was read, so the spellings the parse
-/// normalizes away (`tabs: []` beside a facet that names work,
-/// `characters: null`) are refused naming the path, never stored as a
-/// second spelling of one intent; an older stamp is refused and never
-/// lands. The owner's stored row (both facets, an id list, v3) is
-/// canonical and unaffected.
-#[test]
-fn c66_a_current_schema_policy_must_be_canonical_and_older_ones_are_refused() {
-    let canonical = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": {
-            "characters": "all", "max_age_seconds": 3600, "tabs": ["5ba2e1880a", "421496994e"]
-        } } } } });
-    let p = SyncPolicy::from_value(&canonical).unwrap();
-    assert_eq!(serde_json::to_value(&p).unwrap(), canonical);
-    for (bad, path) in [
-        (
-            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": {
-                    "tabs": [], "characters": "all", "max_age_seconds": 60 } } } } }),
-            "/realms/pc/leagues/Standard/tabs",
-        ),
-        (
-            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": {
-                    "tabs": "all", "characters": null, "max_age_seconds": 60 } } } } }),
-            "/realms/pc/leagues/Standard/characters",
-        ),
-    ] {
-        let err = SyncPolicy::from_value(&bad).unwrap_err();
-        assert!(
-            matches!(&err, PlanError::MalformedPolicy { detail }
-                    if detail.contains("canonical") && detail.contains(path)),
-            "{bad}: {err}"
-        );
-        let mut a = Annotations::open_memory_for("u-1").unwrap();
-        assert!(put_sync_policy(&mut a, &bad, None, PolicyWrite::Replace, &via_test()).is_err());
-        assert!(a.get("account", "", SYNC_POLICY_KIND).unwrap().is_none());
-    }
-    // A v2 value is refused at the write door, and nothing lands.
-    let v2 = json!({ "version": 2, "realms": { "pc": { "leagues": { "Standard": {
-            "tabs": "all", "max_age_seconds": 60 } } } } });
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    let err = put_sync_policy(&mut a, &v2, None, PolicyWrite::Replace, &via_test()).unwrap_err();
-    assert!(matches!(err, PutPolicyError::Invalid(_)), "{err}");
-    assert!(a.get("account", "", SYNC_POLICY_KIND).unwrap().is_none());
-}
-
-#[test]
-fn no_policy_and_uncovered_league_are_distinct_structured_errors() {
-    let s = store();
-    // No sync-policy row: nothing declared, nothing to compile.
-    let err = plan_refresh("mock", &snapshot(&s), 1000, None).unwrap_err();
-    assert_eq!(err, PlanError::NoSyncPolicy);
-    // A policy that does not name the league authorizes nothing there.
-    let hc_only = json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Hardcore": { "tabs": "all", "max_age_seconds": 60 } } } }
-    });
-    let err = plan_refresh("mock", &snapshot_with(&s, &hc_only), 1000, None).unwrap_err();
-    assert_eq!(
-        err,
-        PlanError::LeagueNotCovered {
-            realm: Realm::Pc,
-            league: "Standard".into(),
-            covered: vec!["Hardcore".into()],
-        }
-    );
-    // Coverage is per (realm, league): Standard on xbox does not cover
-    // Standard on pc.
-    let xbox_only = json!({
-        "version": 3,
-        "realms": { "xbox": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 60 } } } }
-    });
-    let err = plan_refresh("mock", &snapshot_with(&s, &xbox_only), 1000, None).unwrap_err();
-    assert!(
-        matches!(
-            err,
-            PlanError::LeagueNotCovered {
-                realm: Realm::Pc,
-                ..
-            }
-        ),
-        "{err}"
-    );
-    // A stored policy row a newer build wrote surfaces its version,
-    // and the version gate is not bypassable by deserializing the
-    // type directly instead of calling from_value. This build's own
-    // write door refuses a v4 value (C66), so the row is placed on the
-    // snapshot by hand, as a newer build would have stored it.
-    let v4 = json!({ "version": 4, "realms": {} });
-    let mut newer = snapshot(&s);
-    newer.policy = Some(AnnotationRow {
-        scope: SYNC_POLICY_SCOPE.into(),
-        key: SYNC_POLICY_KEY.into(),
-        kind: SYNC_POLICY_KIND.into(),
-        value: v4.clone(),
-        revision: 1,
-        created_at: 1,
-        created_at_age: None,
-        updated_at: 1,
-        updated_at_age: None,
-        written_via: "future-build".into(),
-        actor: None,
-    });
-    let err = plan_refresh("mock", &newer, 1000, None).unwrap_err();
-    assert_eq!(
-        err,
-        PlanError::PolicyVersionUnsupported {
-            found: 4,
-            supported: 3
-        }
-    );
-    let err = serde_json::from_value::<SyncPolicy>(v4).unwrap_err();
-    assert!(err.to_string().contains("version 4"), "{err}");
+/// The plan of the request `words` over pc's Standard at `now`.
+fn plan(s: &Store, words: &Value, now: i64) -> RefreshPlan {
+    plan_request("mock", &facts(s), &request(words.clone()), now, None).unwrap()
 }
 
 /// C38 — plans act only on facts on record: without a listing basis the plan has no membership authority, and discovery waits for the next plan.
@@ -372,7 +110,7 @@ fn a_never_listed_league_plans_the_listing_alone() {
         json!({ "id": "x1", "name": "Fetched", "type": "PremiumStash", "items": [item("i1")] }),
         10,
     );
-    let plan = plan(&s, &all_policy_value(3600), 100_000);
+    let plan = plan(&s, &every_tab(3600), 100_000);
     assert_eq!(
         plan.actions,
         vec![RefreshAction::ListStashes {
@@ -395,7 +133,8 @@ fn a_never_listed_league_plans_the_listing_alone() {
     assert_eq!(plan.wire_sends.prerequisites.len(), 2);
 }
 
-/// C36 — coverage plus freshness compile to minimal requests (here none); C38 — the envelope carries provider, uuid, operation, schema stamp, fact basis and the policy revision even when empty.
+/// C38 — a plan with nothing to send still carries its provider, account,
+/// operation, schema stamp, fact basis and request.
 ///
 /// C77 (freshness at compile; retired, its rule and reason are this
 /// comment): freshness is judged at compile time against the window, and
@@ -403,13 +142,12 @@ fn a_never_listed_league_plans_the_listing_alone() {
 /// that refetches facts which aged past the window during a long cycle
 /// is correct, not a fault. An offline plan has no honest estimate of
 /// its cycle, and a handle "fresh as of every run" is the C++ app's
-/// model, which the sync policy replaced (C36). So the same facts
+/// model. So the same facts
 /// compiled a cycle later, past the window, fetch the tab the first
 /// compile skipped.
 #[test]
 fn fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis() {
     let mut s = store();
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
     list(
         &mut s,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
@@ -420,12 +158,9 @@ fn fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis() {
         json!({ "id": "t1", "name": "One", "type": "PremiumStash", "items": [item("i1")] }),
         1010,
     );
-    let row = store_policy(
-        &mut a,
-        &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 3600 } } } } }),
-    );
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
-    let plan = plan_refresh("mock", &snap, 1100, None).unwrap();
+    let asked = request(every_tab(3600));
+    let snap = facts(&s);
+    let plan = plan_request("mock", &snap, &asked, 1100, None).unwrap();
     assert!(plan.actions.is_empty());
     assert_eq!(plan.logical_requests, 0);
     assert_eq!((plan.wire_sends.min, plan.wire_sends.max), (0, 0));
@@ -439,18 +174,18 @@ fn fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis() {
             reason: SkipReason::Fresh { age_seconds: 90 },
         }]
     );
-    // And its basis: uuid, provider, listing row, policy revision.
+    // And its basis: uuid, provider, listing row, request.
     assert_eq!(plan.account_uuid, "u-1");
     assert_eq!(plan.provider, "mock");
     assert_eq!(plan.basis.stash_listing, snap.stash_listing);
-    assert_eq!(plan.basis.policy_revision, Some(row.revision));
+    assert_eq!(plan.basis.request, asked);
     assert_eq!(plan.basis.snapshot_taken_at, snap.taken_at);
     assert_eq!(plan.plan_schema, REFRESH_PLAN_SCHEMA);
     assert_eq!(plan.operation, "refresh");
     // C77: the fresh fact is not pre-fetched at T; the same snapshot
     // compiled at T + a cycle that outlasts the window (the tab fetched
     // at 1010, its window 3600) fetches it, the replan correct
-    let later = plan_refresh("mock", &snap, 1010 + 3600 + 1, None).unwrap();
+    let later = plan_request("mock", &snap, &asked, 1010 + 3600 + 1, None).unwrap();
     assert!(
         later.actions.iter().any(|a| matches!(
             a,
@@ -462,7 +197,9 @@ fn fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis() {
     assert!(later.skipped_tabs.is_empty(), "{:?}", later.skipped_tabs);
 }
 
-/// C36 — the policy's window, not a schedule, decides what is fetched.
+/// C240 — the request's `older_than` decides what is fetched: a thing
+/// older or never fetched, and a listing older, an age equal to it being
+/// inside it.
 #[test]
 fn staleness_forces_fetches_and_a_stale_listing_relists() {
     let mut s = store();
@@ -482,8 +219,8 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
     // At t=5000 with a 3600s window: the listing (age 4000) is stale,
     // t1 (age 3990) is stale, t2 was never fetched, and goes before it
     // (C42, the order).
-    let edge = plan(&s, &all_policy_value(4000), 5000);
-    let plan = plan(&s, &all_policy_value(3600), 5000);
+    let edge = plan(&s, &every_tab(4000), 5000);
+    let plan = plan(&s, &every_tab(3600), 5000);
     assert_eq!(
         plan.actions,
         vec![
@@ -517,7 +254,14 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
     assert_eq!(edge.actions, plan.actions[1..2]);
 }
 
-/// C36 — `metadata.items` counts are heuristic evidence: they prove a tab changed, never that it didn't.
+/// C36 (the sync policy; retired, its rule and reason are this comment):
+/// a per-account declaration of what to keep fetched and how fresh, which
+/// a planner compiled into minimal requests. The declaration left the
+/// tool with its verbs: a refresh fetches what its request selects
+/// (C240), and nothing stored says what to fetch. What this file still
+/// holds of the rule is its evidence, this test: a `metadata.items` count
+/// can prove a tab changed, never that it did not. It is no schedule
+/// (C34, the daemon runs none).
 #[test]
 fn a_disagreeing_count_proves_change_and_an_agreeing_one_proves_nothing() {
     let mut s = store();
@@ -549,7 +293,7 @@ fn a_disagreeing_count_proves_change_and_an_agreeing_one_proves_nothing() {
         .unwrap();
     // Everything is fresh at t=1100 — the stub's count (2 vs 1 held)
     // predates our fetch, so it proves nothing.
-    let quiet = plan(&s, &all_policy_value(3600), 1100);
+    let quiet = plan(&s, &every_tab(3600), 1100);
     assert!(quiet.actions.is_empty(), "{:?}", quiet.actions);
     // Re-fetching the parent stamps a newer stub whose count disagrees
     // with what we hold: proof of change, fetched though fresh by age —
@@ -561,7 +305,7 @@ fn a_disagreeing_count_proves_change_and_an_agreeing_one_proves_nothing() {
                   "metadata": { "items": 3, "map": { "name": "Tier 16" } } } ] }),
         1050,
     );
-    let changed = plan(&s, &all_policy_value(3600), 1100);
+    let changed = plan(&s, &every_tab(3600), 1100);
     assert_eq!(
         changed.actions,
         vec![RefreshAction::FetchSubstash {
@@ -585,59 +329,13 @@ fn a_disagreeing_count_proves_change_and_an_agreeing_one_proves_nothing() {
                   "metadata": { "items": 1, "map": { "name": "Tier 16" } } } ] }),
         1060,
     );
-    let agreeing = plan(&s, &all_policy_value(3600), 1100);
+    let agreeing = plan(&s, &every_tab(3600), 1100);
     assert!(agreeing.actions.is_empty(), "{:?}", agreeing.actions);
-    let stale = plan(&s, &all_policy_value(3600), 9000);
+    let stale = plan(&s, &every_tab(3600), 9000);
     assert!(stale.actions.iter().any(|a| matches!(
         a,
         RefreshAction::FetchSubstash { id, reason: FetchReason::Stale { .. }, .. } if id == "s1"
     )));
-}
-
-#[test]
-fn an_orphaned_substash_is_skipped_never_rendered_by_the_wrong_path() {
-    let mut s = store();
-    list(
-        &mut s,
-        json!([{ "id": "m1", "name": "Maps", "type": "MapStash", "index": 0 }]),
-        1000,
-    );
-    fetch(
-        &mut s,
-        json!({ "id": "m1", "name": "Maps", "type": "MapStash", "items": [], "children": [
-                { "id": "s1", "name": "", "type": "MapStash", "parent": "m1",
-                  "metadata": { "items": 2 } } ] }),
-        1010,
-    );
-    // A later listing retires m1; the store keeps the never-listed
-    // substash row, whose recorded parent is now off the record. A
-    // fetch by its own id would hit /stash/{league}/s1 — the wrong
-    // endpoint — so the plan reports it instead of guessing.
-    list(
-        &mut s,
-        json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
-        2000,
-    );
-    let plan = plan(&s, &all_policy_value(3600), 2100);
-    assert!(
-        !plan
-            .actions
-            .iter()
-            .any(|a| matches!(a, RefreshAction::FetchTab { id, .. } if id == "s1")),
-        "orphaned substash must not become a top-level fetch: {:?}",
-        plan.actions
-    );
-    assert!(
-        plan.skipped_tabs.contains(&SkippedTab {
-            id: "s1".into(),
-            name: "".into(),
-            reason: SkipReason::OrphanedParent {
-                parent: "m1".into()
-            },
-        }),
-        "{:?}",
-        plan.skipped_tabs
-    );
 }
 
 #[test]
@@ -656,7 +354,7 @@ fn corrupt_store_timestamps_read_as_stale_never_panic_or_wrap() {
         json!({ "id": "t1", "name": "One", "type": "PremiumStash", "items": [] }),
         i64::MIN,
     );
-    let plan = plan(&s, &all_policy_value(3600), 100);
+    let plan = plan(&s, &every_tab(3600), 100);
     assert!(matches!(
         plan.actions[0],
         RefreshAction::ListStashes {
@@ -673,23 +371,18 @@ fn corrupt_store_timestamps_read_as_stale_never_panic_or_wrap() {
         )));
 }
 
-fn ids_policy_value(ids: &[&str], max_age_seconds: u32) -> Value {
-    json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": { "tabs": ids, "max_age_seconds": max_age_seconds } } } }
-    })
-}
-
 /// C37 (a tab id covers its children; retired, its rule and reason are
-/// this comment): a tab id in the sync policy covers that tab and its
-/// children. A map or unique tab's substashes are planned once their
-/// stubs are on record, the cycle after the parent's first fetch; a
-/// folder's children at once; a stub counting 0 over no item the store
-/// holds is skipped with a named reason. The intent behind naming a map tab is its contents, and an
-/// exact id match would leave its substashes uncovered. This test holds
-/// a map tab and a unique tab, the next one a folder.
+/// this comment): the ids it speaks of were the sync policy's, which left
+/// the tool. A request says it for itself (C240): a page is chosen by its
+/// own id, or with its tab under `pages`, and a folder's tabs by the
+/// `folder` filter, never by the folder's id. What stands of the rule is
+/// this test: under `pages` a map or unique tab's pages are planned once
+/// their stubs are on record, the round after the tab's first fetch, and a
+/// stub counting 0 over no item the store holds is skipped with a named
+/// reason. Naming a map tab without its pages would else fetch a tab that
+/// holds no item.
 #[test]
-fn a_named_map_tab_covers_its_substashes_the_cycle_after_its_first_fetch() {
+fn a_named_map_tabs_pages_are_planned_the_round_after_its_first_fetch() {
     let mut s = store();
     list(
         &mut s,
@@ -699,10 +392,10 @@ fn a_named_map_tab_covers_its_substashes_the_cycle_after_its_first_fetch() {
         ]),
         1000,
     );
-    let policy = ids_policy_value(&["m1"], 3600);
-    // Cycle 1: the parent alone — no stubs are on record yet, and a
-    // plan never expands itself (binding). t1 is outside the policy.
-    let plan1 = plan(&s, &policy, 1100);
+    let asked = tabs_named(&["m1"], 3600);
+    // Round 1: the parent alone — no stubs are on record yet, and a
+    // plan never expands itself (binding). t1 is not named.
+    let plan1 = plan(&s, &asked, 1100);
     assert_eq!(
         plan1.actions,
         vec![RefreshAction::FetchTab {
@@ -724,10 +417,9 @@ fn a_named_map_tab_covers_its_substashes_the_cycle_after_its_first_fetch() {
                   "metadata": { "items": 0, "map": { "name": "Tier 1" } } } ] }),
         1100,
     );
-    // Cycle 2: the same policy now covers the substashes through their
-    // parent; the empty stub is skipped with its reason, the parent is
+    // Round 2: the same request now selects the pages with their tab; the empty stub is skipped with its reason, the parent is
     // fresh.
-    let plan2 = plan(&s, &policy, 1200);
+    let plan2 = plan(&s, &asked, 1200);
     assert_eq!(
         plan2.actions,
         vec![RefreshAction::FetchSubstash {
@@ -758,8 +450,8 @@ fn a_named_map_tab_covers_its_substashes_the_cycle_after_its_first_fetch() {
     // The new skip kind travels through the strict wire parse.
     let round = RefreshPlan::from_value(&serde_json::to_value(&plan2).unwrap()).unwrap();
     assert_eq!(round, plan2);
-    // A child named directly is covered as before.
-    let direct = plan(&s, &ids_policy_value(&["s1"], 3600), 1200);
+    // A page named by its own id is fetched alone.
+    let direct = plan(&s, &tabs_named(&["s1"], 3600), 1200);
     assert_eq!(direct.actions, plan2.actions);
     assert!(direct.skipped_tabs.is_empty());
     // An empty stub that nevertheless holds items (a stale 0 against a
@@ -798,7 +490,7 @@ fn a_named_map_tab_covers_its_substashes_the_cycle_after_its_first_fetch() {
                   "metadata": { "items": 0 } } ] }),
         1120,
     );
-    let p = plan(&s2, &ids_policy_value(&["m1"], 3600), 1200);
+    let p = plan(&s2, &tabs_named(&["m1"], 3600), 1200);
     assert!(
         matches!(
             p.actions.as_slice(),
@@ -815,7 +507,7 @@ fn a_named_map_tab_covers_its_substashes_the_cycle_after_its_first_fetch() {
         json!([{ "id": "u1", "name": "Uniques", "type": "UniqueStash", "index": 0 }]),
         1000,
     );
-    let uniques = ids_policy_value(&["u1"], 3600);
+    let uniques = tabs_named(&["u1"], 3600);
     let first = plan(&s3, &uniques, 1100);
     assert!(
         matches!(first.actions.as_slice(), [RefreshAction::FetchTab { id, .. }] if id == "u1"),
@@ -844,104 +536,6 @@ fn a_named_map_tab_covers_its_substashes_the_cycle_after_its_first_fetch() {
         "{:?}",
         next.skipped_tabs
     );
-}
-
-/// C37 — a folder's children are covered at once, since the listing carries them.
-#[test]
-fn a_named_folder_covers_its_children_at_once() {
-    let mut s = store();
-    list(
-        &mut s,
-        json!([
-            { "id": "f1", "name": "Folder", "type": "Folder", "index": 0,
-              "children": [ { "id": "c1", "name": "In folder", "type": "PremiumStash", "index": 1 } ] },
-            { "id": "t1", "name": "Other", "type": "PremiumStash", "index": 2 },
-        ]),
-        1000,
-    );
-    // Folder children are in the listing, so naming the folder plans
-    // them in the same cycle; the folder itself is skipped as before
-    // and t1 stays outside the policy.
-    let plan = plan(&s, &ids_policy_value(&["f1"], 3600), 1100);
-    assert_eq!(
-        plan.actions,
-        vec![RefreshAction::FetchTab {
-            realm: Realm::Pc,
-            league: "Standard".into(),
-            id: "c1".into(),
-            name: "In folder".into(),
-            tab_type: "PremiumStash".into(),
-            reason: FetchReason::NeverFetched,
-        }]
-    );
-    assert_eq!(
-        plan.skipped_tabs,
-        vec![SkippedTab {
-            id: "f1".into(),
-            name: "Folder".into(),
-            reason: SkipReason::Folder,
-        }]
-    );
-    assert!(plan.unknown_tabs.is_empty());
-}
-
-#[test]
-fn folders_are_never_fetched_and_their_children_go_by_own_id() {
-    let mut s = store();
-    list(
-        &mut s,
-        json!([
-            { "id": "f1", "name": "Folder", "type": "Folder", "index": 0,
-              "children": [ { "id": "c1", "name": "In folder", "type": "PremiumStash", "index": 1 } ] },
-        ]),
-        1000,
-    );
-    let plan = plan(&s, &all_policy_value(3600), 1100);
-    // The folder is skipped with its reason; the child is a plain tab
-    // fetch by its own id (folders group, they don't contain).
-    assert_eq!(
-        plan.actions,
-        vec![RefreshAction::FetchTab {
-            realm: Realm::Pc,
-            league: "Standard".into(),
-            id: "c1".into(),
-            name: "In folder".into(),
-            tab_type: "PremiumStash".into(),
-            reason: FetchReason::NeverFetched,
-        }]
-    );
-    assert_eq!(
-        plan.skipped_tabs,
-        vec![SkippedTab {
-            id: "f1".into(),
-            name: "Folder".into(),
-            reason: SkipReason::Folder,
-        }]
-    );
-}
-
-/// C38 — never an unreviewed addition: an id the facts lack is reported, not fetched.
-#[test]
-fn ids_the_facts_do_not_know_are_reported_never_invented() {
-    let mut s = store();
-    list(
-        &mut s,
-        json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
-        1000,
-    );
-    let p = json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": { "tabs": ["t1", "ghost"], "max_age_seconds": 3600 } } } }
-    });
-    let plan = plan(&s, &p, 1100);
-    // The known tab gets its action; the vanished (or mistyped) id is
-    // reported, and no action names it (C38: reported skipped).
-    assert_eq!(plan.actions.len(), 1);
-    assert!(matches!(
-        &plan.actions[0],
-        RefreshAction::FetchTab { id, .. } if id == "t1"
-    ));
-    assert_eq!(plan.unknown_tabs, vec!["ghost".to_string()]);
 }
 
 /// C43 — a plan's actions render as the daemon's own `(kind, params)` tuples, and a fetch never fans out.
@@ -1022,7 +616,7 @@ fn applying_a_plans_actions_through_the_store_satisfies_the_plan() {
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
         1000,
     );
-    let p = all_policy_value(3600);
+    let p = every_tab(3600);
     let first = plan(&s, &p, 8000);
     assert_eq!(first.logical_requests, 2, "{:?}", first.actions);
     for action in &first.actions {
@@ -1055,11 +649,8 @@ fn the_plan_round_trips_through_serde_unchanged() {
         ]),
         1000,
     );
-    let p = json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": { "tabs": ["t1", "f1", "c1", "ghost"], "max_age_seconds": 60 } } } }
-    });
-    let plan = plan(&s, &p, 5000);
+    let asked = tabs_named(&["t1", "f1", "c1", "ghost"], 60);
+    let plan = plan(&s, &asked, 5000);
     // A plan crosses sockets and lands in journals; serialization is
     // part of its contract, not a debug convenience.
     let json = serde_json::to_value(&plan).unwrap();
@@ -1098,12 +689,12 @@ fn a_plan_an_earlier_build_saved_is_refused_by_its_schema() {
         refused,
         PlanError::PlanSchemaUnsupported {
             found: 7,
-            supported: 9
+            supported: 10
         }
     );
     assert_eq!(
         refused.to_string(),
-        "refresh plan declares schema 7, not this build's v9"
+        "refresh plan declares schema 7, not this build's v10"
     );
 }
 
@@ -1117,7 +708,7 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
         1000,
     );
-    let bare = plan(&s, &all_policy_value(60), 5000);
+    let bare = plan(&s, &every_tab(60), 5000);
     assert_eq!(bare.quote, None, "compiling never fills the quote");
     assert_eq!(bare.logical_requests, 2, "{:?}", bare.actions);
     assert_eq!(bare.account_uuid, "u-1", "the plan is account-bound");
@@ -1246,7 +837,7 @@ fn a_tampered_or_newer_plan_does_not_parse_into_a_trusted_envelope() {
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
         1000,
     );
-    let good = serde_json::to_value(plan(&s, &all_policy_value(60), 5000)).unwrap();
+    let good = serde_json::to_value(plan(&s, &every_tab(60), 5000)).unwrap();
     // Sanity: 2 actions (re-list + fetch), and the untampered form parses.
     assert_eq!(good["logical_requests"], json!(2));
     assert!(RefreshPlan::from_value(&good).is_ok());
@@ -1326,237 +917,11 @@ fn a_tampered_or_newer_plan_does_not_parse_into_a_trusted_envelope() {
     assert!(RefreshPlan::from_value(&unknown).is_err());
 }
 
-/// C52 — no blind replace: creating over a live row conflicts naming the revision to review; C36 — validated before it lands.
-#[test]
-fn put_sync_policy_validates_before_it_stores_and_is_a_cas() {
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    // A typo'd value is refused by the strict parse and nothing lands:
-    // intent is never half-honored, on any frontend's write surface.
-    let typo = json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": { "tabs": "all", "max_age_secs": 60 } } } }
-    });
-    let err = put_sync_policy(&mut a, &typo, None, PolicyWrite::Replace, &via_test()).unwrap_err();
-    assert!(matches!(err, PutPolicyError::Invalid(_)), "{err}");
-    assert!(a.get("account", "", SYNC_POLICY_KIND).unwrap().is_none());
-    // `None` creates; a second `None` over a live row is a conflict
-    // naming the current revision — a caller (an agent especially)
-    // never replaces intent it has not read.
-    let value = all_policy_value(3600);
-    let first = put_sync_policy(&mut a, &value, None, PolicyWrite::Replace, &via_test()).unwrap();
-    assert_eq!(first.revision, 1);
-    assert_eq!(first.written_via, "test");
-    let err = put_sync_policy(&mut a, &value, None, PolicyWrite::Replace, &via_test()).unwrap_err();
-    // the create-only refusal, carrying the row that stands (its words
-    // are the CLI's golden, seat_faults/a_policy_write_refused_for_its_revision)
-    match &err {
-        PutPolicyError::Standing(row) => assert_eq!(**row, first),
-        other => panic!("not the create-only refusal: {other}"),
-    }
-    // Naming the reviewed revision replaces it; naming a stale one
-    // conflicts and the stored value is untouched.
-    let second =
-        put_sync_policy(&mut a, &value, Some(1), PolicyWrite::Replace, &via_test()).unwrap();
-    assert_eq!(second.revision, 2);
-    let err = put_sync_policy(
-        &mut a,
-        &all_policy_value(60),
-        Some(1),
-        PolicyWrite::Replace,
-        &via_test(),
-    )
-    .unwrap_err();
-    assert!(err.to_string().contains("revision 2"), "{err}");
-    let held = a.get("account", "", SYNC_POLICY_KIND).unwrap().unwrap();
-    assert_eq!(held.value, value);
-}
-
-/// C36 — a set replaces the realms it names and
-/// keeps the rest: a poe2 policy written alone leaves the pc one
-/// standing, a realm named with no leagues goes, and only `Replace`
-/// writes the whole; one write is one revision, and the merge never
-/// reaches past the compare-and-swap (C52).
-#[test]
-fn a_poe2_policy_set_alone_leaves_the_pc_policy_standing() {
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    let pc = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-            { "tabs": "all", "max_age_seconds": 3600 } } } } });
-    let poe2 = json!({ "version": 3, "realms": { "poe2": { "leagues": { "Standard":
-            { "characters": "all", "max_age_seconds": 600 } } } } });
-    let first = put_sync_policy(&mut a, &pc, None, PolicyWrite::Merge, &via_test()).unwrap();
-    // Nothing to merge into: the first write is stored as written.
-    assert_eq!(first.value, pc);
-    let both = put_sync_policy(&mut a, &poe2, Some(1), PolicyWrite::Merge, &via_test()).unwrap();
-    assert_eq!(both.revision, 2);
-    let policy = SyncPolicy::from_value(&both.value).unwrap();
-    assert!(
-        policy.league(Realm::Pc, "Standard").is_some(),
-        "{}",
-        both.value
-    );
-    assert_eq!(
-        policy
-            .league(Realm::Poe2, "Standard")
-            .unwrap()
-            .max_age_seconds,
-        600
-    );
-    // The realm named replaces that realm whole, its other leagues too.
-    let pc_hc = json!({ "version": 3, "realms": { "pc": { "leagues": { "Hardcore":
-            { "tabs": "all", "max_age_seconds": 3600 } } } } });
-    let row = put_sync_policy(&mut a, &pc_hc, Some(2), PolicyWrite::Merge, &via_test()).unwrap();
-    let policy = SyncPolicy::from_value(&row.value).unwrap();
-    assert!(
-        policy.league(Realm::Pc, "Standard").is_none(),
-        "{}",
-        row.value
-    );
-    assert!(
-        policy.league(Realm::Pc, "Hardcore").is_some(),
-        "{}",
-        row.value
-    );
-    assert!(
-        policy.league(Realm::Poe2, "Standard").is_some(),
-        "{}",
-        row.value
-    );
-    // A realm named with no leagues is removed; the others stay.
-    let no_poe2 = json!({ "version": 3, "realms": { "poe2": { "leagues": {} } } });
-    let row = put_sync_policy(&mut a, &no_poe2, Some(3), PolicyWrite::Merge, &via_test()).unwrap();
-    assert_eq!(row.revision, 4);
-    assert_eq!(row.value, pc_hc);
-    // A stale or missing revision is the conflict it always was, and
-    // nothing lands: the merge is made from the reviewed row alone.
-    for stale in [None, Some(3), Some(5)] {
-        let err =
-            put_sync_policy(&mut a, &poe2, stale, PolicyWrite::Merge, &via_test()).unwrap_err();
-        match stale {
-            None => assert!(matches!(err, PutPolicyError::Standing(_)), "{err}"),
-            Some(_) => assert!(matches!(err, PutPolicyError::Store(_)), "{err}"),
-        }
-        assert!(err.to_string().contains("revision 4"), "{err}");
-    }
-    // `Replace` writes the whole: the pc realm the value omits is gone.
-    let row = put_sync_policy(&mut a, &poe2, Some(4), PolicyWrite::Replace, &via_test()).unwrap();
-    assert_eq!(row.revision, 5);
-    assert_eq!(row.value, poe2);
-}
-
-/// A sync policy at the
-/// last revision an `i64` holds is refused in the policy's words,
-/// never the store's, and nothing is written.
-#[test]
-fn a_policy_at_the_last_revision_is_refused_in_the_policys_words() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut a = Annotations::open_for(dir.path(), "u-1").unwrap();
-    let pc = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-            { "tabs": "all", "max_age_seconds": 3600 } } } } });
-    put_sync_policy(&mut a, &pc, None, PolicyWrite::Replace, &via_test()).unwrap();
-    rusqlite::Connection::open(acquisition_store::annotations_path(dir.path(), "u-1"))
-        .unwrap()
-        .execute("UPDATE annotations SET revision = ?1", [i64::MAX])
-        .unwrap();
-    let err =
-        put_sync_policy(&mut a, &pc, Some(i64::MAX), PolicyWrite::Merge, &via_test()).unwrap_err();
-    assert_eq!(
-        err.to_string(),
-        format!(
-            "the sync policy is at revision {}, the last a row can take: nothing was written",
-            i64::MAX
-        )
-    );
-    let row = a
-        .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
-        .unwrap()
-        .unwrap();
-    assert_eq!((row.revision, row.value), (i64::MAX, pc));
-}
-
-/// A policy write over a row read beforehand names that row's revision,
-/// so a row read at 1 and moved to 2 by another writer is the
-/// conflict carrying 2 — never a write that lands and reports the row
-/// read as replaced; the merge is made from the row passed, read once.
-#[test]
-fn a_policy_write_over_a_row_that_moved_since_it_was_read_is_the_conflict() {
-    let mut a = Annotations::open_memory().unwrap();
-    let pc = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-            { "tabs": "all", "max_age_seconds": 3600 } } } } });
-    let poe2 = json!({ "version": 3, "realms": { "poe2": { "leagues": { "Standard":
-            { "characters": "all", "max_age_seconds": 3600 } } } } });
-    let read = put_sync_policy(&mut a, &pc, None, PolicyWrite::Merge, &via_test()).unwrap();
-    let moved = put_sync_policy(&mut a, &poe2, Some(1), PolicyWrite::Replace, &via_test()).unwrap();
-    let err = super::put_sync_policy(&mut a, &poe2, Some(&read), PolicyWrite::Merge, &via_test())
-        .unwrap_err();
-    match err {
-        PutPolicyError::Store(AnnotationError::Conflict { current }) => {
-            assert_eq!(current.as_deref(), Some(&moved));
-        }
-        other => panic!("not the conflict: {other}"),
-    }
-    let landed =
-        super::put_sync_policy(&mut a, &pc, Some(&moved), PolicyWrite::Merge, &via_test()).unwrap();
-    assert_eq!(landed.revision, 3);
-    let both = SyncPolicy::from_value(&landed.value).unwrap();
-    assert_eq!(
-        both.realms.len(),
-        2,
-        "merged into the row passed: {}",
-        landed.value
-    );
-}
-
-/// C36 — a realm named with no leagues goes from a
-/// merge whether or not a policy is stored: the first write drops it
-/// as a later one does.
-#[test]
-fn a_first_merge_drops_a_realm_named_with_no_leagues() {
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    let pc = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-            { "tabs": "all", "max_age_seconds": 3600 } } } } });
-    let mut with_empty = pc.clone();
-    with_empty["realms"]["poe2"] = json!({ "leagues": {} });
-    let first =
-        put_sync_policy(&mut a, &with_empty, None, PolicyWrite::Merge, &via_test()).unwrap();
-    assert_eq!(first.revision, 1);
-    assert_eq!(first.value, pc);
-}
-
-/// A stored policy this build cannot read is never merged into: the
-/// refusal names the whole write that still replaces it.
-#[test]
-fn a_policy_this_build_cannot_read_is_replaced_whole_never_merged() {
-    let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().to_path_buf();
-    let mut a = Annotations::open_for(&dir, "u-newer").unwrap();
-    let pc = all_policy_value(3600);
-    put_sync_policy(&mut a, &pc, None, PolicyWrite::Merge, &via_test()).unwrap();
-    // The store's own door refuses a newer version at put, so the
-    // newer build's value is planted under it, as that build would.
-    rusqlite::Connection::open(acquisition_store::annotations_path(&dir, "u-newer"))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{\"version\":99,\"realms\":{}}' \
-                 WHERE kind = ?1",
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    let err = put_sync_policy(&mut a, &pc, Some(1), PolicyWrite::Merge, &via_test()).unwrap_err();
-    assert!(matches!(err, PutPolicyError::StoredUnreadable(_)), "{err}");
-    assert!(
-        err.to_string()
-            .contains("write the whole policy instead (`replace`)"),
-        "{err}"
-    );
-    let row = put_sync_policy(&mut a, &pc, Some(1), PolicyWrite::Replace, &via_test()).unwrap();
-    assert_eq!(row.revision, 2);
-}
-
 /// C44: an apply is refused for the identity a plan names and for nothing
 /// else: another provider, another account or one with no recorded uuid.
 #[test]
 fn check_spendable_is_the_shared_identity_gate() {
-    let plan = plan(&store(), &all_policy_value(3600), 2_000);
+    let plan = plan(&store(), &every_tab(3600), 2_000);
     plan.check_spendable("mock", Some("u-1")).unwrap();
     let err = plan.check_spendable("mock", Some("u-other")).unwrap_err();
     assert!(matches!(err, SpendError::WrongAccount { .. }), "{err}");
@@ -1566,260 +931,29 @@ fn check_spendable_is_the_shared_identity_gate() {
     assert!(matches!(err, SpendError::WrongProvider { .. }), "{err}");
 }
 
-/// C44 — a plan compiled from an explicit selection
-/// carries no policy revision and the apply checks none: it applies
-/// with no policy row at all, while a policy plan whose row moved is
-/// still refused; each named tab is fetched however fresh, under deep
-/// a named map tab's pages with it; the envelope round-trips, and
-/// naming both authorities, or neither, is refused.
-#[test]
-fn c44_a_selection_plan_is_authorized_by_its_selection() {
-    let mut s = store();
-    list(
-        &mut s,
-        json!([
-            { "id": "m1", "name": "Maps", "type": "MapStash", "index": 0 },
-            { "id": "t1", "name": "Other", "type": "PremiumStash", "index": 1 },
-        ]),
-        1000,
-    );
-    fetch(
-        &mut s,
-        json!({ "id": "m1", "name": "Maps", "type": "MapStash", "items": [], "children": [
-                { "id": "s1", "name": "", "type": "MapStash", "parent": "m1",
-                  "metadata": { "items": 2, "map": { "name": "Tier 16" } } } ] }),
-        1100,
-    );
-    fetch(
-        &mut s,
-        json!({ "id": "t1", "name": "Other", "type": "PremiumStash", "items": [] }),
-        1100,
-    );
-    let a = Annotations::open_memory_for("u-1").unwrap();
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
-    // both tabs fresh a second ago, and named: fetched all the same
-    let selection = PlanSelection {
-        tabs: Some(Selection::Ids(vec!["m1".into(), "t1".into()])),
-        characters: Vec::new(),
-        deep: false,
-    };
-    let plan = plan_selection("mock", &snap, &selection, 1101, None).unwrap();
-    // C76: over a listed league the listing it selects from comes first,
-    // refreshed on every run, the named tabs fetched beside it
-    assert_eq!(
-        plan.actions[0],
-        RefreshAction::ListStashes {
-            realm: Realm::Pc,
-            league: "Standard".into(),
-            reason: ListingReason::Selected,
-        }
-    );
-    let fetched: Vec<&str> = plan.actions[1..]
-        .iter()
-        .map(|a| match a {
-            RefreshAction::FetchTab { id, reason, .. } => {
-                assert_eq!(*reason, FetchReason::Selected);
-                id.as_str()
-            }
-            other => panic!("{other:?}"),
-        })
-        .collect();
-    assert_eq!(fetched, ["m1", "t1"]);
-    assert_eq!(plan.basis.policy_revision, None);
-    assert_eq!(plan.basis.selection.as_ref(), Some(&selection));
-    plan.check_spendable("mock", Some("u-1")).unwrap();
-    // under deep, the named map tab's page on record comes with it
-    let deep = PlanSelection {
-        deep: true,
-        ..selection.clone()
-    };
-    let plan = plan_selection("mock", &snap, &deep, 1101, None).unwrap();
-    assert!(
-        plan.actions.iter().any(|a| matches!(
-            a,
-            RefreshAction::FetchSubstash { parent, id, .. } if parent == "m1" && id == "s1"
-        )),
-        "{:?}",
-        plan.actions
-    );
-    // a page named by its own id is fetched alone, under deep or not
-    for deep in [false, true] {
-        let page = PlanSelection {
-            tabs: Some(Selection::Ids(vec!["s1".into()])),
-            characters: Vec::new(),
-            deep,
-        };
-        let plan = plan_selection("mock", &snap, &page, 1101, None).unwrap();
-        assert!(
-            matches!(
-                &plan.actions[..],
-                [RefreshAction::ListStashes { .. }, RefreshAction::FetchSubstash { parent, id, .. }]
-                    if parent == "m1" && id == "s1"
-            ),
-            "{:?}",
-            plan.actions
-        );
-        assert!(plan.unknown_tabs.is_empty());
-    }
-    // C76: a never-fetched map tab has no page on record, so a deep plan
-    // fetches the tab alone; its fetch lands the pages, and the next
-    // plan of the same selection fetches them
-    let mut fresh = store();
-    list(
-        &mut fresh,
-        json!([{ "id": "m2", "name": "New maps", "type": "MapStash", "index": 0 }]),
-        1000,
-    );
-    let named = PlanSelection {
-        tabs: Some(Selection::Ids(vec!["m2".into()])),
-        characters: Vec::new(),
-        deep: true,
-    };
-    let selected = |s: &Store| {
-        let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
-        plan_selection("mock", &snap, &named, 1101, None)
-            .unwrap()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                RefreshAction::FetchTab { id, .. } => Some(format!("tab {id}")),
-                RefreshAction::FetchSubstash { parent, id, .. } => {
-                    Some(format!("page {parent}/{id}"))
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(selected(&fresh), ["tab m2"]);
-    fetch(
-        &mut fresh,
-        json!({ "id": "m2", "name": "New maps", "type": "MapStash", "items": [], "children": [
-                { "id": "s2", "name": "", "type": "MapStash", "parent": "m2",
-                  "metadata": { "items": 3, "map": { "name": "Tier 1" } } } ] }),
-        1100,
-    );
-    // C42: the page never fetched first, the tab fetched once after it
-    assert_eq!(selected(&fresh), ["page m2/s2", "tab m2"]);
-    // the envelope round-trips; both authorities, or neither, refused
-    let value = serde_json::to_value(&plan).unwrap();
-    assert_eq!(RefreshPlan::from_value(&value).unwrap(), plan);
-    let mut both = value.clone();
-    both["basis"]["policy_revision"] = json!(1);
-    assert!(RefreshPlan::from_value(&both).is_err());
-    let mut neither = value;
-    neither["basis"]
-        .as_object_mut()
-        .unwrap()
-        .shift_remove("selection");
-    assert!(RefreshPlan::from_value(&neither).is_err());
-}
-
-/// C76 (one door; retired, its rule and reason are this comment): an
-/// explicit selection (`--tabs`, `--all`, `--characters`)
-/// compiles to a plan through the same envelope and apply as a policy's,
-/// and the ad hoc `refresh` kind is gone (the daemon's admission table
-/// refuses it, under C127). A selection plan derives from no stored
-/// intent, so it carries no policy revision and the apply checks none
-/// (C44, the revision check); it refreshes the listing it selects from on
-/// every run, and under `deep` a never-fetched map or unique tab's pages
-/// take the next plan. Two doors to one task is one door too many. This file holds the
-/// selection's plan, its listing and the pages
-/// (`c44_a_selection_plan_is_authorized_by_its_selection`), characters
-/// (this test) and the realm rule (the next);
-/// `acquisition-cli/tests/apply_loop.rs` holds `--characters` through
-/// the apply, and `acquisition-mcp/tests/plan_loop.rs` the MCP
-/// `selection`.
-///
-/// C76 with C55 (a character's id is its identity, its name its
-/// address): a
-/// selection naming characters by id compiles to the realm's
-/// character listing, refreshed as a selection's listing is, and a
-/// fetch of each named character that the listing holds in the
-/// league, addressed by its name, however fresh; a character not
-/// named is not fetched, and an id the facts do not hold is reported,
-/// never fetched.
-#[test]
-fn c76_a_selection_naming_characters_fetches_each_by_its_id() {
-    let mut s = store();
-    list_characters(
-        &mut s,
-        "pc",
-        json!([
-            entry("c1", "Alpha", "Standard", 10),
-            entry("c2", "Beta", "Standard", 20),
-        ]),
-        1000,
-    );
-    fetch_character(&mut s, "pc", body("c1", "Alpha", "Standard", 10), 1100);
-    let a = Annotations::open_memory_for("u-1").unwrap();
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
-    let selection = PlanSelection {
-        tabs: None,
-        characters: vec!["c1".into(), "gone".into()],
-        deep: false,
-    };
-    let plan = plan_selection("mock", &snap, &selection, 1101, None).unwrap();
-    assert_eq!(
-        plan.actions,
-        [
-            RefreshAction::ListCharacters {
-                realm: Realm::Pc,
-                reason: ListingReason::Selected,
-            },
-            RefreshAction::FetchCharacter {
-                realm: Realm::Pc,
-                league: "Standard".into(),
-                id: "c1".into(),
-                name: "Alpha".into(),
-                reason: FetchReason::Selected,
-            },
-        ]
-    );
-    assert_eq!(plan.unknown_characters, ["gone"]);
-    assert_eq!(plan.basis.selection.as_ref(), Some(&selection));
-    assert_eq!(plan.basis.policy_revision, None);
-}
-
-/// C76 under the realm rule a policy keeps: a selection naming tabs
-/// under a realm the stash endpoints do not take (poe2) is refused
-/// before a plan exists, in the policy's own words, so no plan holds
+/// C240 under the realm rule (C59, a route's realms are declared once): a
+/// request for tabs under a realm the stash endpoints do not take (poe2)
+/// is refused before a plan exists, by id or by filter, so no plan holds
 /// stash work the daemon would refuse whole at the apply; characters
 /// alone under that realm still compile.
 #[test]
-fn c76_a_selection_naming_tabs_under_poe2_is_refused_as_a_policy_is() {
-    let s = store();
-    let a = Annotations::open_memory_for("u-1").unwrap();
-    let snap = s.refresh_snapshot("poe2", "Standard", &a).unwrap();
-    for tabs in [Selection::All, Selection::Ids(vec!["t1".into()])] {
-        let selection = PlanSelection {
-            tabs: Some(tabs),
-            characters: vec!["c1".into()],
-            deep: false,
-        };
-        let err = plan_selection("mock", &snap, &selection, 1, None).unwrap_err();
+fn c240_a_request_for_tabs_where_no_stash_is_served_is_refused() {
+    let poe2 = facts_of(&store(), "poe2", "Standard");
+    let plan = |words: Value| plan_request("mock", &poe2, &request(words), 1, None);
+    for tabs in [json!({}), json!({ "ids": ["t1"] })] {
+        let err = plan(json!({ "tabs": tabs, "characters": {} })).unwrap_err();
         assert_eq!(err, PlanError::TabsNotTaken { realm: Realm::Poe2 });
         assert_eq!(
             err.to_string(),
             "tabs under realm poe2: the stash endpoints do not take it (PoE1 only)"
         );
     }
-    let characters = PlanSelection {
-        tabs: None,
-        characters: vec!["c1".into()],
-        deep: false,
-    };
-    let plan = plan_selection("mock", &snap, &characters, 1, None).unwrap();
-    assert!(
-        plan.actions
-            .iter()
-            .all(|a| matches!(a, RefreshAction::ListCharacters { .. })),
-        "{:?}",
-        plan.actions
-    );
+    let characters = plan(json!({ "characters": {} })).unwrap();
+    assert_eq!(sends(&characters), ["list characters"]);
 }
 
-/// C111 over a selection plan, by response and never the
-/// clock: a tab fetched, then a selection compiled from a snapshot
+/// C111 over a request that gives no age, by response and never the
+/// clock: a tab fetched, then a request compiled from a snapshot
 /// taken in that same second, still sends it — the fetch landed in the
 /// response the snapshot was read under, not after it; once the apply's
 /// own fetches land, in later responses of the same second, the same
@@ -1827,7 +961,7 @@ fn c76_a_selection_naming_tabs_under_poe2_is_refused_as_a_policy_is() {
 /// snapshot's `taken_at` set to the fetch's: no clock is read, and the
 /// responses keep their real order.
 #[test]
-fn c111_a_selection_sends_what_was_fetched_in_its_own_second_and_once() {
+fn c111_a_request_sends_what_was_fetched_in_its_own_second_and_once() {
     const SECOND: i64 = 2000;
     let mut s = store();
     list(
@@ -1835,23 +969,18 @@ fn c111_a_selection_sends_what_was_fetched_in_its_own_second_and_once() {
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
         1000,
     );
-    let a = Annotations::open_memory_for("u-1").unwrap();
     fetch(
         &mut s,
         json!({ "id": "t1", "name": "One", "type": "PremiumStash", "items": [] }),
         SECOND,
     );
     let in_its_second = |s: &Store| {
-        let mut snapshot = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+        let mut snapshot = facts(s);
         snapshot.taken_at = SECOND;
         snapshot
     };
-    let selection = PlanSelection {
-        tabs: Some(Selection::Ids(vec!["t1".into()])),
-        characters: Vec::new(),
-        deep: false,
-    };
-    let plan = plan_selection("mock", &in_its_second(&s), &selection, SECOND, None).unwrap();
+    let asked = request(json!({ "tabs": { "ids": ["t1"] } }));
+    let plan = plan_request("mock", &in_its_second(&s), &asked, SECOND, None).unwrap();
     assert_eq!(plan.basis.snapshot_taken_at, SECOND);
     let (unspent, spent) = plan.unspent(&in_its_second(&s), &[]);
     assert_eq!((unspent.len(), spent.len()), (2, 0), "{spent:?}");
@@ -1882,22 +1011,8 @@ fn c44_fact_drift_never_refuses() {
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
         1000,
     );
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    put_sync_policy(
-        &mut a,
-        &all_policy_value(3600),
-        None,
-        PolicyWrite::Replace,
-        &via_test(),
-    )
-    .unwrap();
-    let plan = plan_refresh(
-        "mock",
-        &s.refresh_snapshot("pc", "Standard", &a).unwrap(),
-        1100,
-        None,
-    )
-    .unwrap();
+    let asked = every_tab(3600);
+    let plan = plan(&s, &asked, 1100);
     assert_eq!(plan.logical_requests, 1, "{:?}", plan.actions);
     // The world moves: a newer listing drops t1 and adds t2, and t1's
     // fetch lands. The plan's basis is now stale on every axis.
@@ -1911,11 +1026,11 @@ fn c44_fact_drift_never_refuses() {
         json!({ "id": "t1", "name": "One", "type": "PremiumStash", "items": [] }),
         1300,
     );
-    let fresh = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let fresh = facts(&s);
     assert_ne!(fresh.stash_listing, plan.basis.stash_listing);
     // Still spendable: facts refuse none. The next plan reconciles.
     plan.check_spendable("mock", Some("u-1")).unwrap();
-    let next = plan_refresh("mock", &fresh, 1400, None).unwrap();
+    let next = plan_request("mock", &fresh, &request(asked), 1400, None).unwrap();
     assert!(
         next.actions
             .iter()
@@ -1929,7 +1044,7 @@ fn c44_fact_drift_never_refuses() {
 /// budget, which cut the plan where it was compiled.
 #[test]
 fn apply_params_renders_exactly_the_plans_actions() {
-    let plan = plan(&store(), &all_policy_value(3600), 2_000);
+    let plan = plan(&store(), &every_tab(3600), 2_000);
     assert!(!plan.actions.is_empty());
     let params = apply_params_of(&plan.actions);
     let jobs = params["jobs"].as_array().unwrap();
@@ -1964,10 +1079,9 @@ fn an_open_apply_spends_the_requests_it_lists_and_a_child_is_named_first() {
         ]),
         1000,
     );
-    let policy = all_policy_value(3600);
-    let plan = plan(&s, &policy, 1400);
+    let plan = plan(&s, &every_tab(3600), 1400);
     assert_eq!(plan.actions.len(), 3, "{:?}", plan.actions);
-    let facts = snapshot_with(&s, &policy);
+    let facts = facts(&s);
     let id_of = |action: &RefreshAction| match action {
         RefreshAction::FetchTab { id, .. } => id.clone(),
         other => panic!("{other:?}"),
@@ -2061,12 +1175,11 @@ fn an_action_is_spent_by_a_later_fetch_or_an_open_job_and_by_nothing_else() {
         ]),
         1000,
     );
-    let policy = all_policy_value(3600);
-    let plan = plan(&s, &policy, 1400);
+    let plan = plan(&s, &every_tab(3600), 1400);
     assert_eq!(plan.actions.len(), 3, "{:?}", plan.actions);
     let taken = plan.basis.snapshot_taken_at;
 
-    let facts = snapshot_with(&s, &policy);
+    let facts = facts(&s);
     let (unspent, spent) = plan.unspent(&facts, &[]);
     assert_eq!((unspent.len(), spent.len()), (3, 0));
 
@@ -2140,8 +1253,7 @@ fn a_retired_tab_is_spent_at_its_real_fetch_time() {
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
         1000,
     );
-    let policy = all_policy_value(3600);
-    let plan = plan(&s, &policy, 1400);
+    let plan = plan(&s, &every_tab(3600), 1400);
     assert_eq!(plan.actions.len(), 1, "{:?}", plan.actions);
     fetch(
         &mut s,
@@ -2149,7 +1261,7 @@ fn a_retired_tab_is_spent_at_its_real_fetch_time() {
         1500,
     );
     list(&mut s, json!([]), 1600);
-    let facts = snapshot_with(&s, &policy);
+    let facts = facts(&s);
     // the case staged: the retired tab is in no location to read
     assert!(facts.tabs.iter().all(|t| t.id != "t1"), "{:?}", facts.tabs);
     let (unspent, spent) = plan.unspent(&facts, &[]);
@@ -2182,8 +1294,7 @@ fn an_open_job_spelling_no_sub_as_null_spends_the_action_naming_none() {
         ]),
         1000,
     );
-    let policy = all_policy_value(3600);
-    let plan = plan(&s, &policy, 1400);
+    let plan = plan(&s, &every_tab(3600), 1400);
     assert_eq!(plan.actions.len(), 2, "{:?}", plan.actions);
     let (kind, mut params) = plan.actions[0].job();
     assert!(params.get("sub").is_none(), "{params}");
@@ -2201,7 +1312,7 @@ fn an_open_job_spelling_no_sub_as_null_spends_the_action_naming_none() {
         params,
         times: Default::default(),
     }];
-    let facts = snapshot_with(&s, &policy);
+    let facts = facts(&s);
     let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[1..].to_vec());
     assert_eq!(
@@ -2217,8 +1328,8 @@ fn an_open_job_spelling_no_sub_as_null_spends_the_action_naming_none() {
 }
 
 /// Realm rides through: a plan for Standard on xbox lists and fetches
-/// under xbox and its tuples say so explicitly; the pc snapshot of
-/// the same league is not covered by an xbox-only policy.
+/// under xbox and its tuples say so explicitly, and the pc facts of the
+/// same league hold none of it.
 #[test]
 fn a_plan_is_for_one_realm_and_its_tuples_say_which() {
     let mut s = store();
@@ -2233,14 +1344,9 @@ fn a_plan_is_for_one_realm_and_its_tuples_say_which() {
             1000,
         )
         .unwrap();
-    let policy = json!({
-        "version": 3,
-        "realms": { "xbox": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 60 } } } }
-    });
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    store_policy(&mut a, &policy);
-    let snap = s.refresh_snapshot("xbox", "Standard", &a).unwrap();
-    let plan = plan_refresh("mock", &snap, 1500, None).unwrap();
+    let asked = request(every_tab(60));
+    let xbox = facts_of(&s, "xbox", "Standard");
+    let plan = plan_request("mock", &xbox, &asked, 1500, None).unwrap();
     assert_eq!(plan.realm, Realm::Xbox);
     let jobs: Vec<(String, Value)> = plan
         .actions
@@ -2272,14 +1378,11 @@ fn a_plan_is_for_one_realm_and_its_tuples_say_which() {
             sub: None
         })
     );
-    let pc = s.refresh_snapshot("pc", "Standard", &a).unwrap();
-    assert!(matches!(
-        plan_refresh("mock", &pc, 1500, None).unwrap_err(),
-        PlanError::LeagueNotCovered {
-            realm: Realm::Pc,
-            ..
-        }
-    ));
+    let pc = plan_request("mock", &facts(&s), &asked, 1500, None).unwrap();
+    assert_eq!(
+        (pc.realm, sends(&pc)),
+        (Realm::Pc, vec!["list stashes".to_string()])
+    );
     // The envelope round-trips with its realm.
     let json = serde_json::to_value(&plan).unwrap();
     assert_eq!(json["realm"], "xbox");
@@ -2301,7 +1404,7 @@ fn a_revived_tab_is_planned_as_never_fetched() {
     );
     list(&mut s, json!([]), 1200);
     list(&mut s, t1, 1300);
-    let plan = plan(&s, &all_policy_value(3600), 1400);
+    let plan = plan(&s, &every_tab(3600), 1400);
     assert!(
         matches!(
             plan.actions[..],
@@ -2342,7 +1445,7 @@ fn a_revived_parent_replans_its_substashes() {
         .unwrap();
     list(&mut s, json!([]), 1300);
     list(&mut s, m1, 1400);
-    let plan = plan(&s, &all_policy_value(3600), 1500);
+    let plan = plan(&s, &every_tab(3600), 1500);
     let mut kinds: Vec<(String, String)> = plan
         .actions
         .iter()
@@ -2354,7 +1457,7 @@ fn a_revived_parent_replans_its_substashes() {
                 (format!("sub {id}"), format!("{reason:?}"))
             }
             RefreshAction::ListStashes { .. } => ("list".into(), String::new()),
-            other => panic!("no character work in a tabs-only policy: {other:?}"),
+            other => panic!("no character work in a request for tabs: {other:?}"),
         })
         .collect();
     kinds.sort();
@@ -2410,19 +1513,6 @@ fn body(id: &str, name: &str, league: &str, experience: i64) -> Value {
     b
 }
 
-/// A v3 policy for pc/Standard with the given facets (`None` leaves
-/// the facet out).
-fn v3_policy_value(tabs: Option<Value>, characters: Option<Value>, max_age_seconds: u32) -> Value {
-    let mut league = json!({ "max_age_seconds": max_age_seconds });
-    if let Some(t) = tabs {
-        league["tabs"] = t;
-    }
-    if let Some(c) = characters {
-        league["characters"] = c;
-    }
-    json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": league } } } })
-}
-
 fn character_actions(plan: &RefreshPlan) -> Vec<(String, String)> {
     plan.actions
         .iter()
@@ -2445,102 +1535,14 @@ fn character_skips(plan: &RefreshPlan) -> Vec<(String, CharacterSkipReason)> {
         .collect()
 }
 
-#[test]
-fn policy_v3_covers_per_facet_and_refuses_an_entry_that_names_no_work() {
-    // Both facets; a character-only entry; a tab-only entry — and a
-    // character-only PoE2 entry is the ordinary shape.
-    let p = policy(json!({
-        "version": 3,
-        "realms": {
-            "pc": { "leagues": {
-                "Standard": { "tabs": "all", "characters": ["c1"], "max_age_seconds": 60 },
-                "Hardcore": { "characters": "all", "max_age_seconds": 60 },
-                "Ruthless": { "tabs": ["t1"], "max_age_seconds": 60 },
-            } },
-            "poe2": { "leagues": { "Standard": { "characters": "all", "max_age_seconds": 60 } } },
-        }
-    }));
-    assert_eq!(p.version, SYNC_POLICY_VERSION);
-    let pc = &p.realms[&Realm::Pc].leagues;
-    assert_eq!(
-        (&pc["Standard"].tabs, &pc["Standard"].characters),
-        (
-            &Some(Selection::All),
-            &Some(Selection::Ids(vec!["c1".into()]))
-        )
-    );
-    assert_eq!(
-        (&pc["Hardcore"].tabs, &pc["Hardcore"].characters),
-        (&None, &Some(Selection::All))
-    );
-    assert_eq!(
-        (&pc["Ruthless"].tabs, &pc["Ruthless"].characters),
-        (&Some(Selection::Ids(vec!["t1".into()])), &None)
-    );
-    assert_eq!(p.realms[&Realm::Poe2].leagues["Standard"].tabs, None);
-    // The in-memory form serializes as v3 without the absent facets,
-    // and parses back equal.
-    let json = serde_json::to_value(&p).unwrap();
-    assert_eq!(json["version"], 3);
-    assert!(
-        json["realms"]["pc"]["leagues"]["Hardcore"]
-            .get("tabs")
-            .is_none()
-    );
-    assert_eq!(serde_json::from_value::<SyncPolicy>(json).unwrap(), p);
-    // Malformed shapes, each a structured error and never half-honored.
-    for (bad, why) in [
-        // Tabs under poe2 name a URL shape the stash endpoints lack,
-        // whether alone or beside characters.
-        (
-            json!({ "version": 3, "realms": { "poe2": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 60 } } } } }),
-            "poe2",
-        ),
-        (
-            json!({ "version": 3, "realms": { "poe2": { "leagues": { "Standard": { "tabs": ["t"], "characters": "all", "max_age_seconds": 60 } } } } }),
-            "poe2",
-        ),
-        // Names no work: neither facet, both empty, one empty and the
-        // other absent — judged after normalization.
-        (
-            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": { "max_age_seconds": 60 } } } } }),
-            "names no work",
-        ),
-        (
-            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": { "tabs": [], "characters": [], "max_age_seconds": 60 } } } } }),
-            "names no work",
-        ),
-        (
-            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": { "tabs": [], "max_age_seconds": 60 } } } } }),
-            "names no work",
-        ),
-        // A selection word other than "all", and a stray field in the
-        // entry.
-        (
-            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": { "characters": "everything", "max_age_seconds": 60 } } } } }),
-            "everything",
-        ),
-        (
-            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": { "characters": "all", "max_age_secs": 60 } } } } }),
-            "max_age_secs",
-        ),
-    ] {
-        let err = SyncPolicy::from_value(&bad).unwrap_err();
-        assert!(
-            matches!(&err, PlanError::MalformedPolicy { detail } if detail.contains(why)),
-            "{bad}: {err}"
-        );
-    }
-}
-
-/// Facets are independent: a character-only policy on a never-listed
+/// Facets are independent: a request for characters alone on a never-listed
 /// league plans the character listing alone — no stash listing, and a
 /// character on record from a direct fetch waits for the basis.
 #[test]
 fn a_never_listed_realm_plans_the_character_listing_alone() {
     let mut s = store();
     fetch_character(&mut s, "pc", body("c1", "Hero", "Standard", 100), 500);
-    let p = v3_policy_value(None, Some(json!("all")), 60);
+    let p = every_character(60);
     let plan = plan(&s, &p, 9000);
     assert_eq!(
         character_actions(&plan),
@@ -2558,8 +1560,22 @@ fn a_never_listed_realm_plans_the_character_listing_alone() {
     );
 }
 
+/// C76 (one door; retired, its rule and reason are this comment): what a
+/// person names compiles to a plan through the one envelope and the one
+/// apply, and the ad hoc `refresh` kind is gone (the daemon's admission
+/// table refuses it, under C127). Two doors to one task is one door too
+/// many. The one door is a refresh request (C240). A request that gives no
+/// age refreshes the listing it selects from on every run, before what it
+/// selects (`c240_a_request_fetches_what_its_filter_chooses_of_the_listing_as_it_stands`),
+/// and a never-fetched map or unique tab's pages take the next round
+/// (`a_named_map_tabs_pages_are_planned_the_round_after_its_first_fetch`).
+///
+/// This test holds characters, with C55 (a character's id is its
+/// identity, its name its address): each named by its exact id is fetched
+/// by its listed name, one not named is not, and an id the facts lack is
+/// reported, never fetched.
 #[test]
-fn characters_are_covered_by_exact_id_and_unknown_ids_are_reported() {
+fn characters_are_chosen_by_exact_id_and_unknown_ids_are_reported() {
     let mut s = store();
     list_characters(
         &mut s,
@@ -2570,7 +1586,7 @@ fn characters_are_covered_by_exact_id_and_unknown_ids_are_reported() {
         ]),
         1000,
     );
-    let p = v3_policy_value(None, Some(json!(["c1", "ghost"])), 3600);
+    let p = characters_named(&["c1", "ghost"], 3600);
     let plan = plan(&s, &p, 1500);
     assert_eq!(
         character_actions(&plan),
@@ -2604,7 +1620,7 @@ fn characters_are_covered_by_exact_id_and_unknown_ids_are_reported() {
 #[test]
 fn character_freshness_reads_experience_forward_from_a_newer_listing() {
     let mut s = store();
-    let p = v3_policy_value(None, Some(json!("all")), 3600);
+    let p = every_character(3600);
     list_characters(
         &mut s,
         "pc",
@@ -2677,10 +1693,7 @@ fn character_freshness_reads_experience_forward_from_a_newer_listing() {
 #[test]
 fn a_league_move_forces_a_fetch_in_the_new_league_and_leaves_the_old() {
     let mut s = store();
-    let both = json!({ "version": 3, "realms": { "pc": { "leagues": {
-            "Standard": { "characters": "all", "max_age_seconds": 3600 },
-            "Hardcore": { "characters": "all", "max_age_seconds": 3600 },
-        } } } });
+    let every = request(every_character(3600));
     list_characters(
         &mut s,
         "pc",
@@ -2694,26 +1707,16 @@ fn a_league_move_forces_a_fetch_in_the_new_league_and_leaves_the_old() {
         json!([entry("c1", "Hero", "Standard", 100)]),
         1200,
     );
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    store_policy(&mut a, &both);
-    let hc = plan_refresh(
-        "mock",
-        &s.refresh_snapshot("pc", "Hardcore", &a).unwrap(),
-        1300,
-        None,
-    )
-    .unwrap();
+    let of = |league: &str| {
+        let facts = facts_of(&s, "pc", league);
+        plan_request("mock", &facts, &every, 1300, None).unwrap()
+    };
+    let hc = of("Hardcore");
     assert!(
         hc.actions.is_empty() && hc.skipped_characters.is_empty(),
         "{hc:?}"
     );
-    let std = plan_refresh(
-        "mock",
-        &s.refresh_snapshot("pc", "Standard", &a).unwrap(),
-        1300,
-        None,
-    )
-    .unwrap();
+    let std = of("Standard");
     assert_eq!(
         character_actions(&std),
         vec![(
@@ -2729,8 +1732,9 @@ fn a_league_move_forces_a_fetch_in_the_new_league_and_leaves_the_old() {
 
 /// Listed `deleted` / `expired` flags skip with a named reason, never
 /// a fetch (a 404 hunt counts against the invalid-request threshold);
-/// a character the listing gave no league is outside every league's
-/// coverage and is reported as such — by id too, never as unknown.
+/// a character the listing gave no league is in no league's plan: a
+/// filter does not choose it, and one named by its id is skipped saying
+/// so, never fetched and never unknown.
 #[test]
 fn deleted_expired_and_league_less_characters_are_skipped_never_fetched() {
     let mut s = store();
@@ -2745,7 +1749,7 @@ fn deleted_expired_and_league_less_characters_are_skipped_never_fetched() {
         json!([entry("c1", "Hero", "Standard", 100), gone, old, nowhere]),
         1000,
     );
-    let plan_all = plan(&s, &v3_policy_value(None, Some(json!("all")), 3600), 1500);
+    let plan_all = plan(&s, &every_character(3600), 1500);
     assert_eq!(
         character_actions(&plan_all),
         vec![("c1".to_string(), "NeverFetched".to_string())]
@@ -2757,33 +1761,20 @@ fn deleted_expired_and_league_less_characters_are_skipped_never_fetched() {
         vec![
             ("c-del".to_string(), CharacterSkipReason::Deleted),
             ("c-exp".to_string(), CharacterSkipReason::Expired),
-            ("c-none".to_string(), CharacterSkipReason::NoLeague),
         ]
     );
-    let by_id = plan(
-        &s,
-        &v3_policy_value(None, Some(json!(["c-none"])), 3600),
-        1500,
-    );
+    let by_id = plan(&s, &characters_named(&["c-none"], 3600), 1500);
     assert!(by_id.actions.is_empty());
     assert_eq!(
         character_skips(&by_id),
         vec![("c-none".to_string(), CharacterSkipReason::NoLeague)]
     );
     assert!(by_id.unknown_characters.is_empty());
-    // The Hardcore plan of the same realm reports the league-less
-    // character too — it is a realm fact no league key reaches.
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    let hc_policy = json!({ "version": 3, "realms": { "pc": { "leagues": {
-            "Hardcore": { "characters": "all", "max_age_seconds": 3600 } } } } });
-    store_policy(&mut a, &hc_policy);
-    let hc = plan_refresh(
-        "mock",
-        &s.refresh_snapshot("pc", "Hardcore", &a).unwrap(),
-        1500,
-        None,
-    )
-    .unwrap();
+    // The Hardcore plan of the same realm says the same of it — it is a
+    // realm fact no league key reaches.
+    let named = request(characters_named(&["c-none"], 3600));
+    let hc = facts_of(&s, "pc", "Hardcore");
+    let hc = plan_request("mock", &hc, &named, 1500, None).unwrap();
     assert_eq!(
         character_skips(&hc),
         vec![("c-none".to_string(), CharacterSkipReason::NoLeague)]
@@ -2797,7 +1788,7 @@ fn deleted_expired_and_league_less_characters_are_skipped_never_fetched() {
 #[test]
 fn a_revived_character_is_planned_as_never_fetched() {
     let mut s = store();
-    let p = v3_policy_value(None, Some(json!("all")), 3600);
+    let p = every_character(3600);
     list_characters(
         &mut s,
         "pc",
@@ -2830,7 +1821,7 @@ fn a_revived_character_is_planned_as_never_fetched() {
 /// A deleted-and-recreated name: the listing names a new id, the old
 /// row is retired with its facts, and the plan fetches the new id
 /// (never fetched) by the same name — the old id is gone, and a
-/// policy still naming it reports it unknown.
+/// request still naming it reports it unknown.
 #[test]
 fn a_recreated_name_plans_the_new_id_only() {
     let mut s = store();
@@ -2847,7 +1838,7 @@ fn a_recreated_name_plans_the_new_id_only() {
         json!([entry("c2", "Hero", "Standard", 0)]),
         1200,
     );
-    let all = plan(&s, &v3_policy_value(None, Some(json!("all")), 3600), 1300);
+    let all = plan(&s, &every_character(3600), 1300);
     assert_eq!(
         character_actions(&all),
         vec![("c2".to_string(), "NeverFetched".to_string())]
@@ -2856,7 +1847,7 @@ fn a_recreated_name_plans_the_new_id_only() {
         panic!("{:?}", all.actions);
     };
     assert_eq!(name, "Hero");
-    let old = plan(&s, &v3_policy_value(None, Some(json!(["c1"])), 3600), 1300);
+    let old = plan(&s, &characters_named(&["c1"], 3600), 1300);
     assert!(old.actions.is_empty());
     assert_eq!(old.unknown_characters, vec!["c1".to_string()]);
 }
@@ -2875,11 +1866,11 @@ fn a_character_row_without_a_listed_entry_plans_by_the_window_alone() {
         1000,
     );
     fetch_character(&mut s, "pc", body("c1", "Hero", "Standard", 100), 1100);
-    let p = v3_policy_value(None, Some(json!("all")), 3600);
-    let mut snap = snapshot_with(&s, &p);
+    let every = request(every_character(3600));
+    let mut snap = facts(&s);
     snap.characters[0].listed = Value::Null;
     snap.characters[0].listed_at = Some(1200);
-    let fresh = plan_refresh("mock", &snap, 1300, None).unwrap();
+    let fresh = plan_request("mock", &snap, &every, 1300, None).unwrap();
     assert_eq!(
         character_skips(&fresh),
         vec![(
@@ -2887,7 +1878,7 @@ fn a_character_row_without_a_listed_entry_plans_by_the_window_alone() {
             CharacterSkipReason::Fresh { age_seconds: 200 }
         )]
     );
-    let stale = plan_refresh("mock", &snap, 1100 + 3601, None).unwrap();
+    let stale = plan_request("mock", &snap, &every, 1100 + 3601, None).unwrap();
     assert_eq!(
         character_actions(&stale),
         vec![
@@ -2934,7 +1925,7 @@ fn a_mixed_plan_closes_through_the_stores_vocabulary() {
     );
 
     let mut s = store();
-    let p = v3_policy_value(Some(json!("all")), Some(json!("all")), 3600);
+    let p = everything(3600);
     let first = plan(&s, &p, 1000);
     assert!(
         matches!(
@@ -3011,7 +2002,7 @@ fn realm_wide_actions_are_in_envelope_and_character_skips_parse_strictly() {
         json!([entry("c1", "Hero", "Standard", 100), gone]),
         1000,
     );
-    let p = v3_policy_value(None, Some(json!("all")), 60);
+    let p = every_character(60);
     let plan = plan(&s, &p, 5000);
     let good = serde_json::to_value(&plan).unwrap();
     assert_eq!(good["actions"][0]["action"], "list_characters");
@@ -3101,7 +2092,7 @@ fn c42_a_disputed_target_past_the_window_says_the_dispute_and_ranks_first() {
         ]),
         1200,
     );
-    let p = v3_policy_value(Some(json!("all")), Some(json!("all")), 3600);
+    let p = everything(3600);
     let plan = plan(&s, &p, 9000);
     let said: Vec<(String, FetchReason)> = plan
         .actions
@@ -3172,8 +2163,9 @@ fn c42_a_budgets_envelope_refuses_what_its_cut_cannot_be() {
         ]),
         1000,
     );
-    let snap = snapshot_with(&s, &all_policy_value(60));
-    let cut = plan_refresh("mock", &snap, 5000, NonZeroU64::new(2)).unwrap();
+    let every = request(every_tab(60));
+    let snap = facts(&s);
+    let cut = plan_request("mock", &snap, &every, 5000, NonZeroU64::new(2)).unwrap();
     assert_eq!(cut.logical_requests, 2, "{:?}", cut.actions);
     assert_eq!(
         cut.budget,
@@ -3213,7 +2205,7 @@ fn c42_a_budgets_envelope_refuses_what_its_cut_cannot_be() {
     let mut null = good;
     null["budget"] = Value::Null;
     assert!(RefreshPlan::from_value(&null).is_err());
-    let uncut = plan_refresh("mock", &snap, 5000, None).unwrap();
+    let uncut = plan_request("mock", &snap, &every, 5000, None).unwrap();
     assert!(
         serde_json::to_value(&uncut)
             .unwrap()
@@ -3230,18 +2222,6 @@ fn c42_a_budgets_envelope_refuses_what_its_cut_cannot_be() {
 /// or fetched inside or past the window, under listings older and newer
 /// than the fetch that agree with it and dispute it. Each property below
 /// reads the snapshot by its own rules, never the planner's.
-/// The request `words` say.
-fn request(words: Value) -> RefreshRequest {
-    serde_json::from_value(words).unwrap()
-}
-
-/// The league's facts with no policy row read, as a request's compile
-/// takes them.
-fn facts(s: &Store) -> RefreshSnapshot {
-    let a = Annotations::open_memory_for("u-1").unwrap();
-    s.refresh_facts("pc", "Standard", &a).unwrap()
-}
-
 /// What a plan sends, a word an action, in its order.
 fn sends(plan: &RefreshPlan) -> Vec<String> {
     let said = |a: &RefreshAction| match a {
@@ -3367,8 +2347,9 @@ fn request_league() -> FactsWriter {
 /// stands at each compile, so "every tab but map and unique tabs" is one
 /// request and a tab listed later is in it. A filter chooses neither a
 /// folder nor a page whose tab is off the record, so a request by filter
-/// skips neither, where a selection's `all` over the same facts reports both;
-/// by id a request keeps those skips, and says an id the facts lack.
+/// skips neither; named by its id each is skipped saying so, and an id the
+/// facts lack is said. A folder's children go by their own ids, never by
+/// the folder's.
 #[test]
 fn c240_a_request_fetches_what_its_filter_chooses_of_the_listing_as_it_stands() {
     let mut s = request_league();
@@ -3398,12 +2379,8 @@ fn c240_a_request_fetches_what_its_filter_chooses_of_the_listing_as_it_stands() 
     }
     assert!(plan.skipped_tabs.is_empty(), "{:?}", plan.skipped_tabs);
     assert!(plan.unknown_tabs.is_empty());
-    // the request is the plan's one authority, and its window is none
-    assert_eq!(plan.basis.request.as_ref(), Some(&every_but));
-    assert_eq!(
-        (plan.basis.policy_revision, &plan.basis.selection),
-        (None, &None)
-    );
+    // the request is the plan's authority, and its window is none
+    assert_eq!(plan.basis.request, every_but);
     assert_eq!(plan.max_age_seconds, 0);
 
     // a tab listed later is in the same request
@@ -3417,18 +2394,23 @@ fn c240_a_request_fetches_what_its_filter_chooses_of_the_listing_as_it_stands() 
         ["list stashes", "tab fc", "tab q1", "tab t9", "tab t1"]
     );
 
-    // every tab, by a filter of no word: what a selection's `all` fetches,
-    // and neither of its skips
+    // every tab, by a filter of no word, and neither the folder nor the
+    // orphan is a skip
     let s = request_league();
     let every = request(json!({ "tabs": {} }));
     let plan = plan_request("mock", &facts(&s), &every, 2000, None).unwrap();
-    let all = PlanSelection {
-        tabs: Some(Selection::All),
-        characters: Vec::new(),
-        deep: false,
-    };
-    let by_selection = plan_selection("mock", &snapshot(&s), &all, 2000, None).unwrap();
-    assert_eq!(plan.actions, by_selection.actions);
+    assert_eq!(
+        sends(&plan),
+        [
+            "list stashes",
+            "tab fc",
+            "tab fm",
+            "tab u1",
+            "tab q1",
+            "tab m1",
+            "tab t1"
+        ]
+    );
     let skipped = |plan: &RefreshPlan| -> Vec<(String, SkipReason)> {
         let said = |k: &SkippedTab| (k.id.clone(), k.reason.clone());
         plan.skipped_tabs.iter().map(said).collect()
@@ -3442,7 +2424,6 @@ fn c240_a_request_fetches_what_its_filter_chooses_of_the_listing_as_it_stands() 
             },
         ),
     ];
-    assert_eq!(skipped(&by_selection), folder_and_orphan);
     assert_eq!(skipped(&plan), []);
 
     // by id: the folder and the orphan are skipped saying so, a page is
@@ -3645,7 +2626,7 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
         "character c1",
     ];
     assert_eq!(sends(&any), all_of_it);
-    assert_eq!(any.head.as_ref(), Some(&head));
+    assert_eq!(any.head, head);
     assert_eq!(any.max_age_seconds, 0);
 
     // the never fetched alone: no listing, both being on record, and
@@ -3675,7 +2656,7 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
         }]
     );
     // the head is the selection's, whatever the age takes of it
-    assert_eq!(plan.head.as_ref(), Some(&head));
+    assert_eq!(plan.head, head);
     assert_eq!(plan.max_age_seconds, 0);
     // where nothing was ever listed, the listings alone
     let unlisted = plan_request("mock", &facts(&store()), &never, 2000, None).unwrap();
@@ -3703,7 +2684,7 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
         newest_fetch: None,
         newest_fetch_location: None,
     };
-    assert_eq!(unlisted.head, Some(nothing));
+    assert_eq!(unlisted.head, nothing);
     let document = serde_json::to_value(&unlisted).unwrap();
     assert_eq!(
         document["head"],
@@ -3716,7 +2697,7 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
     let first = plan_request("mock", &facts(&s), &stale, 2000, None).unwrap();
     assert_eq!(sends(&first), all_of_it);
     assert_eq!(first.max_age_seconds, 600);
-    assert_eq!(first.head.as_ref(), Some(&head));
+    assert_eq!(first.head, head);
     assert_eq!(
         first.actions[0],
         RefreshAction::ListStashes {
@@ -3757,7 +2738,7 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
     let fresh = |k: &SkippedTab| k.reason == SkipReason::Fresh { age_seconds: 0 };
     let (fresh, other): (Vec<_>, Vec<_>) = second.skipped_tabs.iter().partition(|k| fresh(k));
     assert_eq!((fresh.len(), other), (8, vec![&empty_page]));
-    let head = second.head.as_ref().unwrap();
+    let head = &second.head;
     assert_eq!(
         (
             head.selected,
@@ -3844,11 +2825,6 @@ fn c240_a_budget_bounds_a_requests_rounds_and_one_its_listings_spend_is_refused(
     let mut tied = store();
     let named = request(json!({ "tabs": { "ids": ["t1", "q1"] },
                                 "characters": { "ids": ["c1"] } }));
-    let old_named = PlanSelection {
-        tabs: Some(Selection::Ids(vec!["t1".into(), "q1".into()])),
-        characters: vec!["c1".into()],
-        deep: false,
-    };
     let whole = |s: &Store| plan_request("mock", &facts(s), &named, 2000, None).unwrap();
     for _landing in 0..2 {
         for action in &whole(&tied).actions {
@@ -3857,9 +2833,6 @@ fn c240_a_budget_bounds_a_requests_rounds_and_one_its_listings_spend_is_refused(
     }
     let mut taken = Vec::new();
     for _run in 0..4 {
-        // the old selection's plan keeps the snapshot's order (C42)
-        let old = plan_selection("mock", &facts(&tied), &old_named, 2000, None).unwrap();
-        assert_eq!(sends(&old)[2..], ["tab t1", "tab q1", "character c1"]);
         let run = plan_request("mock", &facts(&tied), &named, 2000, budget).unwrap();
         for action in &run.actions {
             answer(&mut tied, action, 2000);
@@ -3919,95 +2892,12 @@ fn c240_a_budget_bounds_a_requests_rounds_and_one_its_listings_spend_is_refused(
     assert!(matches!(after, After::Spent(_)), "{after:?}");
 }
 
-/// C240 — a request reads no stored policy: its plan over the facts is
-/// the same whether the policy's row is absent, names another league, or
-/// reads and cannot be compiled, each of which refuses the policy's own
-/// plan; and with a row that cannot be read at all, which fails the
-/// policy's snapshot, the facts are read, planned and spent all the same.
-/// A request for tabs where GGG serves no stash is refused as a
-/// selection's is.
+/// C240 — a plan names its request and says what it says of its selection:
+/// a document with no request or no head, with another authority beside
+/// the request, with a window that is not its request's, or with a request
+/// no reading takes, is refused, the last in the request's own words.
 #[test]
-fn c240_no_stored_policy_changes_a_requests_plan_or_its_spend() {
-    let s = request_league();
-    let every = request(json!({ "tabs": {}, "characters": {} }));
-    let facts = facts(&s);
-    assert_eq!(facts.policy, None);
-    let want = plan_request("mock", &facts, &every, 2000, None).unwrap();
-    assert_eq!(want.logical_requests, 10);
-    let row = |value: Value| AnnotationRow {
-        scope: SYNC_POLICY_SCOPE.into(),
-        key: SYNC_POLICY_KEY.into(),
-        kind: SYNC_POLICY_KIND.into(),
-        value,
-        revision: 1,
-        created_at: 1,
-        created_at_age: None,
-        updated_at: 1,
-        updated_at_age: None,
-        written_via: "test".into(),
-        actor: None,
-    };
-    let hardcore = json!({ "version": 3, "realms": { "pc": { "leagues": {
-        "Hardcore": { "tabs": "all", "max_age_seconds": 60 } } } } });
-    for value in [hardcore.clone(), json!({ "version": 99, "realms": {} })] {
-        // the facts with the row, as the policy's snapshot carries it
-        let with_row = RefreshSnapshot {
-            policy: Some(row(value.clone())),
-            ..facts.clone()
-        };
-        assert!(
-            plan_refresh("mock", &with_row, 2000, None).is_err(),
-            "{value}"
-        );
-        let plan = plan_request("mock", &with_row, &every, 2000, None).unwrap();
-        assert_eq!(plan, want, "{value}");
-    }
-
-    // on disk: a readable row, then one that reads and cannot be
-    // compiled, then one that cannot be read
-    let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().to_path_buf();
-    let mut a = Annotations::open_for(&dir, "u-1").unwrap();
-    store_policy(&mut a, &hardcore);
-    for planted in [None, Some("{\"version\":99,\"realms\":{}}"), Some("{nope")] {
-        if let Some(value) = planted {
-            rusqlite::Connection::open(acquisition_store::annotations_path(&dir, "u-1"))
-                .unwrap()
-                .execute(
-                    "UPDATE annotations SET value = ?1 WHERE kind = ?2",
-                    [value, SYNC_POLICY_KIND],
-                )
-                .unwrap();
-        }
-        let read = s.refresh_snapshot("pc", "Standard", &a);
-        assert_eq!(read.is_err(), planted == Some("{nope"), "{planted:?}");
-        let facts = s.refresh_facts("pc", "Standard", &a).unwrap();
-        assert_eq!(facts.policy, None);
-        let plan = plan_request("mock", &facts, &every, 2000, None).unwrap();
-        assert_eq!(plan.actions, want.actions, "{planted:?}");
-        plan.check_spendable("mock", Some("u-1")).unwrap();
-    }
-
-    // tabs where GGG serves no stash: refused as a selection's are, and
-    // its characters are planned
-    let poe2 = RefreshSnapshot {
-        realm: "poe2".into(),
-        ..facts.clone()
-    };
-    let refused = plan_request("mock", &poe2, &every, 2000, None).unwrap_err();
-    assert_eq!(refused, PlanError::TabsNotTaken { realm: Realm::Poe2 });
-    let characters = request(json!({ "characters": {} }));
-    plan_request("mock", &poe2, &characters, 2000, None).unwrap();
-}
-
-/// C240 — a request's plan names its request as its one authority, and
-/// what it says of its selection is its alone: a document naming a
-/// request beside another authority, a request's with no head or with a
-/// window that is not its request's, another plan's with a head or pages
-/// left out, and one whose request no reading takes, are each refused,
-/// the last in the request's own words.
-#[test]
-fn c240_a_requests_plan_names_its_request_alone_and_what_it_says_is_its_own() {
+fn c240_a_plan_names_its_request_alone_and_carries_its_head() {
     let s = request_league();
     let stale = request(json!({ "tabs": { "type": "MapStash" }, "older_than": 600 }));
     let plan = plan_request("mock", &facts(&s), &stale, 2000, None).unwrap();
@@ -4016,7 +2906,7 @@ fn c240_a_requests_plan_names_its_request_alone_and_what_it_says_is_its_own() {
         document["basis"]["request"],
         json!({ "tabs": { "type": "MapStash" }, "older_than": 600 })
     );
-    assert_eq!(document["plan_schema"], json!(9));
+    assert_eq!(document["plan_schema"], json!(10));
     assert_eq!(RefreshPlan::from_value(&document).unwrap(), plan);
     let refused = |document: &Value| {
         let PlanError::MalformedPlan { detail } = RefreshPlan::from_value(document).unwrap_err()
@@ -4025,26 +2915,20 @@ fn c240_a_requests_plan_names_its_request_alone_and_what_it_says_is_its_own() {
         };
         detail
     };
-    let one_of_three = "a plan's basis names a request beside a policy revision or a \
-                        selection: it names one of the three";
-    let mut beside = document.clone();
-    beside["basis"]["policy_revision"] = json!(1);
-    assert_eq!(refused(&beside), one_of_three);
-    let mut beside = document.clone();
-    beside["basis"]["selection"] = json!({ "tabs": "all" });
-    assert_eq!(refused(&beside), one_of_three);
+    for other in ["policy_revision", "selection"] {
+        let mut beside = document.clone();
+        beside["basis"][other] = json!(1);
+        assert!(refused(&beside).contains("unknown field"), "{other}");
+    }
     let mut none = document.clone();
     none["basis"]
         .as_object_mut()
         .unwrap()
         .shift_remove("request");
-    assert_eq!(
-        refused(&none),
-        "a plan's basis names none of a policy revision, a selection and a request"
-    );
+    assert_eq!(refused(&none), "missing field `request`");
     let mut headless = document.clone();
     headless.as_object_mut().unwrap().shift_remove("head");
-    assert_eq!(refused(&headless), "a request's plan carries no `head`");
+    assert_eq!(refused(&headless), "missing field `head`");
     let mut window = document.clone();
     window["max_age_seconds"] = json!(60);
     assert_eq!(
@@ -4058,25 +2942,6 @@ fn c240_a_requests_plan_names_its_request_alone_and_what_it_says_is_its_own() {
         "{}",
         refused(&unread)
     );
-
-    // a policy's plan and a selection's say nothing of a selection's head
-    let policy = plan_refresh(
-        "mock",
-        &snapshot_with(&s, &all_policy_value(600)),
-        2000,
-        None,
-    );
-    let policy = serde_json::to_value(policy.unwrap()).unwrap();
-    assert!(policy.get("head").is_none() && policy.get("pages_left_out").is_none());
-    assert!(policy["basis"].get("request").is_none(), "{policy}");
-    let not_its_own = "`head` and `pages_left_out` are a request's plan's, and this plan's \
-                       basis names no request";
-    let mut headed = policy.clone();
-    headed["head"] = document["head"].clone();
-    assert_eq!(refused(&headed), not_its_own);
-    let mut paged = policy;
-    paged["pages_left_out"] = document["pages_left_out"].clone();
-    assert_eq!(refused(&paged), not_its_own);
 }
 
 mod generated {
@@ -4085,7 +2950,7 @@ mod generated {
 
     /// The clock every generated plan is compiled at.
     pub(super) const NOW: i64 = 100_000;
-    /// The window every generated policy declares.
+    /// The window every generated request by age gives.
     pub(super) const WINDOW: u32 = 1_000;
 
     /// One fetchable target's facts: its fetch's age (none: never
@@ -4174,8 +3039,8 @@ mod generated {
             })
     }
 
-    /// A drawn world: the snapshot's facts, and which ids a policy or a
-    /// selection names (a mask over the targets, then `all`).
+    /// A drawn world: the snapshot's facts, and which ids a request
+    /// names (a mask over the targets; none: every one, by a filter).
     #[derive(Debug, Clone)]
     pub(super) struct Drawn {
         pub(super) shapes: Vec<Shape>,
@@ -4312,7 +3177,7 @@ mod generated {
             .collect()
     }
 
-    /// The ids a mask names, `ghost` when it names none (a policy's id
+    /// The ids a mask names, `ghost` when it names none (a request's id
     /// list is never empty).
     fn named(ids: &[String], mask: &[bool]) -> Vec<String> {
         let mut out: Vec<String> = ids
@@ -4327,23 +3192,65 @@ mod generated {
         out
     }
 
-    pub(super) fn tab_selection(d: &Drawn, tabs: &[TabSnapshot]) -> Selection {
+    /// What a drawn world's request chooses of one facet: ids, or every
+    /// one by a filter of no word.
+    pub(super) type Pick = Option<Vec<String>>;
+
+    pub(super) fn tab_pick(d: &Drawn, tabs: &[TabSnapshot]) -> Pick {
         let ids: Vec<String> = tabs.iter().map(|t| t.id.clone()).collect();
-        match &d.tab_mask {
-            None => Selection::All,
-            Some(mask) => Selection::Ids(named(&ids, mask)),
+        d.tab_mask.as_ref().map(|mask| named(&ids, mask))
+    }
+
+    /// The characters' pick; none where the request asks for none.
+    pub(super) fn character_pick(d: &Drawn, characters: &[CharacterSnapshot]) -> Option<Pick> {
+        let ids: Vec<String> = characters.iter().map(|c| c.id.clone()).collect();
+        let mask = d.character_mask.as_ref()?;
+        Some(mask.as_ref().map(|mask| named(&ids, mask)))
+    }
+
+    /// The request a drawn world makes, with its tabs' pages or not and
+    /// the age `more` words.
+    pub(super) fn asked(
+        d: &Drawn,
+        s: &RefreshSnapshot,
+        pages: bool,
+        more: Value,
+    ) -> RefreshRequest {
+        let facet = |pick: Pick| pick.map_or(json!({}), |ids| json!({ "ids": ids }));
+        let mut words = more;
+        words["tabs"] = facet(tab_pick(d, &s.tabs));
+        words["pages"] = json!(pages);
+        if let Some(pick) = character_pick(d, &s.characters) {
+            words["characters"] = facet(pick);
+        }
+        request(words)
+    }
+
+    /// Whether that request chooses `t`, by the test's own reading: by a
+    /// filter of no word every tab but a folder, by id the tab named, and a
+    /// map or unique tab's page with its tab where pages are asked for.
+    pub(super) fn picks_tab(
+        pick: &Pick,
+        s: &RefreshSnapshot,
+        t: &TabSnapshot,
+        pages: bool,
+    ) -> bool {
+        let page = is_page(s, t);
+        match pick {
+            None => t.r#type != "Folder" && (pages || !page),
+            Some(ids) => {
+                ids.contains(&t.id)
+                    || (pages && page && t.parent.as_ref().is_some_and(|p| ids.contains(p)))
+            }
         }
     }
 
-    pub(super) fn character_selection(
-        d: &Drawn,
-        characters: &[CharacterSnapshot],
-    ) -> Option<Selection> {
-        let ids: Vec<String> = characters.iter().map(|c| c.id.clone()).collect();
-        match &d.character_mask {
-            None => None,
-            Some(None) => Some(Selection::All),
-            Some(Some(mask)) => Some(Selection::Ids(named(&ids, mask))),
+    /// The same of a character: every one of a league, or the one named.
+    pub(super) fn picks_character(pick: &Option<Pick>, c: &CharacterSnapshot) -> bool {
+        match pick {
+            None => false,
+            Some(None) => c.league.is_some(),
+            Some(Some(ids)) => ids.contains(&c.id),
         }
     }
 
@@ -4354,17 +3261,8 @@ mod generated {
         })
     }
 
-    /// The drawn world as a snapshot whose stored policy covers what the
-    /// draw names, under [`WINDOW`].
+    /// The drawn world as a snapshot.
     pub(super) fn snapshot(d: &Drawn) -> RefreshSnapshot {
-        let tabs = tabs(d);
-        let characters = characters(d);
-        let mut league = json!({ "tabs": tab_selection(d, &tabs), "max_age_seconds": WINDOW });
-        if let Some(c) = character_selection(d, &characters) {
-            league["characters"] = serde_json::to_value(c).unwrap();
-        }
-        let value =
-            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": league } } } });
         RefreshSnapshot {
             account_uuid: "u-1".into(),
             account_name: Some("tom".into()),
@@ -4372,23 +3270,11 @@ mod generated {
             league: "Standard".into(),
             taken_at: NOW,
             stash_listing: listing(d.stash_listing, 1),
-            tabs,
+            tabs: tabs(d),
             character_listing: listing(d.character_listing, 2),
-            characters,
+            characters: characters(d),
             league_listings: Default::default(),
-            policy: Some(AnnotationRow {
-                scope: SYNC_POLICY_SCOPE.into(),
-                key: SYNC_POLICY_KEY.into(),
-                kind: SYNC_POLICY_KIND.into(),
-                value,
-                revision: 1,
-                created_at: 1,
-                created_at_age: None,
-                updated_at: 1,
-                updated_at_age: None,
-                written_via: "test".into(),
-                actor: None,
-            }),
+            policy: None,
             response_watermark: 2,
             fetches: Default::default(),
         }
@@ -4456,31 +3342,37 @@ mod generated {
     }
 
     /// Whether the checks that stand before any reading of freshness let
-    /// a covered tab through: its league listed, not a folder, not a
+    /// a chosen tab through: its league listed, not a folder, not a
     /// page counting none over nothing held.
     pub(super) fn tab_may_be_fetched(s: &RefreshSnapshot, t: &TabSnapshot) -> bool {
         s.stash_listing.is_some() && t.r#type != "Folder" && !empty_page(s, t)
     }
 
-    /// Whether a tab is a page counting none over nothing held.
-    fn empty_page(s: &RefreshSnapshot, t: &TabSnapshot) -> bool {
-        let page = t.parent.as_deref().is_some_and(|p| {
+    /// Whether a tab is a page of a map or unique tab.
+    fn is_page(s: &RefreshSnapshot, t: &TabSnapshot) -> bool {
+        t.parent.as_deref().is_some_and(|p| {
             s.tabs
                 .iter()
                 .any(|o| o.id == p && matches!(o.r#type.as_str(), "MapStash" | "UniqueStash"))
-        });
-        page && t.metadata.get("items").and_then(Value::as_i64) == Some(0) && t.item_count == 0
+        })
     }
 
-    /// The same checks for a covered character: its realm listed, a
+    /// Whether a tab is a page counting none over nothing held.
+    fn empty_page(s: &RefreshSnapshot, t: &TabSnapshot) -> bool {
+        is_page(s, t)
+            && t.metadata.get("items").and_then(Value::as_i64) == Some(0)
+            && t.item_count == 0
+    }
+
+    /// The same checks for a chosen character: its realm listed, a
     /// league, neither deleted nor expired.
     pub(super) fn character_may_be_fetched(s: &RefreshSnapshot, c: &CharacterSnapshot) -> bool {
         let flag = |k: &str| c.listed.get(k).and_then(Value::as_bool) == Some(true);
         s.character_listing.is_some() && c.league.is_some() && !flag("deleted") && !flag("expired")
     }
 
-    /// A policy plan fetches what is disputed, never fetched, or past
-    /// the window, by the test's own reading.
+    /// Under `older_than` a plan fetches what is disputed, never fetched,
+    /// or past the window, by the test's own reading.
     pub(super) fn due(r: &Reading) -> bool {
         match r {
             Reading::Disputed { .. } | Reading::Never => true,
@@ -4509,32 +3401,36 @@ mod generated {
         #![proptest_config(ProptestConfig::with_cases(512))]
 
         /// C42 (a plan is cut where it is compiled) rests on this: every
-        /// target the policy covers is fetched or skipped, once, and one
+        /// target the request chooses is fetched or skipped, once, and one
         /// the checks let through is fetched exactly where the facts say
         /// it was never fetched, is past the window, or a newer listing
         /// disputes it.
         #[test]
-        fn every_covered_target_is_fetched_or_skipped_once_and_fetched_where_due(d in drawn()) {
+        fn every_chosen_target_is_fetched_or_skipped_once_and_fetched_where_due(
+            d in drawn(),
+            pages in any::<bool>(),
+        ) {
             let s = snapshot(&d);
-            let plan = plan_refresh("mock", &s, NOW, None).unwrap();
-            let tab_cover = tab_selection(&d, &s.tabs);
+            let by_age = asked(&d, &s, pages, json!({ "older_than": WINDOW }));
+            let plan = plan_request("mock", &s, &by_age, NOW, None).unwrap();
+            let tabs = tab_pick(&d, &s.tabs);
             for t in &s.tabs {
                 let fetches = plan.actions.iter().filter(|a| fetched_tab(a) == Some(&t.id)).count();
                 let skips = plan.skipped_tabs.iter().filter(|k| k.id == t.id).count();
-                if !tab_cover.covers_tab(&t.id, t.parent.as_deref()) {
-                    prop_assert_eq!(fetches + skips, 0, "{} is not covered", t.id);
+                if !picks_tab(&tabs, &s, t, pages) {
+                    prop_assert_eq!(fetches + skips, 0, "{} is not chosen", t.id);
                     continue;
                 }
                 prop_assert_eq!(fetches + skips, 1, "{}: {:?}", t.id, plan);
                 let want = tab_may_be_fetched(&s, t) && due(&tab_reading(t));
                 prop_assert_eq!(fetches == 1, want, "{}: {:?} {:?}", t.id, t, plan);
             }
-            let character_cover = character_selection(&d, &s.characters);
+            let characters = character_pick(&d, &s.characters);
             for c in &s.characters {
                 let fetches = plan.actions.iter().filter(|a| fetched_character(a) == Some(&c.id)).count();
                 let skips = plan.skipped_characters.iter().filter(|k| k.id == c.id).count();
-                if !character_cover.as_ref().is_some_and(|k| k.covers_id(&c.id)) {
-                    prop_assert_eq!(fetches + skips, 0, "{} is not covered", c.id);
+                if !picks_character(&characters, c) {
+                    prop_assert_eq!(fetches + skips, 0, "{} is not chosen", c.id);
                     continue;
                 }
                 prop_assert_eq!(fetches + skips, 1, "{}: {:?}", c.id, plan);
@@ -4543,19 +3439,18 @@ mod generated {
             }
         }
 
-        /// C42: a plan's actions, of a policy plan and a selection plan
-        /// alike, are its listings (the stashes', then the characters'),
+        /// C42: a plan's actions, of a request by age and one that gives
+        /// none alike, are its listings (the stashes', then the characters'),
         /// then its fetches ranked by the test's own reading: disputed,
         /// never fetched, the rest; the oldest fetch first; tabs before
-        /// characters; the snapshot's order. A policy plan's fetch says
-        /// what the reading says, a dispute over its age; a selection's
-        /// says `selected`.
+        /// characters; the snapshot's order. By age a fetch says what
+        /// the reading says, a dispute over its age; with none it says
+        /// `selected`.
         #[test]
-        fn the_actions_are_ranked_likeliest_changed_first(d in drawn(), deep in any::<bool>()) {
+        fn the_actions_are_ranked_likeliest_changed_first(d in drawn(), pages in any::<bool>()) {
             let s = snapshot(&d);
-            let policy = plan_refresh("mock", &s, NOW, None).unwrap();
-            let selected = plan_selection("mock", &s, &selection(&d, &s, deep), NOW, None).unwrap();
-            for (plan, by_policy) in [(&policy, true), (&selected, false)] {
+            for (age, by_age) in [(json!({ "older_than": WINDOW }), true), (json!({}), false)] {
+                let plan = plan_request("mock", &s, &asked(&d, &s, pages, age), NOW, None).unwrap();
                 let listings = plan.actions.iter().take_while(|a| is_listing(a)).count();
                 let lists: Vec<u8> = plan.actions[..listings]
                     .iter()
@@ -4572,7 +3467,7 @@ mod generated {
                     plan.actions
                 );
                 for a in fetches {
-                    let want = match (by_policy, reading(&s, a)) {
+                    let want = match (by_age, reading(&s, a)) {
                         (false, _) => FetchReason::Selected,
                         (true, Reading::Disputed { reason, .. }) => reason,
                         (true, Reading::Never) => FetchReason::NeverFetched,
@@ -4584,31 +3479,30 @@ mod generated {
         }
 
         /// C42: for every budget from one to past the plan's length, of
-        /// a policy plan and a selection plan alike, the plan under it is
-        /// the first that many actions of the plan under none, its
+        /// a request by age and one that gives none alike, the plan under
+        /// it is the first that many actions of the plan under none, its
         /// `left_out` the rest, and all else equal but the budget and the
-        /// two counts; and it round-trips.
+        /// two counts; and it round-trips. A budget the listings alone
+        /// would spend is refused (C240).
         #[test]
-        fn a_budget_keeps_the_first_n_and_counts_the_rest(d in drawn(), deep in any::<bool>()) {
+        fn a_budget_keeps_the_first_n_and_counts_the_rest(d in drawn(), pages in any::<bool>()) {
             let s = snapshot(&d);
-            let pick = selection(&d, &s, deep);
-            let compile = |budget: Option<NonZeroU64>| {
-                (
-                    plan_refresh("mock", &s, NOW, budget).unwrap(),
-                    plan_selection("mock", &s, &pick, NOW, budget).unwrap(),
-                )
-            };
-            let (policy, selected) = compile(None);
-            prop_assert_eq!(policy.budget, None);
-            prop_assert_eq!(selected.budget, None);
-            for uncut in [&policy, &selected] {
-                prop_assert!(serde_json::to_value(uncut).unwrap().get("budget").is_none());
-            }
-            let longest = policy.actions.len().max(selected.actions.len());
-            for n in 1..=longest as u64 + 1 {
-                let max_requests = NonZeroU64::new(n).unwrap();
-                let (cut_policy, cut_selected) = compile(Some(max_requests));
-                for (cut, uncut) in [(&cut_policy, &policy), (&cut_selected, &selected)] {
+            for age in [json!({ "older_than": WINDOW }), json!({})] {
+                let asked = asked(&d, &s, pages, age);
+                let compile = |budget: Option<NonZeroU64>| plan_request("mock", &s, &asked, NOW, budget);
+                let uncut = compile(None).unwrap();
+                prop_assert_eq!(uncut.budget, None);
+                prop_assert!(serde_json::to_value(&uncut).unwrap().get("budget").is_none());
+                let listings = uncut.actions.iter().filter(|a| is_listing(a)).count() as u64;
+                for n in 1..=uncut.actions.len() as u64 + 1 {
+                    let max_requests = NonZeroU64::new(n).unwrap();
+                    let cut = compile(Some(max_requests));
+                    if n <= listings {
+                        let refused = PlanError::BudgetOnListings { budget: n, listings };
+                        prop_assert_eq!(cut, Err(refused));
+                        continue;
+                    }
+                    let cut = cut.unwrap();
                     let kept = uncut.actions.len().min(n as usize);
                     let want = RefreshPlan {
                         actions: uncut.actions[..kept].to_vec(),
@@ -4620,10 +3514,10 @@ mod generated {
                         }),
                         ..uncut.clone()
                     };
-                    prop_assert_eq!(cut, &want);
-                    let value = serde_json::to_value(cut).unwrap();
-                    prop_assert_eq!(&RefreshPlan::from_value(&value).unwrap(), cut);
-                    prop_assert_eq!(&serde_json::from_value::<RefreshPlan>(value).unwrap(), cut);
+                    prop_assert_eq!(&cut, &want);
+                    let value = serde_json::to_value(&cut).unwrap();
+                    prop_assert_eq!(&RefreshPlan::from_value(&value).unwrap(), &cut);
+                    prop_assert_eq!(&serde_json::from_value::<RefreshPlan>(value).unwrap(), &cut);
                 }
             }
         }
@@ -4632,7 +3526,7 @@ mod generated {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
-        /// C42, the loop: a policy plan under a budget of `n`, each
+        /// C42, the loop: one request's plan under a budget of `n`, each
         /// action's response recorded through the store, planned again
         /// until a plan under no budget is empty, at one clock. No round
         /// sends more than `n`, no request is sent twice, and each round
@@ -4641,7 +3535,7 @@ mod generated {
         #[test]
         fn a_budgets_rounds_close_the_loop_each_the_first_n_of_its_plan(
             w in world(),
-            n in 1..6u64,
+            n in 3..8u64,
         ) {
             rounds(&w, NonZeroU64::new(n).unwrap());
         }
@@ -4652,10 +3546,10 @@ mod generated {
         #[test]
         fn over_a_world_already_listed_the_rounds_are_the_first_plan(
             w in world().prop_map(already_listed),
-            n in 1..6u64,
+            n in 3..8u64,
         ) {
             let s = seeded(&w);
-            let first = plan_refresh("mock", &snapshot_with(&s, &loop_policy()), NOW, None).unwrap();
+            let first = super::plan(&s, &everything(WINDOW), NOW);
             let sent = rounds(&w, NonZeroU64::new(n).unwrap());
             prop_assert_eq!(sent, first.actions);
         }
@@ -4732,10 +3626,6 @@ mod generated {
         agree(&mut w.children, w.stash_listed.unwrap());
         agree(&mut w.characters, w.characters_listed.unwrap());
         w
-    }
-
-    pub(super) fn loop_policy() -> Value {
-        v3_policy_value(Some(json!("all")), Some(json!("all")), WINDOW)
     }
 
     fn items_of(id: &str, n: i64) -> Vec<Value> {
@@ -4910,16 +3800,17 @@ mod generated {
     /// the uncut plan of that snapshot and to the budget, each request
     /// sent once; until the uncut plan is empty. What was sent, in order.
     pub(super) fn rounds(w: &World, budget: NonZeroU64) -> Vec<RefreshAction> {
+        let asked = request(everything(WINDOW));
         let mut s = seeded(w);
         let mut sent: Vec<RefreshAction> = Vec::new();
         let mut requests = std::collections::BTreeSet::new();
         for _round in 0..200 {
-            let snap = snapshot_with(&s, &loop_policy());
-            let uncut = plan_refresh("mock", &snap, NOW, None).unwrap();
+            let snap = super::facts(&s);
+            let uncut = plan_request("mock", &snap, &asked, NOW, None).unwrap();
             if uncut.actions.is_empty() {
                 return sent;
             }
-            let cut = plan_refresh("mock", &snap, NOW, Some(budget)).unwrap();
+            let cut = plan_request("mock", &snap, &asked, NOW, Some(budget)).unwrap();
             assert!(cut.logical_requests <= budget.get(), "{cut:?}");
             assert!(!cut.actions.is_empty(), "{cut:?}");
             assert_eq!(cut.actions, uncut.actions[..cut.actions.len()]);
@@ -4935,21 +3826,6 @@ mod generated {
             }
         }
         panic!("the loop did not close in 200 rounds: {sent:?}");
-    }
-
-    /// A selection over a drawn world: the tabs its mask names (or all),
-    /// the characters its mask names (or none), under `deep` or not.
-    pub(super) fn selection(d: &Drawn, s: &RefreshSnapshot, deep: bool) -> PlanSelection {
-        let characters = match character_selection(d, &s.characters) {
-            None => Vec::new(),
-            Some(Selection::All) => s.characters.iter().map(|c| c.id.clone()).collect(),
-            Some(Selection::Ids(ids)) => ids,
-        };
-        PlanSelection {
-            tabs: Some(tab_selection(d, &s.tabs)),
-            characters,
-            deep,
-        }
     }
 
     pub(super) fn is_listing(a: &RefreshAction) -> bool {
@@ -4999,77 +3875,17 @@ mod generated {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(256))]
 
-        /// C240, one compile: a request says again what a selection and a
-        /// policy say, and plans the same. By id, with `pages` for
-        /// `deep`, it is the selection's plan; every one under a window,
-        /// with pages, it is the plan of a policy covering all under that
-        /// window. They differ where a filter chooses and `all` covers:
-        /// a folder and a character of no league, which a selection's
-        /// and a policy's plans skip and a filter does not choose. Under
-        /// `never_fetched` it fetches exactly what the checks let
-        /// through and no fetch holds, and a listing where none is on
-        /// record.
+        /// C240: under `never_fetched` a request fetches exactly what the
+        /// checks let through and no fetch holds, and a listing where none
+        /// is on record; and whatever the age, the head is of the whole
+        /// selection.
         #[test]
-        fn a_request_plans_what_the_selection_and_the_policy_it_says_again_plan(
+        fn a_request_for_the_never_fetched_sends_them_alone_and_its_head_is_of_all_it_selects(
             d in drawn(),
-            deep in any::<bool>(),
         ) {
             let s = snapshot(&d);
-            let folder = |id: &str| s.tabs.iter().any(|t| t.id == id && t.r#type == "Folder");
-            let no_league =
-                |id: &str| s.characters.iter().any(|c| c.id == id && c.league.is_none());
-            let facet = |selection: Option<&Selection>| match selection {
-                None => None,
-                Some(Selection::All) => Some(json!({})),
-                Some(Selection::Ids(ids)) => Some(json!({ "ids": ids })),
-            };
-            let asked = |tabs: Option<Value>, characters: Option<Value>, more: Value| {
-                let mut words = more;
-                for (word, facet) in [("tabs", tabs), ("characters", characters)] {
-                    if let Some(facet) = facet {
-                        words[word] = facet;
-                    }
-                }
-                plan_request("mock", &s, &request(words), NOW, None).unwrap()
-            };
-            // what the other plan skips, less what a filter does not choose
-            let kept_tabs = |plan: &RefreshPlan, by_filter: bool| -> Vec<SkippedTab> {
-                let kept = |k: &&SkippedTab| !(by_filter && folder(&k.id));
-                plan.skipped_tabs.iter().filter(kept).cloned().collect()
-            };
-            let kept_characters = |plan: &RefreshPlan, by_filter: bool| -> Vec<SkippedCharacter> {
-                let kept = |k: &&SkippedCharacter| !(by_filter && no_league(&k.id));
-                plan.skipped_characters.iter().filter(kept).cloned().collect()
-            };
-
-            let pick = selection(&d, &s, deep);
-            let selected = plan_selection("mock", &s, &pick, NOW, None).unwrap();
-            let characters = (!pick.characters.is_empty()).then(|| json!({ "ids": pick.characters }));
-            let plan = asked(facet(pick.tabs.as_ref()), characters, json!({ "pages": deep }));
-            let every_tab = matches!(pick.tabs, Some(Selection::All));
-            prop_assert_eq!(&plan.actions, &selected.actions);
-            prop_assert_eq!(&plan.skipped_tabs, &kept_tabs(&selected, every_tab));
-            prop_assert_eq!(&plan.unknown_tabs, &selected.unknown_tabs);
-            prop_assert_eq!(&plan.skipped_characters, &selected.skipped_characters);
-            prop_assert_eq!(&plan.unknown_characters, &selected.unknown_characters);
-            prop_assert_eq!(plan.max_age_seconds, 0);
-
-            let cover = character_selection(&d, &s.characters);
-            if d.tab_mask.is_none() {
-                let policy = plan_refresh("mock", &s, NOW, None).unwrap();
-                let window = json!({ "pages": true, "older_than": WINDOW });
-                let plan = asked(Some(json!({})), facet(cover.as_ref()), window);
-                let every_character = matches!(cover, Some(Selection::All));
-                prop_assert_eq!(&plan.actions, &policy.actions);
-                prop_assert_eq!(&plan.skipped_tabs, &kept_tabs(&policy, true));
-                prop_assert_eq!(&plan.unknown_tabs, &policy.unknown_tabs);
-                prop_assert_eq!(&plan.skipped_characters, &kept_characters(&policy, every_character));
-                prop_assert_eq!(&plan.unknown_characters, &policy.unknown_characters);
-                prop_assert_eq!(plan.max_age_seconds, policy.max_age_seconds);
-            }
-
-            let never = json!({ "pages": true, "never_fetched": true });
-            let plan = asked(Some(json!({})), Some(json!({})), never);
+            let never = json!({ "tabs": {}, "characters": {}, "pages": true, "never_fetched": true });
+            let plan = plan_request("mock", &s, &request(never), NOW, None).unwrap();
             let lists = |a: &RefreshAction, stashes: bool| {
                 is_listing(a) && matches!(a, RefreshAction::ListStashes { .. }) == stashes
             };
@@ -5089,8 +3905,7 @@ mod generated {
                 let want = character_may_be_fetched(&s, c) && character_reading(c) == Reading::Never;
                 prop_assert_eq!((fetched, skips), (want, usize::from(!want)), "{:?} {:?}", c, plan);
             }
-            // whatever the age, the head is of the whole selection
-            let head = plan.head.as_ref().unwrap();
+            let head = &plan.head;
             let chosen_tabs = s.tabs.iter().filter(|t| t.r#type != "Folder");
             let chosen_characters = s.characters.iter().filter(|c| c.league.is_some());
             let fetches: Vec<Option<i64>> = chosen_tabs

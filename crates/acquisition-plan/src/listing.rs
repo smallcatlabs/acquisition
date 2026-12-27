@@ -33,7 +33,7 @@
 //! **The manual side walks the specificity chain (C70)** and stops at the
 //! first row it meets: an item's own row, then its substash's, then the
 //! tab's, then the folder the tab sits in (a folder is a grouping, but a
-//! row on it covers the tabs it groups the way a policy id does, C37); a
+//! row on it covers the tabs it groups); a
 //! character item's own row, then its character's. Coverage is the row's
 //! existence, never its type: `skip` and `no_price` cover as a price does.
 //! A row that cannot be read never yields to a less specific one: the walk

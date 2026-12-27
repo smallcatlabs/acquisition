@@ -441,7 +441,7 @@ pub fn planned(
         // compiled again, so only a file's is the plan as reviewed
         PlanFrom::Compiled => {
             let says = "the request compiled again as things then stand, and applied to its end";
-            ways.extend(Requested::of(plan).map(|asked| refresh(asked, account, says)));
+            ways.push(refresh(Requested::of(plan), account, says));
         }
         PlanFrom::File(path) => ways.push((
             Way::RefreshApply {
@@ -506,32 +506,24 @@ fn held(spent: &[Spent]) -> Option<Said> {
 }
 
 /// A reviewed plan applied alone, which sent nothing new or has ended:
-/// what [`requested`] offers for what its budget left out; for an older
-/// plan, which carries no request, the job that holds a request of it.
+/// what [`requested`] offers for what its budget left out.
 pub fn applied(plan: &RefreshPlan, spent: &[Spent], account: &Selector) -> Vec<Said> {
-    match Requested::of(plan) {
-        Some(asked) => {
-            let left = plan.budget.map_or(0, |b| b.left_out);
-            requested(&asked, left, spent, account)
-        }
-        None => held(spent).into_iter().collect(),
-    }
+    let left = plan.budget.map_or(0, |b| b.left_out);
+    requested(&Requested::of(plan), left, spent, account)
 }
 
 /// An apply answered before its job ends: that job's state and result
 /// where one was submitted, and after it the request again where its
-/// budget left any of a request's plan out; else what [`applied`] offers.
+/// budget left any of the plan out; else what [`applied`] offers.
 pub fn apply_answered(plan: &RefreshPlan, answer: &Apply, account: &Selector) -> Vec<Said> {
     match answer {
         Apply::Nothing { .. } => Vec::new(),
         Apply::Spent { spent, .. } => applied(plan, spent, account),
         Apply::Submitted(job) => {
             let mut ways = submitted(job.job_id);
-            if job.left_out.is_some_and(|n| n > 0)
-                && let Some(asked) = Requested::of(plan)
-            {
+            if job.left_out.is_some_and(|n| n > 0) {
                 let says = format!("once the job has ended, {SAME_REQUEST}");
-                ways.push(refresh(asked, account, &says));
+                ways.push(refresh(Requested::of(plan), account, &says));
             }
             ways
         }
