@@ -42,16 +42,16 @@ const DAEMON: [(&str, &str); 8] = [
     ),
 ];
 
-/// What `store_status`, `tabs`, `characters` and `item_events` count, the
-/// words `refresh_plan` chooses by (C240;
-/// the shape of refresh_plan's `request` is here and not in its
-/// parameter, which every session pays for), and what an age's words beside a time say on every tool that carries them,
-/// read once by name (`describe` with names `["store"]`, or `["ages"]`
-/// alone, the store's own words): C146 — on the
-/// MCP a count's gloss stands in the `describe` entry the tool's
-/// description names. The words are the ones those descriptions carried,
-/// whole, and the CLI footers' (C149: the counts a text prints stand in
-/// its JSON under one set of words).
+/// What `store_status`, `tabs`, `characters` and `item_events` count,
+/// the words `tabs`, `characters` and `refresh_plan` choose by (C240,
+/// C241; the shape of refresh_plan's `request` is here and not in its
+/// parameter, which every session pays for), and what an age's words
+/// beside a time say on every tool that carries them, read once by name
+/// (`describe` with names `["store"]`, or `["ages"]` alone, the store's
+/// own words): C146 — on the MCP a count's gloss stands in the
+/// `describe` entry the tool's description names. The words are the
+/// ones those descriptions carried, whole, and the CLI footers' (C149:
+/// the counts a text prints stand in its JSON under one set of words).
 const STORE: [(&str, &str); 8] = [
     (
         "store counts",
@@ -59,15 +59,15 @@ const STORE: [(&str, &str); 8] = [
     ),
     (
         "tab counts",
-        "tabs, counted first: how many tabs, fetched, never fetched and folders, how many items in tabs (characters apart: the `characters` tool with the league counts theirs), and the same by tab type (`by_type`, the most items first, each type's `never` its never fetched); then `rows`, the tabs listed — the ten with the most items, `limit` more or fewer, `expand` every one, in the listing's order where none is left out (`listed`: `all` or `most_items`). `left_out` counts the tabs not listed. `oldest_fetch` and `newest_fetch`, each with its `_age` and `_location`, are the league's tabs' extremes and `list_seen` when its stash listing was seen (`never` where it was not). `type` and `never_fetched: true` select the tabs listed — the never fetched of one type by name, which a refresh takes — under the league's counts, `selected` counting them",
+        "tabs, counted first: how many tabs, fetched, never fetched and folders, how many items in tabs (characters apart: the `characters` tool with the league counts theirs), and the same by tab type (`by_type`, the most items first, each type's `never` its never fetched); then `rows`, the tabs listed — the ten with the most items, `limit` more or fewer, `expand` every one, in the listing's order where none is left out (`listed`: `all` or `most_items`). `left_out` counts the tabs not listed. `oldest_fetch` and `newest_fetch`, each with its `_age` and `_location`, are the league's tabs' extremes and `list_seen` when its stash listing was seen (`never` where it was not). The filter words and the ages of `refresh request` select the tabs listed, as `selection` says them back, under the league's counts, `selected` counting them and `selected_pages`, apart and never in `rows`, the pages of the map and unique tabs they choose; no folder is among them",
     ),
     (
         "character counts",
-        "characters, counted first over every character the selection holds (`realm` and `league` as asked, absent when not): `characters` how many; `fetched` those a full fetch (equipment and inventory) has filled; `empty_bodies` the fetched whose last full fetch carried no items (`fetched_items` 0); `never_fetched` those listed and never fetched, whose items no answer knows; `items` the live items held at every one. Then `rows`, the characters listed — ten in the store's order (by realm, league, then level, highest first), `limit` more or fewer, `expand` every one — and `left_out`, the characters not listed. On a row, `item_count` is the live items the store holds at the character now and `fetched_items` what the last full fetch's body carried (equipment and inventory, socketed gems not counted), null until one",
+        "characters, counted first over every character the selection holds (`realm`, `league` and `selection`, the filter words and age, as asked, absent when not): `characters` how many; `fetched` those a full fetch (equipment and inventory) has filled; `empty_bodies` the fetched whose last full fetch carried no items (`fetched_items` 0); `never_fetched` those listed and never fetched, whose items no answer knows; `items` the live items held at every one. Then `rows`, the characters listed — ten in the store's order (by realm, league, then level, highest first), `limit` more or fewer, `expand` every one — and `left_out`, the characters not listed. On a row, `item_count` is the live items the store holds at the character now and `fetched_items` what the last full fetch's body carried (equipment and inventory, socketed gems not counted), null until one",
     ),
     (
         "refresh request",
-        "refresh_plan's `request`: {\"tabs\": {…}, \"characters\": {…}, \"pages\": true, \"older_than\": seconds}: one facet or both, `pages` where wanted, and at most one age, `older_than` or `never_fetched`: true. A facet is {\"ids\": [ids]}, or filter words, {} for every one: a tab's `type`, `name` and `folder`, a character's `class` and `name`, each with its `not_` form, each a string or a list of alternatives. `type` and `class` match whole, `name` and `folder` where the text is contained, in any case; different words all hold, and a `not_` word excludes last. A folder is chosen by no word. A page of a map or unique tab is fetched by its own id, or under `pages` with its tab; the plan's `pages_left_out` counts, per tab, those it leaves out and the items GGG counts in them. With no age each thing selected is fetched however fresh, its listing first; `older_than` fetches what was never fetched, is older or a newer listing disputes, and a listing that is older; `never_fetched` the never fetched alone. The plan's `head` counts what is selected and how many of it were never fetched, with its oldest and newest fetch. No stored policy is read: with no `league`, the only one held. `max_requests` bounds the one plan and is refused where the listings alone would spend it. apply_plan is one round: on a league never listed the first plan is the listing alone, and the same request planned again, under an age so that nothing fresh is sent twice, fetches what it revealed",
+        "refresh_plan's `request`: {\"tabs\": {…}, \"characters\": {…}, \"pages\": true, \"older_than\": seconds}: one facet or both, `pages` where wanted, and at most one age, `older_than` or `never_fetched`: true. A facet is {\"ids\": [ids]}, or filter words, {} for every one: a tab's `type`, `name` and `folder`, a character's `class` and `name`, each with its `not_` form, each a string or a list of alternatives. `type` and `class` match whole, `name` and `folder` where the text is contained, in any case; different words all hold, and a `not_` word excludes last. The tools tabs and characters take the same words and ages, so a list of the same league shows what a request would select. A folder is chosen by no word. A page of a map or unique tab is fetched by its own id, or under `pages` with its tab; the plan's `pages_left_out` counts, per tab, those it leaves out and the items GGG counts in them. With no age each thing selected is fetched however fresh, its listing first; `older_than` fetches what was never fetched, is older or a newer listing disputes, and a listing that is older; `never_fetched` the never fetched alone. The plan's `head` counts what is selected and how many of it were never fetched, with its oldest and newest fetch. No stored policy is read: with no `league`, the only one held. `max_requests` bounds the one plan and is refused where the listings alone would spend it. apply_plan is one round: on a league never listed the first plan is the listing alone, and the same request planned again, under an age so that nothing fresh is sent twice, fetches what it revealed",
     ),
     (
         "event counts",

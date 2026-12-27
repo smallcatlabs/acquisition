@@ -3,6 +3,7 @@
 //! [`Args`] so an argument a tool does not take is refused.
 
 use acquisition_protocol::realm::Realm;
+use acquisition_store::filter::Words;
 use acquisition_verbs::refusal::Arguments;
 use anyhow::Result;
 use rmcp::schemars;
@@ -56,6 +57,11 @@ pub(crate) fn realm_param(realm: Option<&str>) -> Result<Option<Realm>> {
 /// within the bound every parameter's text is held to.
 pub(crate) const ACCOUNT: &str = "A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.";
 
+/// A filter word's schema: one value, or a list of alternatives.
+fn filter_word(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({ "type": ["string", "array", "null"], "items": { "type": "string" } })
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TabsParams {
@@ -68,8 +74,33 @@ pub(crate) struct TabsParams {
     /// List every tab of the league, or of the selection.
     pub(crate) expand: Option<bool>,
     /// Only tabs of this type, as GGG names it (UniqueStash, MapStash,
-    /// PremiumStash …; `by_type` lists them).
-    pub(crate) r#type: Option<String>,
+    /// PremiumStash …; `by_type` lists them); a list means any of them,
+    /// as in every filter word.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) r#type: Option<Words>,
+    /// Only tabs whose name contains this.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) name: Option<Words>,
+    /// Only tabs in a folder whose name contains this.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) folder: Option<Words>,
+    /// No tab of this type.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) not_type: Option<Words>,
+    /// No tab whose name contains this.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) not_name: Option<Words>,
+    /// No tab in a folder whose name contains this.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) not_folder: Option<Words>,
+    /// Only tabs fetched more than this many seconds ago, or never.
+    pub(crate) older_than: Option<u32>,
     /// Only tabs never fetched.
     pub(crate) never_fetched: Option<bool>,
     /// pc, xbox or sony; omitted, as `league`.
@@ -89,6 +120,27 @@ pub(crate) struct CharactersParams {
     pub(crate) limit: Option<usize>,
     /// List every character of the selection.
     pub(crate) expand: Option<bool>,
+    /// Only characters of this class; a list means any of them, as in
+    /// every filter word.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) class: Option<Words>,
+    /// Only characters whose name contains this.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) name: Option<Words>,
+    /// No character of this class.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) not_class: Option<Words>,
+    /// No character whose name contains this.
+    #[serde(default)]
+    #[schemars(schema_with = "filter_word")]
+    pub(crate) not_name: Option<Words>,
+    /// Only characters fetched more than this many seconds ago, or never.
+    pub(crate) older_than: Option<u32>,
+    /// Only characters never fetched.
+    pub(crate) never_fetched: Option<bool>,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,
 }

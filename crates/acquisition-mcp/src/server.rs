@@ -8,9 +8,11 @@ use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Asked, QueryInput};
 use acquisition_search::{Holder, SearchError};
+use acquisition_store::filter::{CharacterFilter, TabFilter};
 use acquisition_store::{Provenance, SavedQuery, Selector};
 use acquisition_verbs::frontend::Act;
 use acquisition_verbs::leagues::PolicyRead;
+use acquisition_verbs::lists::{characters_asked, tabs_asked};
 use acquisition_verbs::onward::{self, Offered};
 use acquisition_verbs::receipt;
 use acquisition_verbs::refusal::Arguments;
@@ -121,11 +123,24 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "The stash tabs of a league, counted first, from the store (no daemon), then listed — the ten with the most items, `limit` more or fewer, `expand` every one — each with its type, item count and fetch time, its age in words beside it, and the league's `oldest_fetch`, `newest_fetch` and `list_seen`; `type` and `never_fetched` select the tabs listed; `leagues_held`, the realm's other leagues on disk. `describe` with names [\"store\"] says what each count counts, and [\"ages\"] what an age's words say. A name ending ` (Remove-only)` is GGG's mark on a tab whose items can only be taken out."
+        description = "The stash tabs of a league, counted first, from the store (no daemon), then listed — the ten with the most items, `limit` more or fewer, `expand` every one — each with its type, item count and fetch time, its age in words beside it, and the league's `oldest_fetch`, `newest_fetch` and `list_seen`; filter words and an age select the tabs listed; `leagues_held`, the realm's other leagues on disk. `describe` with names [\"store\"] says what each count counts, and [\"ages\"] what an age's words say. A name ending ` (Remove-only)` is GGG's mark on a tab whose items can only be taken out."
     )]
     fn tabs(&self, Parameters(p): Parameters<Args<TabsParams>>) -> Told {
         answer(|| {
             let p = p.parse()?;
+            // the words are refused before the store is read, as a request's are
+            let select = tabs_asked(
+                TabFilter {
+                    kind: p.r#type.unwrap_or_default(),
+                    name: p.name.unwrap_or_default(),
+                    folder: p.folder.unwrap_or_default(),
+                    not_type: p.not_type.unwrap_or_default(),
+                    not_name: p.not_name.unwrap_or_default(),
+                    not_folder: p.not_folder.unwrap_or_default(),
+                },
+                p.older_than,
+                p.never_fetched.unwrap_or(false),
+            )?;
             let realm = realm_param(p.realm.as_deref())?;
             // one account for the facts and the policy: a login landing
             // between two resolutions could answer each from another
@@ -138,16 +153,7 @@ impl AcqMcp {
                 &store,
                 realm.as_str(),
                 league,
-                &acquisition_search::tabs::Selection {
-                    filter: acquisition_store::filter::TabFilter {
-                        kind: acquisition_store::filter::Words::new(p.r#type),
-                        ..Default::default()
-                    },
-                    age: p
-                        .never_fetched
-                        .unwrap_or(false)
-                        .then_some(acquisition_store::age::Age::NeverFetched),
-                },
+                &select,
                 p.limit,
                 expand,
                 acquisition_store::now(),
@@ -161,11 +167,22 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Characters known to the store (no daemon), counted first — how many, fetched, fetched empty, never fetched, their items — then listed: ten, `limit` more or fewer, `expand` every one, each with class, level, league, `item_count` (the live items held at it now) and `fetched_items` (what the last full fetch carried, null until one), and when it was listed and fetched, each age in words beside its time. `describe` with names [\"store\"] says what each count counts, and [\"ages\"] what an age's words say. Fresh data is a `characters` or `character` job."
+        description = "Characters known to the store (no daemon), or those filter words and an age select, counted first — how many, fetched, fetched empty, never fetched, their items — then listed: ten, `limit` more or fewer, `expand` every one, each with class, level, league, `item_count` (the live items held at it now) and `fetched_items` (what the last full fetch carried, null until one), and when it was listed and fetched, each age in words beside its time. `describe` with names [\"store\"] says what each count counts, and [\"ages\"] what an age's words say. Fresh data is a `characters` or `character` job."
     )]
     fn characters(&self, Parameters(p): Parameters<Args<CharactersParams>>) -> Told {
         answer(|| {
             let p = p.parse()?;
+            // the words are refused before the store is read, as a request's are
+            let select = characters_asked(
+                CharacterFilter {
+                    class: p.class.unwrap_or_default(),
+                    name: p.name.unwrap_or_default(),
+                    not_class: p.not_class.unwrap_or_default(),
+                    not_name: p.not_name.unwrap_or_default(),
+                },
+                p.older_than,
+                p.never_fetched.unwrap_or(false),
+            )?;
             let realm = realm_param(p.realm.as_deref())?;
             let account = self.account(p.account.as_deref())?;
             let store = account.facts()?;
@@ -174,7 +191,7 @@ impl AcqMcp {
                 realm,
                 p.league.as_deref(),
                 store.characters(realm, p.league.as_deref())?,
-                &Default::default(),
+                &select,
                 p.limit,
                 p.expand.unwrap_or(false),
                 acquisition_store::now(),

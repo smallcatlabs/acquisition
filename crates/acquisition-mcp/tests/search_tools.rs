@@ -1154,6 +1154,92 @@ fn tabs_lists_the_never_fetched_of_one_type() {
     assert_spoken_as(&more, &printed, "tabs cut");
 }
 
+/// C241 (a list under a filter is its refresh): every filter word and
+/// each age of the two list tools is the CLI's flag of its name, an age
+/// in seconds, a word one value or a list: one document on both, which
+/// says the words back. What they choose is the store's and the verbs
+/// crate's to hold; the counts here say that a row chose something.
+#[test]
+fn c241_the_list_tools_take_the_filter_and_the_ages_the_cli_takes() {
+    let mut seat = Seat::new();
+    for (tool, args, flags, chosen) in [
+        (
+            "tabs",
+            json!({ "type": "mapstash" }),
+            &["--type", "mapstash"][..],
+            json!({ "selected": 1, "selected_pages": 1 }),
+        ),
+        (
+            "tabs",
+            json!({ "type": ["PremiumStash", "QuadStash"], "name": "price", "folder": "sale",
+                    "not_type": "MapStash", "not_name": ["rings", "dump"], "not_folder": "old",
+                    "older_than": 3600 }),
+            &[
+                "--type",
+                "PremiumStash",
+                "--type",
+                "QuadStash",
+                "--name",
+                "price",
+                "--folder",
+                "sale",
+                "--not-type",
+                "MapStash",
+                "--not-name",
+                "rings",
+                "--not-name",
+                "dump",
+                "--not-folder",
+                "old",
+                "--older-than",
+                "1h",
+            ],
+            json!({ "selected": 1, "selected_pages": 0 }),
+        ),
+        (
+            "characters",
+            json!({ "name": "exi", "not_class": ["Nobody", "None"], "not_name": "mule",
+                    "older_than": 3600 }),
+            &[
+                "--name",
+                "exi",
+                "--not-class",
+                "Nobody",
+                "--not-class",
+                "None",
+                "--not-name",
+                "mule",
+                "--older-than",
+                "1h",
+            ],
+            json!({ "characters": 1 }),
+        ),
+        (
+            "characters",
+            json!({ "class": "Nobody", "never_fetched": true }),
+            &["--class", "Nobody", "--never-fetched"],
+            json!({ "characters": 0 }),
+        ),
+    ] {
+        let mut asked = args.clone();
+        asked["league"] = json!("Standard");
+        let (listed, refused) = seat.call(tool, &asked);
+        assert!(!refused, "{tool} {args}: {listed}");
+        assert_eq!(listed["selection"], args, "{tool}: {listed}");
+        for (count, wanted) in chosen.as_object().unwrap() {
+            assert_eq!(&listed[count], wanted, "{tool} {args}: {listed}");
+        }
+        let verb: &[&str] = match tool {
+            "tabs" => &["tabs"],
+            _ => &["store", "characters"],
+        };
+        let place = ["--league", "Standard"];
+        let (printed, ok) = cli(&seat.base, &[verb, &place, flags].concat());
+        assert!(ok, "{flags:?}: {printed}");
+        assert_spoken_as(&listed, &printed, &format!("{tool} {args}"));
+    }
+}
+
 /// C118: a row's place carries its location's `fetched_at`, and the
 /// answer section names it; C53: beside it the age in words, as the CLI's row
 /// prints it, so no agent subtracts an epoch from a clock it has to ask for.

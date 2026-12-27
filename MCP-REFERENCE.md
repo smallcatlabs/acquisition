@@ -29,12 +29,18 @@ Cancel a waiting or running job; cascades to its descendants.
 
 ### `characters`
 
-Characters known to the store (no daemon), counted first — how many, fetched, fetched empty, never fetched, their items — then listed: ten, `limit` more or fewer, `expand` every one, each with class, level, league, `item_count` (the live items held at it now) and `fetched_items` (what the last full fetch carried, null until one), and when it was listed and fetched, each age in words beside its time. `describe` with names ["store"] says what each count counts, and ["ages"] what an age's words say. Fresh data is a `characters` or `character` job.
+Characters known to the store (no daemon), or those filter words and an age select, counted first — how many, fetched, fetched empty, never fetched, their items — then listed: ten, `limit` more or fewer, `expand` every one, each with class, level, league, `item_count` (the live items held at it now) and `fetched_items` (what the last full fetch carried, null until one), and when it was listed and fetched, each age in words beside its time. `describe` with names ["store"] says what each count counts, and ["ages"] what an age's words say. Fresh data is a `characters` or `character` job.
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
+- `class` (string | array | null) — Only characters of this class; a list means any of them, as in every filter word.
 - `expand` (boolean | null) — List every character of the selection.
 - `league` (string | null) — Restrict to one league; omitted lists every league.
 - `limit` (integer | null) — List this many characters in place of ten, in the store's order.
+- `name` (string | array | null) — Only characters whose name contains this.
+- `never_fetched` (boolean | null) — Only characters never fetched.
+- `not_class` (string | array | null) — No character of this class.
+- `not_name` (string | array | null) — No character whose name contains this.
+- `older_than` (integer | null) — Only characters fetched more than this many seconds ago, or never.
 - `realm` (string | null) — Restrict to one realm (pc, xbox, sony, poe2); omitted lists every realm.
 
 ### `daemon_status`
@@ -268,13 +274,19 @@ The account's sync policy (declared coverage and freshness) with its revision �
 
 ### `tabs`
 
-The stash tabs of a league, counted first, from the store (no daemon), then listed — the ten with the most items, `limit` more or fewer, `expand` every one — each with its type, item count and fetch time, its age in words beside it, and the league's `oldest_fetch`, `newest_fetch` and `list_seen`; `type` and `never_fetched` select the tabs listed; `leagues_held`, the realm's other leagues on disk. `describe` with names ["store"] says what each count counts, and ["ages"] what an age's words say. A name ending ` (Remove-only)` is GGG's mark on a tab whose items can only be taken out.
+The stash tabs of a league, counted first, from the store (no daemon), then listed — the ten with the most items, `limit` more or fewer, `expand` every one — each with its type, item count and fetch time, its age in words beside it, and the league's `oldest_fetch`, `newest_fetch` and `list_seen`; filter words and an age select the tabs listed; `leagues_held`, the realm's other leagues on disk. `describe` with names ["store"] says what each count counts, and ["ages"] what an age's words say. A name ending ` (Remove-only)` is GGG's mark on a tab whose items can only be taken out.
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every tab of the league, or of the selection.
+- `folder` (string | array | null) — Only tabs in a folder whose name contains this.
 - `league` (string | null) — The league; omitted, the only one the sync policy names, or where it names none, the only one held.
 - `limit` (integer | null) — List this many tabs in place of ten: the most items first where some are left out, else in the listing's order.
+- `name` (string | array | null) — Only tabs whose name contains this.
 - `never_fetched` (boolean | null) — Only tabs never fetched.
+- `not_folder` (string | array | null) — No tab in a folder whose name contains this.
+- `not_name` (string | array | null) — No tab whose name contains this.
+- `not_type` (string | array | null) — No tab of this type.
+- `older_than` (integer | null) — Only tabs fetched more than this many seconds ago, or never.
 - `realm` (string | null) — pc, xbox or sony; omitted, as `league`.
-- `type` (string | null) — Only tabs of this type, as GGG names it (UniqueStash, MapStash, PremiumStash …; `by_type` lists them).
+- `type` (string | array | null) — Only tabs of this type, as GGG names it (UniqueStash, MapStash, PremiumStash …; `by_type` lists them); a list means any of them, as in every filter word.
 
