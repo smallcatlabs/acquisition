@@ -140,7 +140,7 @@ trade   from a URL: PARTIAL — 2 clauses not run, so this is not the site's sea
         reported  status     Online, available or securable is the seller's state, not the item's, so it means nothing in your stash.
 query   league=Standard sum(line("# to maximum Life" source=explicit).arg1)>=70
 scope   account Alice#1234 · pc · live · 4 items · 4 locations fetched
-        3 locations never fetched: PremiumStash 3 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · 3 tabs in Standard · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
+        3 locations never fetched: PremiumStash 3 of 4 (counted over every tab, page and character in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab, its pages counted apart: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
 total   0 matches
             3 locations were never fetched: nothing here says what they hold
 nothing in scope carries the template of term 1: sum(line("# to maximum Life" source=explicit).arg1)>=70 — a line the search cannot name is shown as unknown, with what it knows of it, and never fuzzy-matched

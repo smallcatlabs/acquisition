@@ -1594,12 +1594,8 @@ fn the_scope_says_the_never_fetched_by_tab_type() {
             { "type": "character", "tabs": 1, "fetched": 0, "never": 1, "items": 0 },
         ])
     );
-    // the leagues a tab never fetched sits in, its pages and a character
-    // apart
-    assert_eq!(
-        a["scope"]["never_fetched_leagues"],
-        json!([{ "league": "Standard", "tabs": 1, "pages": 2 }])
-    );
+    // the leagues a tab never fetched sits in, a character's apart
+    assert_eq!(a["scope"]["never_fetched_leagues"], json!(["Standard"]));
 }
 
 /// Agents asking "would a buyer see it" inferred whether a tab is public

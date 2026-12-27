@@ -2,11 +2,11 @@
 
 $ acq search --realm pc league=Allflame
 # holds "--league Allflame --never-fetched"
-# holds "PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown)"
+# holds "PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every tab, page and character in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown)"
 --- stdout
 query   league=Allflame
 scope   account Alice#1234 · pc · live · 2 items · 2 locations fetched
-        3 locations never fetched: MapStash 1 of 1, PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · 2 tabs in Allflame · each tab: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched
+        3 locations never fetched: MapStash 1 of 1, PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every tab, page and character in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab, its pages counted apart: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched
 total   1 match (fetched <age> ago, pc · Allflame / Gear)
             3 locations were never fetched: nothing here says what they hold
 rows    Chaos Orb · Allflame / Gear · x 0, y 0 · fetched <age> ago
@@ -22,7 +22,7 @@ $ acq search --realm pc league=Standard
 --- stdout
 query   league=Standard
 scope   account Alice#1234 · pc · live · 2 items · 2 locations fetched
-        3 locations never fetched: MapStash 1 of 1, PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · 1 tab in Standard · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
+        3 locations never fetched: MapStash 1 of 1, PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every tab, page and character in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab, its pages counted apart: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
 total   1 match (fetched <age> ago, pc · Standard / Gear)
             3 locations were never fetched: nothing here says what they hold
 rows    Chaos Orb · Standard / Gear · x 0, y 0 · fetched <age> ago
@@ -34,11 +34,11 @@ routes  each returns exactly the members counted (2 more: --routes)
 basis   store <store> · build <build> · snapshot 7 · facts v11 · prices and policy revision 0 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq search --realm pc rarity=normal
-# holds "1 other league holds never-fetched tabs"
+# holds "1 other league holds never-fetched tabs or pages"
 --- stdout
 query   rarity=normal
 scope   account Alice#1234 · pc · live · 2 items · 2 locations fetched
-        3 locations never fetched: MapStash 1 of 1, PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · 2 tabs in Allflame · each tab: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched · 1 other league holds never-fetched tabs
+        3 locations never fetched: MapStash 1 of 1, PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every tab, page and character in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab, its pages counted apart: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched · 1 other league holds never-fetched tabs or pages
 total   0 matches
             3 locations were never fetched: nothing here says what they hold
 offers  each part of the query forced true and forced false, the part fewest items match first

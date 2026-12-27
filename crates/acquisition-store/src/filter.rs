@@ -120,21 +120,6 @@ impl ListedTab for crate::TabRow {
     }
 }
 
-impl ListedTab for &crate::corpus::LocationRow {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn parent(&self) -> Option<&str> {
-        self.parent.as_deref()
-    }
-    fn name(&self) -> &str {
-        &self.name
-    }
-    fn tab_type(&self) -> &str {
-        self.tab_type.as_deref().unwrap_or_default()
-    }
-}
-
 impl ListedTab for crate::TabSnapshot {
     fn id(&self) -> &str {
         &self.id

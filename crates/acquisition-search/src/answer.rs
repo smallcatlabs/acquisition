@@ -4502,16 +4502,13 @@ fn exactly(of: &str, value: &str) -> Node {
 
 /// Where an answer's scope points for the tabs it never fetched (C118):
 /// the never-fetched tabs of one league, as the account the answer was
-/// made for and in its realm, which each surface spells (C143), how many
-/// there are, the league's never-fetched pages apart, as that list counts
-/// them, and how many other leagues hold a never-fetched tab.
+/// made for and in its realm, which each surface spells (C143), and how
+/// many other leagues hold a never-fetched tab.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabsPointer {
     pub account: String,
     pub realm: String,
     pub league: String,
-    pub tabs: usize,
-    pub pages: usize,
     pub other_leagues: usize,
 }
 
@@ -4542,15 +4539,13 @@ impl Answer {
             .coverage
             .never_fetched_leagues
             .iter()
-            .filter(|l| !among(&l.league, true) && (!named || among(&l.league, false)));
-        let never = held.next()?;
+            .filter(|l| !among(l, true) && (!named || among(l, false)));
+        let league = held.next()?;
         let other_leagues = held.count();
         Some(TabsPointer {
             account: self.account_named(),
             realm: realm.clone(),
-            league: never.league.clone(),
-            tabs: never.tabs,
-            pages: never.pages,
+            league: league.clone(),
             other_leagues,
         })
     }

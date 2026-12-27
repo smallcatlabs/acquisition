@@ -672,7 +672,7 @@ fn describe_is_as_large_as_its_text_says() {
         (Some("fields"), "fields 26 KB"),
         (Some("categories"), "categories 12 KB"),
         (Some("pricing"), "pricing 9 KB"),
-        (Some("answer"), "answer 12 KB"),
+        (Some("answer"), "answer 11 KB"),
         (Some("store"), "store 9 KB"),
         (Some("daemon"), "daemon 7 KB"),
     ];

@@ -816,22 +816,16 @@ fn answer_head(a: &Answer) -> String {
     }
     let mut never = format!("        {}", never_fetched_words(&a.scope, now));
     // the list that exists: `tabs` over a league the query names, or the
-    // one holding the most never fetched, its tabs counted as that list
-    // counts them, the others counted (C118)
+    // one holding the most never fetched, the others counted (C118). It
+    // counts pages apart, so no count here is said to be its rows
     if let Some(pointer) = a.tabs_pointer() {
-        let pages = match pointer.pages {
-            0 => String::new(),
-            n => format!(", {} apart", plural(n, "page", "pages")),
-        };
         never.push_str(&format!(
-            " · {} in {}{pages} · each tab: {}",
-            plural(pointer.tabs, "tab", "tabs"),
-            pointer.league,
+            " · each tab, its pages counted apart: {}",
             crate::printed::tabs_command(&pointer)
         ));
         if pointer.other_leagues > 0 {
             never.push_str(&format!(
-                " · {} never-fetched tabs",
+                " · {} never-fetched tabs or pages",
                 plural(
                     pointer.other_leagues,
                     "other league holds",

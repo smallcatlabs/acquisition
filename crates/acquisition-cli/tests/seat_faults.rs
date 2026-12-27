@@ -1795,7 +1795,7 @@ fn the_scope_line_names_the_never_fetched_by_tab_type_and_the_lists_its_age_is_t
         .find(|l| l.contains("never fetched:"))
         .unwrap_or_else(|| panic!("{shown}"));
     let pointer = line
-        .split(" · each tab: ")
+        .split(" · each tab, its pages counted apart: ")
         .nth(1)
         .unwrap_or_else(|| panic!("no pointer: {line}"));
     let out = run_as_printed(&base, pointer);
@@ -1856,12 +1856,11 @@ fn the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in() {
             .unwrap_or_else(|| panic!("{shown}"))
             .to_string();
         line[line
-            .find(" · each tab: ")
+            .find(" · each tab, its pages counted apart: ")
             .unwrap_or_else(|| panic!("{line}"))..]
             .to_string()
     };
-    const ALLFLAME: &str =
-        " · each tab: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched";
+    const ALLFLAME: &str = " · each tab, its pages counted apart: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched";
     assert_eq!(
         // a query fixed to Allflame still counts Standard's never-fetched
         // tab, and the line says why
@@ -1869,7 +1868,7 @@ fn the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in() {
             "league=Allflame",
             &[
                 "--league Allflame --never-fetched",
-                "PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown)",
+                "PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every tab, page and character in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown)",
             ]
         ),
         ALLFLAME
@@ -1879,14 +1878,14 @@ fn the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in() {
     assert_eq!(
         pointer(
             "rarity=normal",
-            &["1 other league holds never-fetched tabs"]
+            &["1 other league holds never-fetched tabs or pages"]
         ),
-        format!("{ALLFLAME} · 1 other league holds never-fetched tabs")
+        format!("{ALLFLAME} · 1 other league holds never-fetched tabs or pages")
     );
     golden(file!(), "tabs_pointer_names_its_league", &t);
     // run as printed, the command lists the never-fetched tabs it points at
     let args: Vec<String> = ALLFLAME
-        .trim_start_matches(" · each tab: acq ")
+        .trim_start_matches(" · each tab, its pages counted apart: acq ")
         .split(' ')
         .map(|w| w.trim_matches('\'').to_string())
         .collect();

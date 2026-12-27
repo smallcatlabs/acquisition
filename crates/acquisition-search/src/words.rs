@@ -52,7 +52,7 @@ const NEVER_FETCHED_NAMED: usize = 3;
 
 /// What the never-fetched count spans, and why: said beside the count on
 /// every surface (the MCP's `never_fetched_by_type`, the field's doc).
-const NEVER_FETCHED_SPAN: &str = "counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown";
+const NEVER_FETCHED_SPAN: &str = "counted over every tab, page and character in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown";
 
 /// [`NEVER_FETCHED_SPAN`] under a scope that names places (C204): the
 /// count spans those places and their pages, not the realm.

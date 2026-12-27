@@ -17,12 +17,12 @@ task  door  calls  refused  bytes    polled  answer
 6     mcp   8      1        13000    yes     reached
 7     cli   1      0        590      no      reached
 7     mcp   1      0        2900     no      reached
-8     cli   5      2        42000    no      reached
+8     cli   5      2        43000    no      reached
 8     mcp   5      2        43000    no      reached
 9     cli   7      1        47000    no      reached
 9     mcp   4      1        33000    no      reached
 10    cli   3      1        6300     no      reached
-10    mcp   2      1        5900     no      reached
+10    mcp   2      1        5800     no      reached
 
 ## 0 cli: the first turn
            14000  acq --help
@@ -51,13 +51,13 @@ task  door  calls  refused  bytes    polled  answer
            13000  acq search --help
            27000  acq search --describe fields
   refused    290  acq search 'pseudo.total_life>=90'
-            2300  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
+            2400  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
 
 ## 2 mcp: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
   refused   1000  search {}
             7300  search {"scope":{"account":"Alice#1234"}}
            28000  describe {"names":["fields"]}
-            5200  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234"}}
+            5100  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234"}}
 
 ## 3 cli: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    210  acq tabs

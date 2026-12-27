@@ -336,8 +336,6 @@ mod tests {
                 account: "A".into(),
                 realm: "pc".into(),
                 league: "Allflame".into(),
-                tabs: 1,
-                pages: 0,
                 other_leagues: 1,
             }),
             "acq tabs --account A --realm pc --league Allflame --never-fetched"
