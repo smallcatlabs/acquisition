@@ -427,8 +427,9 @@ pub enum Apply {
     },
     /// Every request of the plan is spent (C111): fetched after it was
     /// compiled, or held by a job. `remaining_requests` is what a plan
-    /// compiled now would fetch, `None` while a queued request has not
-    /// landed (or the compile failed).
+    /// compiled now would fetch, `None` for a selection's or a request's
+    /// plan, and while a queued request has not landed (or the compile
+    /// failed).
     Spent {
         applied: bool,
         requests: u64,

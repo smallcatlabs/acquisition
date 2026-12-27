@@ -510,7 +510,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. A policy's plan is refused offline if the policy's revision moved since (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false` with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` [\"ages\"]."
+        description = "Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. A policy's plan is refused offline if the policy moved since (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false`, a policy's with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` [\"ages\"]."
     )]
     async fn apply_plan(&self, Parameters(p): Parameters<Args<ApplyParams>>) -> Told {
         settled(

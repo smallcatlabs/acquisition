@@ -544,7 +544,7 @@ Options:
           With each map or unique tab chosen, its pages, each judged by its own age. Without it the plan says how many pages it would add and how many items GGG counts in them
 
       --older-than <AGE>
-          Of what is chosen, only what was fetched longer ago than this, or never, or what a newer listing disputes; the listing too only where it is that old. A whole number and m, h or d (90m, 6h, 2d). Run again at once, it sends nothing
+          Of what is chosen, only what was fetched longer ago than this, or never, or what a newer listing disputes; the listing too only where it is that old. A whole number and m, h or d (90m, 6h, 2d). Run again at once after a run that left nothing out, it sends nothing
 
       --never-fetched
           Of what is chosen, only what was never fetched; the listing only where there is none
@@ -597,7 +597,7 @@ Options:
           No character whose name contains this. Repeated for several
 
       --older-than <AGE>
-          Of what is chosen, only what was fetched longer ago than this, or never, or what a newer listing disputes; the listing too only where it is that old. A whole number and m, h or d (90m, 6h, 2d). Run again at once, it sends nothing
+          Of what is chosen, only what was fetched longer ago than this, or never, or what a newer listing disputes; the listing too only where it is that old. A whole number and m, h or d (90m, 6h, 2d). Run again at once after a run that left nothing out, it sends nothing
 
       --never-fetched
           Of what is chosen, only what was never fetched; the listing only where there is none

@@ -662,7 +662,7 @@ pub(crate) struct RequestArgs {
     /// Of what is chosen, only what was fetched longer ago than this, or
     /// never, or what a newer listing disputes; the listing too only where
     /// it is that old. A whole number and m, h or d (90m, 6h, 2d). Run
-    /// again at once, it sends nothing.
+    /// again at once after a run that left nothing out, it sends nothing.
     #[arg(long, value_name = "AGE", value_parser = acquisition_store::age::read_window)]
     pub older_than: Option<u32>,
     /// Of what is chosen, only what was never fetched; the listing only
