@@ -135,10 +135,11 @@ pub(crate) enum Cmd {
     /// A league of more than ten tabs is counted by type with its ten
     /// largest tabs instead; --limit lists more or fewer, --expand every
     /// one. The filter words and an age choose the tabs listed, under the
-    /// league's counts: the tabs `acq refresh tabs` selects under the same
-    /// ones and the same --realm and --league, so this is its dry run (an
-    /// --older-than there also fetches what a newer listing disputes, and
-    /// with neither flag its league can be another). Several values
+    /// league's counts. They are `acq refresh tabs`'s: under the same ones,
+    /// at the same --realm and --league, this counts what that refresh
+    /// selects, and an --older-than adds to the refresh what a newer
+    /// listing disputes, which no list shows. With no --realm and
+    /// --league the two can take different leagues. Several values
     /// of one word are alternatives, different words all hold, and a --not-
     /// word excludes last. Under any of them no folder is listed, and the
     /// pages of the map and unique tabs chosen are counted apart.
@@ -549,9 +550,10 @@ summary."
 pub(crate) enum RefreshCmd {
     /// Fetch the tabs chosen: those named by ID, or those the filter
     /// words choose, or every tab of the league where neither is given.
-    /// `acq tabs` with the same filter and age words, and the same --realm
-    /// and --league, lists what they choose and sends nothing; it takes no
-    /// ID.
+    /// `acq tabs` sends nothing and takes the same filter and age words, and
+    /// no ID: under the same ones, at the same --realm and --league, it
+    /// counts what this refresh selects, and an --older-than adds to the
+    /// refresh what a newer listing disputes, which no list shows.
     ///
     /// Several values of one word are alternatives, different words all
     /// hold, and a --not- word excludes last: `acq refresh tabs --not-type
@@ -561,16 +563,20 @@ pub(crate) enum RefreshCmd {
     ///
     /// The listing is fetched first, then each tab chosen, however fresh,
     /// unless an age is given. The command prints its plan and applies it,
-    /// then plans the same request again as each apply lands, until
-    /// nothing is left that it has not sent. With --json it prints one
+    /// then plans the same request again as each apply lands, without what
+    /// it has sent. It ends where nothing is left to send, where a round
+    /// sends nothing because other jobs hold or have just fetched all of
+    /// it, or where one does not succeed. With --json it prints one
     /// document at the end: `rounds`, each apply's own, and `total`, how
     /// many. --plan prints the plan alone and sends nothing.
     Tabs(RefreshTabsArgs),
     /// Fetch the characters chosen: those named by ID, or those the
     /// filter words choose, or every character of the league where neither
-    /// is given. `acq store characters` with the same filter and age words,
-    /// and the same --realm and --league, lists what they choose and sends
-    /// nothing; it takes no ID.
+    /// is given. `acq store characters` sends nothing and takes the same
+    /// filter and age words, and no ID: under the same ones, at the same
+    /// --realm and --league, it counts what this refresh selects, and an
+    /// --older-than adds to the refresh what a newer listing disputes,
+    /// which no list shows.
     ///
     /// Several values of one word are alternatives, different words all
     /// hold, and a --not- word excludes last. A character of no known
@@ -661,8 +667,7 @@ pub(crate) struct RefreshCharactersArgs {
 pub(crate) struct RequestArgs {
     /// Of what is chosen, only what was fetched longer ago than this, or
     /// never, or what a newer listing disputes; the listing too only where
-    /// it is that old. A whole number and m, h or d (90m, 6h, 2d). Run
-    /// again at once after a run that left nothing out, it sends nothing.
+    /// it is that old. A whole number and m, h or d (90m, 6h, 2d).
     #[arg(long, value_name = "AGE", value_parser = acquisition_store::age::read_window)]
     pub older_than: Option<u32>,
     /// Of what is chosen, only what was never fetched; the listing only
@@ -680,7 +685,7 @@ pub(crate) struct RequestArgs {
     pub expand: bool,
     /// Send at most N requests, over all the command's rounds, the
     /// listings first and then the likeliest changed. With N spent it says
-    /// what is left and the command that goes on to it. An N the listings
+    /// what is left and ends. An N the listings
     /// alone would spend is refused. With --plan, the one plan is cut to
     /// its first N.
     #[arg(long, value_name = "N")]
@@ -1115,10 +1120,11 @@ pub(crate) enum StoreCmd {
     /// characters` (the job) fetches the list anew.
     ///
     /// The filter words and an age choose the characters counted and
-    /// listed: those `acq refresh characters` selects under the same ones
-    /// and the same --realm and --league, so this is its dry run (an
-    /// --older-than there also fetches what a newer listing disputes); a
-    /// character of no league is chosen by none.
+    /// listed. They are `acq refresh characters`'s: under the same ones, at
+    /// the same --realm and --league, this counts what that refresh
+    /// selects, and an --older-than adds to the refresh what a newer
+    /// listing disputes, which no list shows. A character of no league is
+    /// chosen by none.
     Characters(CharactersArgs),
     /// Item events (added/moved/changed/removed) from recent ingests, the
     /// newest ten (--limit more or fewer): by default one line per
