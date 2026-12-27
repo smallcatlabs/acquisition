@@ -572,10 +572,12 @@ refuse_words 'EDGE    crates/acquisition-{daemon,protocol,client}/src    names t
 # through a type that cannot write them): a frontend alters the file only
 # by naming the writer, so its name anywhere in a frontend's source, a
 # comment's among them, is refused; a write it needs is asked of the
-# verbs' writing door. A plan read back from its JSON is the verbs' one
+# verbs' writing door. The planner's functions of a request are refused as
+# whole names, an import's among them, and `plan_requested`, the layer's
+# own door, is none of them. A plan read back from its JSON is the verbs' one
 # reader's (`refresh::read_plan`), so no door reads one form the others
 # refuse.
-doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|plan_request\(|plan_request_after|plan_selection|RefreshPlan::from_value|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
+doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|(^|[^A-Za-z0-9_])plan_request(_after)?([^A-Za-z0-9_]|$)|plan_selection|RefreshPlan::from_value|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
 refuse_words 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)' \
   "$doors" "$NONE" crates/acquisition-{cli,mcp,desktop,window}/src || edge_bad=1
 # C207, one guard: a frontend serves a page only through the listener's
