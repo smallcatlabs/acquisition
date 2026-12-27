@@ -467,6 +467,25 @@ impl Requested {
             max_requests: plan.budget.map(|b| b.max_requests),
         })
     }
+
+    /// The request that fetches the pages of map and unique tabs `plan`
+    /// left out: its own request's tabs with their pages, at its place, by
+    /// its age and under its budget. Never its characters, which a
+    /// terminal's one command does not ask beside pages. None where it left
+    /// no page out.
+    pub fn of_pages_left_out(plan: &RefreshPlan) -> Option<Requested> {
+        if plan.pages_left_out.is_empty() {
+            return None;
+        }
+        let asked = Requested::of(plan)?;
+        let words = RequestWords {
+            characters: None,
+            pages: true,
+            ..asked.request.words()
+        };
+        let request = RefreshRequest::read(words).ok()?;
+        Some(Requested { request, ..asked })
+    }
 }
 
 /// What an apply did once its job finished: its job's result

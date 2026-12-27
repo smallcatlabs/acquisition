@@ -83,15 +83,21 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
         ("shop_render", place("Hardcore"), &["price_list"]),
         (
             "refresh_plan",
-            with("Standard", json!({ "max_requests": 3 })),
+            with("Standard", json!({ "request": { "characters": {} } })),
             &[],
+        ),
+        // one that leaves pages out names the request that fetches them
+        (
+            "refresh_plan",
+            with("Standard", json!({ "max_requests": 3 })),
+            &["refresh_plan"],
         ),
         // a request's plan: the plan is this answer, so no second is offered
         (
             "refresh_plan",
             with(
                 "Standard",
-                json!({ "request": { "tabs": {} }, "max_requests": 2 }),
+                json!({ "request": { "tabs": {}, "pages": true }, "max_requests": 2 }),
             ),
             &[],
         ),

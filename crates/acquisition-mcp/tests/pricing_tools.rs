@@ -495,9 +495,15 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
     for (name, args, verb, succeeds) in cases {
         let (tool_ok, by_tool) = tool(&mut mcp, name, args.clone());
         let (cli_ok, mut by_cli) = cli(base, verb);
-        // a plan is what the tool answers, so it offers no refresh beside it
+        // a plan is what the tool answers, so it offers no apply of it,
+        // which the CLI offers first
         if *name == "refresh_plan" {
-            by_cli.as_object_mut().unwrap().shift_remove("offers");
+            let offers = by_cli["offers"].as_array_mut().expect("the CLI's offers");
+            let apply = offers.remove(0).to_string();
+            assert!(apply.contains("applied to its end"), "{apply}");
+            if offers.is_empty() {
+                by_cli.as_object_mut().unwrap().shift_remove("offers");
+            }
         }
         assert_eq!(
             (tool_ok, cli_ok),

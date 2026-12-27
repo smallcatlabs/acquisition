@@ -118,7 +118,7 @@ task  door  calls  refused  bytes    polled  answer
             4800  refresh_plan {"realm":"pc","league":"Standard","request":{"older_than":3600}}
              360  apply_plan {"plan":<the plan refresh_plan returned>}
              540  job_result {"id":<the job apply_plan returned>}
-            2800  refresh_plan {"realm":"pc","league":"Standard","request":{"older_than":3600}}
+            3000  refresh_plan {"realm":"pc","league":"Standard","request":{"older_than":3600}}
 
 ## 7 cli: I play one league: what is priced? wanted: Hardcore, 1 item
              590  acq price

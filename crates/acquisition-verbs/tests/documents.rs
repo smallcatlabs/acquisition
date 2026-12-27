@@ -8553,6 +8553,45 @@ fn c240_a_requests_answers_offer_its_own_command() {
     );
     assert_eq!(ways(onward::requested(&asked, 0, &[], &selector)), []);
 
+    // the pages a plan leaves out: its own tabs with their pages, at its
+    // age and under its budget, from every source, work or none
+    let paged = |request: Value, tabs: Value, now: i64| {
+        let budget = Some(40);
+        let asked = requested(&account, Realm::Pc, "Standard", request, budget);
+        let plan = opened.compile_requested(&asked, now).unwrap();
+        assert!(!plan.pages_left_out.is_empty(), "{plan:?}");
+        let pages = requested(&account, Realm::Pc, "Standard", tabs, budget);
+        for from in [
+            PlanFrom::Compiled,
+            PlanFrom::Handed,
+            PlanFrom::File("p.json"),
+            PlanFrom::Spent,
+        ] {
+            let ways = planned(&plan, from);
+            assert_eq!(ways.last(), Some(&refresh(&pages, false)), "{from:?}");
+            let applied =
+                !plan.actions.is_empty() && !matches!(from, PlanFrom::Handed | PlanFrom::Spent);
+            assert_eq!(ways.len(), 1 + usize::from(applied), "{from:?}: {ways:?}");
+        }
+        plan
+    };
+    paged(
+        json!({ "tabs": {}, "characters": {}, "older_than": 3_600 }),
+        json!({ "tabs": {}, "pages": true, "older_than": 3_600 }),
+        9_000,
+    );
+    paged(
+        json!({ "tabs": { "type": "MapStash" } }),
+        json!({ "tabs": { "type": "MapStash" }, "pages": true }),
+        9_000,
+    );
+    let idle = paged(
+        json!({ "tabs": { "type": "MapStash" }, "older_than": 86_400 }),
+        json!({ "tabs": { "type": "MapStash" }, "pages": true, "older_than": 86_400 }),
+        1_000,
+    );
+    assert!(idle.actions.is_empty(), "{idle:?}");
+
     // submitted and not waited on: its job first, then the command, once
     let submitted = |plan: &RefreshPlan| {
         let answer = Apply::Submitted(acquisition_verbs::Submitted {

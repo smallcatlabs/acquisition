@@ -28,7 +28,7 @@ $ acq refresh --older-than 1h --max-requests 5 --plan
 refresh Standard on mock as ExileTester — tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
 facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
 selected: 9, 4 never fetched, fetched <age> before the plan
-pages left out: 3 pages, 9 items by GGG's count, of 1 tab; `--pages` fetches them
+pages left out: 3 pages, 9 items by GGG's count, of 1 tab; `acq refresh tabs --pages --older-than 1h --max-requests 5 --account ExileTester --realm pc --league Standard` fetches them
   Uniques: 3 pages, 9 items
 
 4 requests:

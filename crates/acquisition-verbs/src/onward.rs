@@ -430,6 +430,9 @@ pub enum PlanFrom<'a> {
     /// Compiled for this answer: applied by its request, compiled again
     /// under its own budget.
     Compiled,
+    /// Compiled for this answer, which its reader hands back to be applied,
+    /// so no request compiles it again.
+    Handed,
     /// A file, which an apply reads again.
     File(&'a str),
     /// Input that is spent once read, so no request applies it.
@@ -437,7 +440,9 @@ pub enum PlanFrom<'a> {
 }
 
 /// A refresh plan: its apply, as `account`, where it holds work and
-/// something can apply it, and the fetch its league note asks for; with no `account` known for it here, the accounts.
+/// something can apply it, the fetch its league note asks for, and last the
+/// fetch of the pages it left out ([`pages_left_out`]); with no `account`
+/// known for it here, the accounts.
 pub fn planned(
     plan: &RefreshPlan,
     notes: &PlanNotes,
@@ -445,7 +450,9 @@ pub fn planned(
     from: PlanFrom<'_>,
 ) -> Vec<Said> {
     let mut ways: Vec<Said> = noted(notes, account).into_iter().collect();
+    let pages = pages_left_out(plan, account);
     if plan.actions.is_empty() {
+        ways.extend(pages);
         return ways;
     }
     let Some(account) = account else {
@@ -470,9 +477,19 @@ pub fn planned(
             },
             "this plan, applied".to_string(),
         )),
-        PlanFrom::Spent => {}
+        PlanFrom::Handed | PlanFrom::Spent => {}
     }
+    ways.extend(pages);
     ways
+}
+
+/// The request that fetches the pages of map and unique tabs `plan` left
+/// out, as `account`; none where it left none out, or no account is known.
+pub fn pages_left_out(plan: &RefreshPlan, account: Option<&Selector>) -> Option<Said> {
+    let asked = Requested::of_pages_left_out(plan)?;
+    let says =
+        "the tabs of this plan with the pages of its map and unique tabs, which it leaves out";
+    Some(refresh(asked, account?, says))
 }
 
 /// A refresh request's command, applied to its end.

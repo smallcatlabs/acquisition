@@ -481,7 +481,10 @@ pub async fn refresh_requested(
     let ways = match args.plan {
         true => onward::planned(&planned.plan, &planned.notes, named, PlanFrom::Compiled),
         // the plan is applied here, so its text offers no command for it
-        false => onward::noted(&planned.notes, named).into_iter().collect(),
+        // but the one that fetches the pages it leaves out
+        false => (onward::noted(&planned.notes, named).into_iter())
+            .chain(onward::pages_left_out(&planned.plan, named))
+            .collect(),
     };
     let planned = Offered::with(planned, ways, &Terminal::this_command());
     if args.plan || !json {
@@ -1021,15 +1024,27 @@ fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
 }
 
 /// A request's plan of its whole selection: how old it is, and the pages
-/// left out of it. Nothing for any other plan.
-fn selection_lines(plan: &RefreshPlan, expand: bool) -> String {
+/// left out of it, with what fetches them: the flag, for a plan of tabs
+/// alone, whose command takes it, else the command `offers` has. Nothing
+/// for any other plan.
+fn selection_lines(plan: &RefreshPlan, expand: bool, offers: &Offers) -> String {
     let head = head_said(plan).map(|line| format!("{line}\n"));
-    head.unwrap_or_default() + &pages_left_out_said(plan, expand, Some("--pages"))
+    let request = plan.basis.request.as_ref();
+    let fetches = match request.is_some_and(|request| request.characters().is_none()) {
+        true => Some("--pages"),
+        false => offers.line(|way| is_of(way, Requested::of_pages_left_out(plan).as_ref())),
+    };
+    head.unwrap_or_default() + &pages_left_out_said(plan, expand, fetches)
+}
+
+/// Whether `way` is the refresh `asked`.
+fn is_of(way: &Way, asked: Option<&Requested>) -> bool {
+    matches!(way, Way::Refresh { asked: of, .. } if Some(&**of) == asked)
 }
 
 /// The audit header keeps every basis handle. The decision view keeps only
 /// context that can change whether the reader applies the plan.
-fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
+fn render_header(plan: &RefreshPlan, now: i64, audit: bool, offers: &Offers) -> String {
     let account = plan.account_name.as_deref().unwrap_or(&plan.account_uuid);
     let mut out = format!(
         "{} {}{} on {} as {account} — {}\n",
@@ -1046,7 +1061,7 @@ fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
         // the plan's age is the facts line's, beside the listings' it
         // measures from it
         out.push_str(&facts_line(plan, now));
-        out.push_str(&selection_lines(plan, audit));
+        out.push_str(&selection_lines(plan, audit, offers));
         out.push('\n');
         return out;
     }
@@ -1073,7 +1088,7 @@ fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
         "basis: {stash}, {characters}; plan made {}\n",
         acquisition_store::age::span_ago(spans.plan)
     ));
-    out.push_str(&selection_lines(plan, audit));
+    out.push_str(&selection_lines(plan, audit, offers));
     out.push('\n');
     out
 }
@@ -1126,7 +1141,7 @@ fn render_plan(
     let mut out = if plan.actions.is_empty() && !expand {
         render_nothing_to_do(plan, now, true)
     } else {
-        render_header(plan, now, expand)
+        render_header(plan, now, expand, offers)
     };
     if plan.actions.is_empty() && expand {
         out.push_str(&render_nothing_to_do(plan, now, false));
@@ -1138,7 +1153,7 @@ fn render_plan(
         && !expand
     {
         out.push_str(&format!("request: {}\n", request_said(request)));
-        out.push_str(&selection_lines(plan, expand));
+        out.push_str(&selection_lines(plan, expand, offers));
     }
     if !plan.actions.is_empty() {
         out.push_str(&pages_awaiting(plan));
@@ -1192,7 +1207,8 @@ fn render_plan(
             return out;
         }
     }
-    let applies = |way: &Way| matches!(way, Way::RefreshApply { .. } | Way::Refresh { .. });
+    let own = Requested::of(plan);
+    let applies = |way: &Way| matches!(way, Way::RefreshApply { .. }) || is_of(way, own.as_ref());
     if let Some(apply) = offers.line(applies) {
         out.push_str(&format!("next: {apply}\n"));
     } else if source == Some("-") {

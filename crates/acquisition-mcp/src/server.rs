@@ -474,7 +474,7 @@ impl AcqMcp {
                     &planned.plan,
                     &planned.notes,
                     Some(account.selector()),
-                    onward::PlanFrom::Compiled,
+                    onward::PlanFrom::Handed,
                 );
                 Ok(Offered::with(planned, ways, &Spoken))
             }

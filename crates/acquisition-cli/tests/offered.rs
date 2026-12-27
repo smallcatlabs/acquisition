@@ -306,6 +306,22 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                     "acq store characters --account 'Alice#1234' --realm pc --league Wide",
                 ],
             ),
+            // the league whole's plan: applied, then the pages it leaves out,
+            // which only a request of tabs takes
+            row(
+                &[
+                    "refresh",
+                    "--older-than",
+                    "6h",
+                    "--plan",
+                    "--league",
+                    "Standard",
+                ],
+                &[
+                    "acq refresh --older-than 6h --account 'Alice#1234' --realm pc --league Standard",
+                    "acq refresh tabs --pages --older-than 6h --account 'Alice#1234' --realm pc --league Standard",
+                ],
+            ),
             // a refresh request's plan: the same request applied, its place
             // and its budget named
             row(
@@ -443,6 +459,7 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                 ],
                 &[
                     "acq refresh --max-requests 3 --account 'Alice#1234' --realm pc --league Standard",
+                    "acq refresh tabs --pages --max-requests 3 --account 'Alice#1234' --realm pc --league Standard",
                 ],
             ),
         ],
