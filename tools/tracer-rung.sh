@@ -178,9 +178,9 @@ acq() { "$ACQ" ${ACCT[@]+"${ACCT[@]}"} "$@"; }
 # The run's one request, its plan as a document: with no daemon up the
 # offline plan, with one the same plan and its quote.
 request_plan() { acq refresh ${WORDS[@]+"${WORDS[@]}"} --older-than "$OLDER_THAN" --realm "$REALM" --league "$LEAGUE" --plan --json; }
-ASKED="acq refresh"
-if [ "${#WORDS[@]}" -gt 0 ]; then ASKED+=$(printf ' %q' "${WORDS[@]}"); fi
-ASKED+=" --older-than $OLDER_THAN"
+# As a person types it, but for --plan.
+ASKED=$(printf '%q ' acq refresh ${WORDS[@]+"${WORDS[@]}"} --older-than "$OLDER_THAN" --realm "$REALM" --league "$LEAGUE" ${ACCT[@]+"${ACCT[@]}"})
+ASKED=${ASKED% }
 status_json() { "$ACQ" daemon status --json 2>/dev/null || echo '{}'; }
 daemon_up() { [ "$(status_json | jq -r '.pid // empty')" != "" ]; }
 # Sends journaled since a byte offset (event lines excluded).
@@ -395,7 +395,7 @@ for c in $(seq 1 "$CYCLES"); do
     if [ "$logical" = 0 ]; then
         if [ "$c" = 1 ]; then
             acq refresh --plan="$offline"
-            echo "refusing: \`$ASKED\` asks for nothing in $REALM $LEAGUE, so there is no run." >&2
+            echo "refusing: \`$ASKED\` asks for nothing, so there is no run." >&2
             exit 2
         fi
         # The closed loop: an empty plan applies as a no-op that contacts nothing.
