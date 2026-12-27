@@ -1866,7 +1866,7 @@ pub fn plan_refresh(
         Some(selection) => compile.characters(|c| selection.covers_id(&c.id), &named(selection)),
         None => Facet::empty(),
     };
-    let mut compiled = Compiled::of(tabs, characters);
+    let mut compiled = Compiled::of(tabs, characters, |_| None);
     let (actions, budget) = cut(std::mem::take(&mut compiled.actions), budget);
     Ok(compile.plan(
         provider,
@@ -1915,7 +1915,7 @@ pub fn plan_selection(
         [] => Facet::empty(),
         ids => compile.characters(|c| ids.contains(&c.id), ids),
     };
-    let mut compiled = Compiled::of(tabs, characters);
+    let mut compiled = Compiled::of(tabs, characters, |_| None);
     let (actions, budget) = cut(std::mem::take(&mut compiled.actions), budget);
     Ok(compile.plan(
         provider,
@@ -2026,7 +2026,14 @@ pub fn plan_request_after(
         None => Facet::empty(),
     };
     let said = compile.said(&selected);
-    let compiled = Compiled::of(tabs, characters);
+    // C111: of two fetches of one second the response tells the earlier,
+    // so the same command run again takes what the last run did not
+    let landed = |action: &RefreshAction| {
+        let (kind, params) = action.job();
+        let target = Endpoint::from_job(kind, &params)?;
+        snapshot.fetched_in(&target).map(|f| f.response_id)
+    };
+    let compiled = Compiled::of(tabs, characters, landed);
     if let Some(budget) = budget
         && sent.is_empty()
         && budget.get() <= compiled.listings
@@ -2136,7 +2143,12 @@ struct Compiled {
 }
 
 impl Compiled {
-    fn of(tabs: Facet<SkippedTab>, characters: Facet<SkippedCharacter>) -> Compiled {
+    /// `landed` is [`ranked`]'s.
+    fn of(
+        tabs: Facet<SkippedTab>,
+        characters: Facet<SkippedCharacter>,
+        landed: impl Fn(&RefreshAction) -> Option<i64>,
+    ) -> Compiled {
         let listings: Vec<RefreshAction> =
             tabs.listing.into_iter().chain(characters.listing).collect();
         Compiled {
@@ -2144,6 +2156,7 @@ impl Compiled {
             actions: ranked(
                 listings,
                 tabs.fetches.into_iter().chain(characters.fetches).collect(),
+                landed,
             ),
             skipped_tabs: tabs.skipped,
             unknown_tabs: tabs.unknown,
@@ -2185,16 +2198,21 @@ impl<S> Facet<S> {
 /// stash listing, then the character listing, then every fetch of both
 /// facets together, ranked: first those a listing newer than their fetch
 /// disputes, then those never fetched, then the rest; within each, the
-/// oldest fetch first; then as `fetches` has them, tabs before characters
-/// and each in the snapshot's order, for the sort is stable. A disputed target is proof of change, and one never fetched
-/// holds nothing at all; the oldest fetch has had the longest to drift.
-/// A budget keeps the first actions of this order, so what it keeps is
-/// what most likely changed.
+/// oldest fetch first; then, of fetches of one second, the one that
+/// `landed` in the earlier response, which a request's compile alone
+/// tells; then as `fetches` has them, tabs before characters and each in
+/// the snapshot's order, for the sort is stable. A disputed target is
+/// proof of change, and one never fetched holds nothing at all; the
+/// oldest fetch has had the longest to drift. A budget keeps the first
+/// actions of this order, so what it keeps is what most likely changed.
 fn ranked(
     listings: impl IntoIterator<Item = RefreshAction>,
     mut fetches: Vec<(Rank, RefreshAction)>,
+    landed: impl Fn(&RefreshAction) -> Option<i64>,
 ) -> Vec<RefreshAction> {
-    fetches.sort_by_key(|(rank, _)| *rank);
+    // what holds no fetch is told by none, a revived target's old one
+    // among them
+    fetches.sort_by_cached_key(|(rank, action)| (*rank, rank.1.and_then(|_| landed(action))));
     listings
         .into_iter()
         .chain(fetches.into_iter().map(|(_, action)| action))

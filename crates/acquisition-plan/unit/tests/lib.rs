@@ -3795,9 +3795,9 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
 /// the command has sent, under its budget less that count. On a league
 /// never listed, a budget of 3 sends the listing and two tabs over its
 /// rounds and no request twice, then says what is left and sends nothing;
-/// the same command run again sends something new. A budget its listings
-/// alone would spend is refused before anything is sent, saying the
-/// smallest that fetches.
+/// the same command run again sends something new, whatever was fetched in
+/// one second. A budget its listings alone would spend is refused before
+/// anything is sent, saying the smallest that fetches.
 #[test]
 fn c240_a_budget_bounds_a_requests_rounds_and_one_its_listings_spend_is_refused() {
     let mut s = store();
@@ -3856,7 +3856,36 @@ fn c240_a_budget_bounds_a_requests_rounds_and_one_its_listings_spend_is_refused(
     };
     assert_eq!(sends(&again), ["list stashes", "tab q1", "tab fc"]);
     assert_eq!(again.budget, cut(3, 1));
-    // and with enough, a command ends with nothing unsent
+    // and where all it selects was fetched in one second, the earliest
+    // response goes first, so each run takes what the last did not, tabs
+    // and characters alike, though the clock never moves
+    let mut tied = store();
+    let named = request(json!({ "tabs": { "ids": ["t1", "q1"] },
+                                "characters": { "ids": ["c1"] } }));
+    let old_named = PlanSelection {
+        tabs: Some(Selection::Ids(vec!["t1".into(), "q1".into()])),
+        characters: vec!["c1".into()],
+        deep: false,
+    };
+    let whole = |s: &Store| plan_request("mock", &facts(s), &named, 2000, None).unwrap();
+    for _landing in 0..2 {
+        for action in &whole(&tied).actions {
+            answer(&mut tied, action, 2000);
+        }
+    }
+    let mut taken = Vec::new();
+    for _run in 0..4 {
+        // the old selection's plan keeps the snapshot's order (C42)
+        let old = plan_selection("mock", &facts(&tied), &old_named, 2000, None).unwrap();
+        assert_eq!(sends(&old)[2..], ["tab t1", "tab q1", "character c1"]);
+        let run = plan_request("mock", &facts(&tied), &named, 2000, budget).unwrap();
+        for action in &run.actions {
+            answer(&mut tied, action, 2000);
+        }
+        taken.extend(sends(&run).split_off(2));
+    }
+    assert_eq!(taken, ["tab t1", "tab q1", "character c1", "tab t1"]);
+    // with enough, a command ends with nothing unsent
     let mut sent = Sent::default();
     let enough = NonZeroU64::new(9);
     let After::Next(whole) =
