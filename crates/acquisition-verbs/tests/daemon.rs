@@ -180,7 +180,6 @@ async fn a_wedged_daemon_cannot_block_the_offline_plan() {
         character_listing: None,
         characters: Vec::new(),
         league_listings: Default::default(),
-        policy: None,
         response_watermark: 0,
         fetches: Default::default(),
     };

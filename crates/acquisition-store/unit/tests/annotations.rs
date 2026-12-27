@@ -1360,7 +1360,7 @@ fn file_hash(path: &Path) -> Vec<u8> {
 /// door refuses every older file and one a version ahead with
 /// `NotCurrent`, in words naming both versions and the remedy, and
 /// leaves its bytes as found. The remedy is the writing door's: a file
-/// below the floor (v1, v2) is told to be deleted and its policy set
+/// below the floor (v1, v2) is told to be deleted and its prices set
 /// again, never to be migrated, as `init` refuses it; one from the
 /// floor up, which `init` would migrate, is told to open it with `acq`.
 /// An unstamped (empty) file is refused with the next step and left

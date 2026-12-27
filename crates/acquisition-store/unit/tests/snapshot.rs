@@ -265,13 +265,12 @@ fn store() -> FactsWriter {
     s
 }
 
-/// C39 — the store exposes a neutral snapshot (bases, rows, the policy at its revision), never half a planner.
-/// C240 (a refresh fetches what its request selects, and nothing stored
-/// says what to fetch) — the facts alone are that read but the policy's
-/// row, which is not read: a row this build cannot read fails the
-/// snapshot and never the facts.
+/// C39 — the store exposes a neutral snapshot (bases and rows), never
+/// half a planner. C240 (a refresh fetches what its request selects, and
+/// nothing stored says what to fetch) — an intent row, an old sync policy
+/// and one this build cannot read among them, changes nothing of it.
 #[test]
-fn the_snapshot_names_the_latest_listing_and_the_policy_revision() {
+fn the_snapshot_names_the_latest_listing_and_reads_no_intent() {
     let mut s = store();
     let mut a = Annotations::open_memory_for("u-1").unwrap();
     // A direct `stashes` job may record with no league in its params;
@@ -284,10 +283,9 @@ fn the_snapshot_names_the_latest_listing_and_the_policy_revision() {
             100,
         )
         .unwrap();
-    let first = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let first = s.refresh_facts("pc", "Standard", &a).unwrap();
     let basis = first.stash_listing.unwrap();
     assert_eq!(basis.fetched_at, 100);
-    assert!(first.policy.is_none());
     assert_eq!(first.account_uuid, "u-1");
     assert_eq!(first.account_name.as_deref(), Some("tom"));
     // The refresh parent records the same listing with normalized
@@ -301,50 +299,35 @@ fn the_snapshot_names_the_latest_listing_and_the_policy_revision() {
             200,
         )
         .unwrap();
-    let via = crate::annotations::test_kinds::via_test();
-    let policy = a
-        .put::<crate::annotations::test_kinds::Policy>(
-            "account",
-            "",
-            &json!({ "version": 1, "leagues": ["Standard"], "deep": false }),
-            None,
-            &via,
-        )
-        .unwrap();
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     let later = snap.stash_listing.unwrap();
     assert!(later.response_id > basis.response_id);
     assert_eq!(later.fetched_at, 200);
     assert_eq!(snap.tabs[0].listed_response, Some(later.response_id));
-    let facts = s.refresh_facts("pc", "Standard", &a).unwrap();
-    assert_eq!(
-        facts,
-        RefreshSnapshot {
-            policy: None,
-            taken_at: facts.taken_at,
-            ..snap.clone()
-        }
-    );
-    let row = snap.policy.unwrap();
-    assert_eq!((row.revision, &row.value), (1, &policy.value));
+    a.put::<crate::annotations::test_kinds::Policy>(
+        SYNC_POLICY_SCOPE,
+        SYNC_POLICY_KEY,
+        &json!({ "version": 1, "leagues": ["Standard"], "deep": false }),
+        None,
+        &crate::annotations::test_kinds::via_test(),
+    )
+    .unwrap();
+    let same = |a: &Annotations| {
+        let facts = s.refresh_facts("pc", "Standard", a).unwrap();
+        let taken_at = facts.taken_at;
+        assert_eq!(
+            facts,
+            RefreshSnapshot {
+                taken_at,
+                ..snap.clone()
+            }
+        );
+    };
+    same(&a);
     a.conn
         .execute("UPDATE annotations SET value = '{nope'", [])
         .unwrap();
-    let unread = s.refresh_snapshot("pc", "Standard", &a).unwrap_err();
-    assert!(unread.to_string().contains("revision 1"), "{unread:#}");
-    assert_eq!(
-        s.refresh_facts("pc", "Standard", &a).unwrap().tabs,
-        facts.tabs
-    );
-    // A tombstoned policy is no policy — but its revision still gates
-    // the next write, which is the annotation layer's business.
-    a.delete("account", "", SYNC_POLICY_KIND, 1, &via).unwrap();
-    assert!(
-        s.refresh_snapshot("pc", "Standard", &a)
-            .unwrap()
-            .policy
-            .is_none()
-    );
+    same(&a);
 }
 
 #[test]
@@ -372,7 +355,7 @@ fn the_basis_is_per_league_and_absent_when_never_listed() {
             60,
         )
         .unwrap();
-    let std = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let std = s.refresh_facts("pc", "Standard", &a).unwrap();
     assert!(std.stash_listing.is_none());
     assert_eq!(std.tabs.len(), 1);
     let x1 = &std.tabs[0];
@@ -382,7 +365,7 @@ fn the_basis_is_per_league_and_absent_when_never_listed() {
     );
     assert_eq!((x1.listed_response, x1.item_count), (None, 1));
     assert_eq!(x1.metadata, Value::Null);
-    let hc = s.refresh_snapshot("pc", "Hardcore", &a).unwrap();
+    let hc = s.refresh_facts("pc", "Hardcore", &a).unwrap();
     assert_eq!(hc.stash_listing.unwrap().fetched_at, 50);
     assert_eq!(hc.tabs.len(), 1);
     assert_eq!(hc.tabs[0].id, "h1");
@@ -416,7 +399,7 @@ fn metadata_rides_verbatim_and_removed_tabs_leave_the_snapshot() {
             110,
         )
         .unwrap();
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     assert_eq!(
         snap.tabs.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
         vec!["t1", "m1", "s1", "gone"]
@@ -442,7 +425,7 @@ fn metadata_rides_verbatim_and_removed_tabs_leave_the_snapshot() {
         )
         .unwrap();
     let ids: Vec<String> = s
-        .refresh_snapshot("pc", "Standard", &a)
+        .refresh_facts("pc", "Standard", &a)
         .unwrap()
         .tabs
         .into_iter()
@@ -502,7 +485,7 @@ fn a_fetch_never_clobbers_the_listed_metadata() {
         112,
     )
     .unwrap();
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     let tab = |id: &str| snap.tabs.iter().find(|t| t.id == id).unwrap();
     let t1 = tab("t1");
     assert_eq!(
@@ -529,7 +512,7 @@ fn a_fetch_never_clobbers_the_listed_metadata() {
             120,
         )
         .unwrap();
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     let t1 = snap.tabs.iter().find(|t| t.id == "t1").unwrap();
     assert_eq!(
         (t1.name.as_str(), t1.r#type.as_str()),
@@ -553,7 +536,7 @@ fn two_listings_in_one_second_still_retire_dropped_tabs() {
     // clock tick, or t2 stays live while the basis says otherwise.
     s.record(&listing_ep(), &json!({}), 200, &two, 100).unwrap();
     s.record(&listing_ep(), &json!({}), 200, &one, 100).unwrap();
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     let basis = snap.stash_listing.unwrap();
     assert_eq!(
         snap.tabs.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
@@ -590,7 +573,7 @@ fn a_listing_without_a_stashes_array_is_refused_whole() {
         err.downcast_ref::<crate::MalformedBody>().is_some(),
         "{err:#}"
     );
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     assert_eq!(snap.stash_listing.unwrap().fetched_at, 100);
     assert_eq!(snap.tabs.len(), 1);
     // An array whose entries lack their identity is just as malformed:
@@ -609,7 +592,7 @@ fn a_listing_without_a_stashes_array_is_refused_whole() {
         err.downcast_ref::<crate::MalformedBody>().is_some(),
         "{err:#}"
     );
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     assert_eq!(snap.stash_listing.unwrap().fetched_at, 100);
     assert_eq!(snap.tabs.len(), 1);
     // Same rule for the character list: malformed is never "empty",
@@ -670,7 +653,7 @@ fn malformed_stored_listing_json_is_an_error_with_the_tab_address() {
     s.conn
         .execute("UPDATE tabs SET listed_json = 'not json'", [])
         .unwrap();
-    let err = s.refresh_snapshot("pc", "Standard", &a).unwrap_err();
+    let err = s.refresh_facts("pc", "Standard", &a).unwrap_err();
     assert!(err.to_string().contains("Standard/t1"), "{err:#}");
 }
 
@@ -680,21 +663,16 @@ fn the_snapshot_binds_facts_and_intent_to_one_account() {
     let a = Annotations::open_memory_for("u-1").unwrap();
     // A facts file with no recorded account cannot bind intent.
     let s = FactsWriter::open_memory().unwrap();
-    let err = s.refresh_snapshot("pc", "Standard", &a).unwrap_err();
+    let err = s.refresh_facts("pc", "Standard", &a).unwrap_err();
     assert!(err.to_string().contains("no account identity"), "{err:#}");
     // A handle bound to another account's uuid is refused; a handle
     // never bound at all (raw open, no stored identity) is refused
     // too — never trusted to the caller.
     let s = store(); // records uuid u-1
     let other = Annotations::open_memory_for("u-2").unwrap();
-    let err = s.refresh_snapshot("pc", "Standard", &other).unwrap_err();
-    assert!(err.to_string().contains("u-2"), "{err:#}");
-    let unbound = Annotations::open_memory().unwrap();
-    let err = s.refresh_snapshot("pc", "Standard", &unbound).unwrap_err();
-    assert!(err.to_string().contains("no account identity"), "{err:#}");
-    // the facts alone are bound the same way, though they read no row
     let err = s.refresh_facts("pc", "Standard", &other).unwrap_err();
     assert!(err.to_string().contains("u-2"), "{err:#}");
+    let unbound = Annotations::open_memory().unwrap();
     let err = s.refresh_facts("pc", "Standard", &unbound).unwrap_err();
     assert!(err.to_string().contains("no account identity"), "{err:#}");
     // The account's own file is accepted — including when reopened
@@ -704,7 +682,7 @@ fn the_snapshot_binds_facts_and_intent_to_one_account() {
     drop(Annotations::open_for(&dir, "u-1").unwrap());
     let reopened = Annotations::open(&annotations_path(&dir, "u-1")).unwrap();
     assert_eq!(reopened.uuid(), Some("u-1"));
-    let snap = s.refresh_snapshot("pc", "Standard", &reopened).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &reopened).unwrap();
     assert_eq!(snap.account_uuid, "u-1");
     // A copied/renamed file keeps its owner: u-2's database placed at
     // u-1's path still says u-2 and is refused.
@@ -718,7 +696,7 @@ fn the_snapshot_binds_facts_and_intent_to_one_account() {
     .unwrap();
     let copied = Annotations::open(&annotations_path(&dir2, "u-1")).unwrap();
     assert_eq!(copied.uuid(), Some("u-2"));
-    let err = s.refresh_snapshot("pc", "Standard", &copied).unwrap_err();
+    let err = s.refresh_facts("pc", "Standard", &copied).unwrap_err();
     assert!(err.to_string().contains("u-2"), "{err:#}");
 }
 
@@ -748,8 +726,8 @@ fn the_basis_and_the_tab_set_are_per_realm() {
             200,
         )
         .unwrap();
-    let pc = s.refresh_snapshot("pc", "Standard", &a).unwrap();
-    let xbox = s.refresh_snapshot("xbox", "Standard", &a).unwrap();
+    let pc = s.refresh_facts("pc", "Standard", &a).unwrap();
+    let xbox = s.refresh_facts("xbox", "Standard", &a).unwrap();
     assert_eq!(
         (pc.realm.as_str(), pc.stash_listing.unwrap().fetched_at),
         ("pc", 100)
@@ -761,7 +739,7 @@ fn the_basis_and_the_tab_set_are_per_realm() {
     assert_eq!(pc.tabs[0].name, "One");
     assert_eq!(xbox.tabs[0].name, "Console");
     assert!(
-        s.refresh_snapshot("sony", "Standard", &a)
+        s.refresh_facts("sony", "Standard", &a)
             .unwrap()
             .stash_listing
             .is_none()
@@ -801,9 +779,8 @@ fn fetch_character(s: &mut FactsWriter, realm: &str, character: Value, at: i64) 
 }
 
 /// The character basis is the realm's latest listing; the rows are
-/// this league's plus the realm's league-less ones (no (realm, league)
-/// policy can cover those, so every league plan of the realm sees
-/// them); another realm's characters and basis are its own.
+/// this league's plus the realm's league-less ones (which no league
+/// holds, so every league's facts carry them); another realm's characters and basis are its own.
 #[test]
 fn the_character_basis_is_per_realm_and_the_rows_are_per_league_plus_league_less() {
     let mut s = store();
@@ -824,7 +801,7 @@ fn the_character_basis_is_per_realm_and_the_rows_are_per_league_plus_league_less
         json!([ { "id": "c-p2", "name": "Second", "league": "Standard", "level": 41 } ]),
         200,
     );
-    let std = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let std = s.refresh_facts("pc", "Standard", &a).unwrap();
     let basis = std.character_listing.unwrap();
     assert_eq!((basis.fetched_at, std.stash_listing), (100, None));
     assert_eq!(
@@ -854,7 +831,7 @@ fn the_character_basis_is_per_realm_and_the_rows_are_per_league_plus_league_less
         (c.class.as_deref(), nowhere.class.as_deref()),
         (Some("Witch"), None)
     );
-    let hc = s.refresh_snapshot("pc", "Hardcore", &a).unwrap();
+    let hc = s.refresh_facts("pc", "Hardcore", &a).unwrap();
     assert_eq!(
         hc.characters
             .iter()
@@ -863,7 +840,7 @@ fn the_character_basis_is_per_realm_and_the_rows_are_per_league_plus_league_less
         vec!["c-none", "c-hc"]
     );
     assert_eq!(hc.character_listing, Some(basis));
-    let poe2 = s.refresh_snapshot("poe2", "Standard", &a).unwrap();
+    let poe2 = s.refresh_facts("poe2", "Standard", &a).unwrap();
     assert_eq!(poe2.character_listing.unwrap().fetched_at, 200);
     assert_eq!(
         poe2.characters
@@ -872,7 +849,7 @@ fn the_character_basis_is_per_realm_and_the_rows_are_per_league_plus_league_less
             .collect::<Vec<_>>(),
         vec!["c-p2"]
     );
-    let xbox = s.refresh_snapshot("xbox", "Standard", &a).unwrap();
+    let xbox = s.refresh_facts("xbox", "Standard", &a).unwrap();
     assert!(xbox.character_listing.is_none() && xbox.characters.is_empty());
 }
 
@@ -893,7 +870,7 @@ fn a_character_fetch_fills_the_body_and_revival_clears_it() {
                     "inventory": [ item("i1") ] }),
         110,
     );
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     let c = &snap.characters[0];
     assert_eq!(c.fetched_at, Some(110));
     assert_eq!(
@@ -908,13 +885,13 @@ fn a_character_fetch_fills_the_body_and_revival_clears_it() {
     // Dropped, then revived: never fetched, and no body offered.
     list_characters(&mut s, "pc", json!([]), 120);
     assert!(
-        s.refresh_snapshot("pc", "Standard", &a)
+        s.refresh_facts("pc", "Standard", &a)
             .unwrap()
             .characters
             .is_empty()
     );
     list_characters(&mut s, "pc", hero, 130);
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     let c = &snap.characters[0];
     assert_eq!((c.fetched_at, &c.fetched), (None, &Value::Null));
     assert_eq!(c.listed_at, Some(130));
@@ -945,7 +922,7 @@ fn two_character_listings_in_one_second_still_retire_dropped_characters() {
         json!([ { "id": "c1", "name": "One", "league": "Standard" } ]),
         100,
     );
-    let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let snap = s.refresh_facts("pc", "Standard", &a).unwrap();
     let basis = snap.character_listing.unwrap();
     assert_eq!(
         snap.characters
@@ -970,7 +947,7 @@ fn malformed_stored_character_json_is_an_error_with_the_address() {
     s.conn
         .execute("UPDATE characters SET listed_json = 'not json'", [])
         .unwrap();
-    let err = s.refresh_snapshot("pc", "Standard", &a).unwrap_err();
+    let err = s.refresh_facts("pc", "Standard", &a).unwrap_err();
     assert!(err.to_string().contains("pc/c1"), "{err:#}");
 }
 

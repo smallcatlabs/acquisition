@@ -1,17 +1,16 @@
 //! Neutral snapshots: the reads `acquisition-plan` derives from. A
-//! snapshot names facts and intent together and carries nothing derived.
-//! [`RefreshSnapshot`] is what the planner compiles plans from — the
-//! listing bases a plan cites (the league's stash listing, the realm's
-//! character listing), tab and character identities with their freshness
-//! and their listed entries, the sync-policy annotation row at its
-//! revision, and the account uuid the pairing is bound to — with no
-//! staleness verdicts and no request lists. [`PricingSnapshot`] is what
-//! the listing state resolves from — the same tabs and characters, every
-//! live item at them with its note verbatim, and every `buyout` row raw
-//! at its revision — with no coverage, no parse, no relation;
-//! [`PricingFrame`] is that snapshot but its items, for a reader that
-//! holds them already, read without an item row. Policy
-//! compilation and price resolution live in `acquisition-plan`, never
+//! snapshot names rows and bases and carries nothing derived.
+//! [`RefreshSnapshot`] is what the planner compiles a refresh request
+//! over — the listing bases a plan cites (the league's stash listing, the
+//! realm's character listing), tab and character identities with their
+//! freshness and their listed entries, and the account uuid they are bound
+//! to — with no staleness verdicts and no request lists.
+//! [`PricingSnapshot`] is what the listing state resolves from — the same
+//! tabs and characters, every live item at them with its note verbatim,
+//! and every `buyout` row raw at its revision — with no coverage, no
+//! parse, no relation; [`PricingFrame`] is that snapshot but its items,
+//! for a reader that holds them already, read without an item row. A
+//! plan's compile and price resolution live in `acquisition-plan`, never
 //! here — the store exposes neutral snapshots, "never half a planner"
 //! (C39, C64).
 //!
@@ -33,13 +32,12 @@ use serde_json::value::RawValue;
 use crate::annotations::{AnnotationList, AnnotationRow, Annotations, UnreadableRow};
 use crate::{Store, TAB_ORDER_KEYS};
 
-/// The per-account sync policy's annotation address (scope `"account"`,
-/// key `""`): the declaration of desired coverage and freshness. Its
-/// value's shape is the planner's business; the store only carries it.
+/// The address of an old sync policy (scope `"account"`, key `""`), a
+/// kind an earlier build wrote and none reads now: a backup's manifest
+/// counts the row by it, and the row stays as it was.
 pub const SYNC_POLICY_KIND: &str = "sync-policy";
 
-/// The address's other two components, named once so every frontend's
-/// read and write surface resolves the same row this snapshot reads.
+/// The address's other two components.
 pub const SYNC_POLICY_SCOPE: &str = "account";
 pub const SYNC_POLICY_KEY: &str = "";
 
@@ -168,14 +166,13 @@ pub type Fetched = ListingBasis;
 
 /// A named snapshot of one (realm, league)'s refresh facts — the stash
 /// listing and its tabs, the realm's character listing and this league's
-/// characters — plus the account's sync policy, taken with no daemon
-/// involved.
+/// characters — taken with no daemon involved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RefreshSnapshot {
     /// The account uuid the facts file records (`/profile` lands at every
     /// login) — the identity annotation files carry internally, so a plan
     /// can cite it. Facts and intent are paired under this one uuid;
-    /// [`Store::refresh_snapshot`] refuses an annotations handle whose
+    /// [`Store::refresh_facts`] refuses an annotations handle whose
     /// stored uuid differs or is absent.
     /// The provider is not here: the store cannot verify it — the caller
     /// binds it by the provider directory it opened.
@@ -198,20 +195,13 @@ pub struct RefreshSnapshot {
     /// per league); `None` when the realm was never listed.
     pub character_listing: Option<ListingBasis>,
     /// Live characters whose listing-owned league is this league — plus
-    /// the realm's characters with no league at all, which no
-    /// (realm, league) policy can cover and every league plan of the
-    /// realm therefore reports. Read in the same transaction.
+    /// the realm's characters with no league at all, so a request
+    /// that names one is told why it is not fetched. Read in the same
+    /// transaction.
     pub characters: Vec<CharacterSnapshot>,
     /// What names the realm's leagues (C126, a league no listing names is
     /// a note), read in the same transaction.
     pub league_listings: crate::LeagueListings,
-    /// The sync-policy annotation at its revision — the annotation basis
-    /// a plan cites. From [`Store::refresh_snapshot`], `None` means
-    /// exactly "no sync policy": the annotations handle is required, so
-    /// absent intent is never conflated with not having looked.
-    /// [`Store::refresh_facts`] reads no row and leaves `None`, for a
-    /// reader that asks nothing of a policy (C240).
-    pub policy: Option<AnnotationRow>,
     /// The highest response id the read saw (C111, spent by response): a
     /// fetch that lands in a later response is after the snapshot, told
     /// by the response and never the clock, whose whole seconds cannot
@@ -336,32 +326,13 @@ pub struct PricingFrame {
 pub const BUYOUT_KIND: &str = "buyout";
 
 impl Store {
-    /// Snapshot one (realm, league)'s refresh facts and the account's
-    /// sync-policy row, so a plan's fact bases and annotation revision
-    /// come from one read, bound to one account. This is the neutral
+    /// One (realm, league)'s refresh facts: what a refresh request is
+    /// compiled from and what its apply reads. This is the neutral
     /// snapshot C39 names: rows and bases, nothing derived — the planner
-    /// (`acquisition-plan`) owns every conclusion drawn from it.
-    pub fn refresh_snapshot(
-        &self,
-        realm: &str,
-        league: &str,
-        annotations: &Annotations,
-    ) -> Result<RefreshSnapshot> {
-        // The annotations file is a separate database and cannot join the
-        // facts' transaction; its basis is the policy row's revision,
-        // which the CAS write path re-checks.
-        let mut snapshot = self.refresh_facts(realm, league, annotations)?;
-        snapshot.policy = annotations.get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)?;
-        Ok(snapshot)
-    }
-
-    /// C240 (a refresh fetches what its request selects, and nothing
-    /// stored says what to fetch): [`Store::refresh_snapshot`] but the
-    /// sync-policy row, which is not read, so a row this build cannot
-    /// read fails nothing here; `policy` is `None`. The facts are bound
-    /// to the account the same way: `annotations` is asked for the uuid
-    /// it carries and for no row. What a refresh request is compiled
-    /// from, and what its apply reads.
+    /// (`acquisition-plan`) owns every conclusion drawn from it. The facts
+    /// are bound to one account: `annotations` is asked for the uuid it
+    /// carries and for no row, since nothing stored says what to fetch
+    /// (C240), so a row this build cannot read fails nothing here.
     pub fn refresh_facts(
         &self,
         realm: &str,
@@ -393,14 +364,13 @@ impl Store {
             character_listing,
             characters,
             league_listings,
-            policy: None,
             response_watermark,
             fetches,
         })
     }
 
     /// Snapshot one (realm, league)'s pricing facts — the same tabs and
-    /// characters as [`Store::refresh_snapshot`], every live item at them
+    /// characters as [`Store::refresh_facts`], every live item at them
     /// with its note verbatim — and every `buyout` row the account holds,
     /// bound to one account the same way. Neutral (C39, C64): the listing
     /// state is derived from this by `acquisition-plan`, never here.

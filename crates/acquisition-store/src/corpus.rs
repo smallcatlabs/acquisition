@@ -9,7 +9,7 @@
 //! # As built
 //!
 //! - **One snapshot.** [`Store::read_corpus`] runs inside one read
-//!   transaction, as [`Store::refresh_snapshot`] does. Its first statement
+//!   transaction, as [`Store::refresh_facts`] does. Its first statement
 //!   reads the revision, which is what fixes the WAL snapshot: the header
 //!   and every body the caller is then handed describe that state, however
 //!   long the caller takes and whatever lands meanwhile.
@@ -817,7 +817,7 @@ impl Store {
     /// of each of the realm's leagues ([`Store::leagues_held`], the
     /// `leagues_held` beside them), for `tabs`: one read transaction, so a
     /// write committed between the reads never makes the rows, the facts
-    /// and the holdings disagree, as [`Store::refresh_snapshot`] reads.
+    /// and the holdings disagree, as [`Store::refresh_facts`] reads.
     pub fn tabs_document(
         &self,
         realm: &str,

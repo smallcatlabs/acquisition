@@ -921,7 +921,6 @@ mod tests {
             character_listing: None,
             characters: Vec::new(),
             league_listings: Default::default(),
-            policy: None,
             response_watermark: 0,
             fetches: Default::default(),
         };

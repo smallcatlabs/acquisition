@@ -1301,7 +1301,7 @@ pub use user::{
 };
 pub use world::store_dir;
 
-/// Listing order shared by [`Store::tabs`], [`Store::refresh_snapshot`]
+/// Listing order shared by [`Store::tabs`], [`Store::refresh_facts`]
 /// and [`Store::read_corpus`] — the keys of an `ORDER BY` over `tabs t`:
 /// folder children after their folder, substashes after their tab.
 pub(crate) const TAB_ORDER_KEYS: &str = "COALESCE((SELECT p.idx FROM tabs p WHERE p.realm = t.realm AND p.league = t.league AND p.id = t.parent), t.idx, 1000000),
@@ -2416,8 +2416,8 @@ impl Store {
     /// What the store holds of each league of `realm`: its live tabs and
     /// live characters, one row per league with either, the realm's
     /// characters with no league under `None`, last; the leagues in name
-    /// order. One query; neutral (C39), the caller adds the policy and
-    /// bounds the list (C53).
+    /// order. One query; neutral (C39), the caller bounds the
+    /// list (C53).
     pub fn leagues_held(&self, realm: &str) -> Result<Vec<LeagueHeld>> {
         leagues_held_in(&self.conn, realm)
     }
@@ -2592,8 +2592,8 @@ impl Store {
 
     /// Whether the facts hold this address in any league, removed or not.
     /// The question `acq price set` asks at write time: intent is never
-    /// gated by facts (C64) — a price on a tab the policy has not fetched
-    /// yet is legitimate — so a target the facts do not know is noted,
+    /// gated by facts (C64) — a price on a tab not fetched yet is
+    /// legitimate — so a target the facts do not know is noted,
     /// never refused.
     pub fn holds(&self, address: &FactAddress<'_>) -> Result<bool> {
         let (sql, params): (String, Vec<&str>) = match address {

@@ -311,8 +311,7 @@ impl Provenance {
 /// One kind of intent value (C66): the row's `kind`, the schema version
 /// this build writes, and the strict parse that turns a stored JSON value
 /// into the kind's own type; what every kind is held to alike is
-/// [`check_value`]'s. The kinds are `acquisition_plan::price::Buyout`,
-/// `acquisition_plan::SyncPolicy` and
+/// [`check_value`]'s. The kinds are `acquisition_plan::price::Buyout` and
 /// [`SavedSearch`](crate::user::SavedSearch), each shaped by the crate
 /// that owns it.
 ///
@@ -724,7 +723,7 @@ impl Annotations {
     /// with the uuid it is addressed by on this open.
     /// This is the way to open annotations for real use; [`Annotations::open`]
     /// on a raw path yields a handle without a verified identity, which
-    /// [`crate::Store::refresh_snapshot`] refuses.
+    /// [`crate::Store::refresh_facts`] refuses.
     pub fn open_for(dir: &Path, uuid: &str) -> Result<Annotations, AnnotationError> {
         let mut a = Self::open(&annotations_path(dir, uuid))?;
         a.bind(uuid)?;

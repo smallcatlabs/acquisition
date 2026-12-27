@@ -3274,7 +3274,6 @@ mod generated {
             character_listing: listing(d.character_listing, 2),
             characters: characters(d),
             league_listings: Default::default(),
-            policy: None,
             response_watermark: 2,
             fetches: Default::default(),
         }
