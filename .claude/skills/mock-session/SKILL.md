@@ -81,10 +81,11 @@ uses, exact ceilings included, in a scratch world of its own under
 `ACQ_GGG`, `ACQ_PROVIDER`, `ACQ_MAX_SENDS` or `ACQ_IDLE_SHUTDOWN`, lets
 `ACQ_CODESIGN_IDENTITY`, `ACQ_CLONES` and `ACQ_TEST_BROWSER` stand, and
 refuses any other `ACQ_*` or `MIMALLOC_*` by name, so never start it
-through `run`. The driver logs a mock account in and
-stores a policy covering every tab and character of the league itself. After
+through `run`. The driver logs a mock account in itself and asks for the
+league whole, or for the request's words after `--` (`-- tabs maps
+--pages`). After
 touching it, run `tools/tracer-rung-breakers.sh` too: it stages what a
-run must leave behind (the stored policy untouched, a failed apply's
+run must leave behind (every send accounted for, a failed apply's
 words kept), some seconds of mock daemons that no gate stage runs.
 
 ## Tear down

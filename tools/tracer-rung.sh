@@ -1,6 +1,6 @@
 #!/bin/bash
-# tracer-rung.sh — the evidence run of the refresh loop: the stored sync
-# policy applied cycle by cycle (plan → apply → replan) until the plan is
+# tracer-rung.sh — the evidence run of the refresh loop: one refresh
+# request applied cycle by cycle (plan → apply → replan) until its plan is
 # empty, each cycle on a fresh daemon under an exact send ceiling, which
 # also stops the daemon's sends at its first 429 or block (C218: no daemon
 # starts after one), the journal verified after (tools/tracer-verify.py).
@@ -9,9 +9,17 @@
 # takes, or a first start on a platform. Refreshing a store is `acq
 # refresh` or the desktop window's Update, never this.
 #
-#   tools/tracer-rung.sh --account SEL [--realm R] [--league L] [--cycles K]               # live, a person at a terminal
-#   tools/tracer-rung.sh --account SEL --at-most N [--realm R] [--league L] [--cycles K]   # live, a session (C228)
-#   tools/tracer-rung.sh --mock [--at-most N] [--realm R] [--league L] [--cycles K]        # rehearsal, any shell
+#   tools/tracer-rung.sh --account SEL --older-than D [options] [-- WORDS]               # live, a person at a terminal
+#   tools/tracer-rung.sh --account SEL --older-than D --at-most N [options] [-- WORDS]   # live, a session (C228)
+#   tools/tracer-rung.sh --mock [--older-than D] [--at-most N] [options] [-- WORDS]      # rehearsal, any shell
+#
+# The options are [--realm R] [--league L] [--cycles K]. WORDS are one
+# refresh request's, as `acq refresh` takes them (`tabs ID --pages`,
+# `characters ID`); with none the request is the league whole. D is the
+# age the run closes under (90m, 6h, 2d): each cycle asks for what was
+# never fetched or is older, so what one lands the next leaves out. With
+# no age a request is all of what it names every time, and no plan of it
+# is ever empty. A rehearsal's is 1h unless given.
 #
 # A person at a terminal reads each cycle's plan and answers Enter. A
 # session has no terminal, so it states the bound first: `--at-most N` is
@@ -19,12 +27,10 @@
 # would pass it stops the run before that cycle's daemon starts (C228).
 # With no terminal a live run needs the bound; with one it is optional.
 #
-# It applies the stored sync policy as it stands and writes none: what a
-# run covers is `acq policy set`'s to say, before the run, and a run
-# leaves stored intent as it found it. Live, it logs nobody in (`acq
-# auth`). Mock, it makes a scratch world under runs/mock/, logs a mock
-# account in, stores a policy covering every tab and character of the
-# league, and logs out.
+# What a run covers is its request's to say, the same one at every
+# compile, and it neither reads nor writes stored intent. Live, it logs
+# nobody in (`acq auth`). Mock, it makes a scratch world under runs/mock/,
+# logs a mock account in, and logs out.
 #
 # The terminal gets what a person at it needs: the plan as `acq` renders
 # it, one question per cycle, the apply's own progress line, one line of
@@ -64,13 +70,15 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 ACQ="$here/target/debug/acq"
 ACQD="$here/target/debug/acqd"   # the daemon beside acq (C82); the driver starts it and owns the pid
 
-usage="usage: tracer-rung.sh [--mock] [--account SEL] [--at-most N] [--realm R] [--league L] [--cycles K]"
+usage="usage: tracer-rung.sh [--mock] [--account SEL] [--older-than D] [--at-most N] [--realm R] [--league L] [--cycles K] [-- tabs|characters ...]"
 MODE=live
 ACCOUNT=
 REALM=pc
 LEAGUE=Standard
 CYCLES=4
 AT_MOST=
+OLDER_THAN=
+WORDS=()
 while [ $# -gt 0 ]; do
     case "$1" in
     --mock) MODE=mock; shift ;;
@@ -79,18 +87,53 @@ while [ $# -gt 0 ]; do
     --league) LEAGUE=${2:?--league needs a value}; shift 2 ;;
     --cycles) CYCLES=${2:?--cycles needs a value}; shift 2 ;;
     --at-most) AT_MOST=${2:?--at-most needs a value}; shift 2 ;;
+    --older-than) OLDER_THAN=${2:?--older-than needs a value}; shift 2 ;;
+    --) shift; WORDS=("$@"); break ;;
     *)
         echo "$usage" >&2
-        echo "refusing: '$1'. This driver takes no selection and writes no policy: it applies the stored one (\`acq policy set\` narrows it)." >&2
+        echo "refusing: '$1'. What a run fetches is one refresh request's words, after \`--\`: \`-- tabs ID --pages\`, \`-- characters ID\`, or none for the league whole." >&2
         exit 2 ;;
     esac
 done
+# The request's words say what is fetched and nothing else: its age, its
+# place and how it is planned and applied are the driver's, so that every
+# compile of a run is of one request.
+refuse_word() { echo "refusing: '$1' among the request's words: $2" >&2; exit 2; }
+if [ "${#WORDS[@]}" -gt 0 ]; then
+    case "${WORDS[0]}" in
+    tabs | characters) ;;
+    --*) ;;   # told below by its own reason, or as no request's first word
+    *) refuse_word "${WORDS[0]}" "they begin with \`tabs\` or \`characters\`, or are none for the league whole." ;;
+    esac
+    for word in "${WORDS[@]}"; do
+        case "${word%%=*}" in
+        --older-than | --never-fetched) refuse_word "$word" "the age is the run's own, the one it closes under: --older-than D, before the \`--\`." ;;
+        --max-requests) refuse_word "$word" "a plan cut to a budget is not all that was asked for. The run's bound is --at-most N, before the \`--\`." ;;
+        --plan | --expand | --apply) refuse_word "$word" "the driver compiles each cycle's plan and applies that file itself." ;;
+        --realm | --league | --account) refuse_word "$word" "it is the driver's own option, before the \`--\`." ;;
+        --json) refuse_word "$word" "the driver asks for each answer in the form it reads." ;;
+        --) refuse_word "$word" "the driver's own flags follow the words, and would be read as ids." ;;
+        esac
+    done
+    case "${WORDS[0]}" in
+    --*) refuse_word "${WORDS[0]}" "they begin with \`tabs\` or \`characters\`, or are none for the league whole." ;;
+    esac
+fi
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 2; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 2; }
 INTERACTIVE=0
 if [ -t 0 ]; then INTERACTIVE=1; fi
 if [ "$MODE" = live ] && [ "$INTERACTIVE" = 0 ] && [ -z "$AT_MOST" ]; then
-    echo "refusing: stdin is not a terminal, so nobody reads each cycle's plan before it is applied. Say the most the run may send: --at-most N (read \`acq refresh --plan\` first)." >&2
+    echo "refusing: stdin is not a terminal, so nobody reads each cycle's plan before it is applied. Say the most the run may send: --at-most N (read the request's plan first: \`acq refresh\` with its words, its age and --plan)." >&2
+    exit 2
+fi
+if [ "$MODE" = mock ]; then OLDER_THAN=${OLDER_THAN:-1h}; fi
+if [ -z "$OLDER_THAN" ]; then
+    echo "refusing: a live run needs the age it closes under: --older-than D (90m, 6h, 2d). With none, every cycle would fetch all of the request again." >&2
+    exit 2
+fi
+if ! [[ $OLDER_THAN =~ ^[0-9]+[mhd]$ ]]; then
+    echo "refusing: --older-than '$OLDER_THAN' is no age: a whole number and m, h or d, such as 90m, 6h or 2d." >&2
     exit 2
 fi
 
@@ -132,6 +175,12 @@ preflight
 ACCT=()
 if [ -n "$ACCOUNT" ]; then ACCT=(--account "$ACCOUNT"); fi
 acq() { "$ACQ" ${ACCT[@]+"${ACCT[@]}"} "$@"; }
+# The run's one request, its plan as a document: with no daemon up the
+# offline plan, with one the same plan and its quote.
+request_plan() { acq refresh ${WORDS[@]+"${WORDS[@]}"} --older-than "$OLDER_THAN" --realm "$REALM" --league "$LEAGUE" --plan --json; }
+ASKED="acq refresh"
+if [ "${#WORDS[@]}" -gt 0 ]; then ASKED+=$(printf ' %q' "${WORDS[@]}"); fi
+ASKED+=" --older-than $OLDER_THAN"
 status_json() { "$ACQ" daemon status --json 2>/dev/null || echo '{}'; }
 daemon_up() { [ "$(status_json | jq -r '.pid // empty')" != "" ]; }
 # Sends journaled since a byte offset (event lines excluded).
@@ -244,12 +293,13 @@ fail_apply() { # <tag> <journal offset at cycle start> <ceiling>
 }
 
 echo "tracer rung ($MODE): $ver at $tip, $REALM $LEAGUE, up to $(some "$CYCLES" cycle)"
+echo "request: $ASKED"
 echo "bundle: $RUN_DIR"
 
 # No queue left on disk to resume under no plan of the run's.
 refuse_queue
 
-# ---- mock only: a login and a stored policy in the scratch world -------------
+# ---- mock only: a login in the scratch world ---------------------------------
 
 LOGIN_LIFETIME=0
 if [ "$MODE" = mock ]; then
@@ -264,12 +314,6 @@ if [ "$MODE" = mock ]; then
     nothing_waiting "the login" || stop "the run stops at the login; its evidence is in $RUN_DIR"
     [ "$(sends_since "$login_offset")" = 2 ] || stop "the login: $(sends_since "$login_offset") send(s) journaled, not its 2"
     LOGIN_LIFETIME=1
-    # stashes are PoE1 only: a poe2 entry covers characters alone
-    facets='{"tabs": "all", "characters": "all"}'
-    if [ "$REALM" = poe2 ]; then facets='{"characters": "all"}'; fi
-    POLICY=$(jq -nc --arg r "$REALM" --arg l "$LEAGUE" --argjson f "$facets" \
-        '{version: 3, realms: {($r): {leagues: {($l): ({max_age_seconds: 3600} + $f)}}}}')
-    acq policy set "$POLICY" --json >"$RUN_DIR/policy-mock.json"
 fi
 
 # ---- the cycles ---------------------------------------------------------------
@@ -341,7 +385,7 @@ for c in $(seq 1 "$CYCLES"); do
 
     # The plan with no daemon: the ceiling's source.
     daemon_up && stop "a daemon is up before cycle $c's plan"
-    acq refresh --plan --realm "$REALM" --league "$LEAGUE" --json >"$offline" 2>"$RUN_DIR/plan-$tag-offline.note" || {
+    request_plan >"$offline" 2>"$RUN_DIR/plan-$tag-offline.note" || {
         cat "$RUN_DIR/plan-$tag-offline.note" >&2; exit 1; }
     daemon_up && stop "a daemon appeared while cycle $c's plan compiled: the plan spawned one"
     [ "$(jq -r '.plan.quote == null' "$offline")" = true ] || stop "cycle $c's plan carries a quote with no daemon up"
@@ -351,12 +395,11 @@ for c in $(seq 1 "$CYCLES"); do
     if [ "$logical" = 0 ]; then
         if [ "$c" = 1 ]; then
             acq refresh --plan="$offline"
-            echo "refusing: the stored policy asks for nothing in $REALM $LEAGUE that is not fresh, so there is no run." >&2
-            echo "\`acq policy show\` says what it covers; \`acq policy set\` changes it." >&2
+            echo "refusing: \`$ASKED\` asks for nothing in $REALM $LEAGUE, so there is no run." >&2
             exit 2
         fi
         # The closed loop: an empty plan applies as a no-op that contacts nothing.
-        acq refresh --apply --realm "$REALM" --league "$LEAGUE" --json >"$RUN_DIR/apply-$tag-noop.json"
+        acq refresh --apply="$offline" --json >"$RUN_DIR/apply-$tag-noop.json"
         [ "$(jq -r '.requests' "$RUN_DIR/apply-$tag-noop.json")" = 0 ] || stop "the empty plan's apply reported requests"
         daemon_up && stop "the empty plan's apply spawned a daemon"
         echo ""
@@ -388,12 +431,12 @@ for c in $(seq 1 "$CYCLES"); do
         est=$(((gets / 30) * 343 + (gets / 15) * 15 + 60))
     fi
     # What a cycle lands at its start is the oldest fact when the next
-    # plan compiles, so the window must outlive the cycle with margin, or
+    # plan compiles, so the age must outlive the cycle with margin, or
     # the next plan fetches it all again and the loop cannot close.
     window=$(jq -r '.plan.max_age_seconds' "$offline")
     if [ $((est * 2)) -gt "$window" ]; then
-        echo "refusing: cycle $c would take about $(span "$est") and the policy's window is $(span "$window"): what it lands would be stale before the next plan." >&2
-        echo "A window of at least $((est * 2)) s lets the loop close: the league's max_age_seconds, which \`acq policy set\` writes." >&2
+        echo "refusing: cycle $c would take about $(span "$est") and the run's age is $OLDER_THAN: what it lands would be stale before the next plan." >&2
+        echo "An --older-than of at least $((est * 2)) s lets the loop close." >&2
         exit 2
     fi
     need=$((est + TOKEN_MARGIN))
@@ -428,7 +471,7 @@ for c in $(seq 1 "$CYCLES"); do
     fi
 
     # The same plan with the daemon's quote: the file that is applied.
-    acq refresh --plan --realm "$REALM" --league "$LEAGUE" --json >"$plan" 2>"$RUN_DIR/plan-$tag.note" || {
+    request_plan >"$plan" 2>"$RUN_DIR/plan-$tag.note" || {
         cat "$RUN_DIR/plan-$tag.note" >&2; stop_daemon || true; exit 1; }
     if [ "$(plan_identity "$offline")" != "$(plan_identity "$plan")" ]; then
         echo "*** cycle $c: the plan compiled with the daemon up is not the offline plan plus a quote:" >&2
@@ -557,7 +600,7 @@ for c in $(seq 1 "$CYCLES"); do
 done
 if [ "$CLOSED" = 0 ]; then
     echo ""
-    echo "the plan is not empty after $(some "$CYCLES" cycle): \`acq refresh --plan\` says what is left. Recorded as such, not as a failure."
+    echo "the plan is not empty after $(some "$CYCLES" cycle): \`$ASKED --plan\` says what is left. Recorded as such, not as a failure."
 fi
 
 # ---- the store, read back (no daemon) -------------------------------------------

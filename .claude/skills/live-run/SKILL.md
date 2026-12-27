@@ -86,13 +86,12 @@ counts those HEADs. The league and profile routes are sent none
 (`NO_HEAD_ROUTES` in `daemon/routes.rs`), so `acq leagues` costs one
 GET, and a token refresh if the access token has expired, and no HEAD.
 Run it first, under a ceiling of that count, and check the name it
-lists before any policy names it: a policy naming a league the list
+lists before any refresh names it: a refresh naming a league the list
 does not hold is noted, never refused, and an apply over a typo sends
 a stash list for a league that does not exist (N27, the
-invalid-request budget). Write the realm back with every league it
-keeps (`policy set` replaces a realm whole), then take each cycle's
-ceiling from its plan as the refresh loop's driver derives it. After,
-the ledger row, and two claims nothing records yet: the real
+invalid-request budget). Then give that name as `--league` to the
+refresh loop's driver, which takes each cycle's ceiling from its plan.
+After, the ledger row, and two claims nothing records yet: the real
 `/account/leagues` answer's fields, and what GGG answers a stash list
 for a league that does not exist, recorded if a run ever meets it and
 never provoked.
@@ -165,27 +164,25 @@ deterministic tests against the mock (`daemon/tests/rails.rs`).
    is a run that happened off the record. The other names under
    `runs/` are mutation and census evidence, not runs.
 
-## The refresh loop (policy → plan → apply → replan)
+## The refresh loop (request → plan → apply → replan)
 
 ```sh
-tools/tracer-rung.sh --account <SEL> [--realm R] [--league L] [--cycles K]
+tools/tracer-rung.sh --account <SEL> --older-than D [--realm R] [--league L] [--cycles K] [-- <words>]
 ```
 
-The driver applies the stored sync policy as it stands, cycle by
-cycle, until the plan is empty, and writes none: a run leaves stored
-intent as it found it. The stored policy may ask for hours, so read
-`acq refresh --plan` first. Where the run's question wants less (a
-handful of tabs, one of them a map or unique tab, exercises every
-route), the owner narrows the policy by hand before the run and puts
-it back after, with the command the write itself gives:
-
-```sh
-acq policy set --account <SEL> '<the realm whole, its league narrowed>' --json | jq -r '.undo.request'
-```
-
-That prints the command that puts the prior policy back, over the
-revision just written; keep it, run the driver, then run it. The
-driver logs nobody in: `acq auth` comes first if the session has
+The driver asks one refresh request, cycle by cycle, until its plan is
+empty, and reads and writes no stored intent. After `--` come the
+request's words as `acq refresh` takes them, none meaning the league
+whole; an age, a budget, a place and how it is planned are the driver's
+own, and it refuses them there. `--older-than` is the age the run closes
+under: what a cycle lands the next leaves out, so it must outlast a
+cycle, and the driver refuses one that does not. The league whole may
+ask for hours, so read its plan first. Where the run's question wants
+less, the words narrow it: `tabs ID... --pages`, a handful of tabs, one
+of them a map or unique tab, takes the stash routes, and `characters
+ID` the character routes; a listing is fetched only where it too is
+older than D. The league whole takes them all, but fetches no page of a
+map or unique tab. The driver logs nobody in: `acq auth` comes first if the session has
 lapsed. It derives each cycle's ceiling from the plan exactly, reads
 each daemon's journal lines for the stop once it is gone, shows the plan as `acq` renders it, asks once
 per cycle, leaves the apply's own progress line on the terminal,
@@ -204,19 +201,19 @@ The session's form (C228): the session's shell is no terminal, so the
 driver asks nothing and takes the run's bound instead.
 
 ```sh
-acq refresh --plan --realm R --league L          # read first, in the owner's world and with no daemon: "A first contact" below has the exports
-tools/tracer-rung.sh --account <SEL> --at-most N [--realm R] [--league L] [--cycles K]
+acq refresh [<words>] --older-than D --plan --realm R --league L   # read first, in the owner's world and with no daemon: "A first contact" below has the exports
+tools/tracer-rung.sh --account <SEL> --older-than D --at-most N [--realm R] [--league L] [--cycles K] [-- <words>]
 ```
 
 N is the most the run's cycles may send together, chosen from the plan
 just read: its requests, a probe per route, a token refresh, and what
-its later cycles are expected to add (a tab's substashes land a cycle
-after the tab). A cycle whose ceiling would pass N stops the run before
+its later cycles are expected to add (what a first listing names, and
+under `--pages` a tab's pages, a cycle after the tab). A cycle whose
+ceiling would pass N stops the run before
 that cycle's daemon starts, and that stop is read like any other, never
 answered with a larger N on the spot: a plan larger than expected is
-the finding. The session narrows the policy and puts it back by the
-write's own undo, as above, says in one line before the run what it
-will send and why, and after it what the verdict was. A run that
+the finding. The session narrows the run by the request's words, as
+above, says in one line before the run what it will send and why, and after it what the verdict was. A run that
 stopped, or a daemon that could not restore the session from the
 keyring, goes to the owner as it stands. A Ctrl-C at a driver
 reaches its `acqd`: it drains (sends in flight have 15 s to land, then

@@ -434,7 +434,7 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
                     + (f", {c['skipped']} skipped, sends {sums[at]}" if c["skipped"] else "")
                     for at, c in enumerate(cycles))
     less = " less what it skipped, as summed" if skips else ""
-    out(f"| <date> | tracer | <tip> | pass | {lt} | 0 | policy → plan → apply → replan"
+    out(f"| <date> | tracer | <tip> | pass | {lt} | 0 | request → plan → apply → replan"
         f" ({cyc}{'; closed' if closed else '; not closed'}); each cycle's sends == its plan + probes + its planned POST{less};"
         f" quote: {quotes or 'n/a'}; runs/<date>-tracer/ |")
     return True

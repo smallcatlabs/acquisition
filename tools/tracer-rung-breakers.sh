@@ -1,10 +1,13 @@
 #!/bin/bash
 # tracer-rung-breakers.sh — the tracer driver's promises about what a run
-# leaves behind, each staged against the mock and required: a run writes
-# no policy, so the stored one stands at the revision the run found, and
-# says each cycle in one sentence; a selection asked of the driver is
-# refused before anything is made; a failed apply's own words are in the
-# bundle, with the policy still as found and no states counted; a cycle
+# leaves behind, each staged against the mock and required: a run stores
+# no sync policy, and says each cycle in one sentence; a run of a request's
+# words asks that one request at every compile, a map tab's pages among
+# what it fetches, and closes on an empty plan whose apply starts no
+# daemon; a selection outside those words, and among them an age, a
+# budget, a place, a plan or an apply, is refused before anything is made;
+# a failed apply's own words are in the bundle, with no states counted; a
+# cycle
 # that skipped fetches passes, its sentence naming each, its sends its
 # ceiling less what they would have sent and no halt in force, where
 # every stash fetch was skipped too (C234, every request and every send
@@ -18,7 +21,7 @@
 # holds; and a run
 # whose cycle would pass its stated bound starts no daemon for it, while
 # a live run with no terminal and no bound is refused before anything is
-# made (C228). A fault is one text changed in a copy of the driver
+# made (C228), as is one with no age to close under. A fault is one text changed in a copy of the driver
 # (`drift`), never a knob in the driver.
 #
 #   tools/tracer-rung-breakers.sh
@@ -64,10 +67,8 @@ run() {
     B=$(printf '%s\n' "$OUT" | sed -n 's/^bundle: \([^ ]*\).*/\1/p' | head -1)
 }
 world() { ACQ_PROVIDER=mock ACQ_NO_SPAWN=1 ACQ_STORE_DIR="$B/store" ACQ_LOG_DIR="$B/log" "$@"; }
-# The stored policy, revision and value, and the one the rehearsal's own
-# setup stored before the run began.
-stored() { world "$ACQ" --account tracer-rung policy show --json | jq -Sc '.policy | {revision, value}'; }
-found() { jq -Sc '{revision, value}' "$B/policy-mock.json"; }
+# Whether the run's world holds no sync policy.
+no_policy() { world "$ACQ" --account tracer-rung policy show --json | jq -e 'has("policy") and .policy == null' >/dev/null; }
 passed() { printf '%s\n' "$OUT" | grep -q '^pass'; }
 # halt_free <cycle>: its daemon's saved report has its rails and no halt.
 halt_free() { jq -e '.rails.max_sends != null and (.rails.halted // "") == ""' "$B/daemon-c$1-status.json" >/dev/null 2>&1; }
@@ -84,10 +85,10 @@ name="the verifier's self-test holds"
 OUT=$(python3 -I "$here/tools/tracer-verify.py" --self-test 2>&1)
 if [ "$(printf '%s\n' "$OUT" | tail -1)" = "self-test green" ]; then ok "$name"; else bad "$name"; fi
 
-name="a run writes no policy: the stored one stands at the revision the run found"
+name="a run stores no sync policy"
 drift
 run
-if [ "$RC" = 0 ] && passed && [ -d "$B" ] && [ "$(stored)" = "$(found)" ]; then ok "$name"; else bad "$name"; fi
+if [ "$RC" = 0 ] && passed && [ -d "$B" ] && no_policy; then ok "$name"; else bad "$name"; fi
 
 name="a passing run says each cycle in one sentence: its requests by state, its sends under its ceiling"
 lines=0
@@ -96,6 +97,18 @@ while IFS=$'\t' read -r c _ requests _ ceiling _; do
     said "^cycle $c: $requests $word: $requests done, 0 skipped, 0 failed, 0 cancelled; $ceiling sends under a ceiling of $ceiling\$" && lines=$((lines + 1))
 done <"$B/cycles.tsv"
 if [ "$RC" = 0 ] && [ "$lines" -gt 1 ] && [ "$lines" = "$(wc -l <"$B/cycles.tsv" | tr -d ' ')" ]; then ok "$name"; else bad "$name"; fi
+
+name="a run of a request's words asks one request at every compile, fetches a map tab's pages, and closes with no daemon"
+run --older-than 2h -- tabs maps --pages
+# what each compile of the run asked, the offline and the quoted alike
+asked=$(jq -Sc '[.plan.basis.request, .plan.max_age_seconds]' "$B"/plan-c*.json | sort | uniq -c | sed 's/^ *//')
+# the closing cycle applied its empty plan and started no daemon for it
+closed=$(printf '%s\n' "$OUT" | sed -n 's/^cycle \([0-9]*\): nothing left to fetch; .* started no daemon$/\1/p')
+if [ "$RC" = 0 ] && passed && [ "$(printf '%s\n' "$asked" | wc -l | tr -d ' ')" = 1 ] &&
+    jq -e '.plan.basis.request | .tabs.ids == ["maps"] and .pages == true and (has("characters") | not)' "$B/plan-c1.json" >/dev/null &&
+    [ "$(jq .plan.max_age_seconds "$B/plan-c1.json")" = 7200 ] &&
+    jq -se 'any(.[].plan.actions[]; .action == "fetch_substash" and .parent == "maps")' "$B"/plan-c?.json >/dev/null &&
+    [ -n "$closed" ] && [ ! -e "$B/daemon-c$closed.out" ] && [ "$(jq .requests "$B/apply-c$closed-noop.json")" = 0 ]; then ok "$name"; else bad "$name"; fi
 
 # The apply's line in the driver: a case edits the plan's file before
 # it, or cancels its job beside it.
@@ -122,8 +135,8 @@ EOF
 GONE='.id = "gone"'
 SUBSTASH='.action = "fetch_substash" | .parent = .id | .id = "no-such-substash"'
 # The rehearsal's cycle 2 fetches the tabs (`dump` among them) and the
-# characters, and cycle 3 the substashes (`m001`, under `maps`, among
-# them).
+# characters; asked for `tabs --pages`, its cycle 2 fetches the tabs and
+# cycle 3 the substashes (`m001`, under `maps`, among them).
 DUMP_GONE="if .id == \"dump\" and \$c == \"2\" then $GONE else . end"
 # A ceiling one more than the plan's, in every cycle or in cycle 2 alone,
 # with a token refresh or without one.
@@ -183,7 +196,7 @@ name="a run whose cycles each skipped a fetch passes, each line naming it, one s
 # skipped, never sent (C231); each fetched as itself a cycle later, so
 # the loop closes at cycle 5
 rewrite "if .id == \"dump\" and \$c == \"2\" then $GONE elif .id == \"m001\" and \$c == \"3\" then .id = \"m-gone\" else . end"
-run --cycles 5
+run --cycles 5 -- tabs --pages
 gone=$(skipped_one Standard/gone)
 m_gone=$(skipped_one Standard/maps/m-gone)
 if [ "$RC" = 0 ] && passed && [ -n "$gone" ] && [ -n "$m_gone" ] && [ "$m_gone" -gt "$gone" ] &&
@@ -316,16 +329,47 @@ if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, 1
 name="a selection asked of the driver is refused before anything is made"
 for flag in --tabs --characters --max-age; do
     run "$flag" cur1
-    if [ "$RC" = 2 ] && [ -z "$B" ] && [[ $OUT == *"acq policy set"* ]]; then ok "$name ($flag)"; else bad "$name ($flag)"; fi
+    if [ "$RC" = 2 ] && [ -z "$B" ] && [[ $OUT == *"refusing: '$flag'. What a run fetches is one refresh request's words"* ]]; then ok "$name ($flag)"; else bad "$name ($flag)"; fi
 done
 
-name="a failed apply's own words are in the bundle, the policy is as found, and no states are counted"
+name="a word the request does not choose by is refused before anything is made, named with its reason"
+# word <the word refused> <a phrase of its reason> <words...>
+word() {
+    local refused=$1 why=$2
+    shift 2
+    run -- "$@"
+    if [ "$RC" = 2 ] && [ -z "$B" ] && [[ $OUT == "refusing: '$refused' among the request's words: "*"$why"* ]]; then ok "$name ($*)"; else bad "$name ($*)"; fi
+}
+word --older-than=2h "the age is the run's own" tabs maps --older-than=2h
+word --older-than "the age is the run's own" --older-than 2h
+word --never-fetched "the age is the run's own" tabs --never-fetched
+word --max-requests "--at-most N" tabs --max-requests 5
+word --plan "the driver compiles each cycle's plan" characters --plan
+word --expand "the driver compiles each cycle's plan" tabs --expand
+word --apply=p.json "the driver compiles each cycle's plan" --apply=p.json
+word --realm "the driver's own option" tabs --realm pc
+word --league=Hardcore "the driver's own option" tabs --league=Hardcore
+word --account "the driver's own option" tabs --account x
+word --json "in the form it reads" tabs --json
+word -- "read as ids" tabs -- maps
+word maps "they begin with" maps --pages
+word --pages "they begin with" --pages
+
+name="an age that is none is refused before anything is made"
+run --older-than 90
+if [ "$RC" = 2 ] && [ -z "$B" ] && [[ $OUT == *"'90' is no age"* ]]; then ok "$name"; else bad "$name"; fi
+
+name="an age a cycle would outlive stops the run before that cycle's daemon"
+run --older-than 0m
+if [ "$RC" = 2 ] && ! passed && [[ $OUT == *"the run's age is 0m"* ]] && [ ! -e "$B/daemon-c1.out" ]; then ok "$name"; else bad "$name"; fi
+
+name="a failed apply's own words are in the bundle, and no states are counted"
 # the injected fault is a league the plan is not of, refused before any
 # job or send: the bundle's words must name it, not merely be there, and
 # with no job there is no count, not a zero
 drift '--apply="$plan" 2>' '--apply="$plan" --league NoSuchLeague 2>'
 run
-if [ "$RC" != 0 ] && ! passed && grep -qF -- '--league NoSuchLeague conflicts' "$B/apply-c1.err" && [ "$(stored)" = "$(found)" ] &&
+if [ "$RC" != 0 ] && ! passed && grep -qF -- '--league NoSuchLeague conflicts' "$B/apply-c1.err" &&
     said '^cycle 1: [0-9]+ requests: no states to count; ' && ! said '^cycle 1: .* done, ' && after_stop 1; then ok "$name"; else bad "$name"; fi
 
 name="a cycle past the run's stated bound starts no daemon (C228)"
@@ -343,8 +387,21 @@ drift
 run --at-most 0
 if [ "$RC" = 2 ] && [ -z "$B" ]; then ok "$name"; else bad "$name"; fi
 
+# The live refusals are asked of a copy that ends where they do, so no
+# fault in one of them can start a live run.
+drift '# ---- before any daemon ------------------------------------------------------' 'echo "past the refusals"; exit 99'
 name="a live run with no terminal and no bound is refused before anything is made (C228)"
 OUT=$("$copy" --account nobody </dev/null 2>&1); RC=$?
 if [ "$RC" = 2 ] && [[ $OUT == *"--at-most N"* ]] && [[ $OUT != *"bundle:"* ]]; then ok "$name"; else bad "$name"; fi
+
+name="a live run with no age to close under is refused before anything is made"
+OUT=$("$copy" --account nobody --at-most 5 </dev/null 2>&1); RC=$?
+if [ "$RC" = 2 ] && [[ $OUT == *"needs the age it closes under: --older-than D"* ]]; then ok "$name (no terminal)"; else bad "$name (no terminal)"; fi
+# at a terminal, which a pty is
+at_a_terminal() { python3 -I -c 'import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))' "$copy" "$@" </dev/null 2>&1; }
+OUT=$(at_a_terminal --account nobody); RC=$?
+if [ "$RC" = 2 ] && [[ $OUT == *"needs the age it closes under: --older-than D"* ]]; then ok "$name (a terminal)"; else bad "$name (a terminal)"; fi
+OUT=$(at_a_terminal --account nobody --older-than 2h); RC=$?
+if [ "$RC" = 99 ]; then ok "$name (one with an age passes)"; else bad "$name (one with an age passes)"; fi
 
 if [ "$fails" = 0 ]; then echo "tracer-rung breakers: all held"; else echo "tracer-rung breakers: $fails FAILED"; exit 1; fi
