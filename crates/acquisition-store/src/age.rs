@@ -46,6 +46,32 @@ pub fn window(seconds: u32) -> String {
     }
 }
 
+/// The seconds of a window a person wrote, `90m`, `6h` or `2d`: a whole
+/// number and its unit, [`window`]'s inverse for every whole minute. The
+/// one reader of an age a command takes, and its one refusal.
+pub fn read_window(text: &str) -> Result<u32, String> {
+    let read = || {
+        let unit = match text.chars().last()? {
+            'm' => 60,
+            'h' => 3_600,
+            'd' => 86_400,
+            _ => return None,
+        };
+        let number = &text[..text.len() - 1];
+        // a sign parses as a number's, and is none here
+        let digits = number.bytes().all(|b| b.is_ascii_digit());
+        let number: u32 = digits.then(|| number.parse().ok())??;
+        number.checked_mul(unit)
+    };
+    read().ok_or_else(|| {
+        format!(
+            "{text:?} is no age: write a whole number and m, h or d, such as 90m, 6h or 2d, \
+             of at most {}",
+            window(u32::MAX / 86_400 * 86_400)
+        )
+    })
+}
+
 /// An epoch's age at `now`: `{span} ago`, or `never` where there is no
 /// epoch. An epoch after `now` (a clock set back) reads `0s ago`; the
 /// difference saturates, so no epoch a store holds overflows it (C47).
@@ -98,9 +124,18 @@ pub struct BothAges;
 
 impl std::fmt::Display for BothAges {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(
-            "`older_than` and `never_fetched` are both given: an age is one of the two, so \
-             leave one out",
+        f.write_str(&self.said(&|word| format!("`{word}`")))
+    }
+}
+
+impl BothAges {
+    /// The refusal, each word in it as `word` spells it from its name in a
+    /// document.
+    pub fn said(self, word: &dyn Fn(&str) -> String) -> String {
+        format!(
+            "{} and {} are both given: an age is one of the two, so leave one out",
+            word("older_than"),
+            word("never_fetched")
         )
     }
 }

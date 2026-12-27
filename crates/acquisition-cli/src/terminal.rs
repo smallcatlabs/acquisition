@@ -168,6 +168,11 @@ impl acquisition_verbs::ways::Spelling for Spelled {
         })
     }
 
+    /// A request's word is this terminal's flag.
+    fn word(&self, word: &str) -> String {
+        format!("`--{}`", word.replace('_', "-"))
+    }
+
     fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
         use acquisition_verbs::ways::Act;
         match act {
@@ -1034,6 +1039,40 @@ mod tests {
         ] {
             assert_eq!(line(request.clone(), max_requests, plan), said, "{request}");
         }
+    }
+
+    /// A refused request names the flags that were typed, in the request's
+    /// one sentence.
+    #[test]
+    fn a_refused_requests_words_are_this_terminals_flags() {
+        use acquisition_plan::{FacetWords, PlanError, RefreshRequest, RequestWords};
+        use acquisition_store::filter::Words;
+        let refused = |tabs: FacetWords, older_than: Option<u32>| {
+            let read = RefreshRequest::read(RequestWords {
+                tabs: Some(tabs),
+                older_than,
+                never_fetched: true,
+                ..RequestWords::default()
+            });
+            let fault = Fault::Plan(PlanError::Request(read.unwrap_err()));
+            acquisition_verbs::ways::fault_words(&fault, &Spelled)
+        };
+        assert_eq!(
+            refused(FacetWords::default(), Some(60)),
+            "`--older-than` and `--never-fetched` are both given: an age is one of the two, so \
+             leave one out"
+        );
+        let both = FacetWords {
+            ids: Some(vec!["t1".into()]),
+            kind: Words::new(["MapStash"]),
+            not_folder: Words::new(["old"]),
+            ..FacetWords::default()
+        };
+        assert_eq!(
+            refused(both, None),
+            "the request names its tabs by id and chooses tabs by `--type`, `--not-folder`: a \
+             request does one or the other, so leave out the ids or the filter words"
+        );
     }
 
     /// A fault's remedy on this surface, row by row over the verbs' one

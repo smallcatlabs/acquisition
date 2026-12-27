@@ -18,6 +18,7 @@
 //! `next`, absent, never null, where it has none ([`crate::onward`], which
 //! holds what each answer offers).
 
+use acquisition_plan::PlanError;
 use acquisition_store::Selector;
 
 use crate::fault::Fault;
@@ -96,6 +97,12 @@ pub trait Spelling {
     fn field(&self, field: &Field) -> Option<String>;
     /// `act` as this surface says it, joined to the cause before it.
     fn act(&self, act: &Act<'_>) -> String;
+    /// A word of a refresh request or of a list's filter as this surface's
+    /// reader gives it, from its name in a document (`older_than`): that
+    /// name, unless the surface has its own.
+    fn word(&self, word: &str) -> String {
+        format!("`{word}`")
+    }
     /// How this surface's reader signs in, where the surface has a login
     /// of its own that is not the terminal's command, as a clause that
     /// starts with its verb ("click ..."); none where a text's own command
@@ -152,6 +159,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         spelling.way(&way)
     };
     match fault {
+        Fault::Plan(PlanError::Request(refused)) => refused.said(&|word| spelling.word(word)),
         Fault::Environment(_)
         | Fault::Unopened(_)
         | Fault::Plan(_)
@@ -350,6 +358,9 @@ pub fn asked(fault: &Fault, spelling: &dyn Spelling) -> (String, Asked) {
             self.asked.borrow_mut().acts += 1;
             self.inner.act(act)
         }
+        fn word(&self, word: &str) -> String {
+            self.inner.word(word)
+        }
         fn login(&self) -> Option<String> {
             self.inner.login()
         }
@@ -372,7 +383,7 @@ pub fn remedy_rows() -> Vec<Fault> {
     use acquisition_client::client::{
         ConnectError, DaemonError, DaemonId, NotSpawned, Reported, Unresponsive,
     };
-    use acquisition_plan::{PlanError, PutPolicyError, SpendError};
+    use acquisition_plan::{PutPolicyError, RequestError, SpendError};
     use acquisition_protocol::protocol::ErrorKind;
     use acquisition_protocol::realm::Realm;
     let account = "Alice#1234".to_string();
@@ -461,6 +472,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         Fault::Plan(PlanError::MalformedPolicy {
             detail: "unknown field".into(),
         }),
+        Fault::Plan(PlanError::Request(RequestError::BothAges)),
         not_covered(Vec::new()),
         not_covered(leagues(1)),
         not_covered(leagues(acquisition_store::bound::LISTED + 1)),

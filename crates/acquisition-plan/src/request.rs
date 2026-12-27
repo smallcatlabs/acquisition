@@ -107,7 +107,7 @@ impl FacetName {
 
 /// Why a request's words are not a request ([`RefreshRequest::read`]).
 /// Each says what is wrong and what to change, in the words a document
-/// names them by (C116: no id in a user's text).
+/// names them by, or as a surface spells them ([`RequestError::said`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequestError {
     /// Neither tabs nor characters.
@@ -139,50 +139,66 @@ pub enum RequestError {
 
 impl std::fmt::Display for RequestError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.said(&|word| format!("`{word}`")))
+    }
+}
+
+impl RequestError {
+    /// The refusal, each of the request's words in it as `word` spells it
+    /// from its name in a document (`not_folder`): the one sentence for a
+    /// document, which names it so, and for a command, whose flag it is.
+    pub fn said(&self, word: &dyn Fn(&str) -> String) -> String {
         match self {
-            RequestError::Nothing => f.write_str(
+            RequestError::Nothing => format!(
                 "a refresh request selects tabs, characters or both, and this one names \
-                 neither: give `tabs` or `characters`",
+                 neither: give {} or {}",
+                word("tabs"),
+                word("characters")
             ),
             RequestError::IdsBesideFilter { facet, words } => {
-                let words: Vec<String> = words.iter().map(|w| format!("`{w}`")).collect();
-                write!(
-                    f,
+                let words: Vec<String> = words.iter().map(|w| word(w)).collect();
+                format!(
                     "the request names its {0} by id and chooses {0} by {1}: a request does one \
                      or the other, so leave out the ids or the filter words",
                     facet.said(),
                     words.join(", ")
                 )
             }
-            RequestError::NoIds { facet } => write!(
-                f,
-                "the request's `ids` of {} is a list of none: name at least one, or leave \
-                 `ids` out and a filter chooses them, every one where it has no word",
+            RequestError::NoIds { facet } => format!(
+                "the request's {0} of {1} is a list of none: name at least one, or leave \
+                 {0} out and a filter chooses them, every one where it has no word",
+                word("ids"),
                 facet.said()
             ),
-            RequestError::OtherKind { facet, word } => {
+            RequestError::OtherKind { facet, word: given } => {
                 let (theirs, ours) = match facet {
-                    FacetName::Tabs => ("characters", "`type`, `name` and `folder`"),
-                    FacetName::Characters => ("tabs", "`class` and `name`"),
+                    FacetName::Tabs => (
+                        "characters",
+                        format!("{}, {} and {}", word("type"), word("name"), word("folder")),
+                    ),
+                    FacetName::Characters => {
+                        ("tabs", format!("{} and {}", word("class"), word("name")))
+                    }
                 };
-                write!(
-                    f,
-                    "`{word}` chooses {theirs}, and it is given for the request's {0}, which \
+                format!(
+                    "{} chooses {theirs}, and it is given for the request's {1}, which \
                      are chosen by {ours}: give it for the {theirs}, or leave it out",
+                    word(given),
                     facet.said()
                 )
             }
-            RequestError::EmptyValue { facet, word } => write!(
-                f,
-                "`{word}` is given an empty value for the request's {0}: give it text to choose \
-                 the {0} by, or leave it out",
+            RequestError::EmptyValue { facet, word: given } => format!(
+                "{} is given an empty value for the request's {1}: give it text to choose \
+                 the {1} by, or leave it out",
+                word(given),
                 facet.said()
             ),
-            RequestError::PagesWithoutTabs => f.write_str(
-                "`pages` asks for the pages of the map and unique tabs a request selects, and \
-                 this one selects no tabs: select tabs, or leave `pages` out",
+            RequestError::PagesWithoutTabs => format!(
+                "{0} asks for the pages of the map and unique tabs a request selects, and \
+                 this one selects no tabs: select tabs, or leave {0} out",
+                word("pages")
             ),
-            RequestError::BothAges => write!(f, "{}", acquisition_store::age::BothAges),
+            RequestError::BothAges => acquisition_store::age::BothAges.said(word),
         }
     }
 }

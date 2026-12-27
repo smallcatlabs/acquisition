@@ -188,3 +188,41 @@ fn c240_an_age_takes_the_never_fetched_and_what_is_past_its_window() {
          one out"
     );
 }
+
+/// An age as a person writes one is read once, and what [`window`] says of
+/// a whole minute reads back as itself; anything else is refused in one
+/// sentence that says how to write it.
+#[test]
+fn an_age_a_person_writes_is_a_whole_number_and_its_unit() {
+    for (text, seconds) in [("90m", 5_400), ("6h", 21_600), ("2d", 172_800), ("0m", 0)] {
+        assert_eq!(read_window(text), Ok(seconds));
+    }
+    let most = u32::MAX / 86_400 * 86_400;
+    for seconds in [60, 5_400, 7_200, 86_400, 90_000, most] {
+        assert_eq!(read_window(&window(seconds)), Ok(seconds));
+    }
+    for text in [
+        "",
+        "m",
+        "90",
+        "90s",
+        "1.5h",
+        "-1h",
+        "+1h",
+        " 6h",
+        "6 h",
+        "6H",
+        "1h30m",
+        "6ħ",
+        "49711d",
+        "99999999999m",
+    ] {
+        assert_eq!(
+            read_window(text),
+            Err(format!(
+                "{text:?} is no age: write a whole number and m, h or d, such as 90m, 6h or \
+                 2d, of at most 49710d"
+            ))
+        );
+    }
+}
