@@ -135,9 +135,10 @@ pub(crate) enum Cmd {
     /// A league of more than ten tabs is counted by type with its ten
     /// largest tabs instead; --limit lists more or fewer, --expand every
     /// one. The filter words and an age choose the tabs listed, under the
-    /// league's counts: the tabs `acq refresh tabs` with the same words
-    /// selects in that league, so this is its dry run (an --older-than
-    /// there also fetches what a newer listing disputes). Several values
+    /// league's counts: the tabs `acq refresh tabs` selects under the same
+    /// ones and the same --realm and --league, so this is its dry run (an
+    /// --older-than there also fetches what a newer listing disputes, and
+    /// with neither flag its league can be another). Several values
     /// of one word are alternatives, different words all hold, and a --not-
     /// word excludes last. Under any of them no folder is listed, and the
     /// pages of the map and unique tabs chosen are counted apart.
@@ -548,7 +549,9 @@ summary."
 pub(crate) enum RefreshCmd {
     /// Fetch the tabs chosen: those named by ID, or those the filter
     /// words choose, or every tab of the league where neither is given.
-    /// `acq tabs` with the same words lists them and sends nothing.
+    /// `acq tabs` with the same filter and age words, and the same --realm
+    /// and --league, lists what they choose and sends nothing; it takes no
+    /// ID.
     ///
     /// Several values of one word are alternatives, different words all
     /// hold, and a --not- word excludes last: `acq refresh tabs --not-type
@@ -565,8 +568,9 @@ pub(crate) enum RefreshCmd {
     Tabs(RefreshTabsArgs),
     /// Fetch the characters chosen: those named by ID, or those the
     /// filter words choose, or every character of the league where neither
-    /// is given. `acq store characters` with the same words lists them and
-    /// sends nothing.
+    /// is given. `acq store characters` with the same filter and age words,
+    /// and the same --realm and --league, lists what they choose and sends
+    /// nothing; it takes no ID.
     ///
     /// Several values of one word are alternatives, different words all
     /// hold, and a --not- word excludes last. A character of no known
@@ -1111,10 +1115,10 @@ pub(crate) enum StoreCmd {
     /// characters` (the job) fetches the list anew.
     ///
     /// The filter words and an age choose the characters counted and
-    /// listed: in one league, those `acq refresh characters` with the same
-    /// words selects there, so this is its dry run (an --older-than there
-    /// also fetches what a newer listing disputes); a character of no
-    /// league is chosen by none.
+    /// listed: those `acq refresh characters` selects under the same ones
+    /// and the same --realm and --league, so this is its dry run (an
+    /// --older-than there also fetches what a newer listing disputes); a
+    /// character of no league is chosen by none.
     Characters(CharactersArgs),
     /// Item events (added/moved/changed/removed) from recent ingests, the
     /// newest ten (--limit more or fewer): by default one line per

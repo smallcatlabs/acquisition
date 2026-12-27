@@ -278,8 +278,8 @@ acq shop render [--size N] [--template FILE] [--page N] [--expand]   # forum pag
 
 # the store: no daemon, no network
 acq leagues --stored [--expand]   # the league list last fetched, the newest start first, each league beside when it started, whether the policy names it and its tabs and characters on disk; then the leagues of other realms (poe2) known from what is on disk
-acq tabs [--league L] [--realm R] [--type T] [--name TEXT] [--folder TEXT] [--not-type T] [--not-name TEXT] [--not-folder TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then the ten tabs with the most items; --limit more, --expand all; the filter and age words are `acq refresh tabs`'s, so the list is that refresh's dry run
-acq store characters [--realm R] [--league L] [--class C] [--name TEXT] [--not-class C] [--not-name TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then ten characters: locations, ages and live items; --expand all; the filter and age words are `acq refresh characters`'s
+acq tabs [--league L] [--realm R] [--type T] [--name TEXT] [--folder TEXT] [--not-type T] [--not-name TEXT] [--not-folder TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then the ten tabs with the most items; --limit more, --expand all; the filter and age words are `acq refresh tabs`'s (an ID is not among them): under the same ones, and the same --realm and --league, the list is that refresh's dry run
+acq store characters [--realm R] [--league L] [--class C] [--name TEXT] [--not-class C] [--not-name TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then ten characters: locations, ages and live items; --expand all; the filter and age words are `acq refresh characters`'s: under the same ones, and the same --realm and --league, its dry run
 acq search [--realm R] ['<query>'] [--sort V [--desc]] [--value V …] [--limit N] [--fields icon,item] [--routes]   # item search, items as they lie in their place unless --sort names a value, a sum of several among them ('sum(pseudo.total_res, 2*"# to maximum Life")'), or an order word of a table's columns (--help names them, --describe answer says how each orders); a store of two realms needs --realm (pc, poe2, all)
 acq search --place P … ['<query>']   # search those places alone, each stash/LEAGUE/ID (a tab with its pages) or character/ID; every count is theirs
 acq search ['<query>'] --count KEY,… | --cross KEY,KEY [--sum V]   # the matches counted by key; line[:text,…] is the vocabulary
@@ -332,6 +332,11 @@ else every known account's.
   the store holds; `characters` and `character` take a realm alone, by
   the same rule. A refresh of the policy itself, `refresh` with nothing
   chosen, needs a policy: the store's league does not stand in for one.
+  `refresh tabs`, `refresh characters` and the MCP's `refresh_plan` with
+  a `request` read no policy, and take the only league the store holds a
+  tab or a fetched character in. Where your policy names another,
+  `tabs` and `refresh tabs` answer for different leagues, each saying
+  which, until both are given the same `--realm` and `--league`.
   So a league you hold that your policy does not name is read by naming
   its realm and its league, and right after you point the policy at a
   new league, `tabs` answers for that one, with nothing fetched yet.

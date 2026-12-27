@@ -16,7 +16,7 @@ Commands:
   character     Fetch one character with its equipment and inventory
   leagues       List the account's Path of Exile 1 leagues on pc, fetched from GGG: one a line, with its realm, its category and when it started (`--json`: GGG's answer whole). A new league is listed the day it opens. `--stored` reads the list last fetched instead, with no daemon: the newest start first, each league beside when it started, whether the sync policy names it and what the store holds of it, ten unless `--expand`. It also lists the leagues of the other realms (`poe2`, `xbox`, `sony`), which the list does not hold, known from the tabs and characters on disk (`acq characters --realm poe2` fetches yours): ten a realm, in `--json` each with `known_from`: `disk`
   accounts      Accounts this machine has logged into (the store's index; no daemon): ten, --expand every one, the count of all of them beside. `--json` is one document: `provider`, `total`, `accounts` (the listed) and `left_out`. `acq accounts forget` stops listing one
-  tabs          Tabs of a league, from the shared store (no daemon round-trip): the counts first, then every tab with its type, items, age and id. A league of more than ten tabs is counted by type with its ten largest tabs instead; --limit lists more or fewer, --expand every one. The filter words and an age choose the tabs listed, under the league's counts: the tabs `acq refresh tabs` with the same words selects in that league, so this is its dry run (an --older-than there also fetches what a newer listing disputes). Several values of one word are alternatives, different words all hold, and a --not- word excludes last. Under any of them no folder is listed, and the pages of the map and unique tabs chosen are counted apart. `--json` is the same document: the counts, `by_type`, and `rows`, the tabs listed, with `left_out` counting the rest
+  tabs          Tabs of a league, from the shared store (no daemon round-trip): the counts first, then every tab with its type, items, age and id. A league of more than ten tabs is counted by type with its ten largest tabs instead; --limit lists more or fewer, --expand every one. The filter words and an age choose the tabs listed, under the league's counts: the tabs `acq refresh tabs` selects under the same ones and the same --realm and --league, so this is its dry run (an --older-than there also fetches what a newer listing disputes, and with neither flag its league can be another). Several values of one word are alternatives, different words all hold, and a --not- word excludes last. Under any of them no folder is listed, and the pages of the map and unique tabs chosen are counted apart. `--json` is the same document: the counts, `by_type`, and `rows`, the tabs listed, with `left_out` counting the rest
   search        Search the items the store holds (no daemon): a query over every live item of one realm, answered with the canonical query, the scope searched, the total, and the rows with the lines the query touched — then each term's counts over the scope, matched, failed, lacked, undecided, and the basis. Every count has a route: the command that returns exactly its members, printed where a next step hangs on it and every one under `--routes`. `--json` is the answer whole, in the same order, the query as text and as tree, a count's request where its route is printed; a failure is `{"error", "kind"}`, with `readings` where the query could be read otherwise and `offers`, each `{request, says}`, where a way on is a request `--request` reads. `--describe` prints the language, and what this build refuses by name
   show          One item as the search derives it, live or removed (no daemon): its fields, its place, every line with its kind, template and numbers, and what could not be read; `--json` the same, structured. `--body` adds the body as the store holds it, which is still there when deriving could not read it
   store         The shared store itself (what the daemon writes; every frontend reads)
@@ -179,7 +179,7 @@ Options:
 ## `acq tabs`
 
 ```text
-Tabs of a league, from the shared store (no daemon round-trip): the counts first, then every tab with its type, items, age and id. A league of more than ten tabs is counted by type with its ten largest tabs instead; --limit lists more or fewer, --expand every one. The filter words and an age choose the tabs listed, under the league's counts: the tabs `acq refresh tabs` with the same words selects in that league, so this is its dry run (an --older-than there also fetches what a newer listing disputes). Several values of one word are alternatives, different words all hold, and a --not- word excludes last. Under any of them no folder is listed, and the pages of the map and unique tabs chosen are counted apart. `--json` is the same document: the counts, `by_type`, and `rows`, the tabs listed, with `left_out` counting the rest
+Tabs of a league, from the shared store (no daemon round-trip): the counts first, then every tab with its type, items, age and id. A league of more than ten tabs is counted by type with its ten largest tabs instead; --limit lists more or fewer, --expand every one. The filter words and an age choose the tabs listed, under the league's counts: the tabs `acq refresh tabs` selects under the same ones and the same --realm and --league, so this is its dry run (an --older-than there also fetches what a newer listing disputes, and with neither flag its league can be another). Several values of one word are alternatives, different words all hold, and a --not- word excludes last. Under any of them no folder is listed, and the pages of the map and unique tabs chosen are counted apart. `--json` is the same document: the counts, `by_type`, and `rows`, the tabs listed, with `left_out` counting the rest
 
 Usage: acq tabs [OPTIONS]
 
@@ -290,7 +290,7 @@ Options:
 ```text
 Characters on record (no daemon): id, address, league, freshness, live item count. The counts over every character first, then ten of them in the store's order, the highest level first in each league; --limit lists more or fewer, --expand every one. `--json` is the same document: the counts, and `rows`, the characters listed, with `left_out` counting the rest. `acq characters` (the job) fetches the list anew.
 
-The filter words and an age choose the characters counted and listed: in one league, those `acq refresh characters` with the same words selects there, so this is its dry run (an --older-than there also fetches what a newer listing disputes); a character of no league is chosen by none.
+The filter words and an age choose the characters counted and listed: those `acq refresh characters` selects under the same ones and the same --realm and --league, so this is its dry run (an --older-than there also fetches what a newer listing disputes); a character of no league is chosen by none.
 
 Usage: acq store characters [OPTIONS]
 
@@ -455,8 +455,8 @@ Usage: acq refresh [OPTIONS]
        acq refresh <COMMAND>
 
 Commands:
-  tabs        Fetch the tabs chosen: those named by ID, or those the filter words choose, or every tab of the league where neither is given. `acq tabs` with the same words lists them and sends nothing
-  characters  Fetch the characters chosen: those named by ID, or those the filter words choose, or every character of the league where neither is given. `acq store characters` with the same words lists them and sends nothing
+  tabs        Fetch the tabs chosen: those named by ID, or those the filter words choose, or every tab of the league where neither is given. `acq tabs` with the same filter and age words, and the same --realm and --league, lists what they choose and sends nothing; it takes no ID
+  characters  Fetch the characters chosen: those named by ID, or those the filter words choose, or every character of the league where neither is given. `acq store characters` with the same filter and age words, and the same --realm and --league, lists what they choose and sends nothing; it takes no ID
   help        Print this message or the help of the given subcommand(s)
 
 Options:
@@ -508,7 +508,7 @@ Reading a plan as an agent: the text is a function of the plan document, so coun
 ## `acq refresh tabs`
 
 ```text
-Fetch the tabs chosen: those named by ID, or those the filter words choose, or every tab of the league where neither is given. `acq tabs` with the same words lists them and sends nothing.
+Fetch the tabs chosen: those named by ID, or those the filter words choose, or every tab of the league where neither is given. `acq tabs` with the same filter and age words, and the same --realm and --league, lists what they choose and sends nothing; it takes no ID.
 
 Several values of one word are alternatives, different words all hold, and a --not- word excludes last: `acq refresh tabs --not-type MapStash --not-type UniqueStash` is every tab but the map and unique tabs, one listed later among them. A folder is chosen by nothing; its tabs are, by --folder.
 
@@ -571,7 +571,7 @@ Options:
 ## `acq refresh characters`
 
 ```text
-Fetch the characters chosen: those named by ID, or those the filter words choose, or every character of the league where neither is given. `acq store characters` with the same words lists them and sends nothing.
+Fetch the characters chosen: those named by ID, or those the filter words choose, or every character of the league where neither is given. `acq store characters` with the same filter and age words, and the same --realm and --league, lists what they choose and sends nothing; it takes no ID.
 
 Several values of one word are alternatives, different words all hold, and a --not- word excludes last. A character of no known class is chosen by no --class, and by any --not-class.
 
