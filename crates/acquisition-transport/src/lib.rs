@@ -18,10 +18,9 @@
 //! cookie of its own.
 //!
 //! An [`Answer`] is the status, the response headers and a body that
-//! completes later. The body is a future on purpose: the limiter observes
-//! the headers before the body is read, and a send holds its lane until
-//! the body completes (C222, a send's start), so the choke point awaits
-//! it after the observation, before the send ends.
+//! completes later. The body is a future on purpose: the choke point reads
+//! the headers as they come and awaits the body after, and the send is out
+//! until the body completes (C222, a send's start).
 //!
 //! The production transport, [`Production`], owns the one reqwest client
 //! privately; what holds that, and that the choke point alone builds it, is

@@ -237,7 +237,8 @@ struct Started {
     bearer: Option<(Arc<dyn Bearer>, crate::auth::Secret)>,
     /// From the send's ready instant to its start: the journal's `wait_ms`.
     wait: Duration,
-    /// Its start on the clock's monotonic face: its deadline's origin.
+    /// Its step's instant on the clock's monotonic face: its deadline's
+    /// origin.
     at: Instant,
     /// Its start on the clock's wall face: the journal's `start`.
     start: SystemTime,
@@ -309,8 +310,9 @@ impl Leaving {
 
     /// The request given to the transport, and its send from there to its
     /// record ([`ChokePoint::finish_send`]). Its start is read here, as it
-    /// leaves: what its deadline, its journal line and the next send's
-    /// spacing count from (invariant 1).
+    /// leaves: what its journal line says and the next send's spacing counts
+    /// from (invariant 1). Its deadline still counts from the step, which
+    /// judged its token's life against it (C226).
     pub(crate) async fn carry(self) -> Result<CompletedResponse, SendError> {
         let Leaving {
             mut started,
@@ -319,11 +321,14 @@ impl Leaving {
             url,
         } = self;
         let choke = started.choke.clone();
-        let at = choke.now();
-        choke.limiter.lock().unwrap().left(at);
-        started.wait += at.saturating_duration_since(started.at);
-        started.at = at;
-        started.start = choke.wall();
+        {
+            // Read under the lock: a wait for it is no part of the spacing.
+            let mut limiter = choke.limiter.lock().unwrap();
+            let at = choke.now();
+            limiter.left(at);
+            started.wait += at.saturating_duration_since(started.at);
+            started.start = choke.wall();
+        }
         let result = choke.carry(&started, request).await;
         choke.finish_send(started, method, &url, result).await
     }
@@ -454,6 +459,11 @@ impl ChokePoint {
     /// with any GGG set. A send anywhere else neither carries nor hears
     /// one.
     async fn carry(&self, started: &Started, mut request: Prepared) -> Result<Answer, String> {
+        // C226: its token was judged against this deadline, and the race
+        // below polls the transport before it reads the time.
+        if self.now() >= started.deadline() {
+            return Err(send_expired());
+        }
         let session = self
             .destinations
             .of_url(&request.url)

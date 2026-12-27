@@ -129,8 +129,8 @@ impl Count {
     /// nothing is full.
     fn frees_at(&self) -> Option<Instant> {
         if self.policy.is_none() {
-            let held = (self.since > 0).then(|| self.basis.checked_add(UNREACHED_WAIT));
-            return held.flatten();
+            // Made by a counted send, so there is one to wait out.
+            return self.basis.checked_add(UNREACHED_WAIT);
         }
         let full =
             |window: &&WindowStatus| window.hits.saturating_add(self.since) >= window.max_hits;
@@ -169,9 +169,8 @@ struct Out {
 #[derive(Default)]
 pub struct Limiter {
     counts: HashMap<String, Count>,
-    /// The counts each endpoint's last report put it on, its lane's last.
-    /// Absent: no report has named its policy, and it counts under itself.
-    on: HashMap<String, Vec<String>>,
+    /// The policy each endpoint's last report named.
+    on: HashMap<String, String>,
     /// C223: the endpoint keys a HEAD opened this lifetime.
     opened: HashSet<String>,
     /// C223: the bare routes sent no HEAD first, the token endpoint aside.
@@ -241,19 +240,30 @@ impl Limiter {
 
     /// The key of the lane `endpoint` is on: its policy's, or its own.
     pub fn lane_of<'a>(&'a self, endpoint: &'a str) -> &'a str {
-        self.keys_of(endpoint).last().unwrap_or(endpoint)
+        self.keys_of(endpoint).last().copied().unwrap_or(endpoint)
     }
 
-    /// The keys a send on `endpoint` counts under.
-    fn keys_of<'a>(&'a self, endpoint: &'a str) -> impl Iterator<Item = &'a str> {
-        let learned = self.on.get(endpoint);
-        let own = learned.is_none().then_some(endpoint);
-        learned.into_iter().flatten().map(String::as_str).chain(own)
+    /// C18: the keys a send on `endpoint` counts under: its policy's
+    /// counts, its account's own and then the shared one, whichever route's
+    /// report made them; its own where there is neither.
+    fn keys_of<'a>(&'a self, endpoint: &'a str) -> Vec<&'a str> {
+        let account = split_endpoint_key(endpoint).1;
+        let of = |policy: &String| {
+            let own = account.map(|account| endpoint_key(policy, Some(account)));
+            [own, Some(policy.clone())].into_iter().flatten()
+        };
+        let named = self.on.get(endpoint).into_iter().flat_map(of);
+        let counted = named.filter_map(|key| Some(self.counts.get_key_value(&key)?.0.as_str()));
+        let mut keys: Vec<&str> = counted.collect();
+        if keys.is_empty() {
+            keys.push(endpoint);
+        }
+        keys
     }
 
     fn counts_of<'a>(&'a self, endpoint: &'a str) -> impl Iterator<Item = &'a Count> {
-        self.keys_of(endpoint)
-            .filter_map(|key| self.counts.get(key))
+        let keys = self.keys_of(endpoint).into_iter();
+        keys.filter_map(|key| self.counts.get(key))
     }
 
     /// How many sends are out: none or one (C222).
@@ -287,10 +297,10 @@ impl Limiter {
     }
 
     pub fn endpoint_state(&self, endpoint: &str) -> EndpointState {
-        match self.on.get(endpoint).and_then(|keys| keys.last()) {
-            Some(lane) => EndpointState::Policy(lane.clone()),
-            None if self.policyless.contains(endpoint) => EndpointState::Policyless,
-            None => EndpointState::Unknown,
+        match self.on.contains_key(endpoint) {
+            true => EndpointState::Policy(self.lane_of(endpoint).to_string()),
+            false if self.policyless.contains(endpoint) => EndpointState::Policyless,
+            false => EndpointState::Unknown,
         }
     }
 
@@ -319,7 +329,7 @@ impl Limiter {
         let policyless = self
             .policyless_routes
             .contains(split_endpoint_key(endpoint).0);
-        if !policyless && !self.on.contains_key(endpoint) {
+        if !policyless && self.lane_of(endpoint) == endpoint {
             let unreached = || Count {
                 policy: None,
                 raw: serde_json::Value::Null,
@@ -337,7 +347,8 @@ impl Limiter {
     }
 
     fn each_count(&mut self, endpoint: &str, mut change: impl FnMut(&mut Count)) {
-        let keys: Vec<String> = self.keys_of(endpoint).map(str::to_string).collect();
+        let keys = self.keys_of(endpoint).into_iter();
+        let keys: Vec<String> = keys.map(str::to_string).collect();
         for key in keys {
             if let Some(count) = self.counts.get_mut(&key) {
                 change(count);
@@ -389,10 +400,10 @@ impl Limiter {
             .rules
             .into_iter()
             .partition(|rule| account.is_some() && rule.name == "Account");
-        if !self.on.contains_key(&endpoint) {
+        let own_lane = self.counts.get(&endpoint);
+        if own_lane.is_some_and(|count| count.policy.is_none()) {
             self.counts.remove(&endpoint);
         }
-        let mut on = Vec::new();
         for (rules, account) in [(own, account), (shared, None)] {
             let key = endpoint_key(&policy.name, account);
             // A rule the policy no longer has takes its count with it.
@@ -408,10 +419,9 @@ impl Limiter {
                 basis: now,
                 since: 0,
             };
-            self.counts.insert(key.clone(), count);
-            on.push(key);
+            self.counts.insert(key, count);
         }
-        self.on.insert(endpoint, on);
+        self.on.insert(endpoint, policy.name);
         if mismatch {
             return Err(POLICY_CHANGED);
         }
@@ -422,8 +432,9 @@ impl Limiter {
     pub fn statuses(&self, now: Instant) -> Vec<PolicyStatus> {
         let status = |(key, count): (&String, &Count)| {
             let policy = count.policy.as_ref()?;
-            let on = self.on.iter().filter(|(_, keys)| keys.contains(key));
-            let mut endpoints: Vec<String> = on.map(|(endpoint, _)| endpoint.clone()).collect();
+            let on = self.on.keys();
+            let on = on.filter(|endpoint| self.keys_of(endpoint).contains(&key.as_str()));
+            let mut endpoints: Vec<String> = on.cloned().collect();
             endpoints.sort();
             let wait = count.frees_at().map(|t| t.saturating_duration_since(now));
             Some(PolicyStatus {
@@ -470,14 +481,15 @@ impl Limiter {
 
     /// The lane `endpoint` is on now, and every endpoint on it.
     pub fn lane(&self, endpoint: &str) -> Lane {
-        let Some(key) = self.on.get(endpoint).and_then(|keys| keys.last()) else {
+        if !self.on.contains_key(endpoint) {
             return Lane::alone(endpoint);
-        };
-        let routes = self.on.iter().filter(|(_, on)| on.last() == Some(key));
-        let mut routes: Vec<String> = routes.map(|(route, _)| route.clone()).collect();
+        }
+        let key = self.lane_of(endpoint);
+        let routes = self.on.keys().filter(|route| self.lane_of(route) == key);
+        let mut routes: Vec<String> = routes.cloned().collect();
         routes.sort();
         Lane {
-            key: key.clone(),
+            key: key.to_string(),
             routes,
         }
     }

@@ -1010,6 +1010,28 @@ fn etas_for_is_eta_for_at_every_position() {
     assert!(cases[0].0.etas_for("/character", 0, now).is_empty());
 }
 
+/// C219 in an estimate: a window is over a period and 100 ms after its
+/// report, not before. A report of 1 of 3 in 10 s is 10 s old, so it still
+/// counts: two more sends fill the window, and the third waits it out.
+#[test]
+fn c219_an_estimate_keeps_a_report_to_the_end_of_its_margin() {
+    let now = far_future();
+    let mut limiter = Limiter::new();
+    let policy = parse(&[
+        ("x-rate-limit-policy", "p"),
+        ("x-rate-limit-rules", "Ip"),
+        ("x-rate-limit-ip", "3:10:60"),
+        ("x-rate-limit-ip-state", "1:10:0"),
+    ]);
+    let reported = now - Duration::from_secs(10);
+    limiter
+        .observe("r", policy, serde_json::Value::Null, true, reported)
+        .unwrap();
+    let etas: Vec<_> = limiter.etas_for("r", 3, now);
+    let ms = Duration::from_millis;
+    assert_eq!(etas, [ms(0), ms(200), ms(200 + 10_100)]);
+}
+
 /// C223 (a route's opening) at the limiter: a HEAD's report teaches its
 /// route's lane without counting (N24); one with no usable report (N20's
 /// shapes) leaves the route on a lane of its own. The end that frees a
@@ -3251,6 +3273,68 @@ async fn c225_the_spacing_counts_from_a_request_leaving_not_from_its_record() {
     assert_eq!(*hits.lock().unwrap(), ["GET /a", "GET /b"]);
 }
 
+/// C222 (a send's start): a send's start is read once it holds the
+/// limiter, so a wait for the limiter's lock is no part of the spacing
+/// after it. The step hands a GET off, and the lock is held 150 ms, as a
+/// pass holds it over its rows' writes, while the GET's task comes to
+/// leave. The next send waits 200 ms from the lock's release. Breaker: read
+/// the start before the lock, and it waits 50.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn c222_a_sends_start_is_read_under_the_limiters_lock() {
+    let ok = raw_response("200 OK", &roomy_headers("a"), 2, "{}");
+    let (served, _) = answering(vec![("/a", answer(ok))]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    choke.opened("a");
+    let held = Duration::from_millis(150);
+
+    let sent = {
+        let mut lanes = choke.lanes();
+        let step = lanes.get("a", &at("/a"), None, clock.now(), || true);
+        let Ok(Step::Go(leaving)) = step else {
+            panic!("the GET is handed off")
+        };
+        let (coming, came) = std::sync::mpsc::channel();
+        let sent = tokio::spawn(async move {
+            coming.send(()).unwrap();
+            leaving.carry().await
+        });
+        came.recv().unwrap();
+        // The task is at the lock, or a few instructions short of it.
+        for _ in 0..100_000 {
+            std::thread::yield_now();
+        }
+        clock.advance(held);
+        drop(lanes);
+        sent
+    };
+    let sent = within_hang(sent).await.unwrap();
+    assert_eq!(sent.map(|landed| landed.status.as_u16()).ok(), Some(200));
+    assert_eq!(choke.check("b"), Err(SPACING), "from the release");
+}
+
+/// C226: a send's token was judged to outlive a deadline counted from its
+/// step, so a send whose task first runs past that deadline gives the
+/// transport nothing. It ends as one cut does. Breaker: count the deadline
+/// from the task, or poll the transport first, and the request goes.
+#[tokio::test]
+async fn c226_a_send_whose_task_runs_past_its_deadline_reaches_no_transport() {
+    let ok = raw_response("200 OK", &roomy_headers("a"), 2, "{}");
+    let (served, sent) = answering(vec![("/a", answer(ok))]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    choke.opened("a");
+    let Ok(Step::Go(leaving)) = choke
+        .lanes()
+        .get("a", &at("/a"), None, clock.now(), || true)
+    else {
+        panic!("the GET is handed off")
+    };
+    clock.advance(crate::ratelimit::REQUEST_TIMEOUT + Duration::from_secs(1));
+    assert!(leaving.carry().await.is_err(), "it ends as a cut");
+    assert_eq!(sent.lock().unwrap().len(), 0, "nothing was sent");
+}
+
 /// C222 with C216 (a 429 closes its lane): the next send on a lane meets
 /// the closure its predecessor's answer made. A GET is out on a route,
 /// its answer withheld, and a second GET on the same route waits for the
@@ -3603,6 +3687,39 @@ fn c18_an_accounts_count_goes_with_the_rule_it_is_of() {
     assert_eq!(l.wait_for(bob, now), Duration::from_millis(10_100));
     let kept: Vec<_> = l.statuses(now).into_iter().map(|row| row.policy).collect();
     assert_eq!(kept, ["mixed-policy", "mixed-policy@bob"]);
+}
+
+/// C18: a count holds every route on its policy, whichever route's report
+/// made it. `r1@a` learns the policy while it has an `Ip` rule alone;
+/// `r2@a` then reports it with an `Account` rule too, full for the account:
+/// `r1@a` waits for it. And where another account's report leaves a route
+/// none of the counts it was on, its sends count on a lane of its own.
+#[test]
+fn c18_a_count_another_route_taught_holds_every_route_on_its_policy() {
+    let now = far_future();
+    let mut limiter = Limiter::new();
+    let report = |limiter: &mut Limiter, route: &str, rules: &str| {
+        let policy = parse(&[
+            ("x-rate-limit-policy", "p"),
+            ("x-rate-limit-rules", rules),
+            ("x-rate-limit-ip", "10:10:60"),
+            ("x-rate-limit-ip-state", "1:10:0"),
+            ("x-rate-limit-account", "2:60:60"),
+            ("x-rate-limit-account-state", "2:60:0"),
+        ]);
+        limiter
+            .observe(route, policy, serde_json::Value::Null, true, now)
+            .unwrap();
+    };
+    report(&mut limiter, "r1@a", "Ip");
+    report(&mut limiter, "r2@a", "Account,Ip");
+    assert_wait("the account's", limiter.wait_for("r1@a", now), 60.1);
+
+    report(&mut limiter, "r1@b", "Ip");
+    report(&mut limiter, "r2@c", "Account");
+    assert_wait("no count", limiter.wait_for("r1@b", now), 0.0);
+    let _ = limiter.observe("r1@b", parse(&[]), serde_json::Value::Null, true, now);
+    assert_wait("its own", limiter.wait_for("r1@b", now), 60.0);
 }
 
 /// A send with no account is always on the bare key.
