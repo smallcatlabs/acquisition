@@ -68,7 +68,7 @@ that says "door" says which it means.
   line and retires the process text that something now holds.
 - **cold review**: a review by a model that is given the commit or the
   brief and no account of it from its author.
-- **facet**: one of the two things a league's sync policy covers, its
+- **facet**: one of the two things a refresh request selects, a league's
   tabs or its characters; in the counts view, one field counted on its
   own rather than crossed with another.
 - **fixture** (in the daemon's tests): a test's stand-in for GGG,
