@@ -82,6 +82,13 @@ impl<'de> Deserialize<'de> for Words {
         }
         Ok(match Given::deserialize(d)? {
             Given::One(value) => Words(vec![value]),
+            // no value is said by leaving the word out: read as that, a
+            // list meant to narrow would choose every one
+            Given::Several(values) if values.is_empty() => {
+                return Err(serde::de::Error::custom(
+                    "a filter word is given a list of none: give it a value, or leave the word out",
+                ));
+            }
             Given::Several(values) => Words(values),
         })
     }

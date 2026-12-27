@@ -26,10 +26,18 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct RequestWords {
     /// The tabs: absent, none are asked for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "facet",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub tabs: Option<FacetWords>,
     /// The characters, the same way.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "facet",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub characters: Option<FacetWords>,
     /// The pages on record of each map or unique tab selected, with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -68,6 +76,26 @@ pub struct FacetWords {
     pub not_folder: Words,
     #[serde(default, skip_serializing_if = "Words::is_empty")]
     pub not_class: Words,
+}
+
+/// A facet from its object alone. Serde reads a struct from a list too,
+/// its fields in order and the missing ones their defaults, so `[]` would
+/// say no word, and choose every one.
+fn facet<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<FacetWords>, D::Error> {
+    struct Object;
+    impl<'de> serde::de::Visitor<'de> for Object {
+        type Value = Option<FacetWords>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an object holding `ids` or filter words, {} for every one")
+        }
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+            FacetWords::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(Some)
+        }
+    }
+    d.deserialize_any(Object)
 }
 
 /// Which things of a facet a request selects.

@@ -137,6 +137,24 @@ fn c240_a_request_is_read_from_its_words_or_refused_in_its_own() {
         assert_eq!(document.unwrap(), request);
         assert_eq!(RefreshRequest::read(request.words()).unwrap(), request);
     }
+    // a facet is an object and a word's list holds a value: a list where
+    // the object stands, or a list of none, would say no word, which
+    // chooses every one
+    for words in [
+        json!({ "tabs": [] }),
+        json!({ "tabs": [["t1"]] }),
+        json!({ "characters": "all" }),
+    ] {
+        let refused = read(words.clone()).expect_err(&words.to_string());
+        assert!(refused.contains("an object"), "{words}: {refused}");
+    }
+    let none = read(json!({ "tabs": { "type": [] } })).unwrap_err();
+    assert!(none.contains("a list of none"), "{none}");
+    // a null facet is an absent one
+    assert_eq!(
+        read(json!({ "tabs": null, "characters": {} })),
+        read(json!({ "characters": {} }))
+    );
     // a word no request has is the document's own refusal
     assert!(read(json!({ "tabs": { "level": 90 } })).is_err());
     assert!(read(json!({ "stashes": {} })).is_err());
