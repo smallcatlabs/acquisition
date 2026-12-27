@@ -11,6 +11,7 @@ use crate::harness;
 use std::path::Path;
 
 use acquisition_protocol::realm::{Family, Realm};
+use acquisition_search::answer::Shell;
 use acquisition_store::index::{Index, account_path};
 use acquisition_store::{Endpoint, FactsWriter};
 use harness::seeded::{ALICE, ALICE_UUID, EARLY, Seeded};
@@ -96,7 +97,11 @@ fn held(texts: &Path, world: &Path, row: &Row) -> Value {
     let args = [row.twin.unwrap_or(row.args), &["--json"]].concat();
     let document = sole_json(&offline_acq(world, &args));
     let lines = offered(&document);
-    assert_eq!(lines, row.offers, "{:?}: {document}", row.args);
+    // PowerShell reads a bare `1d` as a number, so it is quoted there
+    let day = Shell::detected(cfg!(windows), false).quoted("1d");
+    let spelled = |line: &&str| line.replace(" 1d ", &format!(" {day} "));
+    let offers: Vec<String> = row.offers.iter().map(spelled).collect();
+    assert_eq!(lines, offers, "{:?}: {document}", row.args);
     let next = document["next"].as_str();
     assert_eq!(
         next.map(|next| row.next.is_some_and(|act| next.contains(act))),
