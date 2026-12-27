@@ -23,6 +23,7 @@ acquisition-loopback = { path = "../acquisition-loopback" }
 acquisition-search = { path = "../acquisition-search" }
 acquisition-store = { path = "../acquisition-store" }
 tokio.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 # the allocator of this program (C213)

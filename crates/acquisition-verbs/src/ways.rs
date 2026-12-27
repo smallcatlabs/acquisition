@@ -24,16 +24,6 @@ use acquisition_store::Selector;
 use crate::fault::Fault;
 use crate::refusal::{self, Way};
 
-/// A verb a fault's words name, where its remedy is a way with a hole
-/// the reader fills: its name, or where a surface shows it by example,
-/// that example (never an offer: the value is the reader's to choose).
-#[derive(Clone, Debug, PartialEq)]
-pub enum Verb {
-    /// The verb that writes a first sync policy for the account `account`
-    /// names, as a surface shows it: its example, or its name.
-    FirstPolicy { account: Selector },
-}
-
 /// A request's field a fault's words name, where the reader fills it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Field {
@@ -76,7 +66,7 @@ pub enum Act<'a> {
 }
 
 /// The spellings a surface supplies the one maker of a fault's words,
-/// from closed lists and nothing else: a way's request, a verb's name, a
+/// from closed lists and nothing else: a way's request, a
 /// request field's name, how it says a person's act. A clause that tells
 /// the reader what to type is the surface's to give: a way or a field it
 /// has no word for is none, and the clause that names it is left out
@@ -85,8 +75,6 @@ pub trait Spelling {
     /// `way` as this surface names it in words, the request it sends;
     /// none where it sends none.
     fn way(&self, way: &Way) -> Option<String>;
-    /// `verb` as this surface names it.
-    fn verb(&self, verb: &Verb) -> String;
     /// `field` as this surface names it; none where its reader has no
     /// such field to fill.
     fn field(&self, field: &Field) -> Option<String>;
@@ -183,12 +171,6 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::Held { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::FreeStore { next }))
         }
-        Fault::NoSyncPolicy { selector, .. } => format!(
-            "{fault} — declare one first{}",
-            spelling.verb(&Verb::FirstPolicy {
-                account: selector.clone()
-            })
-        ),
         // the plan compiled again as the account and in the scope the
         // apply ran in, so it runs as printed
         Fault::UnreadPlan { .. } => {
@@ -284,7 +266,6 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         | Fault::Held { .. } => vec![Next],
         Fault::UnknownAccount { .. } => vec![Offer],
         Fault::AmbiguousAccount { .. } => vec![Offer, Words],
-        Fault::NoSyncPolicy { .. } => vec![Words],
         Fault::UnreadPlan { .. } => vec![Offer],
         Fault::UnreadablePolicy { .. } => vec![Offer, Words],
         Fault::NoDaemon { .. } | Fault::NoJobOnDisk { .. } => vec![Next],
@@ -294,13 +275,12 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
 }
 
 /// What the one maker asked a surface to spell for one fault's words: the
-/// ways it named, and how many verbs, fields and person's acts. A test
+/// ways it named, and how many fields and person's acts. A test
 /// reads it against the document: every way named is one the document
 /// carries, and a person's act named stands in its `next`.
 #[derive(Debug, Default)]
 pub struct Asked {
     pub ways: Vec<Way>,
-    pub verbs: usize,
     pub fields: usize,
     pub acts: usize,
 }
@@ -316,10 +296,6 @@ pub fn asked(fault: &Fault, spelling: &dyn Spelling) -> (String, Asked) {
         fn way(&self, way: &Way) -> Option<String> {
             self.asked.borrow_mut().ways.push(way.clone());
             self.inner.way(way)
-        }
-        fn verb(&self, verb: &Verb) -> String {
-            self.asked.borrow_mut().verbs += 1;
-            self.inner.verb(verb)
         }
         fn field(&self, field: &Field) -> Option<String> {
             self.asked.borrow_mut().fields += 1;
@@ -456,10 +432,6 @@ pub fn remedy_rows() -> Vec<Fault> {
             holder: None,
             next: "if a daemon is running, a person stops it from a terminal: `acq daemon stop`; otherwise the other command is left to finish".into(),
         },
-        Fault::NoSyncPolicy {
-            username: account.clone(),
-            selector: selector.clone(),
-        },
         Fault::Plan(PlanError::MalformedPolicy {
             detail: "unknown field".into(),
         }),
@@ -528,7 +500,7 @@ mod tests {
     fn the_rows_hold_every_cause() {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
-        assert_eq!(causes.len(), 25);
+        assert_eq!(causes.len(), 24);
     }
 
     /// A surface's spelling with no word for any field or way.
@@ -537,9 +509,6 @@ mod tests {
     impl Spelling for NoField {
         fn way(&self, _: &Way) -> Option<String> {
             None
-        }
-        fn verb(&self, _: &Verb) -> String {
-            String::new()
         }
         fn field(&self, _: &Field) -> Option<String> {
             None

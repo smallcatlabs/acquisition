@@ -415,20 +415,11 @@ pub fn daemon(base: &Path, env: &[(&str, &str)]) -> Proc {
 }
 
 /// `user` logged in at the mock through the daemon running under `base`,
-/// its pc Standard listing fetched and a sync policy over that league's
-/// tabs: what Update compiles a round from.
+/// its files made, as a terminal's `acq policy` makes them, and its pc
+/// Standard listing fetched: what Update compiles a round from.
 pub fn logged_in(base: &Path, user: &str) {
     login(&acq_exe(), base, Some(user), &[]);
-    acq(
-        base,
-        &[
-            "policy",
-            "set",
-            "--account",
-            user,
-            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#,
-        ],
-    );
+    acq(base, &["policy", "--account", user]);
     acq(
         base,
         &[

@@ -119,12 +119,21 @@ by tab or by item, and the picked item's card. It reads what has been
 fetched into the store on this computer. What it writes there is what
 `acq` writes to read it: a file the account lacks, and a file an older
 release wrote brought to this release's format, which the older release
-then cannot open; and a new account's first league, added to its sync
-policy. Its Update button is `acq refresh --apply --to-end` for the
-league on screen: the account's sync policy compiled and applied until
-nothing is left to fetch, its progress and its end said under the bar in
-the terminal's words, with Stop to cancel it. A click starts a refresh, and
-the daemon where none runs, as `acq` does. If the daemon stops with a
+then cannot open. Its Update button is `acq refresh --older-than 1d` for
+the league on screen: every tab and character never fetched, or fetched
+over a day ago, until nothing is left to fetch, its progress and its end
+said under the bar in the terminal's words, with Stop to cancel it. A
+click starts a refresh, and the daemon where none runs, as `acq` does.
+
+The button at the end of a tab's, a page's or a character's row fetches
+that one, however recent: `acq refresh tabs ID` or `acq refresh
+characters ID`. A map or unique tab's is `acq refresh tabs ID --pages`,
+which can be many requests, so the window first says how many and gives
+a button that starts them; and where Update finds nothing over a day old
+it offers the whole league the same way. An offer is gone at your next
+click for a refresh. Update fetches no pages of map and unique tabs.
+
+If the daemon stops with a
 refresh unfinished, the window says so within seconds and its button is
 Update again: a click with anything left to fetch starts a daemon, which
 goes on with that refresh. Where another daemon has taken its place before
@@ -133,9 +142,9 @@ the window looked, the refresh goes on with no click.
 A new account needs no terminal: sign in, and the window looks up your
 leagues and characters, as `acq leagues` and `acq characters` do, and
 lists the leagues you have characters in, the others folded under them. Click
-one: that is `acq policy keep` for the league, every tab and every character of
-it, and then Update; a league your sync policy names already says what it keeps,
-and stays as it was. A large account can take a while; what has arrived is
+one: that is `acq refresh` for the league, every tab and every character of
+it. A second league is chosen in the bar, once the store lists it, and
+downloaded by Update. A large account can take a while; what has arrived is
 listed as it comes, and what has not says it is not updated yet. An account that
 signed in before with nothing fetched has a button for the look-up.
 
@@ -154,10 +163,10 @@ empty, so put a backup back first if you have one.
 
 A refresh your agent or a terminal started shows there too, with its
 own Stop. The window looks for one as it opens, when something new
-lands in the store, at each click on Update, and while a refresh it
+lands in the store, at each click for a refresh, and while a refresh it
 shows is open; one that begins and ends between two looks shows only as
-changes in the list. Its report stays until you dismiss it or an Update
-is accepted. The window contacts the daemon at those times and while a
+changes in the list. Its report stays until you dismiss it or a click
+for a refresh is accepted. The window contacts the daemon at those times and while a
 login or that look-up waits, and at no other, so it never keeps an
 unused daemon running. Closing the window stops no request already
 handed to the daemon, but its own Update then goes no further: click
@@ -166,8 +175,9 @@ Update again to fetch the rest.
 The list redraws by itself within seconds of the store changing,
 whoever changed it: it stays scrolled where you left it, though items
 that come or go above move the rows you see, and your pick stays while
-the item is still in the league. The window does not change a sync
-policy past that first league, price or render the shop; `acq` does. A
+the item is still in the league. The window reads no sync policy to
+refresh and changes none, and does not price or render the shop; `acq`
+does. A
 window left open across an update of Acquisition says to close it and
 open it again before it reaches a daemon.
 

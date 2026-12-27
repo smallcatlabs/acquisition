@@ -129,7 +129,9 @@
   });
   $('body').addEventListener('click', (event) => {
     const row = event.target.closest('.row');
-    if (!row) return;
+    // a head's own control fetches its place (`update.js`), and toggles
+    // nothing
+    if (!row || event.target.closest('.control')) return;
     if (row.dataset.place !== undefined) Asker.on({ toggle: { place: row.dataset.place } });
     else if (row.dataset.id !== undefined) Asker.on({ pick: { item: row.dataset.id } });
   });

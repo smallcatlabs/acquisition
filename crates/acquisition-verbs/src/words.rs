@@ -27,7 +27,7 @@ use acquisition_store::bound::bounded;
 use acquisition_store::{Store, TabRow};
 
 use crate::jobs::{ChildTally, JobResult, Progress, said};
-use crate::refresh::{Apply, PlanSpans, StoreChanges, Submitted, spent_phrase};
+use crate::refresh::{Apply, PlanSpans, Requested, StoreChanges, Submitted, spent_phrase};
 
 /// `xbox/` before a league in a message; nothing for pc, as on the wire.
 pub fn realm_prefix(realm: Realm) -> String {
@@ -35,6 +35,50 @@ pub fn realm_prefix(realm: Realm) -> String {
         Some(seg) => format!("{seg}/"),
         None => String::new(),
     }
+}
+
+/// A league as a player reads it: its name, with the game or the platform
+/// where that is not Path of Exile on pc.
+pub fn league_named(realm: Realm, league: &str) -> String {
+    match realm {
+        Realm::Pc => league.to_string(),
+        Realm::Poe2 => format!("{league} (Path of Exile 2)"),
+        console => format!("{league} ({console})"),
+    }
+}
+
+/// What the window says of a refresh it offers before it is started:
+/// `plan` its first round, `asked` the request, the league and the game
+/// named, the count GGG's lists as last fetched give, and what that count
+/// does not hold.
+pub(crate) fn offered_said(asked: &Requested, plan: &RefreshPlan) -> String {
+    let place = league_named(asked.realm, &asked.league);
+    let what = match asked.request.pages() {
+        true => {
+            let named = plan.actions.iter().find_map(|action| match action {
+                RefreshAction::FetchTab { name, id, .. } => {
+                    Some(name_or_id(name.clone(), id.clone()))
+                }
+                _ => None,
+            });
+            format!("{} and its pages", named.as_deref().unwrap_or("The tab"))
+        }
+        false if asked.request.tabs().is_none() => "Every character".into(),
+        false => "Every tab and character".into(),
+    };
+    let count = requests(plan.logical_requests);
+    let paged = |a: &RefreshAction| matches!(a, RefreshAction::FetchSubstash { .. });
+    let apart = if !plan.pages_left_out.is_empty() {
+        " The pages of map and unique tabs are not among them."
+    } else if asked.request.pages()
+        && plan.skipped_tabs.is_empty()
+        && !plan.actions.iter().any(paged)
+    {
+        " None of its pages is known here yet: those it has follow, and are not counted."
+    } else {
+        ""
+    };
+    format!("{what} in {place}, however recently fetched: {count}, as last listed.{apart}")
 }
 
 /// `tabs`' first line: the league's counts, the answer first (C53). Its
@@ -1038,36 +1082,21 @@ pub fn changes_line(changes: &StoreChanges, events: Option<&str>) -> String {
     }
 }
 
-/// The last line of a [`Round`](crate::refresh::Round)'s apply: what the
-/// league's plan compiled now would still fetch, or that nothing is left;
-/// none where that is not known.
-pub fn remaining_said(remaining: Option<u64>) -> Option<String> {
-    let n = remaining?;
-    if n == 0 {
-        return Some("left: nothing — every covered entry is fresh".into());
-    }
-    Some(format!(
-        "left: {} more are planned now (what this apply revealed, such as a map or unique tab's \
-         substashes, what it left undone, or what went stale since)",
-        requests(n)
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use acquisition_plan::{Spent, SpentBy};
     use acquisition_store::{
         AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
-        SYNC_POLICY_SCOPE, Selector,
+        SYNC_POLICY_SCOPE,
     };
     use serde_json::{Value, json};
 
     use crate::FailedChild;
     use crate::refusal::{Surface, Way};
 
-    /// A plan with no store behind it, compiled through the layer from
-    /// the example policy: Standard's tabs and characters, under 1h.
+    /// An older plan with no store behind it, compiled from the example
+    /// policy: Standard's tabs and characters, under 1h.
     fn plan() -> RefreshPlan {
         let snapshot = RefreshSnapshot {
             account_uuid: "u-verbs".into(),
@@ -1096,15 +1125,7 @@ mod tests {
             response_watermark: 0,
             fetches: Default::default(),
         };
-        crate::refresh::compile(
-            "mock",
-            &snapshot,
-            "Alice#1234",
-            &Selector::typed("Alice#1234"),
-            2_000,
-            None,
-        )
-        .unwrap()
+        acquisition_plan::plan_refresh("mock", &snapshot, 2_000, None).unwrap()
     }
 
     fn job(state: JobState) -> JobInfo {
@@ -1462,24 +1483,6 @@ mod tests {
         assert_eq!(
             changes_line(&some, None),
             "changed: +98 added, >2 moved at 5 locations since the apply started; 112 responses recorded"
-        );
-    }
-
-    /// C53 (every nothing says which nothing): what a window's round says is
-    /// left, that nothing is, or neither where it is not known.
-    #[test]
-    fn what_is_left_is_said_or_that_nothing_is() {
-        assert_eq!(remaining_said(None), None);
-        assert_eq!(
-            remaining_said(Some(0)).as_deref(),
-            Some("left: nothing — every covered entry is fresh")
-        );
-        assert_eq!(
-            remaining_said(Some(3)).as_deref(),
-            Some(
-                "left: 3 requests more are planned now (what this apply revealed, such as a map \
-                 or unique tab's substashes, what it left undone, or what went stale since)"
-            )
         );
     }
 

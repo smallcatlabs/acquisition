@@ -1,7 +1,7 @@
 //! A new account's first league in the window (C232, a click in the window
-//! is a command typed at the terminal; C168, a page writes intent as the
-//! verbs do): from Sign in to its items with no terminal. What a first run
-//! offers and when its click is refused is the verbs'
+//! is a command typed at the terminal): from Sign in to its items with no
+//! terminal. What a first run offers and when its click is refused is the
+//! verbs'
 //! (`acquisition-verbs/tests/`); what is pinned here is what the program
 //! and its page add.
 
@@ -44,11 +44,10 @@ fn policy(base: &std::path::Path) -> Value {
 }
 
 /// Sign in, one click on a league, and every item of it is in the window:
-/// the stored policy names the league with every tab and every character;
 /// a known item of a tab is on the page under that tab's head, and a known
-/// one of a character under that character's; and a terminal's
-/// plan has nothing left to send, the pages a later round alone finds
-/// among what was fetched.
+/// one of a character under that character's; a terminal's plan of the
+/// league whole has nothing left to send, the characters a later round
+/// alone finds among what was fetched; and the click wrote no sync policy.
 #[test]
 fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
     let scratch = harness::scratch("first");
@@ -84,14 +83,7 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
     assert!(ended["round"].get("fault").is_none(), "{ended}");
     assert_eq!(ended["round"]["open"], false, "{shown}");
 
-    let policy = policy(&base);
-    assert_eq!(policy["policy"]["written_via"], "desktop", "{policy}");
-    let kept = &policy["policy"]["value"]["realms"]["pc"]["leagues"]["Standard"];
-    assert_eq!(
-        (&kept["tabs"], &kept["characters"]),
-        (&json!("all"), &json!("all")),
-        "{policy}"
-    );
+    assert_eq!(policy(&base)["policy"], Value::Null);
     for (kind, name, holds) in [
         ("tab", "Dump", "Empyrean Knot"),
         ("character", "StashHoarder", "Alpha's Howl"),
@@ -119,25 +111,21 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
             "{holds} under {name}: {names}"
         );
     }
-    for part in [&["tabs", "--pages"][..], &["characters"]] {
-        let place = ["--realm", "pc", "--league", "Standard", "--plan", "--json"];
-        let left = [&["refresh"], part, &["--older-than", "1h"], &place].concat();
-        let left: Value = serde_json::from_str(&harness::acq(&base, &left)).expect("JSON");
-        assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
-        let asked = &left["plan"]["basis"]["request"][part[0]];
-        assert_eq!(asked, &serde_json::json!({}), "every one of them: {left}");
+    let left = "refresh --older-than 1h --plan --realm pc --league Standard --json";
+    let left = harness::acq(&base, &left.split(' ').collect::<Vec<_>>());
+    let left: Value = serde_json::from_str(&left).expect("JSON");
+    assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
+    for whole in ["tabs", "characters"] {
+        let asked = &left["plan"]["basis"]["request"][whole];
+        assert_eq!(asked, &json!({}), "every one of them: {left}");
     }
 }
 
-/// C168: a click on a league that is refused writes nothing and starts no
-/// Update: one at a revision a terminal's write moved, whose answer has the
-/// verbs' refusal whole, the revision that stands in it, and offers the
-/// leagues again at that one; and, once one was kept, a second click, whose answer
-/// has the first's refresh and no other. The one kept answers its receipt
-/// and where the page then stands, and the terminal's league is left as it
-/// was.
+/// C232: a click on a league answers the download it started, where the
+/// page then stands, and no first run; a second click is refused, its
+/// answer the first's refresh and no other, and no place to stand.
 #[test]
-fn a_refused_click_on_a_league_writes_nothing_and_starts_no_update() {
+fn a_second_click_on_a_league_answers_the_firsts_download_and_starts_none() {
     let scratch = harness::scratch("firstrefused");
     let base = scratch.0.clone();
     let _daemon = harness::daemon(&base, &[]);
@@ -145,48 +133,26 @@ fn a_refused_click_on_a_league_writes_nothing_and_starts_no_update() {
     harness::acq(&base, &["policy"]);
     let desk = harness::start_with(harness::exe(), &base, &[]);
     answer(desk.post("first", "{}"));
-    let offered = until(&desk, |said| said.get("again").is_none());
-    assert_eq!(offered["first"]["revision"], 0, "{offered}");
-    let click = |league: &str, revision: &Value| {
-        let picked = json!({ "realm": "pc", "league": league, "revision": revision });
-        answer(desk.post("keep", &picked.to_string()))
+    until(&desk, |said| said.get("again").is_none());
+    let click = |league: &str| {
+        let picked = json!({ "realm": "pc", "name": league });
+        answer(desk.post("update", &picked.to_string()))
     };
 
-    let theirs = r#"{"version":3,"realms":{"pc":{"leagues":{"Hardcore":{"tabs":"all","max_age_seconds":60}}}}}"#;
-    harness::acq(&base, &["policy", "set", theirs]);
-    let (stands, before) = (policy(&base)["policy"].clone(), jobs(&base));
-    let refused = click("Standard", &offered["first"]["revision"]);
-    let why = &refused["refused"];
-    assert_eq!(why["kind"], "conflict", "{refused}");
-    assert_eq!(why["revision"], stands["revision"], "{refused}");
-    assert_eq!(why["current"]["value"], stands["value"], "{refused}");
-    let words = why["error"].as_str().expect("its words");
-    assert!(words.ends_with("click the league again"), "{words}");
-    assert_eq!(why["revision"], refused["first"]["revision"], "{refused}");
-    for absent in ["round", "kept", "league"] {
-        assert!(refused.get(absent).is_none(), "{absent}: {refused}");
-    }
-    assert_eq!(policy(&base)["policy"]["value"], stands["value"]);
-    assert_eq!(jobs(&base), before, "no Update");
-
-    let kept = click("Standard", &refused["first"]["revision"]);
-    assert!(kept.get("refused").is_none(), "{kept}");
-    assert!(kept.get("first").is_none(), "over once one is kept: {kept}");
-    assert_eq!(kept["league"], json!({ "realm": "pc", "name": "Standard" }));
-    assert_eq!(kept["kept"]["written"]["revision"], 2, "{kept}");
-    let id = kept["round"]["job_id"].clone();
-    assert!(id.is_u64(), "Update follows: {kept}");
+    let started = click("Standard");
+    assert!(started.get("refused").is_none(), "{started}");
+    assert!(started.get("first").is_none(), "over: {started}");
+    let stands = json!({ "realm": "pc", "name": "Standard" });
+    assert_eq!(started["league"], stands);
+    assert!(started["round"]["job_id"].is_u64(), "{started}");
 
     let ended = until(&desk, |said| said["round"]["open"] == false);
-    let (stands, before) = (policy(&base)["policy"].clone(), jobs(&base));
-    let second = click("Hardcore", &json!(2));
+    let before = jobs(&base);
+    let second = click("Hardcore");
     assert_eq!(second["refused"]["kind"], "refused", "{second}");
     assert_eq!(second["round"], ended["round"], "the same refresh");
-    assert_eq!(policy(&base)["policy"]["value"], stands["value"]);
-    assert_eq!(jobs(&base), before, "no Update");
-    let leagues = &stands["value"]["realms"]["pc"]["leagues"];
-    assert_eq!(leagues["Hardcore"]["max_age_seconds"], 60, "{leagues}");
-    assert_eq!(leagues["Standard"]["tabs"], "all", "{leagues}");
+    assert!(second.get("league").is_none(), "{second}");
+    assert_eq!(jobs(&base), before, "nothing started");
 }
 
 /// C232: the look-up follows a login that signs in the account the window
@@ -244,26 +210,15 @@ fn listed(base: &std::path::Path, long: &str) {
     world.write(&base.join("store"), harness::now() - 3600);
 }
 
-/// C168: a league's button is one offer at one revision. A terminal's
-/// write that leaves the offers' words as they were lands, and the page
-/// takes a reading: the button drawn before it is gone, so its click sends
-/// nothing; the one in its place reads the same, and its click sends the
-/// revision it was offered at and is kept. A league the policy names says
-/// on its button what is kept of it. The leagues, one named in a word wider
-/// than the window, are drawn whole in a narrow one, and the last button is
-/// reached in one too short for them.
+/// The leagues of a first run, one named in a word wider than the window,
+/// are drawn whole in a narrow one, and the last button is reached in one
+/// too short for them; a click on one sends its realm and its name.
 #[test]
-fn a_leagues_button_is_drawn_again_once_the_policy_moved() {
-    let scratch = harness::scratch("firststale");
+fn a_first_runs_leagues_are_reached_in_a_narrow_and_a_short_window() {
+    let scratch = harness::scratch("firstnarrow");
     let base = scratch.0.clone();
     let long = "Unbroken".repeat(20);
     listed(&base, &long);
-    let entry = json!({ "tabs": "all", "max_age_seconds": 60 });
-    let keep = |leagues: Value| {
-        let policy = json!({ "version": 3, "realms": { "pc": { "leagues": leagues } } });
-        harness::acq(&base, &["policy", "set", &policy.to_string()]);
-    };
-    keep(json!({ (long.as_str()): entry }));
     let desk = harness::start_with(harness::exe(), &base, &[]);
     let mut page = Page::blank(&harness::profile_of(&scratch));
     let tall = |page: &mut Page, height: u32| {
@@ -309,52 +264,28 @@ fn a_leagues_button_is_drawn_again_once_the_policy_moved() {
         .until(&format!("{last}.top >= 0 && {last}.bottom <= innerHeight"));
     tall(&mut page, 600);
 
-    // the revision of the last reading drawn, and the clicks sent
-    page.cdp.eval(&format!(
-        "(() => {{ window.before = {standard}; window.read = null; window.kept = []; \
-           const fetched = window.fetch; \
-           window.fetch = async function (url, asked) {{ \
-             if (url === 'keep') window.kept.push(JSON.parse(asked.body)); \
-             const reply = await fetched.apply(this, arguments); \
-             if (url === 'update') {{ const said = await reply.clone().json(); \
-               setTimeout(() => {{ window.read = said.first?.revision; }}, 0); }} \
-             return reply; }}; return true; }})()"
-    ));
-    let reads = page.cdp.eval(&format!("{standard}.innerText"));
-    let offered = answer(desk.get("update"))["first"]["leagues"].clone();
-    keep(json!({ (long.as_str()): entry, "Hardcore": entry }));
-    let stands = policy(&base)["policy"]["revision"].clone();
-    page.cdp.until(&format!("window.read === {stands}"));
-    let said = answer(desk.get("update"));
-    assert_eq!(said["first"]["leagues"], offered, "the words moved");
-    page.cdp.eval("window.before.click()");
-    assert_eq!(
-        page.cdp.eval("window.kept"),
-        json!([]),
-        "a stale offer was sent"
-    );
-    assert_eq!(page.cdp.eval(&format!("{standard}.innerText")), reads);
-    let kept = offered
-        .as_array()
-        .expect("the leagues")
-        .iter()
-        .find_map(|one| one["keeps"].as_str())
-        .expect("what is kept of the long one");
-    let words = page.cdp.eval(&format!("{}.innerText", offer(&long)));
-    assert!(
-        words.as_str().is_some_and(|words| words.contains(kept)),
-        "{kept}: {words}"
+    page.cdp.eval(
+        "(() => { window.clicked = []; const sent = window.fetch; \
+           window.fetch = (route, made) => { \
+             if (made?.method === 'POST' && route === 'update') window.clicked.push(JSON.parse(made.body)); \
+             return sent(route, made); }; return true; })()",
     );
     assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
 
-    // the click starts Update, on a daemon the test owns
+    // the click starts the download, on a daemon the test owns, which has
+    // no session for her: refused, the leagues stand to pick from again
     let _daemon = harness::daemon(&base, &[]);
     page.cdp.click(&standard);
-    page.cdp.until("document.getElementById('first').hidden");
+    page.cdp
+        .until("document.querySelector('#refresh [data-key=\"refused\"]') !== null");
     assert_eq!(
-        page.cdp.eval("window.kept"),
-        json!([{ "realm": "pc", "league": "Standard", "revision": stands }])
+        page.cdp.eval("window.clicked"),
+        json!([{ "realm": "pc", "name": "Standard" }])
     );
-    let leagues = policy(&base)["policy"]["value"]["realms"]["pc"]["leagues"].clone();
-    assert_eq!(leagues["Standard"]["characters"], "all", "{leagues}");
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "!document.getElementById('first').hidden && !{standard}.disabled"
+        )),
+        true
+    );
 }

@@ -91,13 +91,6 @@ pub enum Fault {
         holder: Option<u32>,
         next: String,
     },
-    /// The account has no sync policy to compile. Kind `refused`. Its
-    /// words name the account by `username` and show the first policy's
-    /// write as `selector` (#479: a printed command runs as printed).
-    NoSyncPolicy {
-        username: String,
-        selector: Selector,
-    },
     /// A malformed plan or policy. Kind `refused`.
     Plan(PlanError),
     /// A plan handed over that is no envelope this build reads (its
@@ -231,7 +224,6 @@ impl Fault {
         match self {
             Fault::Environment(_)
             | Fault::NoUuid { .. }
-            | Fault::NoSyncPolicy { .. }
             | Fault::Plan(_)
             | Fault::Spend(_)
             | Fault::UnreadPlan { .. }
@@ -422,9 +414,6 @@ impl fmt::Display for Fault {
                          migrated beside; the file was left as found"
                     ),
                 }
-            }
-            Fault::NoSyncPolicy { username, .. } => {
-                write!(f, "no sync policy is set for {username}")
             }
             Fault::Plan(e) => write!(f, "{e}"),
             Fault::Spend(e) => write!(f, "{e}"),

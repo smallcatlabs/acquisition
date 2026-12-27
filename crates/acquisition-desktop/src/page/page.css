@@ -23,7 +23,7 @@ html, body {
 
 body {
   display: grid;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
   font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--ground);
@@ -43,9 +43,10 @@ body {
 #bar { grid-row: 1; }
 #login { grid-row: 2; }
 #refresh { grid-row: 3; }
-#others { grid-row: 4; }
-main { grid-row: 5; }
-#status { grid-row: 6; }
+#offer { grid-row: 4; }
+#others { grid-row: 5; }
+main { grid-row: 6; }
+#status { grid-row: 7; }
 /* whose items these are: first, whole while the bar has the width */
 #account { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 #account:empty { display: none; }
@@ -60,7 +61,7 @@ main { grid-row: 5; }
    line of a text on a line of its own: a pane, which scrolls itself past
    a few lines; and so the refreshes started elsewhere, each with its
    button at its end */
-#login, #refresh, #others {
+#login, #refresh, #offer, #others {
   max-height: 9em;
   overflow: auto;
   padding: 4px 8px;
@@ -78,6 +79,9 @@ main { grid-row: 5; }
 #others .refresh + .refresh { margin-top: 4px; }
 #others .lines { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #others button { flex: none; font: inherit; }
+#offer:not([hidden]) { display: flex; align-items: flex-start; gap: 8px; }
+#offer .says { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#offer button { flex: none; font: inherit; }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 /* a failure's words wrap, and a long query gives way, cut short, so
    the words and their Try again stand in view at any width */
@@ -314,6 +318,8 @@ main {
 .row.place .mark { width: 1em; }
 .row.place .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .row.place .count { color: var(--dim); font-weight: normal; }
+/* what fetches this place alone: at the row's end, whatever its name */
+.row.place .control { flex: none; margin-left: auto; padding: 0 6px; font-size: 11px; line-height: 16px; }
 /* its words beside its name, in view however narrow the list is */
 .row.place.never .name { flex: 0 1 auto; color: var(--dim); }
 .row.place.never .count { margin-left: 8px; font-style: italic; }

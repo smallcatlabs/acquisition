@@ -10,7 +10,7 @@
 //!
 //! # As built
 //!
-//! - **One account, one write of its intent**: it is resolved once at
+//! - **One account, and no write of its intent**: it is resolved once at
 //!   the start, as every human frontend resolves one
 //!   (`Frontend::window`, `Frontend::account`, `--account`), opened once
 //!   by the verbs' writing door, which brings a file an older build wrote
@@ -23,33 +23,37 @@
 //!   account is set once, at the start or by the first login that
 //!   succeeds, and never changes: the list, the bar and what Update is for
 //!   read it from one value ([`Shared::stood`]). The program writes
-//!   to the store in two places more, each through the verbs: where a
-//!   login it made ends, the account opened once by that door, which
-//!   makes the files a reader needs; and at a click on a league of a first
-//!   run, which adds it to the sync policy.
+//!   to the store in one place more, through the verbs: where a login it
+//!   made ends, the account opened once by that door, which makes the
+//!   files a reader needs.
 //! - **Sign in is `acq auth`** (C13, a person's act; C232;
 //!   `acquisition_verbs::SignIn`): the link goes to the person's own
 //!   browser, never to the window's and to none under `--no-window`. The
 //!   program holds no token (invariant 5) and sends GGG nothing. A login
 //!   stands a window with no account in the one it signed in, the address
 //!   kept, and changes nothing of a window that stands in one.
-//! - **Update is `acq refresh --apply --to-end`** (C232, a click in the
-//!   window is a command typed at the terminal; `acquisition_verbs::Round`)
-//!   for the league the window stands in. A round after the first is
+//! - **A click that fetches is one `acq refresh`** (C232, a click in the
+//!   window is a command typed at the terminal), which request each is
+//!   said in `acquisition_verbs::Command`: Update the league the window
+//!   stands in, by a day's age; the control on a head its one tab, page or
+//!   character. A map or unique tab with its pages, and a league Update
+//!   finds nothing old in, are offered with their count and fetched by the
+//!   offer's own button. It goes on to its end
+//!   (`acquisition_verbs::Round`): a round after the first is
 //!   submitted by a reading, which the page asks for, so a window closed
 //!   starts no other; and closing it stops no job already submitted (C27).
 //! - **A new account's first league is picked here**
-//!   (`acquisition_verbs::FirstRun`): a click on a league is `acq policy
-//!   keep` and then Update, the one write of intent a page makes (C168, a
-//!   page writes intent as the verbs do); refused, it starts no Update.
+//!   (`acquisition_verbs::FirstRun`): a click on a league downloads it
+//!   whole, whatever its age, and the page then stands in it; refused, it
+//!   starts nothing and the leagues stand to pick from again.
 //! - **A refresh started elsewhere is shown** beside the window's own
 //!   (`acquisition_verbs::Refreshes`, which says when a daemon is
 //!   contacted). Every contact is through the window's door
 //!   (`Frontend::window`, C233), and the program holds no connection.
-//! - **Thirteen routes under the token** (C138, the listener; C207, its one
+//! - **Twelve routes under the token** (C138, the listener; C207, its one
 //!   guard), each said at its handler: the page and its files ([`page`]),
 //!   the ask, the find, a page's coming and leaving ([`launch::Presence`]),
-//!   and the bar's seven, which all answer one shape ([`answered`]).
+//!   and the bar's six, which all answer one shape ([`answered`]).
 //!   The window, the facts and the intent stand behind one lock, and an ask
 //!   runs on a blocking thread at `acquisition_store::now()`. The bar
 //!   stands behind a lock of its own, which no ask takes, and its answer
@@ -78,7 +82,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
 use acquisition_search::corpus::Basis;
 use acquisition_verbs::frontend::{Account, Frontend, Opened};
 use acquisition_verbs::{
-    Fault, FirstRun, Kept, NoAccount, Opens, Refreshes, SignIn, WindowAccount,
+    Click, Command, Fault, Fetch, FirstRun, NoAccount, Opens, Refreshes, SignIn, WindowAccount,
 };
 use acquisition_window::find::Find;
 use acquisition_window::{Act, Ask, League, Wanted, Window};
@@ -93,12 +97,11 @@ use clap::Parser;
 mod launch;
 mod page;
 
-/// The provenance channel of this program's door (C65), and of the one
-/// intent it writes, a first league kept.
+/// The provenance channel of this program's door (C65).
 const VIA: &str = "desktop";
 
-/// The name of the button that is `acq refresh --apply --to-end` (C232), as a
-/// refusal names it.
+/// The name of the button that is `acq refresh --older-than 1d` (C232), as
+/// a refusal names it.
 const UPDATE: &str = "Update";
 
 /// How the window's reader signs in (C143, a way on is a value each
@@ -112,22 +115,15 @@ const NO_LEAGUE: &str = "Update refreshes the league the window stands in: choos
 /// items.
 const NOTHING_YET: &str = "None of this account's leagues has been updated yet.";
 
-/// What a click on a league offered before the sync policy changed is
-/// refused for, in place of the write's own words, which are the
-/// terminal's: the answer offers the leagues again as they now stand.
-const CHANGED_ELSEWHERE: &str = "The leagues this account keeps were changed somewhere else since \
-                                 this list was made, so nothing was saved and nothing was \
-                                 started: click the league again";
-
 /// What is said of the window's own refresh while it is open.
 const MEANWHILE: &str = "This can take a while: what has arrived is in the list below, and the \
                          download goes on to its end only while this window is open.";
 
 /// Your items in a window of their own: search, browse and read them from
 /// this computer's store, and bring the league on screen up to date with
-/// Update, as `acq refresh --apply --to-end` does. A new account picks its
-/// first league here, which the window then downloads whole, or what its
-/// sync policy names of it already. Sign in logs an account in through your own
+/// Update, as `acq refresh --older-than 1d` does, or one tab or character
+/// with the button on its row. A new account picks its first league here,
+/// which the window then downloads whole. Sign in logs an account in through your own
 /// browser, as `acq auth` does; with no account on this computer, or with
 /// several and none named, the window opens on it and shows the one that signs
 /// in. A window shows one account for as long as it is open.
@@ -190,16 +186,13 @@ async fn main() -> ExitCode {
 ///
 /// - its one button, Update, for the refresh it is (C232);
 /// - `--account`, the one field it is asked for at its start, said on the
-///   terminal that launched it; no field asked at a click (a league the
-///   policy does not cover, a policy written whole), which no control of
-///   the window fills;
+///   terminal that launched it; no field asked at a click (a policy
+///   written whole), which no control of the window fills;
 /// - where the window has no way of its own, a person's act at a
 ///   terminal, the CLI's command, which the person who has this program
-///   has too (C143): a policy written, but for a first league's, until the
-///   window edits one (#302);
-///   another build's daemon stopped while a round stays open, which Update
-///   answers with the open round and Stop with a cancel, neither replacing
-///   it (C10); but no daemon running needs no act of a terminal's: the
+///   has too (C143): another build's daemon stopped while a round stays
+///   open, which Update answers with the open round and Stop with a
+///   cancel, neither replacing it (C10); but no daemon running needs no act of a terminal's: the
 ///   round is over once it is seen to be gone, and Update starts one;
 /// - a login, by its button in the window; at the start, where a refusal
 ///   leaves no window to click in, by the CLI's command.
@@ -217,14 +210,6 @@ impl acquisition_verbs::ways::Spelling for Spelled {
             // the button that refreshes the league on screen (C232)
             Way::Refresh { .. } => Some(UPDATE.into()),
             _ => None,
-        }
-    }
-
-    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
-        use acquisition_verbs::ways::Verb;
-        match verb {
-            // a clause after "declare one first"
-            Verb::FirstPolicy { .. } => " with `acq policy set`".into(),
         }
     }
 
@@ -264,8 +249,8 @@ struct Stood {
     account: Account,
     /// What every ask reads and keeps, behind one lock.
     held: Mutex<Held>,
-    /// The refresh the last accepted Update started and those started
-    /// elsewhere, taken under the bar's lock alone.
+    /// The refresh the last accepted click started, the one offered and
+    /// those started elsewhere, taken under the bar's lock alone.
     refreshes: tokio::sync::Mutex<Refreshes>,
     /// The account's first run, taken under the bar's lock alone.
     first: tokio::sync::Mutex<FirstRun>,
@@ -341,12 +326,8 @@ struct Shared {
 struct Bar {
     login: SignIn,
     /// What the last click was refused for: its `kind` and its text,
-    /// `error`, and for a league's click the verbs' refusal whole
-    /// ([`keep`]); none once a click is accepted or a login succeeds.
+    /// `error`; none once a click is accepted or a login succeeds.
     refused: Option<serde_json::Value>,
-    /// That the league last picked was set up before, and how; none once
-    /// another click is accepted.
-    stands: Option<String>,
     /// Why no account stands, said while none does and no login waits;
     /// none where the window opened in one.
     nobody: Option<NoAccount>,
@@ -412,7 +393,6 @@ async fn run(args: Args) -> Result<()> {
         bar: tokio::sync::Mutex::new(Bar {
             login: frontend.sign_in(),
             refused: None,
-            stands: None,
             nobody,
         }),
         opens: !args.no_window,
@@ -430,7 +410,6 @@ async fn run(args: Args) -> Result<()> {
         .route("/bye", post(bye))
         .route("/login", post(login))
         .route("/first", post(look_up))
-        .route("/keep", post(keep))
         .route("/update", get(read).post(update))
         .route("/update/stop", post(stop))
         .route("/update/dismiss", post(dismiss))
@@ -567,34 +546,90 @@ async fn login(State(desk): State<Desk>) -> Response {
     .await
 }
 
-/// `POST /update`, a click on Update (C232: `acq refresh --apply --to-end`
-/// for the league the window stands in, the address in the body's
-/// `address`; refused where it stands in none), and, whatever comes of it,
-/// a look for the refreshes started elsewhere ([`Refreshes::update`]).
-/// Answered as submitted, with no reading.
+/// A click that asks for a refresh, as a page sends it: each body whole,
+/// so one of another shape is no click.
+#[derive(serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Clicked {
+    /// Update, the window's address with it.
+    Update { address: String },
+    /// A head's control: its `place` and `fetch` as its row carried them.
+    Place {
+        address: String,
+        place: String,
+        fetch: Fetch,
+    },
+    /// A league of the first run.
+    League { realm: String, name: String },
+    /// The offer standing, by its number.
+    Offer { offer: u64 },
+}
+
+/// `POST /update`, a click that asks for a refresh ([`Clicked`]), which
+/// request it is said in the verbs ([`Command`]): one in the league the
+/// address stands in is refused where it stands in none. Whatever comes of
+/// it, a look for the refreshes started elsewhere ([`Refreshes::click`]).
+/// Answered as submitted, with no reading. A league picked has beside the
+/// bar's answer `league`, where the page then stands.
 async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
-    let Some(address) = field(&body, "address").and_then(|v| v.as_str().map(str::to_string)) else {
-        return no_click("Update", "the window's address");
+    let Ok(clicked) = serde_json::from_slice::<Clicked>(&body) else {
+        return no_click(
+            "a refresh",
+            "a league, an offer's number, or the window's address, with a place and what to fetch \
+             of it or",
+        );
     };
     whole(async move {
         let mut bar = desk.bar.lock().await;
-        let state = acquisition_window::State::read(&address);
-        let league = state
-            .league()
-            .map(|league| (league.realm.as_str(), league.name.as_str()))
-            .ok_or_else(|| Fault::Other(anyhow::anyhow!(NO_LEAGUE)));
-        match desk.stood.get() {
-            Some(stood) => {
-                if bar.updated(stood, league).await {
-                    bar.stands = None;
+        let Some(stood) = desk.stood.get() else {
+            let nobody = bar.nobody_words().unwrap_or_default();
+            bar.refuse("not_logged_in", &nobody);
+            return answered(&desk, &bar).await;
+        };
+        let mut refreshes = stood.refreshes.lock().await;
+        let in_league = async |refreshes: &mut Refreshes, address: &str, command: Command<'_>| {
+            let state = acquisition_window::State::read(address);
+            let click = state.league().map(|league| Click::Command {
+                realm: &league.realm,
+                league: &league.name,
+                command,
+            });
+            let click = click.ok_or_else(|| Fault::Other(anyhow::anyhow!(NO_LEAGUE)));
+            refreshes.click(click).await
+        };
+        let mut stands = None;
+        let taken = match &clicked {
+            Clicked::Update { address } => {
+                in_league(&mut refreshes, address, Command::Update).await
+            }
+            Clicked::Place {
+                address,
+                place,
+                fetch,
+            } => {
+                let command = Command::Place {
+                    id: place,
+                    fetch: *fetch,
+                };
+                in_league(&mut refreshes, address, command).await
+            }
+            Clicked::League { realm, name } => {
+                let mut first = stood.first.lock().await;
+                let taken = first.pick(&mut refreshes, realm, name).await;
+                if let Ok(true) = taken {
+                    stands = League::read(realm, name);
                 }
+                taken
             }
-            None => {
-                let nobody = bar.nobody_words().unwrap_or_default();
-                bar.refuse("not_logged_in", &nobody);
-            }
+            Clicked::Offer { offer } => refreshes.click(Ok(Click::Offer(*offer))).await,
+        };
+        drop(refreshes);
+        bar.answers(&taken);
+        let mut said = answered(&desk, &bar).await;
+        if let Some(league) = stands {
+            said["league"] = serde_json::json!(league);
         }
-        answered(&desk, &bar).await
+        said
     })
     .await
 }
@@ -642,98 +677,6 @@ async fn look_up(State(desk): State<Desk>) -> Response {
         }
         bar.refused = None;
         answered(&desk, &bar).await
-    })
-    .await
-}
-
-/// The league picked and the revision it was offered at, of a body that is
-/// those three fields alone.
-fn picked(body: &[u8]) -> Option<(League, i64)> {
-    let body: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let body = body.as_object().filter(|fields| fields.len() == 3)?;
-    let text = |name: &str| body.get(name)?.as_str();
-    let league = League::read(text("realm")?, text("league")?)?;
-    Some((league, body.get("revision")?.as_i64()?))
-}
-
-/// How this program answers a write and its refusal in the verbs' one
-/// shape: it holds no request a page could send back, so neither offers
-/// one.
-struct Receipt;
-
-impl acquisition_verbs::refusal::Surface for Receipt {
-    fn words(&self, e: &anyhow::Error) -> String {
-        let pointed = e.downcast_ref::<acquisition_verbs::refusal::Pointed>();
-        if pointed.is_some_and(|refused| refused.kind == "conflict") {
-            return CHANGED_ELSEWHERE.into();
-        }
-        acquisition_verbs::fault::failure_words_by(e, |fault| {
-            acquisition_verbs::ways::fault_words(fault, &Spelled::Window)
-        })
-    }
-
-    fn request(
-        &self,
-        _: &acquisition_verbs::refusal::Way,
-    ) -> Option<(serde_json::Value, Option<&'static str>)> {
-        None
-    }
-}
-
-/// `POST /keep`, a click on a league of the first run (C232: `acq policy
-/// keep`, then Update for that league). C168: the write is the verbs', at
-/// the revision the league was offered at ([`FirstRun::keep`]). Refused,
-/// nothing is written, no Update starts, and the bar's `refused` is the
-/// verbs' refusal whole. Else this one answer has,
-/// beside the bar's, `kept`, the write's receipt or that the league stands
-/// as it was, and `league`, where the page then stands, whatever the
-/// Update was refused for.
-async fn keep(State(desk): State<Desk>, body: Bytes) -> Response {
-    let Some((league, revision)) = picked(&body) else {
-        return no_click(
-            "a league",
-            "the league, its realm and the revision it was offered at",
-        );
-    };
-    whole(async move {
-        let mut bar = desk.bar.lock().await;
-        let Some(stood) = desk.stood.get() else {
-            let nobody = bar.nobody_words().unwrap_or_default();
-            bar.refuse("not_logged_in", &nobody);
-            return answered(&desk, &bar).await;
-        };
-        let kept = match acquisition_verbs::realm(&league.realm) {
-            Ok(realm) => stood.first.lock().await.keep(realm, &league.name, revision),
-            Err(unknown) => Err(anyhow::anyhow!(unknown)),
-        };
-        let kept = match kept {
-            Ok(kept) => kept,
-            Err(e) => {
-                bar.refused = Some(acquisition_verbs::refusal::document(&e, &Receipt));
-                return answered(&desk, &bar).await;
-            }
-        };
-        let (receipt, stands) = match &kept {
-            Kept::Written(written) => {
-                let receipt = acquisition_verbs::receipt::policy(written, &Receipt);
-                (serde_json::json!(receipt), None)
-            }
-            Kept::Stood(stood) => {
-                let words = format!(
-                    "{} was set up for this account before, and stays as it was: {}",
-                    league.name,
-                    stood.said.join("; ")
-                );
-                (serde_json::json!(stood), Some(words))
-            }
-        };
-        bar.stands = stands;
-        let stand = (league.realm.as_str(), league.name.as_str());
-        bar.updated(stood, Ok(stand)).await;
-        let mut said = answered(&desk, &bar).await;
-        said["kept"] = receipt;
-        said["league"] = serde_json::json!(league);
-        said
     })
     .await
 }
@@ -806,19 +749,14 @@ impl Bar {
         );
     }
 
-    /// Update of `league` asked of `stood`'s refreshes
-    /// ([`Refreshes::update`]), and whether it was accepted.
-    async fn updated(&mut self, stood: &Stood, league: Result<(&str, &str), Fault>) -> bool {
-        match stood.refreshes.lock().await.update(league).await {
-            Ok(()) => {
+    /// What came of a click that asks for a refresh, recorded.
+    fn answers(&mut self, clicked: &Result<bool, Fault>) {
+        match clicked {
+            Ok(_) => {
                 self.refused = None;
                 self.login.clear();
-                true
             }
-            Err(fault) => {
-                self.refuse_for(&fault);
-                false
-            }
+            Err(fault) => self.refuse_for(fault),
         }
     }
 
@@ -837,8 +775,7 @@ impl Bar {
 /// ([`acquisition_verbs::SignInDocument`]), absent where there is nothing
 /// to say of one; `nobody`, why no account stands, while none does and no
 /// login waits; `first`, the account's first run while it stands
-/// ([`acquisition_verbs::FirstRunDocument`]); `stands`, that the league
-/// last picked was set up before; and `refused`, what the last click was
+/// ([`acquisition_verbs::FirstRunDocument`]); and `refused`, what the last click was
 /// refused for, absent once a click is accepted or a login succeeds. The
 /// window's own round says while it is open that it can take a while
 /// ([`MEANWHILE`]). `again` is the soonest of the login's, the first run's
@@ -878,9 +815,6 @@ async fn answered(desk: &Desk, bar: &Bar) -> serde_json::Value {
     }
     if let Some(first) = first {
         said["first"] = serde_json::json!(first);
-    }
-    if let Some(stands) = &bar.stands {
-        said["stands"] = stands.as_str().into();
     }
     if stood.is_none()
         && !bar.login.pending()

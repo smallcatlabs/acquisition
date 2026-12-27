@@ -132,7 +132,7 @@ pub(crate) fn refuse_usage(e: clap::Error) -> ! {
 /// This terminal's spellings for the one maker of a fault's words
 /// (`acquisition_verbs::ways::fault_words`, C11, C116): a way
 /// as the command line it prints, quoted for the shell (C156), between
-/// backticks; a verb, a field and a person's act in the CLI's own words.
+/// backticks; a field and a person's act in the CLI's own words.
 pub(crate) struct Spelled;
 
 impl acquisition_verbs::ways::Spelling for Spelled {
@@ -140,17 +140,6 @@ impl acquisition_verbs::ways::Spelling for Spelled {
         use acquisition_verbs::refusal::Surface as _;
         let words = Terminal::writing().argv(way)?;
         Some(format!("`{}`", printed_line(&words)))
-    }
-
-    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
-        use acquisition_verbs::ways::Verb;
-        match verb {
-            // the create-only example, every word quoted for the shell
-            Verb::FirstPolicy { account } => format!(
-                ", e.g. `{}`",
-                printed_line(&acquisition_verbs::frontend::first_policy_words(account))
-            ),
-        }
     }
 
     fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
@@ -1126,11 +1115,7 @@ mod tests {
                 );
             }
             assert_eq!(kinds.contains(&Remedy::Offer), !ways.is_empty(), "{words}");
-            assert_eq!(
-                kinds.contains(&Remedy::Words),
-                said.verbs + said.fields > 0,
-                "{words}"
-            );
+            assert_eq!(kinds.contains(&Remedy::Words), said.fields > 0, "{words}");
             for (way, _) in &ways {
                 assert!(
                     surface.request(way).is_some()

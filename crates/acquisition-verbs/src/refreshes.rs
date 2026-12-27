@@ -1,8 +1,8 @@
-//! The refreshes of one account a window shows: the round its Update
-//! started, and those started elsewhere, by an agent, a terminal or the
-//! window before it was started again (C232, a click in the window is a
-//! command typed at the terminal; C233, when a window asks the daemon).
-//! Each is a [`Round`], so each is read, stopped and ended in one way and
+//! The refreshes of one account a window shows: the one its last click
+//! started, the one it offers, and those started elsewhere, by an agent, a
+//! terminal or the window before it was started again (C232, a click in the
+//! window is a command typed at the terminal; C233, when a window asks the
+//! daemon). Each started is a [`Round`], so each is read, stopped and ended in one way and
 //! in the terminal's sentences.
 //!
 //! The window's own goes on to its end as it is read ([`Round`]), whatever
@@ -12,10 +12,17 @@
 //! daemon is gone long enough to end it, and waits for a click once a later
 //! daemon takes it up.
 //!
+//! Which request each click is stands here once ([`Command::request`]). A
+//! click whose requests are more than its button says is offered first
+//! ([`OfferDocument`]): a map or unique tab with its pages, and a league
+//! with nothing old enough for Update. An offer is the request and what
+//! was said of it, never a plan: its click compiles it again.
+//!
 //! C233, the whole of when a daemon is contacted, by an observation that
 //! starts none (C10) but for the click's own door:
 //!
-//! - at a click: Update's apply, then a look; Stop's cancel;
+//! - at a click: the refresh it starts, then a look, where one that offers
+//!   compiles offline and looks alone; Stop's cancel;
 //! - at a reading that finds a refresh open: each open one read, then a
 //!   look, so a second is found while a first is watched;
 //! - at a reading that finds none open: a look, where the facts moved
@@ -26,14 +33,112 @@
 //! beside them: a price written moves the intent with no daemon at work,
 //! and a look at each would restart an idle daemon's hour.
 
+use acquisition_plan::{
+    After, FacetWords, PlanError, RefreshPlan, RefreshRequest, RequestWords, Sent,
+};
 use acquisition_protocol::job::JobInfo;
 use acquisition_protocol::protocol::ListState;
+use acquisition_protocol::realm::Realm;
 use acquisition_store::Revision;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::fault::Fault;
 use crate::frontend::{Account, Opened};
-use crate::refresh::{Round, RoundDocument};
+use crate::refresh::{Requested, Round, RoundDocument, UPDATED_WITHIN};
+
+/// What a place's own control fetches: the word a page sends back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fetch {
+    /// A tab, or one page of a map or unique tab, alone.
+    Tab,
+    /// A map or unique tab with its pages.
+    Pages,
+    Character,
+}
+
+/// A command a click names, in the league it is asked in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command<'a> {
+    /// The league whole, what is over a day old: `acq refresh
+    /// --older-than 1d`.
+    Update,
+    /// The league whole, whatever its age: `acq refresh`.
+    Download,
+    /// The one place whose id is `id`: `acq refresh tabs ID`, with
+    /// `--pages`, or `acq refresh characters ID`.
+    Place { id: &'a str, fetch: Fetch },
+}
+
+impl Command<'_> {
+    /// C232 (a click is a command) and C240: the request this command is in
+    /// `league` of `realm`, the one its terminal command's words read to.
+    pub fn request(&self, realm: Realm, league: &str) -> Result<Requested, Fault> {
+        let (id, fetch) = match self {
+            Command::Update => return Ok(Requested::whole(realm, league, Some(UPDATED_WITHIN))),
+            Command::Download => return Ok(Requested::whole(realm, league, None)),
+            Command::Place { id, fetch } => (id, fetch),
+        };
+        let named = Some(FacetWords {
+            ids: Some(vec![id.to_string()]),
+            ..FacetWords::default()
+        });
+        let words = match fetch {
+            Fetch::Character => RequestWords {
+                characters: named,
+                ..RequestWords::default()
+            },
+            Fetch::Tab | Fetch::Pages => RequestWords {
+                tabs: named,
+                pages: *fetch == Fetch::Pages,
+                ..RequestWords::default()
+            },
+        };
+        let request =
+            RefreshRequest::read(words).map_err(|e| Fault::Plan(PlanError::Request(e)))?;
+        Ok(Requested {
+            request,
+            realm,
+            league: league.to_string(),
+            max_requests: None,
+        })
+    }
+}
+
+/// A click that asks for a refresh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Click<'a> {
+    /// `command`, in the league named.
+    Command {
+        realm: &'a str,
+        league: &'a str,
+        command: Command<'a>,
+    },
+    /// The offer of this number.
+    Offer(u64),
+}
+
+/// A refresh offered and not started.
+struct Offered {
+    number: u64,
+    asked: Requested,
+    /// Its first round's requests, as it was offered.
+    requests: u64,
+    says: String,
+}
+
+/// An offer, as a page draws it: its words, and the button that sends its
+/// number back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OfferDocument {
+    pub number: u64,
+    pub realm: Realm,
+    pub league: String,
+    pub requests: u64,
+    pub says: String,
+    /// The button's words.
+    pub button: &'static str,
+}
 
 /// The refreshes of one account a window shows (the module doc).
 pub struct Refreshes {
@@ -45,6 +150,10 @@ pub struct Refreshes {
     own: Option<Round>,
     /// The refreshes a look found, in the order found.
     found: Vec<Round>,
+    /// The offer standing, made by the last click that asks for a refresh.
+    offered: Option<Offered>,
+    /// The offers made, so no number is given twice.
+    made: u64,
 }
 
 /// All a page is handed of a [`Refreshes`].
@@ -57,6 +166,9 @@ pub struct RefreshesDocument {
     /// The refreshes started elsewhere, in the order found.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub others: Vec<RoundDocument>,
+    /// The refresh offered by the last click; absent where it offered none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offer: Option<OfferDocument>,
     /// The seconds to the next reading, the soonest any open refresh asks
     /// for; absent while none is open.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -72,6 +184,8 @@ impl Account {
             seen: None,
             own: None,
             found: Vec::new(),
+            offered: None,
+            made: 0,
         })
     }
 }
@@ -97,30 +211,100 @@ impl Refreshes {
         self.own.iter_mut().chain(&mut self.found)
     }
 
-    /// C232 and C233: a click on Update, then a look, whatever came of the
-    /// click: the one way in, so no refusal is answered without it. The
-    /// look comes last, so it asks the daemon the click started or
-    /// replaced. `league` is the realm and the league the window stands in,
-    /// or what its surface refuses a click for where it stands in none.
-    pub async fn update(&mut self, league: Result<(&str, &str), Fault>) -> Result<(), Fault> {
-        let answered = self.clicked(league).await;
+    /// C232 and C233: a click that asks for a refresh, then a look, whatever
+    /// came of the click: the one way in, so no refusal is answered without
+    /// it. The look comes last, so it asks the daemon the click started or
+    /// replaced. `click` is an error where its surface refuses it before it
+    /// names a league. The answer is whether the click was taken: `false`
+    /// where the window's own refresh was open, which answers it.
+    pub async fn click(&mut self, click: Result<Click<'_>, Fault>) -> Result<bool, Fault> {
+        let answered = self.clicked(click).await;
         self.look().await;
         answered
     }
 
-    /// The click alone: the league refreshed to its end
-    /// ([`Account::round_to_end`]), or the surface's refusal where it names
-    /// none, a round open or not; with this window's own open, that one and
-    /// nothing started, as a terminal runs one command at a time. An accepted
-    /// click clears the refreshes that are over.
-    async fn clicked(&mut self, league: Result<(&str, &str), Fault>) -> Result<(), Fault> {
-        let (realm, league) = league?;
+    /// The click alone. It ends the offer standing, whatever comes of it,
+    /// its own included. With this window's own refresh open it is answered
+    /// by that one, nothing started or offered, as a terminal runs one
+    /// command at a time. One taken clears the refreshes that are over.
+    async fn clicked(&mut self, click: Result<Click<'_>, Fault>) -> Result<bool, Fault> {
+        let stood = self.offered.take();
+        let click = click?;
         if self.own.as_ref().is_some_and(Round::open) {
-            return Ok(());
+            return Ok(false);
         }
-        self.own = Some(self.opened.account.round_to_end(realm, league).await?);
+        let (asked, command, was) = match click {
+            Click::Command {
+                realm,
+                league,
+                command,
+            } => {
+                let realm =
+                    crate::frontend::realm(realm).map_err(|e| Fault::Other(anyhow::anyhow!(e)))?;
+                (command.request(realm, league)?, Some(command), None)
+            }
+            Click::Offer(number) => match stood.filter(|offered| offered.number == number) {
+                Some(offered) => (offered.asked, None, Some(offered.requests)),
+                None => {
+                    return Err(Fault::Other(anyhow::anyhow!(
+                        "this download is offered no more, so the click started nothing: what is \
+                         offered now is on the page"
+                    )));
+                }
+            },
+        };
+        let opened = self.opened.account.open_read_only()?;
+        let first = opened.round_requested(&asked, &Sent::default())?;
+        let (After::Next(plan) | After::Spent(plan) | After::Done(plan)) = &first;
+        let done = matches!(first, After::Done(_));
+        let pages = matches!(
+            command,
+            Some(Command::Place {
+                fetch: Fetch::Pages,
+                ..
+            })
+        );
+        let moved = was.is_some_and(|was| was != plan.logical_requests);
+        if !done && (pages || moved) {
+            let since = was.filter(|_| moved);
+            self.offer(asked, plan, since);
+            self.own = None;
+        } else {
+            let whole = (command == Some(Command::Update) && done)
+                .then(|| Requested::whole(asked.realm, &asked.league, None));
+            // read before the round, which takes the store it is read from
+            let whole = whole
+                .map(|whole| {
+                    let first = opened.round_requested(&whole, &Sent::default())?;
+                    Ok::<_, Fault>((whole, first))
+                })
+                .transpose()?;
+            self.own = Some(opened.begin(asked, plan).await?);
+            if let Some((whole, After::Next(plan))) = whole {
+                self.offer(whole, &plan, None);
+            }
+        }
         self.found.retain(Round::open);
-        Ok(())
+        Ok(true)
+    }
+
+    /// `asked` offered, `plan` its first round; `was` the count it was
+    /// offered at before, where that has moved.
+    fn offer(&mut self, asked: Requested, plan: &RefreshPlan, was: Option<u64>) {
+        self.made += 1;
+        let says = crate::words::offered_said(&asked, plan);
+        self.offered = Some(Offered {
+            number: self.made,
+            requests: plan.logical_requests,
+            says: match was {
+                Some(was) => format!(
+                    "Nothing was started: this was offered as {}, and has changed since. {says}",
+                    crate::words::requests(was)
+                ),
+                None => says,
+            },
+            asked,
+        });
     }
 
     /// One reading: each open refresh read ([`Round::read`]), and a look
@@ -188,6 +372,14 @@ impl Refreshes {
         let others: Vec<RoundDocument> = self.found.iter().map(said).collect();
         RefreshesDocument {
             again: round.iter().chain(&others).filter_map(|r| r.again).min(),
+            offer: self.offered.as_ref().map(|offered| OfferDocument {
+                number: offered.number,
+                realm: offered.asked.realm,
+                league: offered.asked.league.clone(),
+                requests: offered.requests,
+                says: offered.says.clone(),
+                button: "Download",
+            }),
             round,
             others,
         }
@@ -204,7 +396,7 @@ mod tests {
     fn the_refreshes_and_their_calls_are_send() {
         fn send<T: Send>(_: &T) {}
         let _ = |refreshes: &mut Refreshes| {
-            send(&refreshes.update(Ok(("pc", "Standard"))));
+            send(&refreshes.click(Ok(Click::Offer(1))));
             send(&refreshes.read());
             send(&refreshes.stop(1));
             send(refreshes);

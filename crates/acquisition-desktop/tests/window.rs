@@ -2808,6 +2808,9 @@ const UPDATE: &str = "document.getElementById('update')";
 const AGAIN: &str = "document.getElementById('again')";
 const AGAIN_SHOWN: &str = "document.getElementById('again').getClientRects().length > 0";
 
+/// Whether the heads' controls are off, each way any of them is once.
+const CONTROLS_OFF: &str = "Array.from(new Set(Array.from(document.querySelectorAll('#body .control'), (b) => b.disabled)))";
+
 /// The refresh's lines as the page draws them: each line's text and the
 /// key of the document it draws, in the page's order.
 const REFRESH_DRAWN: &str = "Array.from(document.querySelectorAll('#refresh > div'), (l) => [l.dataset.key, l.textContent])";
@@ -2938,7 +2941,8 @@ fn reads_at_the_idle_pace(page: &mut Page, before: &Value) {
 /// its report and what changed, the button Update. Once the round is over
 /// the page reads on at the idle pace alone, and a reload draws the same
 /// lines. Before the click the round is read once, drawing nothing, and
-/// the button is Update. The round is held open by a daemon that sends no
+/// the button is Update. The heads' controls are off while the round is
+/// open and on before and after. The round is held open by a daemon that sends no
 /// more after the setup (C25), and is read once before the Stop, so no
 /// second reading finds it stranded.
 #[test]
@@ -2956,6 +2960,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
         .until("document.getElementById('league').options.length > 0");
     page.cdp.until(&format!("!{UPDATE}.disabled"));
     draws(&mut page, &json!({}));
+    assert_eq!(page.cdp.eval(CONTROLS_OFF), json!([false]));
     page.cdp.eval(COUNT_STARTS);
 
     page.cdp.hold("*/update*");
@@ -2966,6 +2971,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     page.cdp.until(&format!(
         "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
     ));
+    assert_eq!(page.cdp.eval(CONTROLS_OFF), json!([true]), "a refresh open");
 
     let held = held_round(&mut page, &desk, "GET", "update");
     let (open, body) = reading(&desk);
@@ -2998,6 +3004,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
         "{end}"
     );
     draws(&mut page, &end);
+    assert_eq!(page.cdp.eval(CONTROLS_OFF), json!([false]));
     reads_at_the_idle_pace(&mut page, &asked);
 
     page.cdp.call("Page.reload", json!({}));
@@ -3100,7 +3107,7 @@ fn after_answer(page: &mut Page, asked: Value) -> Value {
 /// reading the page sent before Stop, answered open while Stop is
 /// unanswered, leaves the button as the click left it; one answered open
 /// after Stop's answer leaves the round's end drawn, and the page reads on
-/// at the idle pace alone. Two leagues are listed, both under the policy, and the
+/// at the idle pace alone. Two leagues are listed, and the
 /// round is held open by a daemon that sends no more after the setup
 /// (C25), each round read once before its Stop.
 #[test]
@@ -3110,16 +3117,7 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     // the setup's sends: the login's three and a listing of each league
     let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "5")]);
     harness::login(&harness::acq_exe(), &base, Some("alice"), &[]);
-    harness::acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            "--account",
-            "alice",
-            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600},"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#,
-        ],
-    );
+    harness::acq(&base, &["policy", "--account", "alice"]);
     harness::acq(
         &base,
         &[
@@ -3614,6 +3612,82 @@ fn a_click_on_update_fills_the_list_with_no_other_act() {
     page.cdp.until(&format!("{counted} === '{items} items'"));
     assert_eq!(address(&mut page), standing, "no act was made");
     shows_the_answer(&mut page, &desk, "the round's end");
+}
+
+/// C232: a head's control refreshes its place alone and toggles nothing. A
+/// tab's click fetches it, every other head left as it was; a map tab's
+/// draws the offer in the program's words, and the offer's button starts it
+/// and takes the offer off the page, the tab's pages under it at the end.
+#[test]
+fn a_heads_control_refreshes_its_place_and_a_map_tabs_offers_its_pages_first() {
+    let scratch = harness::scratch("control");
+    let base = scratch.0.clone();
+    let _daemon = harness::daemon(&base, &[]);
+    harness::logged_in(&base, "alice");
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
+    let mut page = Page::blank(&harness::profile_of(&scratch));
+    size(&mut page, 1000, 600);
+    page.navigate(&desk.url);
+    let standing = "decodeURIComponent(location.hash.slice(1))";
+    let head = |id: &str| format!("document.querySelector('#body .row[data-place=\"{id}\"]')");
+    let control = |id: &str| format!("{}.querySelector('.control')", head(id));
+    let never = "Array.from(document.querySelectorAll('#body .row.never'), (r) => r.dataset.place)";
+    let over = format!(
+        "{UPDATE}.textContent === 'Update' && !{UPDATE}.disabled \
+         && document.querySelector('#refresh [data-key=\"report\"]') !== null"
+    );
+    page.cdp.until(&format!(
+        "{} !== null && !{}.disabled",
+        head("dump"),
+        control("dump")
+    ));
+    let before = page.cdp.eval(never);
+    let (address, labels) = (
+        page.cdp.eval(standing),
+        [control("dump"), control("maps")].map(|c| page.cdp.eval(&format!("{c}.textContent"))),
+    );
+    assert_eq!(json!(labels), json!(["Refresh", "Refresh with pages…"]));
+
+    page.cdp.click(&control("dump"));
+    page.cdp.until(&over);
+    page.cdp
+        .until(&format!("!{}.classList.contains('never')", head("dump")));
+    let left: Vec<&Value> = before.as_array().expect("the heads").iter().collect();
+    let left: Vec<&Value> = left.into_iter().filter(|id| **id != "dump").collect();
+    assert_eq!(page.cdp.eval(never), json!(left), "the others as they were");
+    assert_eq!(page.cdp.eval(standing), address, "nothing toggled");
+
+    page.cdp.until(&format!("!{}.disabled", control("maps")));
+    page.cdp.click(&control("maps"));
+    let offer = "document.getElementById('offer')";
+    page.cdp.until(&format!(
+        "!{offer}.hidden && !{offer}.querySelector('button').disabled"
+    ));
+    let said: Value = serde_json::from_str(&desk.get("update").body).expect("JSON");
+    assert!(said.get("round").is_none(), "nothing started: {said}");
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{offer}.querySelector('.says').textContent, {offer}.querySelector('button').textContent]"
+        )),
+        json!([said["offer"]["says"], said["offer"]["button"]])
+    );
+    page.cdp.click(&format!("{offer}.querySelector('button')"));
+    page.cdp.until(&over);
+    assert_eq!(page.cdp.eval(&format!("{offer}.hidden")), true);
+    page.cdp
+        .until(&format!("!{}.classList.contains('never')", head("maps")));
+    assert_eq!(page.cdp.eval(standing), address, "nothing toggled");
+    let pages = "Array.from(document.querySelectorAll('#body .row[data-kind=\"page\"]'), \
+                 (r) => [r.classList.contains('never'), r.querySelector('.control').textContent])";
+    page.cdp
+        .click(&format!("{}.querySelector('.name')", head("maps")));
+    page.cdp.until(&format!("{pages}.length > 0"));
+    let pages = page.cdp.eval(pages);
+    let pages = pages.as_array().expect("the pages");
+    assert!(
+        pages.iter().all(|page| *page == json!([false, "Refresh"])),
+        "{pages:?}"
+    );
 }
 
 /// The refreshes started elsewhere as the page draws them, in its order:

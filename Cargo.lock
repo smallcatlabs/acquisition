@@ -79,6 +79,7 @@ dependencies = [
  "clap",
  "mimalloc",
  "rusqlite",
+ "serde",
  "serde_json",
  "tokio",
 ]

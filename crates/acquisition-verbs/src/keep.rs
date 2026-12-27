@@ -1,7 +1,6 @@
 //! One league added to the stored sync policy, all of it: `acq policy
-//! keep`, the command a click on a league in the desktop window is
-//! (C232; [`crate::first`]). A policy's write replaces a realm whole, so the
-//! realm is built from one read of the stored row and put over exactly that row
+//! keep`. A policy's write replaces a realm whole, so the realm is built
+//! from one read of the stored row and put over exactly that row
 //! (`Account::put_policy`): a league written meanwhile is a conflict, never
 //! lost (C35, C52).
 //!

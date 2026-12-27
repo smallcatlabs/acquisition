@@ -21,7 +21,6 @@ use acquisition_store::{
 };
 use acquisition_verbs::fault::Unmade;
 use acquisition_verbs::jobs::job_info;
-use acquisition_verbs::leagues::PolicyRead;
 use acquisition_verbs::refresh::{NOTHING_TO_DO, Requested, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{
@@ -390,25 +389,6 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         refusal::document(e, &kept);
         kept.0.into_inner()
     };
-    /// The verb a fault's words show by example, kept.
-    #[derive(Default)]
-    struct Shown(std::cell::RefCell<Vec<acquisition_verbs::ways::Verb>>);
-    impl acquisition_verbs::ways::Spelling for Shown {
-        fn way(&self, _: &Way) -> Option<String> {
-            None
-        }
-        fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
-            self.0.borrow_mut().push(verb.clone());
-            String::new()
-        }
-        fn field(&self, _: &acquisition_verbs::ways::Field) -> Option<String> {
-            Some(String::new())
-        }
-        fn act(&self, _: &acquisition_verbs::ways::Act<'_>) -> String {
-            String::new()
-        }
-    }
-
     let s = scratch();
     login(&s.mock, "Twin#1", "u-a");
     login(&s.mock, "Twin#1", "u-b");
@@ -471,23 +451,6 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     {
         made.push(("an ambiguous name's rows", way, uuid));
     }
-
-    // no policy: the first policy's write, shown by example
-    let fault = twin
-        .open()
-        .unwrap()
-        .compile(Realm::Pc, "Standard", now, None)
-        .unwrap_err();
-    let shown = Shown::default();
-    acquisition_verbs::ways::fault_words(&fault, &shown);
-    let verbs = shown.0.into_inner();
-    assert_eq!(
-        verbs,
-        [acquisition_verbs::ways::Verb::FirstPolicy {
-            account: words.clone()
-        }],
-        "{fault}"
-    );
 
     // a policy written: a create's undo, a replace's undo
     let first = twin
@@ -1313,25 +1276,11 @@ fn a_policy_write_is_validated_and_compares_its_revision() {
 
 // ---- the refresh flow, no daemon (C38, C44, C111) -----------------------
 
-#[test]
-fn an_account_with_no_policy_compiles_to_no_sync_policy_naming_it() {
-    let s = scratch();
-    let opened = profiled(&s.mock).open().unwrap();
-    let fault = opened
-        .compile(Realm::Pc, "Standard", 2_000, None)
-        .unwrap_err();
-    assert!(matches!(fault, Fault::NoSyncPolicy { .. }), "{fault}");
-    assert!(fault.to_string().contains(USER), "{fault}");
-}
-
 /// A surface that spells each value as its debug form.
 struct Debugged;
 impl acquisition_verbs::ways::Spelling for Debugged {
     fn way(&self, way: &Way) -> Option<String> {
         Some(format!("{way:?}"))
-    }
-    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
-        format!("{verb:?}")
     }
     fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
         Some(format!("{field:?}"))
@@ -5207,12 +5156,6 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
     assert_eq!(cleared.prior.as_ref().map(unaged), Some(unaged(&over.row)));
     // The account is as one that never wrote a policy.
     assert!(account.policy().unwrap().is_none());
-    let fault = account
-        .open()
-        .unwrap()
-        .compile(Realm::Pc, "Standard", 2_000, None)
-        .unwrap_err();
-    assert!(matches!(fault, Fault::NoSyncPolicy { .. }), "{fault}");
     // A clear naming no revision now clears nothing and offers no write.
     let none = account.clear_policy(Expect::Current).unwrap_err();
     let doc = acquisition_verbs::refusal::document(&none, &surface);
@@ -7922,19 +7865,12 @@ fn signed_in(dir: &Path) -> Account {
     account
 }
 
-/// The stored policy's revision.
-fn policy_revision(account: &Account) -> Option<i64> {
-    let opened = account.open_read_only().unwrap();
-    PolicyRead::read(&opened.intent).unwrap().revision
-}
-
-/// C168 (a page writes intent as the verbs do): a click on a league of a
-/// first run that is over writes nothing and says why: over by facts that
-/// arrived another way, a tab listed or a character fetched, in a league
-/// or in none, with nothing
-/// of the window's read between; or by a click before it.
-#[test]
-fn a_click_on_a_league_of_a_first_run_that_is_over_writes_nothing() {
+/// C232: a click on a league of a first run that is over starts nothing and
+/// says why: over by facts that arrived another way, a tab listed or a
+/// character fetched, in a league or in none, with nothing of the window's
+/// read between. A click before it is held by the daemon's tests.
+#[tokio::test]
+async fn a_click_on_a_league_of_a_first_run_that_is_over_starts_nothing() {
     let a_tab = |store: &mut FactsWriter| {
         let tab = json!([{ "id": "s1", "name": "s1", "type": "PremiumStash", "index": 0 }]);
         listing(store, 2_000, tab);
@@ -7976,85 +7912,18 @@ fn a_click_on_a_league_of_a_first_run_that_is_over_writes_nothing() {
         let mut store = ingest(&account);
         rehearsing(&mut store);
         let mut first = account.first_run().unwrap();
-        let offered = first.document(&Debugged).expect("a listed character alone");
+        assert!(first.document(&Debugged).is_some(), "a listed character");
         arrive(&mut store);
-        let refused = first
-            .keep(Realm::Pc, "Rehearsal", offered.revision)
-            .map(|_| ())
-            .expect_err("facts arrived");
+        let mut shown = account.refreshes().unwrap();
+        let refused = first.pick(&mut shown, "pc", "Rehearsal").await;
+        let refused = refused.expect_err("facts arrived");
         assert!(
             refused.to_string().contains("on this computer already"),
             "{refused}"
         );
-        assert_eq!(policy_revision(&account), None);
+        assert!(shown.document(&Debugged).round.is_none());
         assert!(first.document(&Debugged).is_none());
     }
-
-    let s = scratch();
-    let account = signed_in(&s.mock);
-    let mut first = account.first_run().unwrap();
-    assert!(first.keep(Realm::Pc, "Standard", 4).is_err());
-    assert_eq!(policy_revision(&account), None);
-    assert!(
-        first.document(&Debugged).is_some(),
-        "a stale offer ends nothing"
-    );
-    let kept = first.keep(Realm::Pc, "Standard", 0).unwrap();
-    assert!(matches!(kept, Kept::Written(_)));
-    let refused = first
-        .keep(Realm::Pc, "Hardcore", 1)
-        .map(|_| ())
-        .expect_err("a second click");
-    assert!(
-        refused
-            .to_string()
-            .contains("picked in this window already"),
-        "{refused}"
-    );
-    assert_eq!(policy_revision(&account), Some(1));
-}
-
-/// C168: a click on a league the policy names already leaves its entry as
-/// it is, narrower than all of it, and is answered with what stands: what
-/// its offer said is kept of it, where another league's says nothing.
-#[test]
-fn a_click_on_a_league_already_named_leaves_its_narrower_entry() {
-    let s = scratch();
-    let account = signed_in(&s.mock);
-    account
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    ingest(&account)
-        .record(
-            &Endpoint::Leagues,
-            &json!({}),
-            200,
-            &json!({ "leagues": [{ "id": "Standard", "realm": "pc" }, { "id": "Mirage", "realm": "pc" }] }),
-            1_000,
-        )
-        .unwrap();
-    let mut first = account.first_run().unwrap();
-    let offered = first.document(&Debugged).expect("it stands");
-    let keeps = |league: &str| {
-        let offer = offered.leagues.iter().find(|one| one.league == league);
-        offer.expect("its offer").keeps.clone()
-    };
-    assert_eq!(keeps("Mirage"), None);
-    let Kept::Stood(stood) = first.keep(Realm::Pc, "Standard", offered.revision).unwrap() else {
-        panic!("a league the policy names was written");
-    };
-    let [kept] = stood.said.as_slice() else {
-        panic!("one league's line: {:?}", stood.said);
-    };
-    assert!(
-        kept.contains("every stash tab and no characters")
-            && keeps("Standard").is_some_and(|keeps| keeps.contains(kept)),
-        "{kept}: {:?}",
-        keeps("Standard")
-    );
-    assert!(offered.says.contains("set up before"), "{}", offered.says);
-    assert_eq!(stood.stands.revision, 1);
-    assert_eq!(policy_revision(&account), Some(1), "nothing was written");
 }
 
 /// C232: a first run offers each league a character of the player's is in,

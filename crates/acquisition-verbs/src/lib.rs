@@ -68,5 +68,5 @@ pub use refresh::{
     Apply, Landed, Planned, QuoteNote, Round, RoundDocument, Skipped, StoreChanges, Submitted,
     UncoveredTabs,
 };
-pub use refreshes::{Refreshes, RefreshesDocument};
+pub use refreshes::{Click, Command, Fetch, OfferDocument, Refreshes, RefreshesDocument};
 pub use refused::RefusedBodies;

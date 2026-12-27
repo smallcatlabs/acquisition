@@ -1,5 +1,5 @@
 //! The refresh a click starts (C232, a click in the desktop window is a
-//! command typed at the terminal: Update is `acq refresh --apply --to-end`,
+//! command typed at the terminal: Update is `acq refresh --older-than 1d`,
 //! Stop its cancel; C233, the window reaches a daemon as `acq` does, at a
 //! click, unless it is from before an update), through the program's three
 //! routes with no browser. What a round says and when it ends is the verbs'
@@ -149,26 +149,26 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
     };
     assert_eq!(state(&base, id), "done");
     let last = end["job_id"].as_u64().expect("the last round's job");
-    assert!(last > id, "the maps' pages are a later round's: {end}");
+    assert!(last > id, "the characters are a later round's: {end}");
     assert_eq!(state(&base, last), "done");
-    // the tabs and their pages: the policy keeps no characters
-    let left = "refresh tabs --pages --older-than 1h --plan --realm pc --league Standard --json";
+    let left = "refresh --older-than 1h --plan --realm pc --league Standard --json";
     let left = harness::acq(&base, &left.split(' ').collect::<Vec<_>>());
     let left: Value = serde_json::from_str(&left).expect("JSON");
     assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
-    let asked = &left["plan"]["basis"]["request"]["tabs"];
-    assert_eq!(asked, &serde_json::json!({}), "every tab: {left}");
+    for whole in ["tabs", "characters"] {
+        let asked = &left["plan"]["basis"]["request"][whole];
+        assert_eq!(asked, &json!({}), "every one of them: {left}");
+    }
     assert_eq!(read(&desk), end, "a refresh that is over");
 }
 
 /// C232 (a click has the command's words) and C116: a click is refused,
 /// its kind and words naming no id, where the
 /// window stands in no league (the program's own sentence), which starts
-/// no daemon; where the account has no session in the daemon running; and
-/// where it has no sync policy. No round is held after any of them, and
+/// no daemon; and where the account has no session in the daemon running. No round is held after any of them, and
 /// each reading after one says what the click was refused for.
 #[test]
-fn update_is_refused_with_no_league_no_session_or_no_policy() {
+fn update_is_refused_with_no_league_or_no_session() {
     let scratch = harness::scratch("refused");
     let base = scratch.0.clone();
     seeded::Seeded::owner().write(&base.join("store"), harness::now() - 3600);
@@ -198,15 +198,6 @@ fn update_is_refused_with_no_league_no_session_or_no_policy() {
     let words = refused(&clicked, "not_logged_in");
     assert!(words.ends_with("click Sign in"), "{words}");
     assert_eq!(read(&unsigned), clicked.1);
-
-    // an account logged in whose files hold no sync policy
-    harness::login(&harness::acq_exe(), &base, Some("dana"), &[]);
-    harness::acq(&base, &["policy", "--account", "dana"]);
-    let unruled = harness::start_clicking(harness::exe(), &base, "dana", &harness::PC_STANDARD);
-    let clicked = click(&unruled);
-    let words = refused(&clicked, "refused");
-    assert!(words.contains("no sync policy"), "{words}");
-    assert_eq!(read(&unruled), clicked.1);
 }
 
 /// C232 (Stop is `acq cancel` of a refresh the window shows): with two
@@ -375,14 +366,20 @@ fn a_window_never_clicked_reaches_no_daemon() {
     for (route, body) in [
         ("update", "{}"),
         ("update", r#"{"address": "", "league": "Standard"}"#),
+        ("update", r#"{"address": "", "place": "t1"}"#),
+        (
+            "update",
+            r#"{"address": "", "place": "t1", "fetch": "folder"}"#,
+        ),
+        ("update", r#"{"realm": "pc"}"#),
+        (
+            "update",
+            r#"{"realm": "pc", "name": "Standard", "revision": 0}"#,
+        ),
+        ("update", r#"{"offer": "1"}"#),
         ("update/stop", r#"{"job_id": "1"}"#),
         ("update/stop", "not json"),
         ("update/dismiss", "{}"),
-        ("keep", r#"{"realm": "pc", "league": "Standard"}"#),
-        (
-            "keep",
-            r#"{"realm": "pc", "league": "Standard", "revision": 0, "account": "bob"}"#,
-        ),
     ] {
         let (status, said) = answer(desk.post(route, body));
         assert_eq!(
@@ -493,7 +490,7 @@ fn a_reading_over_a_store_that_cannot_be_read_says_its_basis_is_null() {
     assert_eq!(whole(&desk)["basis"], before);
 }
 
-/// C232 and C233: every click on Update looks, whatever comes of it: one
+/// C232 and C233: every click that asks for a refresh looks, whatever comes of it: one
 /// row for each way a click returns, each over a window that no reading
 /// was asked of, with a refresh started elsewhere beforehand. The answer
 /// names what the click was refused for, or nothing, and that refresh,
@@ -502,33 +499,29 @@ fn a_reading_over_a_store_that_cannot_be_read_says_its_basis_is_null() {
 /// so neither starts a daemon nor replaces one: one from before an update,
 /// and one that can start no daemon where none runs.
 #[test]
-fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refused_for() {
+fn every_click_shows_a_refresh_started_elsewhere_whatever_it_is_refused_for() {
     let scratch = harness::scratch("clicks");
     let base = scratch.0.clone();
-    let covered = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     // erin's refresh is ended before any other is started, and sends
     // nothing: her login's three sends are the first daemon's ceiling, so
     // it holds the refresh whole (C25), and the next daemon, which has no
     // session for her, fails it unsent
     let first = harness::daemon(&base, &[("ACQ_MAX_SENDS", "3")]);
     harness::login(&harness::acq_exe(), &base, Some("erin"), &[]);
-    harness::acq(&base, &["policy", "set", "--account", "erin", covered]);
+    harness::acq(&base, &["policy", "--account", "erin"]);
     let erins = harness::elsewhere(&base, "erin");
     stop_daemon(&base);
     drop(first);
-    // the sends of the setup left (alice's login's three and her listing,
-    // and a second login's two): the daemon halts on the last, and every
-    // refresh after it is held whole
-    let mut daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "6")]);
+    // the sends of the setup left, alice's login's three and her listing:
+    // the daemon halts on the last, and every refresh after it is held whole
+    let mut daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
     let ended = Instant::now() + harness::HANG;
     while state(&base, erins) != "failed" {
         assert!(Instant::now() < ended, "erin's refresh did not end");
         std::thread::sleep(Duration::from_millis(50));
     }
     harness::logged_in(&base, "alice");
-    harness::login(&harness::acq_exe(), &base, Some("dana"), &[]);
-    harness::acq(&base, &["policy", "--account", "dana"]);
-    let [alices, danas] = ["alice", "dana"].map(|u| harness::elsewhere(&base, u));
+    let alices = harness::elsewhere(&base, "alice");
     let (stale_in, stale) = installed();
     let window = |program: &Path, user: &str| {
         harness::start_clicking(program, &base, user, &harness::PC_STANDARD)
@@ -539,13 +532,12 @@ fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refuse
         &stale_in.0.join(acquisition_client::locator::ACQD),
     );
     let alice = window(harness::exe(), "alice");
-    let standard = address_of(&alice);
-    let elsewhere_in = standard.replace("Standard", "Hardcore");
-    assert_ne!(standard, elsewhere_in);
+    let update = |address: &str| json!({ "address": address });
+    let (standard, nowhere) = (update(&address_of(&alice)), update(""));
 
     let mut wrong = Vec::new();
-    let mut row = |came: &str, desk: &Desktop, address: &str, kind: Option<&str>, jobs: &[u64]| {
-        let reply = desk.post("update", &json!({ "address": address }).to_string());
+    let mut row = |came: &str, desk: &Desktop, body: &Value, kind: Option<&str>, jobs: &[u64]| {
+        let reply = desk.post("update", &body.to_string());
         let said: Value = serde_json::from_str(&reply.body).expect("JSON");
         let others: Vec<u64> = said["others"]
             .as_array()
@@ -562,18 +554,16 @@ fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refuse
     row(
         "no league",
         &window(exe, "alice"),
-        "",
+        &nowhere,
         Some("refused"),
         &mine,
     );
-    let (dana, erin) = (window(exe, "dana"), window(exe, "erin"));
-    row("no policy", &dana, &standard, Some("refused"), &[danas]);
+    let erin = window(exe, "erin");
     row("no session", &erin, &standard, Some("not_logged_in"), &[]);
-    let uncovered = window(exe, "alice");
     row(
-        "a planning refusal",
-        &uncovered,
-        &elsewhere_in,
+        "an offer that stands no more",
+        &window(exe, "alice"),
+        &json!({ "offer": 1 }),
         Some("refused"),
         &mine,
     );
@@ -590,7 +580,7 @@ fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refuse
     row(
         "no league, its own round open",
         &alice,
-        "",
+        &nowhere,
         Some("refused"),
         &both,
     );

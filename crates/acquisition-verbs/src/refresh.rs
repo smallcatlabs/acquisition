@@ -2,10 +2,9 @@
 //! request ([`Requested`], C240) into a plan (C39, offline), quote it if a
 //! daemon runs (C10, an observation that never spawns), apply it once
 //! (C38, plans are binding; C44 and C111, the spend gates) and say what
-//! landed. No stored policy is read at any point of it, but by a
-//! [`Round`]. Each answer is one type both surfaces serialise: the CLI's
-//! `--json` prints it, the MCP returns it, the CLI's text is a function of
-//! it.
+//! landed. No stored policy is read at any point of it. Each answer is one
+//! type both surfaces serialise: the CLI's `--json` prints it, the MCP
+//! returns it, the CLI's text is a function of it.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
@@ -16,7 +15,7 @@ use acquisition_client::client::{Client, Observed};
 use acquisition_plan::place;
 use acquisition_plan::{
     After, FacetWords, PlanError, PlanNotes, RefreshPlan, RefreshRequest, RequestWords, Spent,
-    SpentBy, apply_params_of, plan_notes, plan_refresh, plan_request, plan_request_after,
+    SpentBy, apply_params_of, plan_notes, plan_request, plan_request_after,
 };
 use acquisition_protocol::job::{JobInfo, Outcome};
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
@@ -551,27 +550,6 @@ impl StoreChanges {
     }
 }
 
-/// C39 (the planner, offline): the stored policy's compile, a [`Round`]'s,
-/// from a snapshot, cut to `budget` where one is given (C42). A
-/// snapshot with no policy is [`Fault::NoSyncPolicy`] naming the account
-/// `username`, and by `selector` in its words (#479).
-pub fn compile(
-    provider: &str,
-    snapshot: &RefreshSnapshot,
-    username: &str,
-    selector: &Selector,
-    now: i64,
-    budget: Option<NonZeroU64>,
-) -> Result<RefreshPlan, Fault> {
-    plan_refresh(provider, snapshot, now, budget).map_err(|e| match e {
-        acquisition_plan::PlanError::NoSyncPolicy => Fault::NoSyncPolicy {
-            username: username.to_string(),
-            selector: selector.clone(),
-        },
-        other => Fault::from(other),
-    })
-}
-
 /// C10 (an observation never spawns) and C46: ask the daemon running in
 /// the world at `world` (C147, the frontend's) to quote the plan, within
 /// [`QUOTE_TIMEOUT`]. Never fails: the plan is the deliverable, and
@@ -792,13 +770,6 @@ impl crate::frontend::Account {
 }
 
 impl Opened {
-    /// The facts and the stored policy's row, for a [`Round`]'s compile.
-    fn snapshot(&self, realm: Realm, league: &str) -> Result<RefreshSnapshot, Fault> {
-        self.facts
-            .refresh_snapshot(realm.as_str(), league, &self.intent)
-            .map_err(Fault::Other)
-    }
-
     /// C240: what a request's plan is compiled from and every plan is spent
     /// against, the facts with no policy row read, so a row that moved, is
     /// gone or this build cannot read stops none of it.
@@ -806,27 +777,6 @@ impl Opened {
         self.facts
             .refresh_facts(realm.as_str(), league, &self.intent)
             .map_err(Fault::Other)
-    }
-
-    /// C39: the stored policy and the facts on record compiled into a plan
-    /// for one (realm, league), offline, cut to `budget` where one is given
-    /// (C42): a [`Round`]'s, and no other surface's.
-    pub fn compile(
-        &self,
-        realm: Realm,
-        league: &str,
-        now: i64,
-        budget: Option<NonZeroU64>,
-    ) -> Result<RefreshPlan, Fault> {
-        let snapshot = self.snapshot(realm, league)?;
-        compile(
-            self.account.frontend.provider,
-            &snapshot,
-            &self.account.entry.username,
-            &self.account.selector,
-            now,
-            budget,
-        )
     }
 
     /// C240: a request's one plan, offline, cut to its budget: what
@@ -1021,19 +971,19 @@ impl Opened {
 
 // ---- a refresh, for a frontend that does not wait --------------------------
 
-/// `acq refresh --apply` for a frontend that does not wait on it (C232, a
-/// click in the desktop window is a command typed at the terminal): one
-/// round, an apply, started, read, stopped and its end read, each one
-/// call, in the terminal's sentences.
+/// A refresh request's command for a frontend that does not wait on it
+/// (C232, a click in the desktop window is a command typed at the
+/// terminal): started ([`Opened::begin`]), read, stopped and its end read,
+/// each one call, in the terminal's sentences.
 ///
-/// One begun to go to the end (`Account::round_to_end`) goes on: the
-/// reading that finds its job a success submits the next round, which takes
-/// its place, and [`Sent`] says what that sends and when none is left. Any
-/// other end is the refresh's, a success read from the ledger with no
-/// daemon to submit to among them. It goes on only as it is read, so a
-/// window closed starts no other. A daemon that took the place of the one a
-/// round was submitted to, unseen between two readings, answers for the
-/// same job, and the next round follows there.
+/// It goes on to its end as the command does: the reading that finds its
+/// job a success submits the next round, the same request compiled again
+/// less what it has sent ([`Opened::round_requested`]), which takes its
+/// place. Any other end is the refresh's, a success read from the ledger
+/// with no daemon to submit to among them. It goes on only as it is read,
+/// so a window closed starts no other. A daemon that took the place of the
+/// one a round was submitted to, unseen between two readings, answers for
+/// the same job, and the next round follows there.
 ///
 /// It holds no connection between calls (C233): a reading observes the
 /// daemon, never starts one, and a round that is over, or that submitted
@@ -1047,7 +997,7 @@ pub struct Round {
     applied: String,
     /// The round's job, whatever came of it.
     job_id: Option<u64>,
-    /// The jobs of the rounds before this one, of a refresh to its end.
+    /// The jobs of the rounds before this one.
     earlier: Vec<u64>,
     /// While the round's job is open: what its end is said from.
     watched: Option<Watched>,
@@ -1058,11 +1008,12 @@ pub struct Round {
     fault: Option<Fault>,
     /// The job's report and its way on, at its end.
     report: Option<String>,
-    /// This submitter's: the changes, and what is left after a success.
+    /// This submitter's: the changes, and after a success what is left,
+    /// where anything is.
     landed: Option<String>,
     /// Of a refresh found that ended in a success, or of one whose daemon
-    /// stopped before it ended: what says what is left, where it was all of
-    /// one league.
+    /// stopped before it ended: what fetches what is left, where a click on
+    /// Update does.
     left: Option<(Way, String)>,
     /// The round is over with its job unfinished, no daemon running it.
     unfinished: bool,
@@ -1080,8 +1031,7 @@ struct Watched {
 
 /// What a round says its end from.
 enum Origin {
-    /// The round submitted its job: what the changes and what is left are
-    /// measured from.
+    /// The round submitted its job: what the changes are measured from.
     Submitted(Box<Began>),
     /// The job was found: the way to what is left in its one league, and
     /// that league as a window's chooser names it, its realm always said:
@@ -1092,12 +1042,27 @@ enum Origin {
 /// What only the submitter of a job knows of it.
 struct Began {
     opened: Opened,
-    plan: RefreshPlan,
+    asked: Requested,
     /// The round's, its mark the first round's, whatever round this is.
     submitted: Submitted,
-    /// What a refresh to its end has submitted; none for one round alone,
-    /// and once it is stopped.
-    onward: Option<Sent>,
+    /// What the refresh has submitted over its rounds.
+    sent: Sent,
+    /// Whether a round follows one that succeeds: not once it is stopped.
+    goes_on: bool,
+}
+
+impl Began {
+    /// What the request would still fetch, in the terminal's words; none
+    /// where nothing is left, or where that cannot be read, the round's own
+    /// end standing without it.
+    fn left_said(&self) -> Option<String> {
+        let (left, spent) = match self.opened.round_requested(&self.asked, &self.sent).ok()? {
+            After::Next(plan) => (plan, None),
+            After::Spent(plan) => (plan, self.asked.max_requests),
+            After::Done(_) => return None,
+        };
+        crate::words::request_left_said(left.logical_requests, spent, None)
+    }
 }
 
 /// What a refresh does once a round's job succeeded.
@@ -1127,8 +1092,7 @@ pub struct RoundDocument {
     /// Whether the round still watches its job.
     pub open: bool,
     /// What the terminal prints before it waits: the line of the job
-    /// submitted, a spent plan's note and what is left, or the empty
-    /// plan's words.
+    /// submitted, a spent plan's note, or the empty plan's words.
     pub applied: String,
     /// The last progress line a daemon gave, which stays above the end.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1140,8 +1104,9 @@ pub struct RoundDocument {
     /// The job's report and its way on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
-    /// What changed since the click, and after a success, what is left;
-    /// of a refresh found, after a success, the way to what is left.
+    /// What changed since the click, and after a success, what is left
+    /// where anything is; of a refresh found, after a success, the way to
+    /// what is left.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub landed: Option<String>,
     /// The seconds to the next reading, while the round is open.
@@ -1150,89 +1115,38 @@ pub struct RoundDocument {
 }
 
 impl Opened {
-    /// What a [`Round`]'s league would still fetch, its stored policy
-    /// compiled now over the facts, under no budget (C42: what is left, not
-    /// what one apply would send): none when the compile fails, the
-    /// apply's own answer standing without it.
-    fn remaining(&self, plan: &RefreshPlan) -> Option<u64> {
-        let now = acquisition_store::now();
-        let next = self.compile(plan.realm, &plan.league, now, None).ok()?;
-        Some(next.logical_requests)
-    }
-
-    /// The plan after `landed`, an apply of the stored policy's refresh to
-    /// its end that succeeded: its league's, compiled now; none where it
-    /// holds no request `sent` does not, the refresh's end.
-    fn plan_after(&self, landed: &RefreshPlan, sent: &Sent) -> Result<Option<RefreshPlan>, Fault> {
-        let now = acquisition_store::now();
-        let plan = self.compile(landed.realm, &landed.league, now, None)?;
-        let goes_on = sent.unsent(&plan).next().is_some();
-        Ok(goes_on.then_some(plan))
-    }
-}
-
-impl crate::frontend::Account {
-    /// C232: one round of `acq refresh --apply` for the league `league`
-    /// on the realm the word `realm` names, as the terminal starts one
-    /// with no plan file: the stored policy compiled now, its unspent
-    /// requests submitted as one job through the use door, or the
-    /// nothing a spent or empty plan says. A word that names no realm is
-    /// refused in the one sentence every frontend's reader says, kind
-    /// `refused`, before anything is opened. The account is opened
-    /// read-only, so no ask of a frontend waits behind it, and the
-    /// connection the submit took is dropped before this returns.
-    pub async fn round(&self, realm: &str, league: &str) -> Result<Round, Fault> {
-        self.rounds(realm, league, false).await
-    }
-
-    /// [`Account::round`], the first of `acq refresh --apply --to-end`'s:
-    /// it goes on as [`Round`] says.
-    ///
-    /// [`Account::round`]: crate::frontend::Account::round
-    pub async fn round_to_end(&self, realm: &str, league: &str) -> Result<Round, Fault> {
-        self.rounds(realm, league, true).await
-    }
-
-    async fn rounds(&self, realm: &str, league: &str, to_end: bool) -> Result<Round, Fault> {
-        let realm = crate::frontend::realm(realm).map_err(|e| Fault::Other(anyhow::anyhow!(e)))?;
-        let mut opened = self.open_read_only()?;
-        let plan = opened.compile(realm, league, acquisition_store::now(), None)?;
+    /// C232: the request `asked` started as its command starts it, for a
+    /// frontend that does not wait: `plan`, its first round as
+    /// [`Opened::round_requested`] compiled it with nothing sent, submitted
+    /// as one job through the use door, or the nothing a spent or empty
+    /// plan says, an empty one contacting no daemon. What it goes on with
+    /// is [`Round`]'s. The connection the submit took is dropped before
+    /// this returns.
+    pub async fn begin(mut self, asked: Requested, plan: &RefreshPlan) -> Result<Round, Fault> {
+        let frontend = self.account.frontend.clone();
         let mut slot = None;
         let mut sent = Sent::default();
-        let applied = opened.apply_next(&plan, &mut slot, &mut sent).await?;
+        let applied = self.apply_next(plan, &mut slot, &mut sent).await?;
         drop(slot);
         let now = acquisition_store::now();
-        let unsubmitted = crate::words::unsubmitted_said(&applied, &plan, now, "");
-        let (said, submitted) = match applied {
-            Apply::Submitted(submitted) => (
-                crate::words::applying_line(&submitted, &plan, now, ""),
-                Some(submitted),
-            ),
-            // what is left still counts a queued request, which has not
-            // landed: said only where none is
-            Apply::Spent { spent, .. } if holding_jobs(&spent).is_empty() => {
-                let left = crate::words::remaining_said(opened.remaining(&plan));
-                let said = unsubmitted.into_iter().chain(left);
-                (said.collect::<Vec<_>>().join("\n"), None)
-            }
-            Apply::Spent { .. } | Apply::Nothing { .. } => (unsubmitted.unwrap_or_default(), None),
+        let unsubmitted = crate::words::unsubmitted_said(&applied, plan, now, "");
+        let Apply::Submitted(submitted) = applied else {
+            return Ok(Round::of(frontend, unsubmitted.unwrap_or_default(), None));
         };
-        let watched = submitted.map(|submitted| Watched {
+        let said = crate::words::applying_line(&submitted, plan, now, "");
+        let watched = Watched {
             job_id: submitted.job_id,
             watch: Watch::default(),
             absent: None,
             origin: Origin::Submitted(Box::new(Began {
-                opened,
-                plan,
+                opened: self,
+                asked,
                 submitted,
-                onward: to_end.then_some(sent),
+                sent,
+                goes_on: true,
             })),
-        });
-        Ok(Round::of(
-            self.frontend.clone(),
-            said.trim_end().to_string(),
-            watched,
-        ))
+        };
+        Ok(Round::of(frontend, said, Some(watched)))
     }
 }
 
@@ -1388,9 +1302,8 @@ impl Round {
         Ok(())
     }
 
-    /// The next round of a refresh to its end submitted on `client`, in
-    /// place of this one, whose job succeeded, or that this one is the
-    /// last.
+    /// The next round submitted on `client`, in place of this one, whose
+    /// job succeeded, or that this one is the last.
     async fn go_on(&mut self, client: Client) -> Result<Onward, Fault> {
         let last = Ok(Onward::Last(None));
         let Some(watched) = &mut self.watched else {
@@ -1399,13 +1312,15 @@ impl Round {
         let Origin::Submitted(began) = &mut watched.origin else {
             return last;
         };
-        let Some(sent) = &mut began.onward else {
+        if !began.goes_on {
             return last;
-        };
-        let Some(plan) = began.opened.plan_after(&began.plan, sent)? else {
+        }
+        let next = began.opened.round_requested(&began.asked, &began.sent)?;
+        let After::Next(plan) = next else {
             return last;
         };
         let slot = &mut Some(client);
+        let sent = &mut began.sent;
         let applied = began.opened.apply_next(&plan, slot, sent).await?;
         let now = acquisition_store::now();
         let mut submitted = match applied {
@@ -1421,7 +1336,6 @@ impl Round {
         self.job_id = Some(submitted.job_id);
         watched.job_id = submitted.job_id;
         watched.watch = Watch::default();
-        began.plan = plan;
         // the changes said are of every round, so from the first one's mark
         submitted.since = began.submitted.since;
         began.submitted = submitted;
@@ -1439,11 +1353,12 @@ impl Round {
             return Err(fault);
         }
         self.left = match &watched.origin {
-            Origin::Submitted(began) => Some(way_to_what_is_left(
-                &began.opened.account,
-                began.plan.realm,
-                &began.plan.league,
-            )),
+            Origin::Submitted(began) => {
+                let asked = &began.asked;
+                let update = Requested::whole(asked.realm, &asked.league, Some(UPDATED_WITHIN));
+                (*asked == update)
+                    .then(|| way_to_what_is_left(&began.opened.account, asked.realm, &asked.league))
+            }
             Origin::Found(left) => left.clone(),
         };
         self.unfinished = true;
@@ -1464,10 +1379,7 @@ impl Round {
             Origin::Submitted(began) => {
                 let landed = began.opened.landing(&began.submitted, result)?;
                 let mut said = crate::words::changes_line(&landed.store_changes, None);
-                let left = || {
-                    let remaining = began.opened.remaining(&began.plan);
-                    crate::words::remaining_said(remaining.filter(|_| succeeded))
-                };
+                let left = || succeeded.then(|| began.left_said()).flatten();
                 if let Some(last) = why.or_else(left) {
                     said = format!("{said}\n{last}");
                 }
@@ -1486,8 +1398,8 @@ impl Round {
     }
 
     /// Stop the round's job, as `acq cancel` of it, then one reading: only
-    /// a job this round still watches. A refresh to its end submits no
-    /// round after it, whatever the cancel met. The job ended
+    /// a job this round still watches. No round is submitted after it,
+    /// whatever the cancel met. The job ended
     /// between the last reading and the cancel (the daemon's
     /// `wrong_state`), or no daemon running, is no fault of the stop: the
     /// reading says what stands; any other fault is the stop's, and a
@@ -1501,7 +1413,7 @@ impl Round {
         };
         let id = watched.job_id;
         if let Origin::Submitted(began) = &mut watched.origin {
-            began.onward = None;
+            began.goes_on = false;
         }
         match self.frontend.cancel(id).await {
             Ok(_) | Err(Fault::NoDaemon { .. }) => {}
@@ -1564,8 +1476,8 @@ impl Round {
     }
 }
 
-/// The age what a refresh left is refreshed by: a day.
-const LEFT_SINCE: Age = Age::OlderThan(86_400);
+/// The age a click on Update refreshes its league by: a day.
+pub(crate) const UPDATED_WITHIN: Age = Age::OlderThan(86_400);
 
 /// The way to what a refresh of `league` left, and that league as a
 /// window's chooser names it, its realm always said.
@@ -1577,7 +1489,7 @@ fn way_to_what_is_left(
     (
         Way::Refresh {
             account: account.selector.clone(),
-            asked: Box::new(Requested::whole(realm, league, Some(LEFT_SINCE))),
+            asked: Box::new(Requested::whole(realm, league, Some(UPDATED_WITHIN))),
             plan: false,
         },
         format!("{league} ({})", realm.as_str()),
@@ -1593,9 +1505,8 @@ mod tests {
     #[test]
     fn a_round_and_its_calls_are_send() {
         fn send<T: Send>(_: &T) {}
-        let _ = |account: &crate::frontend::Account, round: &mut Round| {
-            send(&account.round("pc", "Standard"));
-            send(&account.round_to_end("pc", "Standard"));
+        let _ = |opened: Opened, asked: Requested, plan: &RefreshPlan, round: &mut Round| {
+            send(&opened.begin(asked, plan));
             send(&round.read());
             send(&round.stop());
             send(round);

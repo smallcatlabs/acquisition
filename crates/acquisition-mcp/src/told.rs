@@ -43,13 +43,6 @@ impl acquisition_verbs::ways::Spelling for Spoken {
         })
     }
 
-    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
-        use acquisition_verbs::ways::Verb;
-        match verb {
-            Verb::FirstPolicy { .. } => " with set_sync_policy".into(),
-        }
-    }
-
     fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
         use acquisition_verbs::ways::Field;
         Some(match field {
@@ -581,11 +574,7 @@ mod tests {
                     );
                 }
                 assert_eq!(kinds.contains(&Remedy::Offer), !ways.is_empty(), "{words}");
-                assert_eq!(
-                    kinds.contains(&Remedy::Words),
-                    said.verbs + said.fields > 0,
-                    "{words}"
-                );
+                assert_eq!(kinds.contains(&Remedy::Words), said.fields > 0, "{words}");
                 for (way, _) in &ways {
                     assert!(
                         surface.request(way).is_some()

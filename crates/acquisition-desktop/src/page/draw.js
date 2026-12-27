@@ -477,6 +477,14 @@ const Drawer = (() => {
       const mark = head.open === true ? '▾' : head.open === false ? '▸' : '';
       el.append(make('span', 'mark', mark), make('span', 'name', head.name),
         make('span', 'count', head.never_fetched ? 'not updated yet' : String(head.count)));
+      if (head.control) {
+        // clickable once the bar says so (`update.js`)
+        const control = make('button', 'control', head.control.label);
+        control.disabled = true;
+        control.dataset.fetch = head.control.fetch;
+        control.setAttribute('aria-label', `${head.control.label}: ${head.name}`);
+        el.append(control);
+      }
     } else {
       const item = drawn.item;
       el.className = 'row item';

@@ -1,8 +1,8 @@
 //! The layer against a daemon, or against its absence (C10, C45, C111,
 //! C23): the quote with no daemon and with a wedged peer, the ledger's
 //! answers when no daemon runs, and the apply flow over the mock daemon —
-//! applied twice, held by a queued job, a parent whose child failed; one
-//! round of a refresh read by a frontend that does not wait (C232); and
+//! applied twice, held by a queued job, a parent whose child failed; a
+//! refresh read by a frontend that does not wait (C232); and
 //! the diagnosis with and without a daemon.
 //!
 //! The harness is the one every crate's process tests share (C122),
@@ -36,6 +36,7 @@ use acquisition_protocol::artifact::FileIdentity;
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ListState, Request, Response};
 use acquisition_protocol::realm::Realm;
+use acquisition_store::age::Age;
 use acquisition_store::jobs::{JobDb, JobRow, daemon_db_path};
 use acquisition_store::world::{World, default_root, intended_root};
 use acquisition_verbs::fault::{FactsWrite, Unmade};
@@ -46,8 +47,8 @@ use acquisition_verbs::refresh::{Requested, Sent, quote, quote_within, read_plan
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::ways::{fault_words, login_spelled};
 use acquisition_verbs::{
-    Apply, Beside, Door, Fault, Frontend, Job, Opened, Opens, Refreshes, Round, RoundDocument,
-    SignIn, SignInDocument, WindowAccount,
+    Apply, Beside, Click, Command, Door, Fault, Fetch, Frontend, Job, Opened, Opens, Refreshes,
+    Round, RoundDocument, SignIn, SignInDocument, WindowAccount,
 };
 use harness::{
     Proc, Session, acqd_built, login_in_process, session, start_daemon_in_process,
@@ -195,32 +196,12 @@ async fn a_wedged_daemon_cannot_block_the_offline_plan() {
         character_listing: None,
         characters: Vec::new(),
         league_listings: Default::default(),
-        policy: Some(acquisition_store::AnnotationRow {
-            scope: acquisition_store::SYNC_POLICY_SCOPE.into(),
-            key: acquisition_store::SYNC_POLICY_KEY.into(),
-            kind: acquisition_store::SYNC_POLICY_KIND.into(),
-            value: json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "max_age_seconds": 3600 } } } } }),
-            revision: 1,
-            created_at: 1_000,
-            created_at_age: None,
-            updated_at: 1_000,
-            updated_at_age: None,
-            written_via: "test".into(),
-            actor: None,
-        }),
+        policy: None,
         response_watermark: 0,
         fetches: Default::default(),
     };
-    let plan = acquisition_verbs::refresh::compile(
-        "mock",
-        &snapshot,
-        "Alice#1234",
-        &acquisition_store::Selector::typed("Alice#1234"),
-        2_000,
-        None,
-    )
-    .unwrap();
+    let whole = acquisition_plan::RefreshRequest::whole(Realm::Pc, None);
+    let plan = acquisition_plan::plan_request("mock", &snapshot, &whole, 2_000, None).unwrap();
     // The outer watchdog outlives the tested bound: if the production
     // timeout is ever removed, this fails instead of hanging the gate.
     let planned = tokio::time::timeout(
@@ -470,6 +451,37 @@ fn requested(account: &Account, request: serde_json::Value, budget: Option<u64>)
     account.requested(None, None, words, budget).unwrap()
 }
 
+/// The tabs of pc Standard an hour old or never fetched, the pages of its
+/// map and unique tabs with them: a request whose first round, over a
+/// league listed and not fetched, reveals the second's.
+fn paged(account: &Account) -> Requested {
+    let request = json!({ "tabs": {}, "pages": true, "older_than": 3_600 });
+    requested(account, request, None)
+}
+
+/// How many requests the first plan of `asked` holds now.
+fn planned(opened: &Opened, asked: &Requested) -> usize {
+    let plan = opened.compile_requested(asked, harness::now()).unwrap();
+    plan.actions.len()
+}
+
+/// `asked` begun as a click begins it, over the account opened read-only.
+async fn begun(account: &Account, asked: &Requested) -> Round {
+    let opened = account.open_read_only().unwrap();
+    let first = opened.round_requested(asked, &Sent::default()).unwrap();
+    let (After::Next(plan) | After::Spent(plan) | After::Done(plan)) = &first;
+    opened.begin(asked.clone(), plan).await.unwrap()
+}
+
+/// A click on Update in the league `league` of `realm`.
+fn update_in<'a>(realm: &'a str, league: &'a str) -> Result<Click<'a>, Fault> {
+    Ok(Click::Command {
+        realm,
+        league,
+        command: Command::Update,
+    })
+}
+
 /// `asked` applied as its command applies it, round after round: the plan
 /// each round sent, and what ended it.
 async fn run(opened: &mut Opened, asked: &Requested) -> (Vec<RefreshPlan>, After) {
@@ -714,10 +726,6 @@ impl acquisition_verbs::ways::Spelling for Plain {
         matches!(way, acquisition_verbs::refusal::Way::Refresh { .. }).then(|| "Update".into())
     }
 
-    fn verb(&self, _: &acquisition_verbs::ways::Verb) -> String {
-        String::new()
-    }
-
     fn field(&self, _: &acquisition_verbs::ways::Field) -> Option<String> {
         Some("the league".into())
     }
@@ -802,17 +810,18 @@ async fn to_its_end(round: &mut Round) -> RoundDocument {
     }
 }
 
-/// C232: a round over an account it opens read-only lands as `acq
-/// refresh --apply` does: submitted, read while open, then the job's
-/// report and this submitter's landing (the changes, and what is left
-/// after a success), and nothing more to read.
+/// C232: a refresh over an account it opens read-only lands as `acq
+/// refresh` does: submitted, read while open, then the job's report and
+/// this submitter's landing (the changes, and after a success what its
+/// budget left), and nothing more to read.
 #[tokio::test]
 async fn a_round_over_a_read_only_account_lands() {
     let s = session("round-lands");
     let (_daemon, frontend, _opened, client) = world(&s).await;
     drop(client);
     let account = frontend.account(None).unwrap();
-    let mut round = account.round("pc", "Standard").await.unwrap();
+    let asked = requested(&account, json!({ "tabs": {} }), Some(3));
+    let mut round = begun(&account, &asked).await;
     let started = round.document(&Plain);
     let id = started.job_id.expect("the round submitted its plan");
     assert_eq!(
@@ -835,6 +844,10 @@ async fn a_round_over_a_read_only_account_lands() {
         2,
         "the changes, then what is left: {end:?}"
     );
+    assert!(
+        landed.ends_with(", the budget of 3 requests spent"),
+        "{end:?}"
+    );
     let result = frontend.result(id).await.unwrap();
     assert!(
         matches!(result.outcome, Outcome::Success { .. }),
@@ -854,9 +867,10 @@ async fn a_second_round_while_the_first_holds_its_requests_is_spent_and_stops_no
         halt(&mut client).await.is_some(),
         "the setup met the ceiling"
     );
-    let requests = policy_plan(&opened, harness::now(), None).actions.len();
     let account = frontend.account(None).unwrap();
-    let mut first = account.round("pc", "Standard").await.unwrap();
+    let asked = paged(&account);
+    let requests = planned(&opened, &asked);
+    let mut first = begun(&account, &asked).await;
     let id = first
         .document(&Plain)
         .job_id
@@ -866,7 +880,7 @@ async fn a_second_round_while_the_first_holds_its_requests_is_spent_and_stops_no
     let reading = first.document(&Plain);
     assert!(reading.open && reading.fault.is_none(), "{reading:?}");
 
-    let mut second = account.round("pc", "Standard").await.unwrap();
+    let mut second = begun(&account, &asked).await;
     let spent = second.document(&Plain);
     assert_eq!(
         (spent.job_id, spent.open, spent.again),
@@ -881,8 +895,7 @@ async fn a_second_round_while_the_first_holds_its_requests_is_spent_and_stops_no
 
 /// C232: a refresh to its end goes on past its first round, to the pages
 /// its map and unique tabs reveal, and ends where every fact is stale as
-/// it lands, each of its requests sent once: the policy's age is nothing,
-/// and the daemon's one instant, which its facts are stamped with, is a
+/// it lands, each of its requests sent once: its age is nothing, and the daemon's one instant, which its facts are stamped with, is a
 /// minute before this process's.
 #[tokio::test]
 async fn a_refresh_to_its_end_sends_what_each_round_reveals_and_each_request_once() {
@@ -893,16 +906,10 @@ async fn a_refresh_to_its_end_sends_what_each_round_reveals_and_each_request_onc
     let (_daemon, frontend, _opened, client) = world_with(&s, &env).await;
     drop(client);
     let account = frontend.account(None).unwrap();
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "max_age_seconds": 0 } } } } }),
-            Expect::Current,
-            PolicyWrite::Replace,
-        )
-        .expect("the policy");
+    let whatever_its_age = json!({ "tabs": {}, "pages": true, "older_than": 0 });
+    let asked = requested(&account, whatever_its_age, None);
     let before = harness::sends(&s.base).len();
-    let mut round = account.round_to_end("pc", "Standard").await.unwrap();
+    let mut round = begun(&account, &asked).await;
     let first = round.job_id().expect("the refresh submitted its plan");
     let end = to_its_end(&mut round).await;
     assert_ne!(end.job_id, Some(first), "it went on: {end:?}");
@@ -969,10 +976,9 @@ async fn a_request_another_job_holds_is_not_sent_by_a_refresh_to_its_end() {
 
 /// C232: a refresh to its end says how it ended beside what its rounds
 /// changed: why its last apply submitted nothing, another job holding all
-/// the first round revealed, in the words of that apply made alone; and
-/// the fault of a plan refused, the policy cleared while a round ran.
+/// the first round revealed, in the words of that apply made alone.
 #[tokio::test]
-async fn a_refresh_to_its_end_says_why_its_last_apply_submitted_nothing_or_was_refused() {
+async fn a_refresh_to_its_end_says_why_its_last_apply_submitted_nothing() {
     let s = session("round-ends");
     // the setup's sends and the first round's, as the round's golden has it
     let (_daemon, frontend, _opened, client) = world_with(&s, &[("ACQ_MAX_SENDS", "12")]).await;
@@ -989,14 +995,15 @@ async fn a_refresh_to_its_end_says_why_its_last_apply_submitted_nothing_or_was_r
         }
     };
 
-    let mut round = account.round_to_end("pc", "Standard").await.unwrap();
+    let asked = paged(&account);
+    let mut round = begun(&account, &asked).await;
     let first = round.job_id().expect("the refresh submitted");
     landed(first).await;
-    let others = account.round("pc", "Standard").await.unwrap();
+    let others = begun(&account, &asked).await;
     let holder = others
         .job_id()
         .expect("another's apply of what it revealed");
-    let alone = account.round("pc", "Standard").await.unwrap();
+    let alone = begun(&account, &asked).await;
     let why = alone.document(&Plain).applied;
     assert!(why.contains(&format!("job {holder}")), "{why}");
     round.read().await;
@@ -1010,28 +1017,6 @@ async fn a_refresh_to_its_end_says_why_its_last_apply_submitted_nothing_or_was_r
     let (changes, last) = said.split_once('\n').expect("the changes, then the end");
     assert!(changes.starts_with("changed: +"), "{said}");
     assert_eq!(last, why);
-
-    // the next plan refused: a daemon with no ceiling, the policy cleared
-    // once the round is submitted
-    stopped(&frontend).await;
-    let _again = start_daemon_in_process_with(&s, &acqd_built(), &[]).await;
-    let mut client = frontend.connect().await.expect("the daemon");
-    login_in_process(&mut client, Some("alice")).await;
-    frontend.cancel(holder).await.ok();
-    let mut round = account.round_to_end("pc", "Standard").await.unwrap();
-    let id = round.job_id().expect("the refresh submitted");
-    account.clear_policy(Expect::Current).expect("the clear");
-    landed(id).await;
-    round.read().await;
-    let end = round.document(&Plain);
-    assert_eq!((end.open, end.job_id), (false, Some(id)), "{end:?}");
-    assert!(end.report.is_some() && end.landed.is_some(), "{end:?}");
-    assert!(
-        end.fault
-            .as_deref()
-            .is_some_and(|f| f.contains("no sync policy")),
-        "{end:?}"
-    );
 }
 
 /// C232 (Stop is `acq cancel` of the round's job): a round whose job
@@ -1048,9 +1033,10 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
         halt(&mut client).await.is_some(),
         "the setup met the ceiling"
     );
-    let requests = policy_plan(&opened, harness::now(), None).actions.len();
     let account = frontend.account(None).unwrap();
-    let mut round = account.round("pc", "Standard").await.unwrap();
+    let asked = paged(&account);
+    let requests = planned(&opened, &asked);
+    let mut round = begun(&account, &asked).await;
     let id = round.document(&Plain).job_id.expect("the round submitted");
     held(&mut client, id, requests).await;
     round.read().await;
@@ -1085,16 +1071,18 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
     round.stop().await;
     assert_eq!(round.document(&Plain), end);
 
-    // a daemon that lets the login and one round through, no more
+    // a daemon that lets the login and one round through, no more: its
+    // requests, and the limiter's first look at the characters' policy
     stopped(&frontend).await;
-    let ceiling = (LOGIN_SENDS + requests).to_string();
+    let update = Requested::whole(Realm::Pc, "Standard", Some(Age::OlderThan(86_400)));
+    let ceiling = (LOGIN_SENDS + planned(&opened, &update) + 1).to_string();
     let _again =
         start_daemon_in_process_with(&s, &acqd_built(), &[("ACQ_MAX_SENDS", &ceiling)]).await;
     let mut client = frontend.connect().await.expect("the daemon");
     login_in_process(&mut client, Some("alice")).await;
     let mut shown = account.refreshes().unwrap();
     shown
-        .update(Ok(("pc", "Standard")))
+        .click(update_in("pc", "Standard"))
         .await
         .expect("the click");
     let own = |shown: &Refreshes| shown.document(&Plain).round.expect("the refresh");
@@ -1133,9 +1121,10 @@ async fn a_round_outlives_a_daemon_absent_once_and_ends_where_it_stays_gone() {
         halt(&mut client).await.is_some(),
         "the setup met the ceiling"
     );
-    let requests = policy_plan(&opened, harness::now(), None).actions.len();
     let account = frontend.account(None).unwrap();
-    let mut round = account.round("pc", "Standard").await.unwrap();
+    let asked = Requested::whole(Realm::Pc, "Standard", Some(Age::OlderThan(86_400)));
+    let requests = planned(&opened, &asked);
+    let mut round = begun(&account, &asked).await;
     let id = round.document(&Plain).job_id.expect("the round submitted");
     held(&mut client, id, requests).await;
     round.read().await;
@@ -1204,7 +1193,8 @@ async fn a_round_whose_job_ended_before_its_daemon_stopped_reads_its_end_from_th
     let s = session("round-ended");
     let (_daemon, frontend, _opened, mut client) = world(&s).await;
     let account = frontend.account(None).unwrap();
-    let mut round = account.round("pc", "Standard").await.unwrap();
+    let asked = requested(&account, json!({ "tabs": {} }), None);
+    let mut round = begun(&account, &asked).await;
     let id = round.document(&Plain).job_id.expect("the round submitted");
     let outcome = wait(&mut client, id, None, None).await.expect("the apply");
     assert!(matches!(outcome, Outcome::Success { .. }), "{outcome:?}");
@@ -1232,7 +1222,7 @@ async fn a_round_whose_job_ended_before_its_daemon_stopped_reads_its_end_from_th
 /// refused in the sentence every frontend's reader says, kind `refused`,
 /// before anything is opened or any daemon started.
 #[tokio::test]
-async fn a_round_refuses_a_word_that_names_no_realm() {
+async fn a_click_refuses_a_word_that_names_no_realm() {
     let _s = session("round-realm");
     let frontend = Frontend::agent("test").unwrap();
     acquisition_store::Index::load(&frontend.dir())
@@ -1240,9 +1230,9 @@ async fn a_round_refuses_a_word_that_names_no_realm() {
         .record_login("Alice#1234", "u-r", false, 1)
         .unwrap();
     let account = frontend.account(None).unwrap();
-    let Err(fault) = account.round("ps5", "Standard").await else {
-        panic!("a round for a word that names no realm")
-    };
+    account.open().expect("the files");
+    let mut shown = account.refreshes().unwrap();
+    let fault = shown.click(update_in("ps5", "Standard")).await.unwrap_err();
     assert_eq!(fault.kind(), "refused", "{fault}");
     assert_eq!(
         fault.to_string(),
@@ -1263,7 +1253,8 @@ async fn a_daemon_exits_idle_while_a_round_that_is_over_is_read() {
         world_with(&s, &[("ACQ_IDLE_SHUTDOWN", "3")]).await;
     drop(client);
     let account = frontend.account(None).unwrap();
-    let mut round = account.round("pc", "Standard").await.unwrap();
+    let asked = requested(&account, json!({ "tabs": {} }), None);
+    let mut round = begun(&account, &asked).await;
     let end = to_its_end(&mut round).await;
     exits_idle(&s, &mut daemon, async || {
         round.read().await;
@@ -1310,9 +1301,6 @@ struct SignsIn;
 impl acquisition_verbs::ways::Spelling for SignsIn {
     fn way(&self, way: &acquisition_verbs::refusal::Way) -> Option<String> {
         Plain.way(way)
-    }
-    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
-        Plain.verb(verb)
     }
     fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
         Plain.field(field)
@@ -1945,8 +1933,8 @@ async fn a_click_shows_a_refresh_started_elsewhere_which_is_stopped_dismissed_an
     shown.read().await;
     let first = elsewhere(&frontend, &mut client, &alice).await;
 
-    let refused = shown.update(Ok(("pc", "Hardcore"))).await.unwrap_err();
-    assert!(matches!(refused, Fault::Plan(_)), "{refused:?}");
+    let refused = shown.click(Ok(Click::Offer(1))).await.unwrap_err();
+    assert_eq!(refused.kind(), "refused", "{refused:?}");
     let said = shown.document(&Plain);
     assert!(said.round.is_none(), "{said:?}");
     assert_eq!(others(&shown), [first], "a click refused");
@@ -1971,7 +1959,7 @@ async fn a_click_shows_a_refresh_started_elsewhere_which_is_stopped_dismissed_an
     shown.read().await;
     assert!(shown.stop(second).await);
     shown
-        .update(Ok(("pc", "Standard")))
+        .click(update_in("pc", "Standard"))
         .await
         .expect("the click");
     let said = shown.document(&Plain);
@@ -1980,11 +1968,55 @@ async fn a_click_shows_a_refresh_started_elsewhere_which_is_stopped_dismissed_an
 
     // the window's own round open: a click starts nothing
     shown
-        .update(Ok(("pc", "Standard")))
+        .click(update_in("pc", "Standard"))
         .await
         .expect("the click");
     let said = shown.document(&Plain);
     assert_eq!(said.round.and_then(|round| round.job_id), Some(own));
+}
+
+/// C232: an offer's click starts what was offered where its count stands,
+/// and ends the offer. While that refresh is open every click is answered
+/// by it: nothing more is started, and nothing offered.
+#[tokio::test]
+async fn an_offers_click_starts_it_and_an_open_refresh_answers_every_click() {
+    let s = session("offer-click");
+    let (_daemon, _frontend, opened, mut client) =
+        world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
+    let mut shown = opened.account.refreshes().unwrap();
+    let pages = || {
+        Ok(Click::Command {
+            realm: "pc",
+            league: "Standard",
+            command: Command::Place {
+                id: "maps",
+                fetch: Fetch::Pages,
+            },
+        })
+    };
+    assert!(shown.click(pages()).await.unwrap());
+    let said = shown.document(&Plain);
+    let offer = said.offer.expect("the offer");
+    assert_eq!((offer.requests, said.round), (2, None), "{offer:?}");
+
+    assert!(shown.click(Ok(Click::Offer(offer.number))).await.unwrap());
+    let said = shown.document(&Plain);
+    let own = said.round.and_then(|round| round.job_id).expect("a round");
+    assert_eq!(said.offer, None);
+    // the league's list, and the tab
+    held(&mut client, own, 2).await;
+    let download = Click::Command {
+        realm: "pc",
+        league: "Standard",
+        command: Command::Download,
+    };
+    let clicks = [update_in("pc", "Standard"), pages(), Ok(download)];
+    for click in clicks {
+        assert!(!shown.click(click).await.unwrap(), "answered by its own");
+        let said = shown.document(&Plain);
+        assert_eq!(said.round.and_then(|round| round.job_id), Some(own));
+        assert_eq!((said.offer, said.others), (None, vec![]));
+    }
 }
 
 /// C232 and C233: with the daemon stopped under the window's own round and
@@ -2003,7 +2035,7 @@ async fn refreshes_whose_daemon_stopped_are_shown_again_once_one_goes_on_with_th
     let theirs = elsewhere(&frontend, &mut client, &alice).await;
     let mut shown = account.refreshes().unwrap();
     shown
-        .update(Ok(("pc", "Standard")))
+        .click(update_in("pc", "Standard"))
         .await
         .expect("the click");
     let own = |shown: &Refreshes| shown.document(&Plain).round.and_then(|round| round.job_id);
@@ -2038,7 +2070,7 @@ async fn refreshes_whose_daemon_stopped_are_shown_again_once_one_goes_on_with_th
         said.iter().all(|r| r.open && r.fault.is_none())
     };
     shown
-        .update(Ok(("pc", "Standard")))
+        .click(update_in("pc", "Standard"))
         .await
         .expect("the click");
     let said = shown.document(&Plain).round.expect("the click's answer");
@@ -2046,6 +2078,7 @@ async fn refreshes_whose_daemon_stopped_are_shown_again_once_one_goes_on_with_th
         said.job_id.is_none() && said.applied.contains(&format!("in jobs {theirs}, {mine}")),
         "{said:?}"
     );
+    assert_eq!(shown.document(&Plain).offer, None, "held, not empty");
     assert_eq!(others(&shown), [theirs, mine]);
     assert!(open(&shown), "{:?}", shown.document(&Plain));
 
@@ -2060,7 +2093,7 @@ async fn refreshes_whose_daemon_stopped_are_shown_again_once_one_goes_on_with_th
 }
 
 /// C232: a refresh the window did not start is read to its end and never
-/// gone on with, though its policy has more to send by then: no apply but
+/// gone on with, though its league has more to fetch by then: no apply but
 /// the terminal's is on the daemon's list. The window's own, which does go
 /// on, is
 /// `a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_end`.
@@ -2088,8 +2121,10 @@ async fn a_refresh_started_elsewhere_is_read_to_its_end_and_never_gone_on_with()
         shown.read().await;
     }
     shown.read().await;
-    let more = policy_plan(&opened, harness::now(), None);
-    assert!(!more.actions.is_empty(), "nothing was left to go on to");
+    assert!(
+        planned(&opened, &paged(&account)) > 0,
+        "nothing was left to go on to"
+    );
     let applies: Vec<u64> = harness::every_job(&mut client)
         .await
         .iter()
@@ -2447,7 +2482,7 @@ async fn a_rounds_reading_whose_daemon_stalls_on_its_status_says_the_stall() {
     let (daemon, frontend, _opened, client) = world(&s).await;
     drop(client);
     let account = frontend.account(None).unwrap();
-    let mut round = account.round("pc", "Standard").await.unwrap();
+    let mut round = begun(&account, &paged(&account)).await;
     let id = round.document(&Plain).job_id.expect("the round submitted");
     scripted(
         daemon,
@@ -2567,7 +2602,10 @@ async fn the_rounds_document_at_each_state() {
     let account = frontend.account(None).unwrap();
     let mut states: Vec<(&str, RoundDocument)> = Vec::new();
 
-    let mut first = account.round("pc", "Standard").await.unwrap();
+    // the league listed and its tabs fetched, their pages left
+    let tabs = requested(&account, json!({ "tabs": {}, "older_than": 3_600 }), None);
+    let asked = paged(&account);
+    let mut first = begun(&account, &tabs).await;
     let a = first.document(&Plain);
     let a_id = a.job_id.expect("the first round submitted");
     states.push(("submitted", a));
@@ -2588,8 +2626,8 @@ async fn the_rounds_document_at_each_state() {
     states.push(("started elsewhere, landed", to_its_end(&mut seen).await));
 
     // what the first revealed, held whole under the halt
-    let requests = policy_plan(&opened, harness::now(), None).actions.len();
-    let mut held_round = account.round("pc", "Standard").await.unwrap();
+    let requests = planned(&opened, &asked);
+    let mut held_round = begun(&account, &asked).await;
     let b_id = held_round
         .document(&Plain)
         .job_id
@@ -2601,7 +2639,7 @@ async fn the_rounds_document_at_each_state() {
     seen.read().await;
     states.push(("started elsewhere, open", seen.document(&Plain)));
 
-    let mut spent = account.round("pc", "Standard").await.unwrap();
+    let mut spent = begun(&account, &asked).await;
     states.push(("spent", spent.document(&Plain)));
     spent.stop().await;
     assert_eq!(spent.document(&Plain), states.last().unwrap().1);
@@ -2611,7 +2649,7 @@ async fn the_rounds_document_at_each_state() {
     seen.read().await;
     states.push(("started elsewhere, stopped", seen.document(&Plain)));
 
-    let mut halted = account.round("pc", "Standard").await.unwrap();
+    let mut halted = begun(&account, &asked).await;
     let d_id = halted
         .document(&Plain)
         .job_id
@@ -2630,12 +2668,7 @@ async fn the_rounds_document_at_each_state() {
     // read once the acqd beside it is another build's, and its job freed
     frontend.cancel(d_id).await.expect("the cancel");
     let window = Frontend::window("test").expect("the scratch environment");
-    let mut stale = window
-        .account(None)
-        .unwrap()
-        .round("pc", "Standard")
-        .await
-        .unwrap();
+    let mut stale = begun(&window.account(None).unwrap(), &asked).await;
     let w_id = stale
         .document(&Plain)
         .job_id
@@ -2647,7 +2680,7 @@ async fn the_rounds_document_at_each_state() {
     states.push(("a window from before an update", stale.document(&Plain)));
     update.undo();
     frontend.cancel(w_id).await.expect("the cancel");
-    let mut unfinished = account.round("pc", "Standard").await.unwrap();
+    let mut unfinished = begun(&account, &asked).await;
     let e_id = unfinished
         .document(&Plain)
         .job_id
@@ -2702,16 +2735,9 @@ async fn the_rounds_document_at_each_state() {
         .expect("a failed child, detailed");
     states.push(("failed", failed));
 
-    // a policy whose one tab the first round fetched: nothing to do
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": ["cur1"], "max_age_seconds": 3600 } } } } }),
-            Expect::Current,
-            PolicyWrite::Replace,
-        )
-        .expect("the policy");
-    let nothing = account.round("pc", "Standard").await.unwrap();
+    // one tab, which the first round fetched: nothing to do
+    let fetched = json!({ "tabs": { "ids": ["cur1"] }, "older_than": 3_600 });
+    let nothing = begun(&account, &requested(&account, fetched, None)).await;
     states.push(("nothing to do", nothing.document(&Plain)));
 
     // the facts a reader must find, so a blind regeneration fails
@@ -2721,7 +2747,11 @@ async fn the_rounds_document_at_each_state() {
     };
     assert!(doc("submitted").applied.contains(&format!("as job {a_id}")));
     assert!(has(&doc("landed").report, &format!("job {a_id} done")));
-    assert!(has(&doc("landed").landed, "changed: ") && has(&doc("landed").landed, "left: "));
+    assert!(has(&doc("landed").landed, "changed: "));
+    assert!(
+        !has(&doc("landed").landed, "left: "),
+        "nothing its request selects is left"
+    );
     assert!(has(
         &doc("open, read").progress,
         &format!("{requests} waiting")
@@ -3052,7 +3082,8 @@ async fn a_window_from_before_an_update_replaces_nothing() {
         "the setup met the ceiling"
     );
     let pid = client.daemon().pid();
-    let requests = policy_plan(&opened, harness::now(), None).actions.len();
+    let asked = paged(&opened.account);
+    let requests = planned(&opened, &asked);
 
     let window = Frontend::window("test").expect("the scratch environment");
     let Door::Window {
@@ -3076,7 +3107,7 @@ async fn a_window_from_before_an_update_replaces_nothing() {
     let account = window.account(None).unwrap();
 
     // an open round, read across an update
-    let mut read = account.round("pc", "Standard").await.unwrap();
+    let mut read = begun(&account, &asked).await;
     let read_id = read.document(&Plain).job_id.expect("the round submitted");
     held(&mut client, read_id, requests).await;
     read.read().await;
@@ -3099,7 +3130,7 @@ async fn a_window_from_before_an_update_replaces_nothing() {
 
     // an open round, stopped across an update
     window.cancel(read_id).await.expect("the cancel");
-    let mut stopped = account.round("pc", "Standard").await.unwrap();
+    let mut stopped = begun(&account, &asked).await;
     let stopped_id = stopped
         .document(&Plain)
         .job_id
@@ -4773,12 +4804,12 @@ mod kept {
 
     /// A scratch world's mock provider directory, `<root>/mock`; the root
     /// goes when the test ends.
-    struct Scratch {
-        mock: PathBuf,
+    pub(super) struct Scratch {
+        pub(super) mock: PathBuf,
         _root: tempfile::TempDir,
     }
 
-    fn scratch() -> Scratch {
+    pub(super) fn scratch() -> Scratch {
         let root = tempfile::tempdir().unwrap();
         let mock = root.path().join("mock");
         std::fs::create_dir_all(&mock).unwrap();
@@ -4786,7 +4817,7 @@ mod kept {
     }
 
     /// A frontend over the world `dir` is the mock directory of, by hand.
-    fn frontend(dir: &Path) -> Frontend {
+    pub(super) fn frontend(dir: &Path) -> Frontend {
         Frontend {
             via: "test",
             door: Door::Agent,
@@ -5617,4 +5648,335 @@ async fn a_look_up_cancelled_while_others_wait_is_said_until_the_next() {
     // the click's door started a daemon no handle here holds: stopped, or
     // it holds the scratch open past the test
     stopped(&frontend).await;
+}
+
+/// C232: a click on a league of a first run downloads it whole and ends
+/// the first run; a click refused leaves it standing, and one after the
+/// first run is over starts nothing.
+#[tokio::test]
+async fn a_click_on_a_league_of_a_first_run_downloads_it_and_ends_the_run() {
+    let s = session("first-pick");
+    // the login's two sends and no other, so what is started stays open
+    let _daemon = start_daemon_in_process_with(&s, &acqd_built(), &[("ACQ_MAX_SENDS", "2")]).await;
+    let frontend = Frontend::agent("test").expect("the scratch environment");
+    let mut client = frontend.connect().await.expect("the daemon");
+    login_in_process(&mut client, Some("alice")).await;
+    let account = frontend.account(None).unwrap();
+    account.open().expect("the files");
+    let mut first = account.first_run().unwrap();
+    let mut shown = account.refreshes().unwrap();
+
+    first.pick(&mut shown, "ps5", "Standard").await.unwrap_err();
+    assert!(first.document(&Plain).is_some(), "a refusal ends nothing");
+    assert!(shown.document(&Plain).round.is_none());
+
+    assert!(first.pick(&mut shown, "pc", "Standard").await.unwrap());
+    assert!(first.document(&Plain).is_none(), "the first run is over");
+    let own = |shown: &Refreshes| shown.document(&Plain).round.and_then(|round| round.job_id);
+    let job = own(&shown).expect("the download");
+    // both lists: the league whole, whatever its age
+    held(&mut client, job, 2).await;
+
+    let refused = first.pick(&mut shown, "pc", "Hardcore").await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("picked in this window already"),
+        "{refused}"
+    );
+    assert_eq!(own(&shown), Some(job));
+}
+
+// ---- which request a click is, and the offer (C232, C240) --------------------
+
+/// A window's clicks over the seeded world with no daemon: what each asks,
+/// and what is offered and not started. A click that started one would
+/// find no `acqd` to start, and each test sees that none runs.
+mod clicks {
+    use acquisition_plan::RequestWords;
+    use acquisition_protocol::realm::Realm;
+    use acquisition_store::{Endpoint, FactsWriter};
+    use acquisition_verbs::{Account, Click, Command, Fetch, OfferDocument, Refreshes};
+    use serde_json::{Value, json};
+
+    use super::kept::{Scratch, frontend, scratch};
+    use super::seeded::{self, Seeded};
+    use super::{Plain, harness};
+
+    fn world(table: Seeded) -> (Scratch, Account) {
+        let s = scratch();
+        table.write(s.mock.parent().unwrap(), harness::now());
+        let account = frontend(&s.mock).account(Some(seeded::ALICE)).unwrap();
+        (s, account)
+    }
+
+    const fn place(id: &str, fetch: Fetch) -> Command<'_> {
+        Command::Place { id, fetch }
+    }
+
+    /// C232 (a click is a command typed at the terminal) and C240 (a
+    /// refresh fetches what its request selects): each click, and the
+    /// request its command's words read to: the row's first words are the
+    /// command, `acq refresh` with the place named. A page is asked as a
+    /// tab is, though its type is its tab's.
+    #[test]
+    fn each_click_is_the_request_its_commands_words_read_to() {
+        const DAY: u32 = 86_400;
+        let named = |id: &str| json!({ "ids": [id] });
+        let table: [(&str, Realm, &str, Command, Value); 9] = [
+            (
+                "--older-than 1d",
+                Realm::Pc,
+                "Standard",
+                Command::Update,
+                json!({ "older_than": DAY }),
+            ),
+            (
+                "--older-than 1d",
+                Realm::Pc,
+                "Hardcore",
+                Command::Update,
+                json!({ "older_than": DAY }),
+            ),
+            (
+                "--older-than 1d",
+                Realm::Poe2,
+                "Standard",
+                Command::Update,
+                json!({ "older_than": DAY }),
+            ),
+            ("", Realm::Pc, "Standard", Command::Download, json!({})),
+            ("", Realm::Poe2, "Standard", Command::Download, json!({})),
+            (
+                "tabs t1",
+                Realm::Pc,
+                "Standard",
+                place("t1", Fetch::Tab),
+                json!({ "tabs": named("t1") }),
+            ),
+            (
+                "tabs m1 --pages",
+                Realm::Pc,
+                "Standard",
+                place("m1", Fetch::Pages),
+                json!({ "tabs": named("m1"), "pages": true }),
+            ),
+            (
+                "tabs s1",
+                Realm::Pc,
+                "Standard",
+                place("s1", Fetch::Tab),
+                json!({ "tabs": named("s1") }),
+            ),
+            (
+                "characters ch1",
+                Realm::Pc,
+                "Standard",
+                place("ch1", Fetch::Character),
+                json!({ "characters": named("ch1") }),
+            ),
+        ];
+        let (_s, account) = world(Seeded::elsewhere());
+        for (line, realm, league, command, words) in table {
+            let words: RequestWords = serde_json::from_value(words).unwrap();
+            let typed = account
+                .requested(Some(realm), Some(league), words, None)
+                .unwrap();
+            let clicked = command.request(realm, league).unwrap();
+            assert_eq!(clicked, typed, "acq refresh {line}: {realm} {league}");
+        }
+    }
+
+    /// What a map tab's click and its page's fetch: the tab with its page,
+    /// and the page alone.
+    #[test]
+    fn a_map_tab_is_fetched_with_its_page_and_the_page_alone() {
+        let (_s, account) = world(Seeded::elsewhere());
+        let opened = account.open_read_only().unwrap();
+        let fetched = |id: &str, fetch: Fetch| -> Vec<(String, String)> {
+            let asked = place(id, fetch)
+                .request(Realm::Pc, seeded::STANDARD)
+                .unwrap();
+            let plan = opened.compile_requested(&asked, harness::now()).unwrap();
+            let actions = serde_json::to_value(&plan.actions).unwrap();
+            let actions = actions.as_array().unwrap().iter();
+            actions
+                .filter(|a| a["id"].is_string())
+                .map(|a| {
+                    (
+                        a["action"].as_str().unwrap().into(),
+                        a["id"].as_str().unwrap().into(),
+                    )
+                })
+                .collect()
+        };
+        let tab = ("fetch_tab".to_string(), "m1".to_string());
+        let page = ("fetch_substash".to_string(), "s1".to_string());
+        assert_eq!(fetched("m1", Fetch::Pages), [tab.clone(), page.clone()]);
+        assert_eq!(fetched("m1", Fetch::Tab), [tab]);
+        assert_eq!(fetched("s1", Fetch::Tab), [page]);
+    }
+
+    /// C240: the window's download of a league whole is what every door's
+    /// is over the same worlds.
+    #[test]
+    fn c240_a_league_downloaded_is_the_league_whole() {
+        for (table, realm, whole) in [
+            (Seeded::elsewhere(), Realm::Pc, seeded::ELSEWHERE_WHOLE),
+            (Seeded::mage(), Realm::Poe2, seeded::MAGE_WHOLE),
+        ] {
+            let (_s, account) = world(table);
+            let asked = Command::Download.request(realm, seeded::STANDARD).unwrap();
+            let opened = account.open_read_only().unwrap();
+            let plan = opened.compile_requested(&asked, harness::now()).unwrap();
+            seeded::assert_fetches_whole(&json!({ "plan": plan }), whole);
+        }
+    }
+
+    fn on(realm: &'static str, league: &'static str, command: Command<'static>) -> Click<'static> {
+        Click::Command {
+            realm,
+            league,
+            command,
+        }
+    }
+
+    fn offer(shown: &Refreshes) -> OfferDocument {
+        shown.document(&Plain).offer.expect("an offer")
+    }
+
+    /// `body` recorded as the answer of `endpoint`, now.
+    fn landed(account: &Account, endpoint: Endpoint, params: Value, body: Value) {
+        FactsWriter::open(&account.facts_path())
+            .unwrap()
+            .record(&endpoint, &params, 200, &body, harness::now())
+            .unwrap();
+    }
+
+    /// C232: a map tab's click offers it with its pages, the count and the
+    /// league said, and starts nothing. The offer stands through readings
+    /// and a store that moved; the next click that asks for a refresh ends
+    /// it, one refused too; and its own click, where its count has moved,
+    /// starts nothing and offers it again.
+    #[tokio::test]
+    async fn an_offer_stands_until_the_next_click_and_a_count_that_moved_is_offered_again() {
+        let (s, account) = world(Seeded::elsewhere());
+        let maps = on("pc", "Standard", place("m1", Fetch::Pages));
+        let mut shown = account.refreshes().unwrap();
+        assert!(shown.click(Ok(maps)).await.unwrap());
+        let first = offer(&shown);
+        assert_eq!(
+            (first.requests, first.says.as_str()),
+            (
+                // the league's list, the tab and its page
+                3,
+                "Maps and its pages in Standard, however recently fetched: 3 requests, as last listed."
+            )
+        );
+        assert_eq!(
+            (first.realm, first.league.as_str()),
+            (Realm::Pc, "Standard")
+        );
+
+        shown.read().await;
+        let maps_listed =
+            json!({ "stashes": [{ "id": "mm", "name": "Charts", "type": "MapStash" }] });
+        let hardcore = Endpoint::Stashes {
+            realm: "pc".into(),
+            league: "Hardcore".into(),
+        };
+        landed(
+            &account,
+            hardcore,
+            json!({ "league": "Hardcore" }),
+            maps_listed,
+        );
+        shown.read().await;
+        assert_eq!(offer(&shown), first, "no reading ends it");
+
+        let refused = shown
+            .click(Ok(Click::Offer(first.number + 1)))
+            .await
+            .unwrap_err();
+        assert!(refused.to_string().contains("offered no more"), "{refused}");
+        assert_eq!(shown.document(&Plain).offer, None, "a click refused");
+        shown
+            .click(Ok(Click::Offer(first.number)))
+            .await
+            .unwrap_err();
+
+        shown.click(Ok(maps)).await.unwrap();
+        let again = offer(&shown);
+        assert_ne!(again.number, first.number);
+        let page = |id: &str| json!({ "id": id, "name": id, "type": "MapStash", "metadata": { "items": 1 } });
+        landed(
+            &account,
+            Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "m1".into(),
+                sub: None,
+            },
+            json!({ "realm": "pc", "league": "Standard" }),
+            json!({ "stash": { "id": "m1", "name": "Maps", "type": "MapStash", "items": [],
+                               "children": [page("s1"), page("s2")] } }),
+        );
+        assert!(shown.click(Ok(Click::Offer(again.number))).await.unwrap());
+        let moved = offer(&shown);
+        assert_eq!(moved.requests, 4);
+        assert!(moved.number != again.number, "{moved:?}");
+        assert!(
+            moved.says.starts_with(
+                "Nothing was started: this was offered as 3 requests, and has changed since. Maps "
+            ),
+            "{moved:?}"
+        );
+        assert!(shown.document(&Plain).round.is_none());
+
+        // a tab never fetched, in another league
+        shown
+            .click(Ok(on("pc", "Hardcore", place("mm", Fetch::Pages))))
+            .await
+            .unwrap();
+        assert_eq!(
+            offer(&shown).says,
+            "Charts and its pages in Hardcore, however recently fetched: 2 requests, as last \
+             listed. None of its pages is known here yet: those it has follow, and are not counted."
+        );
+        assert!(
+            matches!(frontend(&s.mock).observe().await, Ok(None)),
+            "no daemon"
+        );
+    }
+
+    /// C232: Update of a league with nothing a day old says so and offers
+    /// the league whole, whatever its age, the game named where it is not
+    /// Path of Exile 1.
+    #[tokio::test]
+    async fn an_update_with_nothing_to_fetch_offers_the_league_whole() {
+        let (s, account) = world(Seeded::mage());
+        let mut shown = account.refreshes().unwrap();
+        shown
+            .click(Ok(on("poe2", "Standard", Command::Update)))
+            .await
+            .unwrap();
+        let said = shown.document(&Plain);
+        let round = said.round.expect("the click's answer");
+        assert_eq!((round.job_id, round.open), (None, false));
+        assert!(
+            round
+                .applied
+                .starts_with("nothing to do in poe2/Standard: "),
+            "{round:?}"
+        );
+        assert_eq!(
+            offer(&shown).says,
+            "Every character in Standard (Path of Exile 2), however recently fetched: 2 requests, \
+             as last listed."
+        );
+        assert!(
+            matches!(frontend(&s.mock).observe().await, Ok(None)),
+            "no daemon"
+        );
+    }
 }

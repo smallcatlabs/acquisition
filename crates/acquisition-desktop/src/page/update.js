@@ -1,9 +1,10 @@
 // The account's name, the login and the refreshes: their lines, their
 // buttons and the page's one timer (`page.rs`, each script owns one
 // thing). Sign in is the program's `acq auth`, whose link the program
-// opens in the person's own browser, never this page. Update is its `acq
-// refresh --apply --to-end` for the league the window stands in, each
-// later round begun by a reading of this page's, and Stop its cancel.
+// opens in the person's own browser, never this page. Update, the control
+// on a place's head, a league of the first run and an offer's button are
+// each its `acq refresh`, which one the program's to say, each later round
+// begun by a reading of this page's; and Stop is its cancel.
 //
 // It decides nothing: it draws the program's last answer whole and keeps
 // nothing else. The lines are a document's texts, every key whose value is
@@ -21,8 +22,10 @@
 // says what the program recorded, which misses a job the daemon took as
 // the connection fell.
 //
-// Update is clickable, and a click on it is sent, only while what the page
-// shows is what its address holds (`Asker.current`). An answer is drawn
+// Update and the heads' controls are clickable, and a click on one is sent,
+// only while what the page shows is what its address holds
+// (`Asker.current`), and the controls only while no refresh of the window's
+// own is open. An answer is drawn
 // only where it was asked after the answer last drawn was asked and no
 // click was made since it was asked.
 'use strict';
@@ -38,7 +41,9 @@
   const account = $('account');
   const login = $('login');
   const lines = $('refresh');
+  const offer = $('offer');
   const others = $('others');
+  const heads = $('body');
   const first = $('first');
   // the program's last answer, and the lines each node was drawn with, as
   // text
@@ -56,7 +61,6 @@
   // a person waits, that
   function draw(lost) {
     const texts = textsOf(said.round ?? {});
-    if (said.stands) texts.push(['stands', said.stands]);
     if (said.refused) texts.push(['refused', said.refused.error]);
     if (lost && (unanswered || said.again !== undefined)) texts.push(['unanswered', Asker.NOT_ANSWERING]);
     write(lines, texts);
@@ -69,9 +73,24 @@
     const name = said.account ?? '';
     if (account.textContent !== name) account.textContent = name;
     document.body.classList.toggle('nobody', said.account === null);
+    offered(said.offer);
     elsewhere(said.others ?? []);
     pickable(said.first);
     clickable();
+  }
+
+  // the refresh offered, with its button; left as it stands while it is
+  // the one drawn
+  function offered(standing) {
+    offer.hidden = standing === undefined;
+    const text = JSON.stringify(standing ?? null);
+    if (written.get(offer) === text) return;
+    written.set(offer, text);
+    offer.replaceChildren();
+    if (!standing) return;
+    const act = make('button', null, standing.button);
+    act.dataset.offer = standing.number;
+    offer.append(make('div', 'says', standing.says), act);
   }
 
   // the first run: its words, the leagues to pick from, the others folded,
@@ -79,25 +98,23 @@
   function pickable(run) {
     document.body.classList.toggle('first', run !== undefined);
     first.hidden = run === undefined;
-    const { says, faults = [], leagues = [], more, more_says: folded, look_up: look, revision } = run ?? {};
-    const text = JSON.stringify([says, faults, leagues, more, folded, look, revision]);
+    const { says, faults = [], leagues = [], more, more_says: folded, look_up: look } = run ?? {};
+    const text = JSON.stringify([says, faults, leagues, more, folded, look]);
     if (written.get(first) === text) return;
     written.set(first, text);
-    const offered = (offer) => {
+    const picks = (one) => {
       const el = make('button', 'league');
-      el.dataset.realm = offer.realm;
-      el.dataset.league = offer.league;
-      el.dataset.revision = revision;
-      el.append(make('span', 'name', offer.name), make('span', 'has', offer.has));
-      if (offer.keeps) el.append(make('span', 'has', offer.keeps));
+      el.dataset.realm = one.realm;
+      el.dataset.league = one.league;
+      el.append(make('span', 'name', one.name), make('span', 'has', one.has));
       return el;
     };
     const drawn = faults.map((words) => make('p', 'fault', words));
     if (says) drawn.unshift(make('p', 'says', says));
-    drawn.push(...leagues.map(offered));
+    drawn.push(...leagues.map(picks));
     if (more) {
       const rest = make('details');
-      rest.append(make('summary', null, folded), ...more.map(offered));
+      rest.append(make('summary', null, folded), ...more.map(picks));
       drawn.push(rest);
     }
     if (look) drawn.push(make('button', 'look', look));
@@ -164,13 +181,17 @@
   }
 
   // every button whenever they wait on no answer; Sign in while no login
-  // waits; Update only where the page shows what its address holds
+  // waits; Update only where the page shows what its address holds, and a
+  // head's control there while no refresh of the window's own is open
+  const fetchable = () => !unanswered && !said.round?.open && Asker.current();
   function clickable() {
     button.disabled = unanswered || (!said.round?.open && !Asker.current());
     signin.disabled = unanswered || said.login?.pending === true;
-    for (const at of [others, first]) {
+    for (const at of [offer, others, first]) {
       for (const act of at.querySelectorAll('button')) act.disabled = unanswered;
     }
+    const inert = !fetchable();
+    for (const act of heads.querySelectorAll('.control')) act.disabled = inert;
   }
 
   function read() {
@@ -195,6 +216,18 @@
     if (!signin.disabled) click('login', {});
   });
 
+  heads.addEventListener('click', (event) => {
+    const act = event.target.closest('.control');
+    if (!act || !fetchable()) return;
+    const { place } = act.closest('.row').dataset;
+    click('update', { address: Asker.address(), place, fetch: act.dataset.fetch });
+  });
+
+  offer.addEventListener('click', (event) => {
+    const act = event.target.closest('button');
+    if (act && !unanswered) click('update', { offer: Number(act.dataset.offer) });
+  });
+
   others.addEventListener('click', (event) => {
     const act = event.target.closest('button');
     if (!act || unanswered) return;
@@ -206,9 +239,9 @@
   first.addEventListener('click', (event) => {
     const act = event.target.closest('button');
     if (!act || unanswered) return;
-    const { realm, league, revision } = act.dataset;
+    const { realm, league } = act.dataset;
     if (league === undefined) click('first', {});
-    else click('keep', { realm, league, revision: Number(revision) });
+    else click('update', { realm, name: league });
   });
 
   Asker.watch(clickable);

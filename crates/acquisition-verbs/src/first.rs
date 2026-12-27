@@ -1,9 +1,8 @@
 //! A new account's first league, for a window: what it asks and shows
-//! between a login and the first items, and the one policy write its click
-//! on a league is (C168, a page writes intent as the verbs do; C232, a
-//! click is a command). Everything here is an existing verb's: the look-up
-//! is the jobs `acq leagues` and `acq characters` submit, the click `acq
-//! policy keep` ([`Account::keep_league`]).
+//! between a login and the first items (C232, a click is a command).
+//! Everything here is an existing verb's: the look-up is the jobs `acq
+//! leagues` and `acq characters` submit, the click on a league a refresh
+//! of it whole ([`Command::Download`]).
 //!
 //! The first run stands while the store holds no tab and no fetched
 //! character of the account's, and until a league is picked; it is then
@@ -11,27 +10,25 @@
 //!
 //! C233, when a daemon is contacted: as a login in the window succeeds and
 //! at each reading while a look-up is open, by an observation that starts
-//! none (C10), and at a click on the look-up, through the use door. A
+//! none (C10), and at a click on the look-up or a league, through the use
+//! door. A
 //! first run nobody looks anything up for contacts none.
 //!
 //! Rulings: `decisions/frontends.md`, `decisions/daemon.md`.
 
 use std::collections::BTreeMap;
 
-use acquisition_plan::SyncPolicy;
-use acquisition_plan::pricing::Expect;
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::ErrorKind;
 use acquisition_protocol::realm::{Family, Realm};
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow};
 use serde::Serialize;
 use serde_json::json;
 
 use crate::fault::Fault;
 use crate::frontend::{Account, Opened};
 use crate::jobs::Watch;
-use crate::keep::{Kept, entry_said};
-use crate::leagues::PolicyRead;
+use crate::refreshes::{Click, Command, Refreshes};
 use crate::ways::{Spelling, fault_words, login_spelled};
 
 /// The look-up's jobs: a kind, its realm where it takes one, and what it
@@ -110,9 +107,6 @@ pub struct FirstRunDocument {
     /// is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub look_up: Option<&'static str>,
-    /// The sync policy's revision as these are offered, 0 where none
-    /// stands: what a click names ([`FirstRun::keep`]).
-    pub revision: i64,
     /// The seconds to the next reading, while a look-up is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub again: Option<u64>,
@@ -128,10 +122,6 @@ pub struct Offer {
     pub name: String,
     /// What the player has there, as far as it is known.
     pub has: String,
-    /// What the sync policy keeps of it, where it names it already: a
-    /// click leaves that as it is, and it may be less than all.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub keeps: Option<String>,
 }
 
 impl Account {
@@ -285,31 +275,43 @@ impl FirstRun {
         }
     }
 
-    /// C168: a click on a league, `revision` the policy's as it was
-    /// offered. Whether the first run still stands is judged here, before
-    /// the write and in the one call that writes, so no caller writes
-    /// without it: over, by a click before this one or by facts that
-    /// arrived another way, it is refused and nothing is written. Else it
-    /// is [`Account::keep_league`]'s answer or refusal, and either answer
-    /// ends the first run.
-    pub fn keep(&mut self, realm: Realm, league: &str, revision: i64) -> Result<Kept> {
-        self.stands()?;
-        let opened = match &self.state {
-            State::Stands(opened) => opened,
-            State::Picked => bail!(
-                "a league was picked in this window already, so this click saved nothing and \
-                 started nothing"
-            ),
-            State::Arrived => bail!(
+    /// C232: a click on a league: its refresh whole, started by `refreshes`
+    /// ([`Command::Download`]). Whether the first run still stands is
+    /// judged here, in the one call that starts it: over, by a click before
+    /// this one or by facts that arrived another way, the click is refused
+    /// and starts nothing. A refresh started ends the first run, and
+    /// `true` is the answer; one refused, or a click the window's own open
+    /// refresh answered, leaves it standing, to click again.
+    pub async fn pick(
+        &mut self,
+        refreshes: &mut Refreshes,
+        realm: &str,
+        league: &str,
+    ) -> Result<bool, Fault> {
+        let refused = match self.stands().map(|_| &self.state) {
+            Ok(State::Stands(_)) => None,
+            Ok(State::Picked) => Some(Fault::Other(anyhow!(
+                "a league was picked in this window already, so this click started nothing"
+            ))),
+            Ok(State::Arrived) => Some(Fault::Other(anyhow!(
                 "tabs or characters of this account are on this computer already, so this click \
-                 saved nothing and started nothing: the leagues to choose from are now those \
-                 they are in"
-            ),
+                 started nothing: the leagues to choose from are now those they are in"
+            ))),
+            Err(unread) => Some(Fault::Other(unread)),
         };
-        let expect = Expect::or(Some(revision), Expect::Create);
-        let kept = opened.account.keep_league(realm, league, expect)?;
-        self.over(State::Picked);
-        Ok(kept)
+        let click = match refused {
+            Some(fault) => Err(fault),
+            None => Ok(Click::Command {
+                realm,
+                league,
+                command: Command::Download,
+            }),
+        };
+        let started = refreshes.click(click).await?;
+        if started {
+            self.over(State::Picked);
+        }
+        Ok(started)
     }
 
     /// The first run as it stands, all a page is handed; none once it is
@@ -324,20 +326,11 @@ impl FirstRun {
         };
         let looking = !self.open.is_empty();
         let mut unread = Vec::new();
-        // one read of the policy: what an offer says is kept is so at the
-        // revision a click on it names
-        let (revision, policy) = match PolicyRead::read(&opened.intent) {
-            Ok(read) => (read.revision, read.policy),
-            Err(e) => {
-                unread.push(format!("What this account keeps could not be read: {e:#}"));
-                (None, None)
-            }
-        };
         // a list that grew under the pointer would put one league where
         // another was: they are offered once the look-up is over
         let (leagues, more) = match looking {
             true => Default::default(),
-            false => offers(opened, policy.as_ref()).unwrap_or_else(|e| {
+            false => offers(opened).unwrap_or_else(|e| {
                 unread.push(format!("Your leagues could not be read: {e:#}"));
                 Default::default()
             }),
@@ -346,7 +339,6 @@ impl FirstRun {
             true => (more, Vec::new()),
             false => (leagues, more),
         };
-        let named = leagues.iter().chain(&more).any(|one| one.keeps.is_some());
         let (says, look_up) = match (looking, leagues.is_empty()) {
             (true, _) => (
                 "Looking up your leagues and characters. This takes a moment, or longer where \
@@ -377,12 +369,8 @@ impl FirstRun {
             Ended::Met(fault) => fault_words(fault, spelling),
         });
         let met = self.met.iter().map(|fault| fault_words(fault, spelling));
-        let kept = match named {
-            true => " A league set up before keeps what is said under it.",
-            false => "",
-        };
         Some(FirstRunDocument {
-            says: format!("{says}{kept}"),
+            says: says.into(),
             faults: ended.chain(met).chain(unread).collect(),
             more_says: match more.len() {
                 0 => None,
@@ -392,7 +380,6 @@ impl FirstRun {
             leagues,
             more,
             look_up,
-            revision: revision.unwrap_or(0),
             again: looking.then_some(match self.met {
                 Some(_) => AGAIN_AFTER_A_FAULT,
                 None => AGAIN,
@@ -403,9 +390,8 @@ impl FirstRun {
 
 /// The leagues a character of the account's is in, whether or not GGG's
 /// list names them, and the others that list names: each the newest start
-/// first, those with none known last, and what `policy` keeps of each it
-/// names.
-fn offers(opened: &Opened, policy: Option<&SyncPolicy>) -> Result<(Vec<Offer>, Vec<Offer>)> {
+/// first, those with none known last.
+fn offers(opened: &Opened) -> Result<(Vec<Offer>, Vec<Offer>)> {
     let mut known: BTreeMap<(Realm, String), (Option<i64>, Vec<String>)> = BTreeMap::new();
     for entry in opened
         .facts
@@ -428,16 +414,8 @@ fn offers(opened: &Opened, policy: Option<&SyncPolicy>) -> Result<(Vec<Offer>, V
         .into_iter()
         .partition(|(_, (_, characters))| !characters.is_empty());
     let offer = |((realm, league), (_, characters)): ((Realm, String), (_, Vec<String>))| Offer {
-        name: match realm {
-            Realm::Pc => league.clone(),
-            Realm::Poe2 => format!("{league} (Path of Exile 2)"),
-            console => format!("{league} ({console})"),
-        },
+        name: crate::words::league_named(realm, &league),
         has: has(realm, &characters),
-        keeps: policy.and_then(|p| p.league(realm, &league)).map(|entry| {
-            let said = entry_said(realm, &league, entry, Some(&opened.facts)).join("; ");
-            format!("set up before, and stays as it is: {said}")
-        }),
         realm,
         league,
     };
@@ -476,6 +454,9 @@ mod tests {
             send(&first.look_up(true));
             send(&first.read());
             send(first);
+        };
+        let _ = |first: &mut FirstRun, refreshes: &mut Refreshes| {
+            send(&first.pick(refreshes, "pc", "Standard"));
         };
     }
 }

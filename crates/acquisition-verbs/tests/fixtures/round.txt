@@ -12,7 +12,7 @@
   "applied": "applying 7 requests as job 3",
   "progress": "job 3 (00000000-0000-4000-8000-000005899680): 7/7 done; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
-  "landed": "changed: +18 added at 4 locations since the apply started; 7 responses recorded\nleft: 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since)"
+  "landed": "changed: +18 added at 4 locations since the apply started; 7 responses recorded"
 }
 == started elsewhere, landed ==
 {
@@ -112,5 +112,5 @@
 == nothing to do ==
 {
   "open": false,
-  "applied": "nothing to do in Standard: 1 tab is fresh (under 1h)\nfacts: stash listed 0s before the plan; plan made 0s ago"
+  "applied": "nothing to do in Standard: the one tab the request selects is fresh (under 1h)\nfacts: stash listed 0s before the plan; plan made 0s ago"
 }
