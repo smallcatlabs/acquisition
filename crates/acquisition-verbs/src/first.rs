@@ -279,9 +279,10 @@ impl FirstRun {
     /// ([`Command::Download`]). Whether the first run still stands is
     /// judged here, in the one call that starts it: over, by a click before
     /// this one or by facts that arrived another way, the click is refused
-    /// and starts nothing. A refresh started ends the first run, and
-    /// `true` is the answer; one refused, or a click the window's own open
-    /// refresh answered, leaves it standing, to click again.
+    /// and starts nothing, unless the window's own refresh is open, which
+    /// answers it (`false`). A refresh started ends the first run, and
+    /// `true` is the answer; one refused, or a click so answered, leaves it
+    /// as it was.
     pub async fn pick(
         &mut self,
         refreshes: &mut Refreshes,
@@ -300,8 +301,8 @@ impl FirstRun {
             Err(unread) => Some(Fault::Other(unread)),
         };
         let click = match refused {
-            Some(fault) => Err(fault),
-            None => Ok(Click::Command {
+            Some(fault) if !refreshes.own_open() => Err(fault),
+            _ => Ok(Click::Command {
                 realm,
                 league,
                 command: Command::Download,

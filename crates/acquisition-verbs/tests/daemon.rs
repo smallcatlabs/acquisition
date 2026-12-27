@@ -363,9 +363,10 @@ async fn with_no_daemon_the_queue_and_its_counts_are_the_ledgers() {
 
 // ---- the apply flow over the mock (C38, C111, C23) -----------------------
 
-/// C44 and C111: an older plan, which names the policy revision it was
-/// made from, applies as it is whatever the policy now holds, moved, gone
-/// or unreadable; applied again it is spent and sends nothing.
+/// C44 and C111: an older plan read back from its file, which names the
+/// policy revision it was made from, applies as it is whatever the policy
+/// now holds, moved, gone or unreadable; read and applied again it is spent
+/// and sends nothing.
 #[tokio::test]
 async fn c44_an_older_plan_applies_once_whatever_the_policy_now_holds() {
     let s = session("twice");
@@ -381,7 +382,15 @@ async fn c44_an_older_plan_applies_once_whatever_the_policy_now_holds() {
             .set_policy(&stored, Expect::Current, PolicyWrite::Replace)
             .unwrap();
         let mut opened = account.open().unwrap();
-        let plan = policy_plan(&opened, harness::now(), None);
+        // the file it was saved to, read back
+        let saved = policy_plan(&opened, harness::now(), None);
+        let file = serde_json::to_string(&json!({ "plan": saved })).unwrap();
+        let read = || {
+            read_plan(&serde_json::from_str(&file).unwrap())
+                .unwrap()
+                .plan
+        };
+        let plan = read();
         assert!(plan.basis.policy_revision.is_some(), "{plan:?}");
         match now_holds {
             "moved" => {
@@ -409,7 +418,7 @@ async fn c44_an_older_plan_applies_once_whatever_the_policy_now_holds() {
         assert!(landed.store_changes.responses > 0, "{landed:?}");
         let sent = asked_for(&s, before);
         assert_eq!(sent.len(), plan.actions.len(), "{now_holds}: {sent:?}");
-        let again = opened.apply(&plan, &mut slot).await.unwrap();
+        let again = opened.apply(&read(), &mut slot).await.unwrap();
         let Apply::Spent { spent, .. } = &again else {
             panic!("{now_holds}: {again:?}")
         };
@@ -5651,8 +5660,9 @@ async fn a_look_up_cancelled_while_others_wait_is_said_until_the_next() {
 }
 
 /// C232: a click on a league of a first run downloads it whole and ends
-/// the first run; a click refused leaves it standing, and one after the
-/// first run is over starts nothing.
+/// the first run; a click refused leaves it standing, one while that
+/// download is open is answered by it, and one once both are over is
+/// refused.
 #[tokio::test]
 async fn a_click_on_a_league_of_a_first_run_downloads_it_and_ends_the_run() {
     let s = session("first-pick");
@@ -5677,6 +5687,17 @@ async fn a_click_on_a_league_of_a_first_run_downloads_it_and_ends_the_run() {
     // both lists: the league whole, whatever its age
     held(&mut client, job, 2).await;
 
+    // open, it answers a second click, the first run over or not
+    let second = first.pick(&mut shown, "pc", "Hardcore").await;
+    assert!(!second.expect("answered by the refresh open"));
+    assert_eq!(own(&shown), Some(job));
+    assert_eq!(shown.document(&Plain).offer, None);
+
+    assert!(shown.stop(job).await);
+    while shown.document(&Plain).again.is_some() {
+        shown.read().await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let refused = first.pick(&mut shown, "pc", "Hardcore").await.unwrap_err();
     assert!(
         refused

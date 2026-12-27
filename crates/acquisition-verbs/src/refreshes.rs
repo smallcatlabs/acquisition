@@ -211,6 +211,12 @@ impl Refreshes {
         self.own.iter_mut().chain(&mut self.found)
     }
 
+    /// Whether the window's own refresh is open, which then answers a click
+    /// on a league, a place or an offer.
+    pub(crate) fn own_open(&self) -> bool {
+        self.own.as_ref().is_some_and(Round::open)
+    }
+
     /// C232 and C233: a click that asks for a refresh, then a look, whatever
     /// came of the click: the one way in, so no refusal is answered without
     /// it. The look comes last, so it asks the daemon the click started or
@@ -230,7 +236,7 @@ impl Refreshes {
     async fn clicked(&mut self, click: Result<Click<'_>, Fault>) -> Result<bool, Fault> {
         let stood = self.offered.take();
         let click = click?;
-        if self.own.as_ref().is_some_and(Round::open) {
+        if self.own_open() {
             return Ok(false);
         }
         let (asked, command, was) = match click {
