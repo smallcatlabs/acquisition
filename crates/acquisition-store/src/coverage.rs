@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::age;
 use crate::corpus::{ListingSeen, LocationRow, RealmScope};
+use crate::filter::{Standing, TabRows};
 
 /// A location the scope names by its fetch: `stash` or `character`, its
 /// id, its name as GGG gives it (none where it gives no text), its realm
@@ -89,10 +90,11 @@ pub struct Coverage {
     /// names (C204), never narrowed by the query, since what a
     /// never-fetched location holds is unknown: the words are C146's.
     pub never_fetched_by_type: Vec<TabType>,
-    /// The leagues holding a tab never fetched, the most first: names
-    /// alone, so the league a `tabs` pointer names and how many others
-    /// there are follow from the answer (C118).
-    pub never_fetched_leagues: Vec<String>,
+    /// The leagues holding a tab never fetched, the most first, each with
+    /// what `acq tabs --never-fetched` says of it: so the league a `tabs`
+    /// pointer names, how many tabs its list holds and how many other
+    /// leagues there are follow from the answer (C118).
+    pub never_fetched_leagues: Vec<LeagueNever>,
     pub folders: usize,
     /// The fetch and list ages of the scope's locations, flattened at
     /// their place in the scope's JSON.
@@ -156,6 +158,61 @@ pub struct TabType {
     pub items: i64,
 }
 
+/// One league's never-fetched tabs, and its never-fetched pages of map and
+/// unique tabs apart, as the filter of tabs reads which is which
+/// ([`TabRows::standing`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeagueNever {
+    pub league: String,
+    pub tabs: usize,
+    pub pages: usize,
+}
+
+/// `locations`' leagues with a never-fetched tab, the most first and by
+/// name on a tie. A league whose never fetched are all pages is none, and
+/// a retired tab is no list's.
+fn never_fetched_leagues(locations: &[(&LocationRow, i64)]) -> Vec<LeagueNever> {
+    // a tab's id is its realm and league's alone
+    let mut by_place: BTreeMap<(&str, &str), Vec<&LocationRow>> = BTreeMap::new();
+    for (l, _) in locations.iter().filter(|(l, _)| l.kind == "stash") {
+        if let Some(league) = l.league.as_deref() {
+            by_place.entry((league, &l.realm)).or_default().push(l);
+        }
+    }
+    let mut leagues: Vec<LeagueNever> = Vec::new();
+    for ((league, _), rows) in by_place {
+        let never = |l: &&&LocationRow| l.fetched_at.is_none() && l.removed_at.is_none();
+        let mut never = rows.iter().filter(never).peekable();
+        if never.peek().is_none() {
+            continue;
+        }
+        let among = TabRows::of(&rows);
+        let (mut tabs, mut pages) = (0, 0);
+        for row in never {
+            match among.standing(row) {
+                Standing::Tab { .. } => tabs += 1,
+                Standing::Page { .. } => pages += 1,
+                Standing::Folder | Standing::Orphan => {}
+            }
+        }
+        match leagues.last_mut().filter(|last| last.league == league) {
+            Some(last) => {
+                last.tabs += tabs;
+                last.pages += pages;
+            }
+            None => leagues.push(LeagueNever {
+                league: league.to_string(),
+                tabs,
+                pages,
+            }),
+        }
+    }
+    leagues.retain(|l| l.tabs > 0);
+    // the map gave them by name, which the stable sort keeps on a tie
+    leagues.sort_by_key(|l| Reverse(l.tabs));
+    leagues
+}
+
 pub fn is_folder(location: &LocationRow) -> bool {
     location
         .tab_type
@@ -190,17 +247,6 @@ pub fn of(
         (kind, l.fetched_at.is_some(), *here)
     }));
     never_fetched_by_type.retain(|t| t.never > 0);
-    let mut by_league: BTreeMap<&str, usize> = BTreeMap::new();
-    for league in holds_items
-        .iter()
-        .filter(|(l, _)| l.kind == "stash" && l.fetched_at.is_none())
-        .filter_map(|(l, _)| l.league.as_deref())
-    {
-        *by_league.entry(league).or_default() += 1;
-    }
-    // the map gives them by name, which the stable sort keeps on a tie
-    let mut by_league: Vec<(&str, usize)> = by_league.into_iter().collect();
-    by_league.sort_by_key(|(_, never)| Reverse(*never));
     never_fetched_by_type.sort_by(|a, b| b.never.cmp(&a.never).then_with(|| a.kind.cmp(&b.kind)));
     let mut leagues: Vec<&str> = locations
         .iter()
@@ -216,7 +262,7 @@ pub fn of(
         fetched: fetches().count(),
         never_fetched: holds_items.len() - fetches().count(),
         never_fetched_by_type,
-        never_fetched_leagues: by_league.into_iter().map(|(l, _)| l.to_string()).collect(),
+        never_fetched_leagues: never_fetched_leagues(locations),
         folders: locations.len() - holds_items.len(),
         span: span_of(
             &holds_items

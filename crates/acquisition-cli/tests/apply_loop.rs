@@ -1,16 +1,17 @@
 //! The plan→apply→replan loop at process level: a real daemon over the
 //! in-process mock provider, a scripted browserless login, and the CLI as the
-//! only interface — the loop must *close*: each apply executes exactly its
-//! plan's actions (C38, C43: one child per tuple, `children.done` equals
-//! `requests`), discovery (substash stubs) waits for the next plan instead of
-//! expanding the current one, a budget given where a plan is compiled keeps its
-//! first N and its next step carries the budget, while a plan file refuses one
-//! (C42, the cut where compiled), and after a bootstrap listing plus two
-//! reconciliation cycles the plan is empty. The policy names tabs and
-//! characters together: both listings in the bootstrap cycle, both facets'
-//! fetches in the next, and the character facts on record at the end.
+//! only interface — the loop must *close* under an age: each apply executes
+//! exactly its plan's actions (C38, C43: one child per tuple,
+//! `children.done` equals `requests`), what a listing reveals waits for the
+//! next plan instead of expanding the current one, a budget given where a
+//! plan is compiled keeps its first N and its next step carries the budget,
+//! while a plan file refuses one (C42, the cut where compiled), and after a
+//! bootstrap listing plus one fetching cycle the plan is empty. The league
+//! whole is its tabs and characters together: both listings in the
+//! bootstrap cycle, both facets' fetches in the next, and the character
+//! facts on record at the end.
 //!
-//! Slow-ish on purpose (one daemon, ~21 mock sends, real waits): this is
+//! Slow-ish on purpose (one daemon, ~16 mock sends, real waits): this is
 //! the one test that proves the whole slice through the real binaries.
 
 use std::path::{Path, PathBuf};
@@ -22,19 +23,27 @@ use crate::harness;
 
 use harness::{Transcript, acq, golden, login_as_mock, sole_json};
 
-/// `refresh --plan --json`'s `plan` as the planner's own validated
-/// envelope — what stdout carries is what apply can trust.
+/// `refresh --plan --json`'s `plan`, by an age, as the planner's own
+/// validated envelope — what stdout carries is what apply can trust.
 fn plan(base: &Path) -> RefreshPlan {
-    let out = acq(base, &["refresh", "--plan", "--json"]);
+    let out = acq(base, &["refresh", "--older-than", "1h", "--plan", "--json"]);
     assert!(out.status.success(), "{out:?}");
     RefreshPlan::from_value(&sole_json(&out)["plan"]).expect("stdout's `plan` is a valid envelope")
 }
 
-/// Apply and return the parent job's successful payload.
-fn apply(base: &Path, args: &[&str]) -> Value {
-    let out = acq(base, args);
+/// Apply the plan as a reviewed file and return its document.
+fn apply(base: &Path, plan: &RefreshPlan) -> Value {
+    let reviewed = base.join("reviewed.json");
+    std::fs::write(&reviewed, serde_json::to_vec(plan).unwrap()).unwrap();
+    let apply_arg = format!("--apply={}", reviewed.display());
+    let out = acq(base, &["refresh", &apply_arg, "--json"]);
     assert!(out.status.success(), "{out:?}");
-    let outcome = sole_json(&out);
+    sole_json(&out)
+}
+
+/// [`apply`], a job submitted: its successful payload.
+fn payload(base: &Path, plan: &RefreshPlan) -> Value {
+    let outcome = apply(base, plan);
     assert_eq!(outcome["outcome"], json!("success"), "{outcome}");
     outcome["payload"].clone()
 }
@@ -43,24 +52,20 @@ fn apply(base: &Path, args: &[&str]) -> Value {
 fn the_plan_apply_replan_loop_closes_against_the_mock() {
     let scratch = harness::scratch("al");
     let base = scratch.0.clone();
-
     let _daemon = login_as_mock(&base, &[]);
-    let out = acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#,
-            "--json",
-        ],
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["revision"], json!(1));
+    // a store that holds nothing names no league; after the first listing
+    // the bare command reads it there
+    let place = ["--realm", "pc", "--league", "Standard"];
 
     // Cycle 1 — never listed on either route: the plan is the two
     // listings alone (no membership authority without a basis), and
     // applying it runs exactly two requests.
-    let first = plan(&base);
+    let first = [
+        &["refresh", "--older-than", "1h", "--plan", "--json"][..],
+        &place,
+    ];
+    let first = sole_json(&acq(&base, &first.concat()));
+    let first = RefreshPlan::from_value(&first["plan"]).unwrap();
     assert!(
         matches!(
             first.actions[..],
@@ -72,9 +77,9 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
         "{:?}",
         first.actions
     );
-    let payload = apply(&base, &["refresh", "--apply", "--json"]);
-    assert_eq!(payload["requests"], json!(2));
-    assert_eq!(payload["children"]["done"], json!(2));
+    let ran = payload(&base, &first);
+    assert_eq!(ran["requests"], json!(2));
+    assert_eq!(ran["children"]["done"], json!(2));
 
     // The plan names its account by its id on the socket: its quote was
     // asked and answered under the plan's id, and the apply's parent and
@@ -115,36 +120,83 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
         second.actions
     );
 
+    // C42: a budget given to the compile keeps the plan's first N. Under
+    // 3, the plan says it kept 3 and left 6 out, and its next step,
+    // run as printed, carries the budget and sends 3.
+    let mut budgeted = Transcript::new(&base);
+    let under = |n: &'static str| ["refresh", "--older-than", "1h", "--max-requests", n];
+    let out = budgeted.run(
+        &[&under("3")[..], &["--plan"]].concat(),
+        &["3 requests:", "6 more left out", "--max-requests 3"],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let next = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("next: "))
+        .expect("the plan prints its next step");
+    let out = harness::printed(&base, next).output().unwrap();
+    assert!(out.status.success(), "{next}: {out:?}");
+    let applied = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        applied.contains("applying 3 requests (6 more left out by the budget) as job")
+            && applied.contains("3 requests (jobs ")
+            && applied.contains("), 3 done")
+            // its own next step is the same command
+            && applied.contains(&format!("next: `{next}` — the budget of 3 requests is spent and 6 requests left")),
+        "{next}: {applied}"
+    );
+    // Under 2 its document says what it left out, and what is left.
+    let out = acq(&base, &[&under("2")[..], &["--json"]].concat());
+    assert!(out.status.success(), "{out:?}");
+    let ran = sole_json(&out);
+    assert_eq!(ran["total"], json!(1), "{ran}");
+    let doc = &ran["rounds"][0];
+    assert_eq!(doc["outcome"], json!("success"), "{doc}");
+    assert_eq!(doc["payload"]["requests"], json!(2), "{doc}");
+    assert_eq!(doc["payload"]["children"]["done"], json!(2), "{doc}");
+    assert_eq!(doc["left_out"], json!(4), "{doc}");
+    assert_eq!(doc["remaining_requests"], json!(4), "{doc}");
+    // A budget over what is left leaves nothing out, and says so.
+    let out = budgeted.run(
+        &[&under("5")[..], &["--plan"]].concat(),
+        &["4 requests:", "budget: up to 5 requests; nothing left out"],
+    );
+    assert!(out.status.success(), "{out:?}");
+    golden(file!(), "a_plan_under_a_budget", &budgeted);
+
     // The reviewed-envelope path: apply the exact plan that was printed.
-    // A file's budget was given where it was compiled, so a budget beside
-    // a file is refused, to plan and to apply alike, before anything runs.
+    // What a file holds was chosen where it was compiled, so a budget or
+    // an age beside a file is refused, to plan and to apply alike, before
+    // anything runs.
+    let rest = plan(&base);
+    assert_eq!(rest.logical_requests, 4, "{:?}", rest.actions);
     let reviewed = base.join("cycle2.json");
-    std::fs::write(&reviewed, serde_json::to_vec(&second).unwrap()).unwrap();
-    let plan_arg = format!("--plan={}", reviewed.display());
-    let apply_arg = format!("--apply={}", reviewed.display());
+    std::fs::write(&reviewed, serde_json::to_vec(&rest).unwrap()).unwrap();
     let mut refusals = Transcript::new(&base);
-    for file_arg in [&plan_arg, &apply_arg] {
+    for (mode, beside) in [
+        ("--plan", &["--max-requests", "1"][..]),
+        ("--apply", &["--max-requests", "1"]),
+        ("--plan", &["--never-fetched"]),
+        ("--apply", &["--older-than", "1h"]),
+    ] {
+        let file_arg = format!("{mode}={}", reviewed.display());
         let out = refusals.run(
-            &["refresh", file_arg, "--max-requests", "1"],
-            &["given where it was compiled"],
+            &[&["refresh", &file_arg], beside].concat(),
+            &["a plan file was compiled already", beside[0]],
         );
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         assert!(out.stdout.is_empty(), "{out:?}");
     }
-    let out = refusals.run(
-        &["refresh", &apply_arg, "--to-end"],
-        &["a plan file is applied exactly as it is"],
-    );
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
     golden(
         file!(),
         "what_a_plan_file_is_applied_without_is_refused",
         &refusals,
     );
-    assert_eq!(plan(&base).logical_requests, 9);
-    let payload = apply(&base, &["refresh", &apply_arg, "--json"]);
-    assert_eq!(payload["requests"], json!(9));
-    assert_eq!(payload["children"]["done"], json!(9));
+    assert_eq!(plan(&base).logical_requests, 4);
+    let ran = payload(&base, &rest);
+    assert_eq!(ran["requests"], json!(4));
+    assert_eq!(ran["children"]["done"], json!(4));
 
     // The character facts landed under the id-keyed rows: both fetched,
     // with items, readable with no daemon.
@@ -161,156 +213,19 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
         assert!(row["item_count"].as_i64().unwrap() > 0, "{row}");
     }
 
-    // Cycle 3 — fetching the map/unique parents landed their substash
-    // stubs, so discovery arrives one plan later (never as an expansion of
-    // the plan that discovered it): 7 substashes, fetched under their
-    // parents.
+    // Cycle 3 — closed: the whole league is fresh on both facets, the
+    // pages its map and unique tabs revealed left out and counted, and the
+    // no-op apply spends nothing.
     let third = plan(&base);
-    assert_eq!(third.logical_requests, 7, "{:?}", third.actions);
-    assert!(
-        third
-            .actions
-            .iter()
-            .all(|a| matches!(a, RefreshAction::FetchSubstash { .. })),
-        "{:?}",
-        third.actions
-    );
-
-    // C42: a budget given to the compile keeps the plan's first N. Under
-    // 3, the plan says it kept 3 and left 4 out, and its next step,
-    // run as printed, carries the budget and sends 3.
-    let mut budgeted = Transcript::new(&base);
-    let out = budgeted.run(
-        &["refresh", "--plan", "--max-requests", "3"],
-        &["3 requests:", "4 more left out", "--max-requests 3"],
-    );
-    assert!(out.status.success(), "{out:?}");
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    let next = stdout
-        .lines()
-        .find_map(|line| line.strip_prefix("next: "))
-        .expect("the plan prints its next step");
-    let out = harness::printed(&base, next).output().unwrap();
-    assert!(out.status.success(), "{next}: {out:?}");
-    let applied = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(
-        applied.contains("applying 3 requests (4 more left out by the budget) as job")
-            && applied.contains("3 requests (jobs ")
-            && applied.contains("), 3 done")
-            // the apply's own next step plans again under the budget
-            && applied.contains("`acq refresh --plan --max-requests 3 --account ExileTester"),
-        "{next}: {applied}"
-    );
-    // A bare apply under 1 sends the first of the 4 left, and its last
-    // line counts the 3 left in all beside a command that plans the
-    // first 1 of them.
-    let out = budgeted.run(
-        &["refresh", "--apply", "--max-requests", "1"],
-        &[
-            "applying 1 request (3 more left out by the budget) as job",
-            "3 requests more are planned now in all, and that command plans the first 1 of them",
-            "`acq refresh --plan --max-requests 1 --account ExileTester",
-        ],
-    );
-    assert!(out.status.success(), "{out:?}");
-    // A bare apply under 2 compiles the 3 left and sends their first 2,
-    // its answer saying the 1 it left out beside what it skipped.
-    let out = acq(
-        &base,
-        &["refresh", "--apply", "--max-requests", "2", "--json"],
-    );
-    assert!(out.status.success(), "{out:?}");
-    let doc = sole_json(&out);
-    assert_eq!(doc["outcome"], json!("success"), "{doc}");
-    assert_eq!(doc["payload"]["requests"], json!(2), "{doc}");
-    assert_eq!(doc["payload"]["children"]["done"], json!(2), "{doc}");
-    assert_eq!(doc["left_out"], json!(1), "{doc}");
-    assert_eq!(doc["remaining_requests"], json!(1), "{doc}");
-    // A budget over what is left leaves nothing out, and says so.
-    let out = budgeted.run(
-        &["refresh", "--plan", "--max-requests", "5"],
-        &["1 request:", "budget: up to 5 requests; nothing left out"],
-    );
-    assert!(out.status.success(), "{out:?}");
-    // A reviewed plan compiled under a budget, whose policy then moved,
-    // is refused, and the plan it offers again carries its budget, in
-    // the words and in the document's offer.
-    let out = acq(
-        &base,
-        &["refresh", "--plan", "--max-requests", "1", "--json"],
-    );
-    assert!(out.status.success(), "{out:?}");
-    let budgeted_file = base.join("budgeted.json");
-    std::fs::write(&budgeted_file, sole_json(&out).to_string()).unwrap();
-    let out = acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#,
-            "--json",
-        ],
-    );
-    assert_eq!(sole_json(&out)["revision"], json!(2), "{out:?}");
-    let budgeted_arg = format!("--apply={}", budgeted_file.display());
-    let again =
-        "acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard";
-    let out = budgeted.run(&["refresh", &budgeted_arg], &[again]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let out = acq(&base, &["refresh", &budgeted_arg, "--json"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let refused = sole_json(&out);
+    assert!(third.actions.is_empty(), "{:?}", third.actions);
     assert_eq!(
-        harness::offered_line(&refused["offers"][0]),
-        again,
-        "{refused}"
-    );
-    golden(file!(), "a_plan_under_a_budget", &budgeted);
-    let payload = apply(&base, &["refresh", "--apply", "--json"]);
-    assert_eq!(payload["children"]["done"], json!(1));
-
-    // Cycle 4 — closed: everything covered is fresh on both facets, and
-    // the no-op apply spends nothing.
-    let fourth = plan(&base);
-    assert!(fourth.actions.is_empty(), "{:?}", fourth.actions);
-    assert_eq!(
-        fourth.skipped_characters.len(),
+        third.skipped_characters.len(),
         2,
         "{:?}",
-        fourth.skipped_characters
+        third.skipped_characters
     );
-    let out = acq(&base, &["refresh", "--apply", "--json"]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["requests"], json!(0));
-
-    // `--characters` is a selection too (C76, one door: retired, its rule
-    // and reason at `acquisition-plan/unit/tests/lib.rs`): the realm's
-    // character listing and the one character named by its id, fresh as it
-    // is, applied through the same apply kind
-    let id = rows[0]["id"].as_str().expect("a character's id");
-    let payload = apply(&base, &["refresh", "--characters", id, "--json"]);
-    assert_eq!(payload["requests"], json!(2));
-    assert_eq!(payload["children"]["done"], json!(2));
-    // …and under a budget of 1 it keeps the listing, which ranks first,
-    // and says it left the character out: a selection's answer has no
-    // `remaining_requests` to say it (C42).
-    let out = acq(
-        &base,
-        &[
-            "refresh",
-            "--characters",
-            id,
-            "--max-requests",
-            "1",
-            "--json",
-        ],
-    );
-    assert!(out.status.success(), "{out:?}");
-    let doc = sole_json(&out);
-    assert_eq!(doc["outcome"], json!("success"), "{doc}");
-    assert_eq!(doc["payload"]["requests"], json!(1), "{doc}");
-    assert_eq!(doc["payload"]["children"]["done"], json!(1), "{doc}");
-    assert_eq!(doc["left_out"], json!(1), "{doc}");
+    assert!(!third.pages_left_out.is_empty(), "{third:?}");
+    assert_eq!(apply(&base, &third)["requests"], json!(0));
 
     let out = acq(&base, &["daemon", "stop"]);
     assert!(out.status.success(), "{out:?}");
@@ -329,14 +244,13 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
 
     let (knob, journal) = harness::journal_on(&base);
     let _daemon = login_as_mock(&base, &[(knob, journal.as_str())]);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
     assert!(
         acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
             .status
             .success()
     );
-    let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
+    let fresh = ["refresh", "tabs", "--older-than", "1h", "--plan", "--json"];
+    let mut plan = sole_json(&acq(&base, &fresh))["plan"].clone();
     let planned = plan["logical_requests"].as_u64().expect("a count");
     assert!(planned > 1, "{plan}");
     let dump = plan["actions"]
@@ -421,18 +335,15 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
 }
 
 /// C38 (a plan is binding): a saved plan carries its place, so its text and
-/// its apply run unasked where the facts and the policy hold several, and
-/// the apply's document says the place. The same verbs with no file are
-/// refused there.
+/// its apply run unasked where the facts hold several, and the apply's
+/// document says the place. The bare command is refused there.
 #[test]
 fn c235_a_saved_plan_is_read_and_applied_in_its_own_place_among_several() {
     let scratch = harness::scratch("ps");
     let base = scratch.0.clone();
     let _daemon = login_as_mock(&base, &[]);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600},"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
     for league in ["Standard", "Hardcore"] {
-        let listed = acq(&base, &["stashes", "--league", league]);
+        let listed = acq(&base, &["stashes", "--realm", "pc", "--league", league]);
         assert!(listed.status.success(), "{listed:?}");
     }
     let facts = sole_json(&acq(&base, &["tabs", "--json"]));
@@ -442,6 +353,8 @@ fn c235_a_saved_plan_is_read_and_applied_in_its_own_place_among_several() {
         &[
             "refresh",
             "--plan",
+            "--older-than",
+            "1h",
             "--league",
             "Hardcore",
             "--max-requests",
@@ -453,9 +366,9 @@ fn c235_a_saved_plan_is_read_and_applied_in_its_own_place_among_several() {
     let saved = base.join("hardcore.json");
     std::fs::write(&saved, &plan.stdout).unwrap();
 
-    for verb in ["--plan", "--apply"] {
-        let bare = sole_json(&acq(&base, &["refresh", verb, "--json"]));
-        assert_eq!(bare["kind"], "several_places", "{verb}: {bare}");
+    for bare in [&["refresh", "--json"][..], &["refresh", "--plan", "--json"]] {
+        let said = sole_json(&acq(&base, bare));
+        assert_eq!(said["kind"], "several_places", "{bare:?}: {said}");
     }
     let file = |verb: &str| format!("{verb}={}", saved.display());
     let read = sole_json(&acq(&base, &["refresh", &file("--plan"), "--json"]));
@@ -501,15 +414,13 @@ fn an_apply_under_a_halted_daemon_ends_naming_the_halt_and_jobs() {
     let scratch = harness::scratch("ah");
     let base = scratch.0.clone();
     let _daemon = login_as_mock(&base, &[("ACQ_MAX_SENDS", "4")]);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
     assert!(
         acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
             .status
             .success()
     );
 
-    let out = acq(&base, &["refresh", "--apply"]);
+    let out = acq(&base, &["refresh", "tabs", "--older-than", "1h"]);
     let said = String::from_utf8_lossy(&out.stderr).into_owned();
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(
@@ -559,8 +470,6 @@ fn a_world_whose_saved_plan_names_a_dropped_tab_and_substash(
     let base = scratch.0.clone();
     let (knob, journal) = harness::journal_on(&base);
     let daemon = login_as_mock(&base, &[(knob, journal.as_str())]);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
 
     // what the account's facts said weeks ago
     let dir = base.join("store").join("mock");
@@ -600,7 +509,16 @@ fn a_world_whose_saved_plan_names_a_dropped_tab_and_substash(
     drop(store);
 
     // the saved plan names both
-    let plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
+    let paged = [
+        "refresh",
+        "tabs",
+        "--pages",
+        "--older-than",
+        "1h",
+        "--plan",
+        "--json",
+    ];
+    let plan = sole_json(&acq(&base, &paged))["plan"].clone();
     let named = |id: &str| {
         plan["actions"]
             .as_array()
@@ -613,7 +531,7 @@ fn a_world_whose_saved_plan_names_a_dropped_tab_and_substash(
     std::fs::write(&file, plan.to_string()).unwrap();
 
     // the listing and the map tab fetched again: GGG names neither now
-    let out = acq(&base, &["refresh", "--tabs", "maps", "--json"]);
+    let out = acq(&base, &["refresh", "tabs", "maps", "--json"]);
     assert!(out.status.success(), "{out:?}");
     (scratch, base, daemon, file)
 }
@@ -624,7 +542,7 @@ fn a_world_whose_saved_plan_names_a_dropped_tab_and_substash(
 /// ([`a_world_whose_saved_plan_names_a_dropped_tab_and_substash`]). The
 /// saved plan applies: its fetches of the two are skipped, never sent,
 /// and the apply ends done, exit 0, its report naming both with why
-/// (the golden); `refresh --apply --json`, in the second world, carries
+/// (the golden); `refresh --apply=FILE --json`, in the second world, carries
 /// them as `skipped_children` beside the tally that counts and names
 /// them. `acq jobs` counts them skipped, and `acq result`, of the apply
 /// and of a skipped child, reads the same once the daemon stops.
@@ -777,8 +695,6 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     let scratch = harness::scratch("acl");
     let base = scratch.0.clone();
     let login = login_as_mock(&base, &[]);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
     assert!(
         acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
             .status
@@ -807,7 +723,7 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     // The harness's guard: killed and reaped on any way out, a failed
     // deadline's included.
     let mut apply = harness::Proc(
-        harness::command(&base, &["refresh", "--apply"])
+        harness::command(&base, &["refresh", "tabs", "--older-than", "1h"])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
             .spawn()
@@ -864,27 +780,18 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     assert!(acq(&base, &["daemon", "stop"]).status.success());
 }
 
-/// C149 and C232: `refresh --apply --to-end` answers one document, each
-/// apply's own under `rounds` and counted, the last alone offering what is
+/// C149 and C232: `refresh --json` answers one document, each apply's own
+/// under `rounds` and counted, the last alone offering what its budget
 /// left; its exit is the last apply's.
 #[test]
 fn a_refresh_to_its_end_is_one_document_of_its_applies() {
     let scratch = harness::scratch("te");
     let base = scratch.0.clone();
-    // a daemon whose one instant is before the commands', under a policy
-    // whose age is nothing: every fact is stale, so something is always left
-    let earlier = (harness::now() - 60).to_string();
-    let _daemon = login_as_mock(&base, &[("ACQ_NOW", &earlier)]);
-    // the mock holds no Nope
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":0},"Nope":{"tabs":"all","max_age_seconds":0}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
+    let _daemon = login_as_mock(&base, &[]);
     let to_end = |league: &str| {
-        let out = acq(
-            &base,
-            &[
-                "refresh", "--apply", "--to-end", "--league", league, "--json",
-            ],
-        );
+        let budget = ["refresh", "--max-requests", "4", "--json"];
+        let place = ["--realm", "pc", "--league", league];
+        let out = acq(&base, &[budget, place].concat());
         let document = sole_json(&out);
         let rounds = document["rounds"].as_array().expect("rounds").clone();
         assert_eq!(document["total"], json!(rounds.len()), "{document}");
@@ -896,20 +803,21 @@ fn a_refresh_to_its_end_is_one_document_of_its_applies() {
         (out.status.code(), rounds)
     };
 
+    // the two listings, then the two the budget still allows
     let (exit, rounds) = to_end("Standard");
     assert_eq!(exit, Some(0));
-    assert!(rounds.len() > 1, "{rounds:?}");
-    let last = rounds.len() - 1;
+    assert_eq!(rounds.len(), 2, "{rounds:?}");
     for (n, round) in rounds.iter().enumerate() {
         assert_eq!(round["outcome"], json!("success"), "{round}");
-        let plans = round["offers"]
+        let goes_on = round["offers"]
             .as_array()
             .into_iter()
             .flatten()
-            .any(|offer| harness::offered_line(offer).starts_with("acq refresh --plan"));
-        assert_eq!(plans, n == last, "round {n} of {last}: {round}");
+            .any(|offer| harness::offered_line(offer).starts_with("acq refresh --max-requests 4 "));
+        assert_eq!(goes_on, n == 1, "round {n}: {round}");
     }
 
+    // the mock holds no Nope
     let (exit, rounds) = to_end("Nope");
     assert_eq!(exit, Some(1), "{rounds:?}");
     assert_eq!(rounds.len(), 1, "{rounds:?}");
@@ -926,9 +834,11 @@ fn a_refresh_to_its_end_that_meets_a_fault_keeps_the_rounds_that_ran() {
     let scratch = harness::scratch("tef");
     let base = scratch.0.clone();
     let _daemon = login_as_mock(&base, &[("ACQ_MAX_SENDS", "4")]);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
-    let out = acq(&base, &["refresh", "--apply", "--to-end", "--json"]);
+    let place = ["--realm", "pc", "--league", "Standard"];
+    let out = acq(
+        &base,
+        &[&["refresh", "tabs", "--json"][..], &place].concat(),
+    );
     let document = sole_json(&out);
     assert_eq!(out.status.code(), Some(1), "{document}");
     assert!(document["error"].is_string(), "{document}");
@@ -952,49 +862,4 @@ fn a_refresh_to_its_end_that_meets_a_fault_keeps_the_rounds_that_ran() {
         document["rounds"][0]["store_changes"].is_object(),
         "{document}"
     );
-}
-
-/// C11 and C232: a refresh to its end whose next plan is refused after a
-/// round has landed answers one failure document that holds the rounds
-/// that ran, counted. The policy is cleared once the first apply's job
-/// exists: whichever round the clear lands in, the plan after it is
-/// refused, so how many ran is not asserted. It takes about 1.1 s.
-#[test]
-fn a_refresh_to_its_end_whose_next_plan_is_refused_keeps_the_rounds_that_ran() {
-    let scratch = harness::scratch("ter");
-    let base = scratch.0.clone();
-    let _daemon = login_as_mock(&base, &[]);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
-    let mut refresh = harness::Proc(
-        harness::command(&base, &["refresh", "--apply", "--to-end", "--json"])
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("spawning the refresh"),
-        harness::acq_exe().to_path_buf(),
-    );
-    let deadline = std::time::Instant::now() + harness::HANG;
-    loop {
-        let listed = sole_json(&acq(&base, &["jobs", "--all", "--json"]));
-        let jobs = listed["rows"].as_array().expect("the jobs");
-        if jobs.iter().any(|job| job["kind"] == json!("apply")) {
-            break;
-        }
-        assert!(std::time::Instant::now() < deadline, "no apply: {listed}");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    assert!(acq(&base, &["policy", "clear"]).status.success());
-
-    let mut stdout = refresh.0.stdout.take().expect("piped stdout");
-    let mut printed = String::new();
-    std::io::Read::read_to_string(&mut stdout, &mut printed).expect("the refresh's stdout");
-    let exit = refresh.0.wait().expect("the refresh's exit");
-    let document: Value = serde_json::from_str(&printed).expect("one document");
-    assert_eq!(exit.code(), Some(1), "{document}");
-    assert!(document["error"].is_string(), "{document}");
-    assert_eq!(document["kind"], json!("refused"), "{document}");
-    let rounds = document["rounds"].as_array().expect("the rounds");
-    assert!(!rounds.is_empty(), "{document}");
-    assert_eq!(document["total"], json!(rounds.len()), "{document}");
 }

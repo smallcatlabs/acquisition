@@ -83,7 +83,7 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
         ("shop_render", place("Hardcore"), &["price_list"]),
         (
             "refresh_plan",
-            with("Standard", json!({ "max_requests": 1 })),
+            with("Standard", json!({ "max_requests": 3 })),
             &[],
         ),
         // a request's plan: the plan is this answer, so no second is offered
@@ -111,7 +111,7 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
         (
             "set_sync_policy",
             json!({ "value": { "version": 3, "realms": { "pc": { "leagues": { "Hardcore": { "tabs": "all", "max_age_seconds": 3600 } } } } }, "if_revision": 1, "replace": true }),
-            &["refresh_plan", "set_sync_policy"],
+            &["set_sync_policy"],
         ),
         (
             "saved_search_set",

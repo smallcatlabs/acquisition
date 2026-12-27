@@ -874,9 +874,7 @@ impl Account {
     /// tabs in a realm that has none, which is refused; else the one place of
     /// its candidates (C236, a request's places), or its refusal.
     /// It contacts no daemon, so a frontend calls it before it reaches
-    /// one. A plan of the stored policy is refused here where none is
-    /// stored or this build cannot read it, in the compile's own words;
-    /// any other request reads such a policy as covering nothing.
+    /// one. A policy this build cannot read is read as covering nothing.
     pub fn place(
         &self,
         realm: Option<Realm>,
@@ -886,10 +884,7 @@ impl Account {
         if let Some(place) = asks.named_whole(realm, league) {
             return Ok(place);
         }
-        let policy = match asks {
-            Asks::Policy => Some(self.policy_compiled()?),
-            _ => PolicyRead::of_account(self).policy,
-        };
+        let policy = PolicyRead::of_account(self).policy;
         let facts = self.facts()?;
         place::resolve(&facts, policy.as_ref(), realm, league, asks, &self.selector)
     }
@@ -903,18 +898,6 @@ impl Account {
         let policy = PolicyRead::of_account(self).policy;
         let facts = self.facts()?;
         place::resolve_realm(&facts, policy.as_ref(), realm, character, &self.selector)
-    }
-
-    /// The stored sync policy as a compile reads it, or the fault the
-    /// compile gives ([`crate::refresh::compile`]).
-    fn policy_compiled(&self) -> Result<SyncPolicy, Fault> {
-        match self.policy()? {
-            Some(row) => SyncPolicy::from_value(&row.value).map_err(Fault::from),
-            None => Err(Fault::NoSyncPolicy {
-                username: self.entry.username.clone(),
-                selector: self.selector.clone(),
-            }),
-        }
     }
 
     /// The stored sync policy as an answer (C149): the row under

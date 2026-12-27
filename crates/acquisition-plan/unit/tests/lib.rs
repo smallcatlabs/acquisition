@@ -1552,52 +1552,17 @@ fn a_policy_this_build_cannot_read_is_replaced_whole_never_merged() {
     assert_eq!(row.revision, 2);
 }
 
-/// C44 — apply refuses a plan whose policy revision is no longer the stored one, checked against a fresh read; wrong uuid or provider never spends.
+/// C44: an apply is refused for the identity a plan names and for nothing
+/// else: another provider, another account or one with no recorded uuid.
 #[test]
-fn check_spendable_is_the_shared_staleness_and_identity_gate() {
-    // The plan derives from a rev-1 policy for account u-1 on mock.
+fn check_spendable_is_the_shared_identity_gate() {
     let plan = plan(&store(), &all_policy_value(3600), 2_000);
-    assert_eq!(plan.basis.policy_revision, Some(1));
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    // Intent gone since the plan: refused, citing the derivation.
-    let err = plan.check_spendable("mock", Some("u-1"), &a).unwrap_err();
-    assert!(matches!(err, SpendError::PolicyGone { .. }), "{err}");
-    // Intent standing at the plan's revision: spendable.
-    put_sync_policy(
-        &mut a,
-        &all_policy_value(3600),
-        None,
-        PolicyWrite::Replace,
-        &via_test(),
-    )
-    .unwrap();
-    plan.check_spendable("mock", Some("u-1"), &a).unwrap();
-    // Intent moved since the plan: refused with
-    // both revisions named, remedy = replan.
-    put_sync_policy(
-        &mut a,
-        &all_policy_value(60),
-        Some(1),
-        PolicyWrite::Replace,
-        &via_test(),
-    )
-    .unwrap();
-    let err = plan.check_spendable("mock", Some("u-1"), &a).unwrap_err();
-    assert!(matches!(err, SpendError::PolicyMoved { .. }), "{err}");
-    let msg = err.to_string();
-    assert!(
-        msg.contains("revision 1") && msg.contains("revision 2") && msg.contains("replan"),
-        "{msg}"
-    );
-    // A plan for another identity is never spent: wrong uuid (or no
-    // uuid at all), wrong provider.
-    let err = plan
-        .check_spendable("mock", Some("u-other"), &a)
-        .unwrap_err();
+    plan.check_spendable("mock", Some("u-1")).unwrap();
+    let err = plan.check_spendable("mock", Some("u-other")).unwrap_err();
     assert!(matches!(err, SpendError::WrongAccount { .. }), "{err}");
-    let err = plan.check_spendable("mock", None, &a).unwrap_err();
+    let err = plan.check_spendable("mock", None).unwrap_err();
     assert!(err.to_string().contains("unmapped"), "{err}");
-    let err = plan.check_spendable("ggg", Some("u-1"), &a).unwrap_err();
+    let err = plan.check_spendable("ggg", Some("u-1")).unwrap_err();
     assert!(matches!(err, SpendError::WrongProvider { .. }), "{err}");
 }
 
@@ -1662,8 +1627,7 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
     assert_eq!(fetched, ["m1", "t1"]);
     assert_eq!(plan.basis.policy_revision, None);
     assert_eq!(plan.basis.selection.as_ref(), Some(&selection));
-    // no policy row: spendable all the same
-    plan.check_spendable("mock", Some("u-1"), &a).unwrap();
+    plan.check_spendable("mock", Some("u-1")).unwrap();
     // under deep, the named map tab's page on record comes with it
     let deep = PlanSelection {
         deep: true,
@@ -1748,35 +1712,6 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
         .unwrap()
         .shift_remove("selection");
     assert!(RefreshPlan::from_value(&neither).is_err());
-    // a policy plan whose row moved is still refused
-    let mut a = a;
-    put_sync_policy(
-        &mut a,
-        &all_policy_value(3600),
-        None,
-        PolicyWrite::Replace,
-        &via_test(),
-    )
-    .unwrap();
-    let policy_plan = plan_refresh(
-        "mock",
-        &s.refresh_snapshot("pc", "Standard", &a).unwrap(),
-        1200,
-        None,
-    )
-    .unwrap();
-    put_sync_policy(
-        &mut a,
-        &all_policy_value(60),
-        Some(1),
-        PolicyWrite::Replace,
-        &via_test(),
-    )
-    .unwrap();
-    let err = policy_plan
-        .check_spendable("mock", Some("u-1"), &a)
-        .unwrap_err();
-    assert!(matches!(err, SpendError::PolicyMoved { .. }), "{err}");
 }
 
 /// C76 (one door; retired, its rule and reason are this comment): an
@@ -1978,8 +1913,8 @@ fn c44_fact_drift_never_refuses() {
     );
     let fresh = s.refresh_snapshot("pc", "Standard", &a).unwrap();
     assert_ne!(fresh.stash_listing, plan.basis.stash_listing);
-    // Still spendable: only intent gates. The next plan reconciles.
-    plan.check_spendable("mock", Some("u-1"), &a).unwrap();
+    // Still spendable: facts refuse none. The next plan reconciles.
+    plan.check_spendable("mock", Some("u-1")).unwrap();
     let next = plan_refresh("mock", &fresh, 1400, None).unwrap();
     assert!(
         next.actions
@@ -4050,7 +3985,7 @@ fn c240_no_stored_policy_changes_a_requests_plan_or_its_spend() {
         assert_eq!(facts.policy, None);
         let plan = plan_request("mock", &facts, &every, 2000, None).unwrap();
         assert_eq!(plan.actions, want.actions, "{planted:?}");
-        plan.check_spendable("mock", Some("u-1"), &a).unwrap();
+        plan.check_spendable("mock", Some("u-1")).unwrap();
     }
 
     // tabs where GGG serves no stash: refused as a selection's are, and

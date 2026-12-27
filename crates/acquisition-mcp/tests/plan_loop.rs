@@ -4,13 +4,12 @@
 //! the harness so the test owns the pid — two processes across the
 //! socket, C82; login is driven over the protocol the way `acq auth`
 //! drives it), the tool
-//! surface must carry the whole loop — declare intent, compile the plan,
-//! spend it, replan — and every gate must fire through it: the
-//! create-only CAS on a blind policy write (C52), the per-realm merge
-//! of a policy write (C36), a budget given where the plan is compiled
-//! and applied as cut (C42), and the staleness refusal (C44). The offline
-//! claims are proven offline (C41 — reads and plans never initiate
-//! traffic): the daemon is stopped before the staleness and empty-plan
+//! surface must carry the whole loop — compile the plan, spend it,
+//! replan — and every gate must fire through it: the create-only CAS on a
+//! blind policy write (C52), the per-realm merge of a policy write (C36),
+//! and a budget given where the plan is compiled and applied as cut
+//! (C42). The offline claims are proven offline (C41 — reads and plans
+//! never initiate traffic): the daemon is stopped before the empty-plan
 //! assertions, and the socket is checked afterwards so a regression that
 //! contacted (or spawned) a daemon cannot pass.
 //!
@@ -29,11 +28,11 @@ use serde_json::{Value, json};
 
 const POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
 
-/// A valid policy whose one id the facts lack (reported as unknown, never
-/// fetched): the replan against it is an empty plan, which is how the
-/// no-op branch gets exercised with no daemon. (An empty id list is not a
-/// policy — it names no work and is refused at policy version 3.)
-const EMPTY_POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":["no-such-tab"],"max_age_seconds":3600}}}}}"#;
+/// Every tab of the mock's league, by an age, in its place.
+fn every_tab() -> Value {
+    json!({ "realm": "pc", "league": "Standard",
+            "request": { "tabs": {}, "older_than": 3600 } })
+}
 
 /// Extract and re-validate the envelope a `refresh_plan` call returned:
 /// what crosses the MCP boundary must be the planner's own self-validating
@@ -98,7 +97,7 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     // Derivation: the never-listed league plans the listing alone, and the
     // returned envelope is the planner's own validated plan — carrying the
     // running daemon's quote (the mock-mode enrichment path).
-    let planned = mcp.expect_ok("refresh_plan", json!({}));
+    let planned = mcp.expect_ok("refresh_plan", every_tab());
     let first = validated_plan(&planned);
     assert!(
         matches!(first.actions[..], [RefreshAction::ListStashes { .. }]),
@@ -161,14 +160,12 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
         "{replayed}"
     );
     assert!(replayed["spent"][0]["fetched_at"].is_i64(), "{replayed}");
-    // All spent, nothing queued: what a plan compiled now would fetch,
-    // and the skipped counts every apply answer carries.
-    assert_eq!(replayed["remaining_requests"], json!(7), "{replayed}");
+    // The skipped counts every apply answer carries.
     assert!(replayed["skipped"]["characters"].is_u64(), "{replayed}");
 
     // Replan: the listing is on record, so every listed tab owes its first
     // fetch (5 top-level + 2 folder children in the mock's league).
-    let planned = mcp.expect_ok("refresh_plan", json!({}));
+    let planned = mcp.expect_ok("refresh_plan", every_tab());
     let second = validated_plan(&planned);
     assert_eq!(second.logical_requests, 7, "{:?}", second.actions);
 
@@ -176,7 +173,9 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     // plan is the first 3 of those 7 and counts the 4 it left out; its
     // envelope, handed to apply_plan, applies as cut and says what was
     // left out, and the job, polled to its end, did the 3.
-    let budgeted = mcp.expect_ok("refresh_plan", json!({ "max_requests": 3 }));
+    let mut under = every_tab();
+    under["max_requests"] = json!(3);
+    let budgeted = mcp.expect_ok("refresh_plan", under);
     let cut = validated_plan(&budgeted);
     assert_eq!(cut.actions, second.actions[..3], "{budgeted}");
     assert_eq!(
@@ -213,10 +212,9 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     assert_eq!(error["code"], -32002, "{error}");
     assert_eq!(error["message"], "no job 999", "{error}");
 
-    // C76 (one door) and C44 (a selection plan carries no policy
-    // revision): `selection` compiles a named tab into a plan in place of
-    // the policy, and apply_plan takes it as it takes any plan — the
-    // listing it selects from and the tab, however fresh, both done.
+    // A tab named by id, with no age: apply_plan takes the plan as it takes
+    // any — the listing it is chosen from and the tab, however fresh, both
+    // done.
     // Handed refresh_plan's answer whole, apply_plan reads its `plan` as
     // it reads the envelope alone above.
     let tab = second
@@ -226,15 +224,15 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
             RefreshAction::FetchTab { id, .. } => Some(id.clone()),
             _ => None,
         })
-        .expect("the policy plan fetches a tab");
-    let selected = mcp.expect_ok("refresh_plan", json!({ "selection": { "tabs": [tab] } }));
+        .expect("the plan fetches a tab");
+    let selected = mcp.expect_ok(
+        "refresh_plan",
+        json!({ "request": { "tabs": { "ids": [tab] } } }),
+    );
     let chosen = validated_plan(&selected);
-    assert_eq!(chosen.basis.policy_revision, None);
-    // the notes are a policy plan's, as the description says
-    assert_eq!(selected.get("notes"), None, "{selected}");
     assert_eq!(
-        selected["plan"]["basis"]["selection"],
-        json!({ "tabs": [tab] })
+        selected["plan"]["basis"]["request"],
+        json!({ "tabs": { "ids": [tab] } })
     );
     assert!(
         matches!(
@@ -284,9 +282,6 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     let reason = skipped[0]["reason"].as_str().expect("a reason");
     assert!(reason.starts_with("not sent: "), "{reason}");
     assert_eq!(outcome.get("failed_children"), None, "{outcome}");
-    // a selection the tool cannot read is refused as its arguments
-    let msg = mcp.expect_err("refresh_plan", json!({ "selection": { "tabs": "some" } }));
-    assert!(msg.contains("all"), "{msg}");
 
     // C240 (a refresh fetches what its request selects): `request` plans
     // what `acq refresh tabs` plans under the same words, its age in
@@ -366,17 +361,12 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
         }
     });
 
-    // Intent moves to revision 2 — coverage now names only an id the facts
-    // lack (reported, never fetched), so the honest
-    // replan (compiled with the daemon down; the note says why there is
-    // no quote) authorizes nothing.
-    let empty_policy: Value = serde_json::from_str(EMPTY_POLICY).unwrap();
-    let row = mcp.expect_ok(
-        "set_sync_policy",
-        json!({ "value": empty_policy, "if_revision": 1 }),
-    );
-    assert_eq!(row["revision"], json!(2), "{row}");
-    let replanned = mcp.expect_ok("refresh_plan", json!({}));
+    // A tab the facts lack is reported and never fetched, so by an age the
+    // honest replan (compiled with the daemon down; the note says why there
+    // is no quote) authorizes nothing.
+    let mut unknown = every_tab();
+    unknown["request"]["tabs"] = json!({ "ids": ["no-such-tab"] });
+    let replanned = mcp.expect_ok("refresh_plan", unknown);
     let third = validated_plan(&replanned);
     assert!(third.actions.is_empty(), "{:?}", third.actions);
     assert!(third.quote.is_none());
@@ -391,14 +381,6 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     assert_eq!(applied["requests"], json!(0), "{applied}");
     assert!(applied["skipped"].is_object(), "{applied}");
 
-    // …and the staleness gate refuses the revision-1 plan with the
-    // remedy named, before any daemon contact.
-    let msg = mcp.expect_err("apply_plan", json!({ "plan": planned["plan"] }));
-    assert!(
-        msg.contains("revision 1") && msg.contains("revision 2") && msg.contains("replan"),
-        "{msg}"
-    );
-
     // C36 (the sync policy; retired, its rule and reason at
     // `acquisition-plan/unit/tests/lib.rs`): a poe2 policy written alone
     // leaves the pc one standing; a realm named with no leagues is removed;
@@ -411,27 +393,27 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
         json!({ "value": poe2, "replace": true }),
     ] {
         let msg = mcp.expect_err("set_sync_policy", blind);
-        assert!(msg.contains("revision 2"), "{msg}");
+        assert!(msg.contains("revision 1"), "{msg}");
     }
     let row = mcp.expect_ok(
         "set_sync_policy",
-        json!({ "value": poe2, "if_revision": 2 }),
+        json!({ "value": poe2, "if_revision": 1 }),
     );
-    assert_eq!(row["revision"], json!(3), "{row}");
+    assert_eq!(row["revision"], json!(2), "{row}");
     let pc = &row["value"]["realms"]["pc"]["leagues"]["Standard"];
-    assert_eq!(pc["tabs"], json!(["no-such-tab"]), "{row}");
+    assert_eq!(pc["tabs"], json!("all"), "{row}");
     assert!(row["value"]["realms"]["poe2"].is_object(), "{row}");
     let row = mcp.expect_ok(
         "set_sync_policy",
         json!({ "value": { "version": 3, "realms": { "poe2": { "leagues": {} } } },
-                "if_revision": 3 }),
+                "if_revision": 2 }),
     );
-    assert_eq!(row["revision"], json!(4), "{row}");
+    assert_eq!(row["revision"], json!(3), "{row}");
     assert!(row["value"]["realms"].get("poe2").is_none(), "{row}");
     assert!(row["value"]["realms"]["pc"].is_object(), "{row}");
     let row = mcp.expect_ok(
         "set_sync_policy",
-        json!({ "value": poe2, "if_revision": 4, "replace": true }),
+        json!({ "value": poe2, "if_revision": 3, "replace": true }),
     );
     assert_eq!(row["value"], poe2, "{row}");
 

@@ -119,9 +119,9 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
             "{holds} under {name}: {names}"
         );
     }
-    let left = [
-        "refresh", "--plan", "--realm", "pc", "--league", "Standard", "--json",
-    ];
+    let left =
+        "refresh tabs --pages characters --older-than 1h --plan --realm pc --league Standard";
+    let left: Vec<&str> = left.split(' ').chain(["--json"]).collect();
     let left: Value = serde_json::from_str(&harness::acq(&base, &left)).expect("JSON");
     assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
 }

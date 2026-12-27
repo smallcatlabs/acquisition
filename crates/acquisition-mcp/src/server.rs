@@ -225,7 +225,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 8 KB, daemon 7 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
+        description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 12 KB, store 9 KB, daemon 7 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
     )]
     fn describe(&self, Parameters(p): Parameters<Args<DescribeParams>>) -> Told {
         answer(|| {
@@ -382,10 +382,10 @@ impl AcqMcp {
         })
     }
 
-    // ---- intent and plan: policy → plan → apply ----
+    // ---- the sync policy, and a refresh: plan → apply ----
 
     #[tool(
-        description = "The account's sync policy (declared coverage and freshness) with its revision — what refresh_plan compiles (no daemon). `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk with `named` where the policy names them, ten a realm, `expand` all (`describe` [\"store\"]). Each age is in words beside its time (`describe` with names [\"ages\"])."
+        description = "The account's sync policy (declared coverage and freshness) with its revision (no daemon); no refresh reads it. `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk with `named` where the policy names them, ten a realm, `expand` all (`describe` [\"store\"]). Each age is in words beside its time (`describe` with names [\"ages\"])."
     )]
     fn sync_policy(&self, Parameters(p): Parameters<Args<PolicyShowParams>>) -> Told {
         answer(|| {
@@ -458,7 +458,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Compile a refresh plan for one realm and league, sending nothing: from the stored sync policy, or from a `request` or a `selection`, which need none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` [\"ages\"]."
+        description = "Compile a refresh plan for one realm and league, sending nothing: the league whole, or what `request` chooses. With no age it holds everything chosen, however fresh, so a loop of plan and apply ends only under an `older_than`. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). `notes` names a league the fetched list lacks or one with no character listed. Review it, then hand `plan` to apply_plan. Its ages: `describe` [\"ages\"]."
     )]
     async fn refresh_plan(&self, Parameters(p): Parameters<Args<PlanParams>>) -> Told {
         settled(
@@ -466,41 +466,14 @@ impl AcqMcp {
                 let p = p.parse()?;
                 let realm = realm_param(p.realm.as_deref())?;
                 let league = p.league.as_deref();
-                if p.request.is_some() && p.selection.is_some() {
-                    return Err(Arguments(
-                        "`request` and `selection` each say what to fetch, and a plan is compiled \
-                         from one of them: give one and leave the other out"
-                            .into(),
-                    )
-                    .into());
-                }
                 let account = self.account(p.account.as_deref())?;
-                let max_requests = p.max_requests;
-                let (planned, opened) = if let Some(words) = p.request {
-                    let asked = account.requested(realm, league, words, max_requests)?;
-                    let mut opened = account.open()?;
-                    (opened.plan_requested(&asked).await?, opened)
-                } else {
-                    let mut opened = account.open()?;
-                    let asks = match &p.selection {
-                        Some(selection) => Asks::Selection(selection),
-                        None => Asks::Policy,
-                    };
-                    let (realm, league) = opened.account.place(realm, league, &asks)?;
-                    let planned = match &p.selection {
-                        Some(selection) => {
-                            opened
-                                .plan_selection(realm, &league, selection, max_requests)
-                                .await?
-                        }
-                        None => opened.plan(realm, &league, max_requests).await?,
-                    };
-                    (planned, opened)
-                };
+                let words = p.request.unwrap_or_default();
+                let asked = account.requested(realm, league, words, p.max_requests)?;
+                let planned = account.open()?.plan_requested(&asked).await?;
                 let ways = onward::planned(
                     &planned.plan,
                     &planned.notes,
-                    Some(opened.account.selector()),
+                    Some(account.selector()),
                     onward::PlanFrom::Compiled,
                 );
                 Ok(Offered::with(planned, ways, &Spoken))
@@ -510,7 +483,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. A policy's plan is refused offline if the policy moved since (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false`, a policy's with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` [\"ages\"]."
+        description = "Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false`. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` [\"ages\"]."
     )]
     async fn apply_plan(&self, Parameters(p): Parameters<Args<ApplyParams>>) -> Told {
         settled(
@@ -550,13 +523,8 @@ impl AcqMcp {
             let policy = PolicyRead::read(intent)?;
             let held = Held::with(r, store, &policy, realm, &league, expand)?;
             // its ways on, as this server's requests
-            let ways = onward::price_status(
-                &held.answer,
-                &held.leagues_held,
-                account.selector(),
-                &policy,
-                expand,
-            );
+            let ways =
+                onward::price_status(&held.answer, &held.leagues_held, account.selector(), expand);
             Ok(Offered::with(held, ways, &Spoken))
         })
     }

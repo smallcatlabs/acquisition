@@ -19,10 +19,10 @@ pub const POLICY_REVISION: u64 = 1;
 /// The mock account's name, as the login takes it.
 pub const ACCOUNT: &str = "ExileTester";
 
-/// The requests each plan names until the plan is empty: the two
-/// listings, then the seven listed tabs and two characters, then the
-/// seven substashes the map and unique tabs revealed. The fourth plan
-/// names none.
+/// The requests each plan of Standard whole, its pages with it, names until
+/// the plan is empty: the two listings, then the seven listed tabs and two
+/// characters, then the seven substashes the map and unique tabs revealed.
+/// The fourth plan names none.
 pub const PLAN_REQUESTS: [u64; 3] = [2, 9, 7];
 
 /// The tabs `acq tabs` lists in Standard, those fetched (all but the

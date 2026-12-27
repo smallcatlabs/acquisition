@@ -535,28 +535,18 @@ fn nonzero<const N: usize>(counts: [(usize, String); N]) -> String {
 // ---- before the wait --------------------------------------------------------
 
 /// Why `applied`, an apply of `plan`, submitted nothing: a spent plan's
-/// note, `hint` after it (the caller's way to wait for the job it names),
-/// then what is left as [`remaining_said`] says it with `command`; an
-/// empty plan's words. None for one that submitted.
+/// note, `hint` after it (the caller's way to wait for the job it names);
+/// an empty plan's words. None for one that submitted.
 pub fn unsubmitted_said(
     applied: &Apply,
     plan: &RefreshPlan,
     now: i64,
     hint: &str,
-    command: Option<&str>,
 ) -> Option<String> {
     let said = match applied {
         Apply::Submitted(_) => return None,
         Apply::Nothing { .. } => render_nothing_to_do(plan, now, true),
-        Apply::Spent {
-            note,
-            remaining_requests,
-            ..
-        } => {
-            let left = remaining_said(*remaining_requests, plan, command);
-            let left = left.map(|left| format!("\n{left}")).unwrap_or_default();
-            format!("{note}{hint}{left}")
-        }
+        Apply::Spent { note, .. } => format!("{note}{hint}"),
     };
     Some(said.trim_end().to_string())
 }
@@ -1048,58 +1038,25 @@ pub fn changes_line(changes: &StoreChanges, events: Option<&str>) -> String {
     }
 }
 
-/// The apply's last line (C53: the next action): what a plan compiled
-/// now would still fetch, or that nothing is left; none where that is
-/// not known. `remaining` is what is left in all, under no budget.
-/// `command`, where given, is the command that plans the league just
-/// applied, cut to the plan's budget (C42) as this one was: the line
-/// names it, says how many of them it plans where it carries a budget,
-/// and how to go on.
-pub fn remaining_said(
-    remaining: Option<u64>,
-    plan: &RefreshPlan,
-    command: Option<&str>,
-) -> Option<String> {
-    let max_requests = plan.budget.map(|b| b.max_requests);
+/// The last line of a [`Round`](crate::refresh::Round)'s apply: what the
+/// league's plan compiled now would still fetch, or that nothing is left;
+/// none where that is not known.
+pub fn remaining_said(remaining: Option<u64>) -> Option<String> {
     let n = remaining?;
     if n == 0 {
         return Some("left: nothing — every covered entry is fresh".into());
     }
-    let (planned, why) = match max_requests {
-        None => (
-            format!("{} more are planned now", requests(n)),
-            "what this apply revealed, such as a map or unique tab's substashes, what it left \
-             undone, or what went stale since",
-        ),
-        Some(_) => (
-            format!("{} more are planned now in all", requests(n)),
-            "what this apply revealed, such as a map or unique tab's substashes, what its \
-             budget left out, what it left undone, or what went stale since",
-        ),
-    };
-    let Some(command) = command else {
-        return Some(format!("left: {planned} ({why})"));
-    };
-    let plans = match max_requests {
-        None => String::new(),
-        Some(max) => format!(
-            ", and that command plans {}",
-            match max.get() {
-                max if max < n => format!("the first {max} of them"),
-                _ => "them all".to_string(),
-            }
-        ),
-    };
     Some(format!(
-        "next: `{command}` — {planned}{plans} ({why}); plan and apply until the plan says \
-         nothing to do"
+        "left: {} more are planned now (what this apply revealed, such as a map or unique tab's \
+         substashes, what it left undone, or what went stale since)",
+        requests(n)
     ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use acquisition_plan::{PlanBudget, Spent, SpentBy};
+    use acquisition_plan::{Spent, SpentBy};
     use acquisition_store::{
         AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
         SYNC_POLICY_SCOPE, Selector,
@@ -1508,57 +1465,20 @@ mod tests {
         );
     }
 
-    /// C53 (the next action): what is left, with the command that plans
-    /// it and with none, under no budget and under one (C42); nothing
-    /// left reads the same either way.
+    /// C53 (every nothing says which nothing): what a window's round says is
+    /// left, that nothing is, or neither where it is not known.
     #[test]
-    fn what_is_left_is_said_with_its_command_and_with_none() {
-        let mut plan = plan();
-        let command = Some("acq refresh --plan --account a");
+    fn what_is_left_is_said_or_that_nothing_is() {
+        assert_eq!(remaining_said(None), None);
         assert_eq!(
-            remaining_said(Some(0), &plan, command).as_deref(),
+            remaining_said(Some(0)).as_deref(),
             Some("left: nothing — every covered entry is fresh")
         );
         assert_eq!(
-            remaining_said(Some(0), &plan, None).as_deref(),
-            Some("left: nothing — every covered entry is fresh")
-        );
-        assert_eq!(remaining_said(None, &plan, command), None);
-        assert_eq!(
-            remaining_said(Some(3), &plan, command).as_deref(),
-            Some(
-                "next: `acq refresh --plan --account a` — 3 requests more are planned now (what \
-                 this apply revealed, such as a map or unique tab's substashes, what it left \
-                 undone, or what went stale since); plan and apply until the plan says nothing \
-                 to do"
-            )
-        );
-        assert_eq!(
-            remaining_said(Some(3), &plan, None).as_deref(),
+            remaining_said(Some(3)).as_deref(),
             Some(
                 "left: 3 requests more are planned now (what this apply revealed, such as a map \
                  or unique tab's substashes, what it left undone, or what went stale since)"
-            )
-        );
-        plan.budget = Some(PlanBudget {
-            max_requests: std::num::NonZeroU64::new(2).unwrap(),
-            left_out: 0,
-        });
-        assert_eq!(
-            remaining_said(Some(3), &plan, command).as_deref(),
-            Some(
-                "next: `acq refresh --plan --account a` — 3 requests more are planned now in all, \
-                 and that command plans the first 2 of them (what this apply revealed, such as a \
-                 map or unique tab's substashes, what its budget left out, what it left undone, \
-                 or what went stale since); plan and apply until the plan says nothing to do"
-            )
-        );
-        assert_eq!(
-            remaining_said(Some(3), &plan, None).as_deref(),
-            Some(
-                "left: 3 requests more are planned now in all (what this apply revealed, such as \
-                 a map or unique tab's substashes, what its budget left out, what it left undone, \
-                 or what went stale since)"
             )
         );
     }

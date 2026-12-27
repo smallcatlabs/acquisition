@@ -1,14 +1,13 @@
 //! The intent layer's CLI surface: `acq policy` reads and writes the
 //! per-account sync-policy annotation (through the store crate, under
-//! compare-and-swap), `acq policy keep` adding one league to it;
-//! `acq refresh --plan` compiles it into a [`RefreshPlan`] — offline,
-//! spending nothing — and `--apply` runs one, or with `--to-end` one
-//! after another until nothing is left to send. `acq refresh tabs` and
-//! `acq refresh characters` compile a request in the policy's place
-//! ([`refresh_requested`]) and go the same road. A running
-//! daemon enriches the plan with its read-only quote; the command never
-//! spawns one just to decorate output the planner computed with the
-//! daemon down.
+//! compare-and-swap), `acq policy keep` adding one league to it. `acq
+//! refresh`, `acq refresh tabs` and `acq refresh characters` compile a
+//! request ([`refresh_requested`]) into a [`RefreshPlan`], which `--plan`
+//! prints, offline and spending nothing, and which is otherwise applied, one
+//! after another until nothing is left to send; `--apply=FILE` applies one
+//! reviewed. A running daemon enriches the plan with its read-only quote;
+//! the command never spawns one just to decorate output the planner
+//! computed with the daemon down.
 //!
 //! Text output follows the legibility ruling (C53): one verdict line
 //! before detail, actions grouped by kind and parent and counted by
@@ -48,7 +47,6 @@
 //!   second consumer, asked for it.
 
 use std::collections::BTreeSet;
-use std::num::NonZeroU64;
 
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
@@ -67,12 +65,12 @@ use acquisition_verbs::words::{
     changes_line, dur, facts_line, head_said, pages_left_out_said, render_nothing_to_do,
     render_skips, request_said, requests,
 };
-use acquisition_verbs::{Apply, Asks, At, Kept, Planned, PolicyStood, QuoteNote, UncoveredTabs};
+use acquisition_verbs::{Apply, At, Kept, Planned, PolicyStood, QuoteNote, UncoveredTabs};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::cli::{PolicyKeepArgs, PolicySetArgs, RequestArgs};
+use crate::cli::{PolicyKeepArgs, PolicySetArgs, RefreshArgs, RequestArgs};
 use crate::run::Ctx;
 use crate::store_cmd::widest;
 use crate::terminal::{Terminal, emit, print_json, undo_said};
@@ -171,11 +169,7 @@ fn policy_written(written: &acquisition_verbs::frontend::PolicyWritten, json: bo
     if json {
         println!("{}", serde_json::to_string_pretty(&receipt)?);
     } else {
-        println!(
-            "sync policy written (revision {}){}",
-            written.row.revision,
-            preview_line(written, &receipt.offers)
-        );
+        println!("sync policy written (revision {})", written.row.revision);
         print!("{}", said_lines(&written.said));
         print!(
             "{}",
@@ -192,8 +186,8 @@ fn policy_written(written: &acquisition_verbs::frontend::PolicyWritten, json: bo
 /// `acq policy keep`: one league added through the verbs' one read and
 /// write of the policy ([`acquisition_verbs::Account::keep_league`]),
 /// `if_revision` as `policy set` takes it. A write answers as `policy
-/// set`'s; a league the policy named already, that it stands, what of it
-/// is kept and its plan.
+/// set`'s; a league the policy named already, that it stands and what of
+/// it is kept.
 pub fn policy_keep(cx: &Ctx, args: PolicyKeepArgs, json: bool) -> Result<()> {
     let (realm, league) = (args.realm, args.league.as_str());
     let account = cx.account()?;
@@ -206,19 +200,11 @@ pub fn policy_keep(cx: &Ctx, args: PolicyKeepArgs, json: bool) -> Result<()> {
             league: Some(league.to_string()),
         },
     };
-    let ways = onward::league_stood(account.selector(), realm, league);
-    let stood = Offered::with(stood, ways, &Terminal::writing());
     if json {
         return print_json(&stood);
     }
-    let PolicyStood { note, said, .. } = &stood.answer.answer;
+    let PolicyStood { note, said, .. } = &stood.answer;
     println!("{note}\n{}", said_lines(said).trim_end());
-    if let Some(plan) = stood
-        .offers
-        .line(|way| matches!(way, Way::RefreshPlan { .. }))
-    {
-        println!("next: `{plan}` previews the work");
-    }
     Ok(())
 }
 
@@ -246,34 +232,6 @@ pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()
         undo_said(&receipt)
     );
     Ok(())
-}
-
-/// The policy write's next step: the plan of each league the realms it
-/// wrote cover, as the account it ran as. None where they cover no league
-/// (a realm removed).
-fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten, offers: &Offers) -> String {
-    let Ok(policy) = acquisition_plan::SyncPolicy::from_value(&written.row.value) else {
-        return String::new();
-    };
-    let plans: Vec<String> = offers
-        .lines(|way| matches!(way, Way::RefreshPlan { .. }))
-        .map(|line| format!("`{line}`"))
-        .collect();
-    // C53: ten plans named, the rest counted, and what lists them
-    let covered: usize = written
-        .target
-        .realms
-        .iter()
-        .filter_map(|realm| Some(policy.realms.get(realm)?.leagues.len()))
-        .sum();
-    let more = match offers.line(|way| matches!(way, Way::PolicyShow { .. })) {
-        Some(show) => format!(", and {} more: `{show}` lists them", covered - plans.len()),
-        None => String::new(),
-    };
-    match plans.is_empty() {
-        true => String::new(),
-        false => format!(" — preview the work with {}{more}", plans.join(", ")),
-    }
 }
 
 /// C126 (a league no listing names is a note): one line for each league
@@ -344,8 +302,8 @@ fn league_note_lines(notes: &[LeagueNote], now: i64, offers: &Offers) -> String 
     out
 }
 
-/// The compile's notes under a plan (C126; a covered league with no
-/// character listed in it).
+/// The compile's notes under a plan (C126; a league with no character
+/// listed in it, where the plan selects its characters).
 fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64, offers: &Offers) -> String {
     let mut out = league_note_lines(notes.league.as_slice(), now, offers);
     if notes.no_characters_listed {
@@ -381,69 +339,53 @@ fn read_plan(source: &str) -> Result<Planned> {
     Ok(acquisition_verbs::refresh::read_plan(&value)?)
 }
 
-/// `acq refresh --plan`: the stored policy compiled, or a reviewed file
-/// read, quoted by a running daemon if one answers (C10); nothing is
-/// submitted. `--json` is the layer's [`Planned`] whole, the MCP's
-/// `refresh_plan` document. Nothing goes to stderr: what the document
+/// `acq refresh --plan=FILE`: a reviewed plan said again, through the
+/// renderer a plan compiled here takes; nothing is submitted. `--json` is
+/// the layer's [`Planned`] whole. Nothing goes to stderr: what the document
 /// carries is said once, in it.
 ///
 /// A file names its own place, so either flag beside it must agree
 /// ([`check_flags`]); it is said at this run's instant, reads no store and
-/// asks no quote. Without one, a place unnamed is the policy's (C235).
-pub async fn refresh_plan(
-    cx: &Ctx,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    source: Option<&str>,
-    json: bool,
-    expand: bool,
-    max_requests: Option<NonZeroU64>,
-) -> Result<()> {
-    refuse_a_budget_beside_a_file(source, max_requests)?;
-    let (planned, account) = match source {
-        Some(source) => {
-            let planned = read_plan(source)?;
-            check_flags(&planned.plan, realm, league)?;
-            let account = file_account(cx, &planned.plan)?;
-            // a reviewed file is said at this run's instant, with what
-            // its compile recorded where it is a plan document
-            (planned.aged(acquisition_store::now()), account)
-        }
-        None => {
-            let account = cx.account()?;
-            let selector = account.selector().clone();
-            let (realm, league) = account.place(realm, league, &Asks::Policy)?;
-            (
-                account.open()?.plan(realm, &league, max_requests).await?,
-                PlanAccount::Picked(selector),
-            )
-        }
-    };
+/// asks no quote.
+pub fn refresh_plan(cx: &Ctx, source: &str, args: &RefreshArgs, json: bool) -> Result<()> {
+    refuse_a_choice_beside_a_file(args)?;
+    let planned = read_plan(source)?;
+    check_flags(&planned.plan, args.realm, args.league.as_deref())?;
+    let account = file_account(cx, &planned.plan)?;
+    // said at this run's instant, with what its compile recorded where it
+    // is a plan document
+    let planned = planned.aged(acquisition_store::now());
     let from = match source {
-        Some("-") => PlanFrom::Spent,
-        Some(path) => PlanFrom::File(path),
-        None => PlanFrom::Compiled,
+        "-" => PlanFrom::Spent,
+        path => PlanFrom::File(path),
     };
     let ways = onward::planned(&planned.plan, &planned.notes, account.selector(), from);
     let planned = Offered::with(planned, ways, &Terminal::this_command());
     // the one document, which `--apply` takes whole as it takes its `plan`
     // alone
     emit(&planned, json, |planned| {
-        render_plan(&planned.answer, expand, source, &account, &planned.offers)
+        render_plan(
+            &planned.answer,
+            args.expand,
+            Some(source),
+            &account,
+            &planned.offers,
+        )
     })
 }
 
-/// C42: a budget is given where a plan is compiled, so never beside a
-/// reviewed plan file, which was cut, or not, where it was compiled.
-fn refuse_a_budget_beside_a_file(
-    source: Option<&str>,
-    max_requests: Option<NonZeroU64>,
-) -> Result<()> {
-    if source.is_some() && max_requests.is_some() {
+/// C42 and C240: a budget and an age are given where a plan is compiled, so
+/// never beside a reviewed plan file.
+fn refuse_a_choice_beside_a_file(args: &RefreshArgs) -> Result<()> {
+    let given = [
+        (args.max_requests.is_some(), "--max-requests"),
+        (args.older_than.is_some(), "--older-than"),
+        (args.never_fetched, "--never-fetched"),
+    ];
+    if let Some((_, flag)) = given.into_iter().find(|(given, _)| *given) {
         bail!(
-            "--max-requests cuts a plan where it is compiled, and a plan file's budget was \
-             given where it was compiled: apply the file as it is, or compile a plan under a \
-             budget with `acq refresh --plan --max-requests N`"
+            "{flag} chooses what a plan holds where it is compiled, and a plan file was compiled \
+             already: leave {flag} out, or leave the file out"
         );
     }
     Ok(())
@@ -498,75 +440,32 @@ fn file_account(cx: &Ctx, plan: &RefreshPlan) -> Result<PlanAccount> {
     })
 }
 
-/// `acq refresh --apply`: a reviewed plan ([`read_plan`]), or the stored
-/// policy compiled now, executed through the layer's apply: its unspent
-/// actions (C111) as one `apply` parent job the daemon admits or refuses
-/// whole (C38). The flag check runs first, then the layer's staleness gate
-/// (C44), both before any daemon contact; an empty plan never contacts one.
-pub async fn refresh_apply(
-    cx: &Ctx,
-    realm_flag: Option<Realm>,
-    league_flag: Option<&str>,
-    plan_source: Option<&str>,
-    max_requests: Option<NonZeroU64>,
-    json: bool,
-) -> Result<()> {
-    refuse_a_budget_beside_a_file(plan_source, max_requests)?;
+/// `acq refresh --apply=FILE`: a reviewed plan ([`read_plan`]) executed
+/// through the layer's apply: its unspent actions (C111) as one `apply`
+/// parent job the daemon admits or refuses whole (C38). The flag check runs
+/// first, then the layer's gate (C44), both before any daemon contact; an
+/// empty plan never contacts one.
+pub async fn refresh_apply(cx: &Ctx, source: &str, args: &RefreshArgs, json: bool) -> Result<()> {
+    refuse_a_choice_beside_a_file(args)?;
     let mut opened = cx.account()?.open()?;
-    let plan = match plan_source {
-        Some(source) => read_plan(source)?.plan,
-        None => {
-            let (realm, league) = opened
-                .account
-                .place(realm_flag, league_flag, &Asks::Policy)?;
-            opened.compile(realm, &league, acquisition_store::now(), max_requests)?
-        }
-    };
-    check_flags(&plan, realm_flag, league_flag)?;
-    apply_plan(&mut opened, &plan, None, json).await
-}
-
-/// `acq refresh --tabs`, `--all` and `--characters` (C44, C76):
-/// the selection compiled into a plan — quoted by a running daemon, printed as `--plan`
-/// prints one — and applied through the one apply road `--apply` takes.
-/// `--json` prints the apply's document alone, as `--apply --json` does.
-pub async fn refresh_selection(
-    cx: &Ctx,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    selection: acquisition_plan::PlanSelection,
-    max_requests: Option<NonZeroU64>,
-    json: bool,
-) -> Result<()> {
-    let mut opened = cx.account()?.open()?;
-    let (realm, league) = opened
-        .account
-        .place(realm, league, &Asks::Selection(&selection))?;
-    let planned = opened
-        .plan_selection(realm, &league, &selection, max_requests)
-        .await?;
-    let noted = onward::noted(&planned.notes, Some(opened.account.selector()));
-    if !json {
-        print!(
-            "{}",
-            render_plan(
-                &planned,
-                false,
-                None,
-                &PlanAccount::Picked(opened.account.selector().clone()),
-                &Offers::of(noted.iter().cloned().collect(), &Terminal::writing())
-            )
-        );
+    let plan = read_plan(source)?.plan;
+    check_flags(&plan, args.realm, args.league.as_deref())?;
+    say_place(&plan, json);
+    let applied = apply_round(&mut opened, &plan, ApplyOf::Alone, json).await?;
+    match (applied.document, applied.submitted) {
+        (None, _) => {}
+        (Some(landed), true) => println!("{}", serde_json::to_string_pretty(&landed)?),
+        (Some(nothing), false) => println!("{nothing}"),
     }
-    apply_plan(&mut opened, &planned.plan, noted, json).await
+    ended(applied.succeeded)
 }
 
-/// `acq refresh tabs` and `acq refresh characters` (C240, a refresh
-/// fetches what its request selects): the request's plan printed, and
-/// under `--plan` nothing more; else applied to its end, each round the
-/// same request compiled again less what the command has sent, under what
-/// is left of its budget. `--json` is the plan document under `--plan`,
-/// else the rounds' ([`to_the_end`]).
+/// `acq refresh`, the league whole, `acq refresh tabs` and `acq refresh
+/// characters` (C240, a refresh fetches what its request selects): the
+/// request's plan printed, and under `--plan` nothing more; else applied to
+/// its end, each round the same request compiled again less what the
+/// command has sent, under what is left of its budget. `--json` is the plan
+/// document under `--plan`, else the rounds' ([`to_the_end`]).
 pub async fn refresh_requested(
     cx: &Ctx,
     words: RequestWords,
@@ -596,10 +495,10 @@ pub async fn refresh_requested(
     if args.plan || (plan.actions.is_empty() && !json) {
         return Ok(());
     }
-    to_the_end(&mut opened, plan, Some(&asked), json).await
+    to_the_end(&mut opened, plan, &asked, json).await
 }
 
-/// The one document of `acq refresh --apply --to-end`: each apply's own
+/// The one document of a refresh to its end: each apply's own
 /// in the order they ran, and how many.
 #[derive(Serialize)]
 struct Rounds {
@@ -617,38 +516,16 @@ struct Failed {
     ran: At<Rounds>,
 }
 
-/// `acq refresh --apply --to-end`: the stored policy's plan applied, then
-/// the plan of what that revealed ([`to_the_end`]).
-pub async fn refresh_to_end(
-    cx: &Ctx,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    plan_source: Option<&str>,
-    json: bool,
-) -> Result<()> {
-    if plan_source.is_some() {
-        bail!(
-            "--to-end plans the league again as each apply lands, and a plan file is applied \
-             exactly as it is: apply the file without --to-end, or leave the file out"
-        );
-    }
-    let mut opened = cx.account()?.open()?;
-    let (realm, league) = opened.account.place(realm, league, &Asks::Policy)?;
-    let first = opened.compile(realm, &league, acquisition_store::now(), None)?;
-    to_the_end(&mut opened, first, None, json).await
-}
-
-/// `first` applied, then each plan that follows it, the stored policy's or
-/// where one is given the request `asked`'s, until the verbs' one rule
-/// ([`Sent`]) finds nothing left to send, or an apply submits nothing or
-/// does not succeed. The exit is the last apply's, and the last alone says
-/// what is left. A fault after a round has run is said after it: the
+/// `first` applied, then each plan of the request `asked` that follows it,
+/// until the verbs' one rule ([`Sent`]) finds nothing left to send, or an
+/// apply submits nothing or does not succeed. The exit is the last apply's,
+/// and the last alone says what is left. A fault after a round has run is said after it: the
 /// text's as any failure's, and `--json`'s one failure document (C11),
 /// which holds the rounds too; a fault before any is the failure alone.
 async fn to_the_end(
     opened: &mut acquisition_verbs::Opened,
     first: RefreshPlan,
-    asked: Option<&Requested>,
+    asked: &Requested,
     json: bool,
 ) -> Result<()> {
     say_place(&first, json);
@@ -663,11 +540,8 @@ async fn to_the_end(
             Ok(None) => break None,
             Err(refused) => break Some(refused.into()),
         };
-        let of = match asked {
-            Some(asked) => ApplyOf::Request(asked, &mut sent),
-            None => ApplyOf::Policy(&mut sent),
-        };
-        match apply_round(opened, &plan, None, of, json).await {
+        let of = ApplyOf::Request(asked, &mut sent);
+        match apply_round(opened, &plan, of, json).await {
             Ok(applied) => {
                 rounds.extend(applied.document);
                 succeeded = applied.succeeded;
@@ -731,29 +605,10 @@ fn ended(succeeded: bool) -> Result<()> {
     }
 }
 
-/// A plan applied alone and what landed said.
-async fn apply_plan(
-    opened: &mut acquisition_verbs::Opened,
-    plan: &RefreshPlan,
-    noted: Option<Said>,
-    json: bool,
-) -> Result<()> {
-    say_place(plan, json);
-    let applied = apply_round(opened, plan, noted, ApplyOf::Alone, json).await?;
-    match (applied.document, applied.submitted) {
-        (None, _) => {}
-        (Some(landed), true) => println!("{}", serde_json::to_string_pretty(&landed)?),
-        (Some(nothing), false) => println!("{nothing}"),
-    }
-    ended(applied.succeeded)
-}
-
 /// What an apply is one of, which says what follows it.
 enum ApplyOf<'a> {
     /// A plan applied alone: nothing.
     Alone,
-    /// A refresh of the stored policy to its end, with what it has sent.
-    Policy(&'a mut Sent),
     /// A refresh request's command, with what it has sent.
     Request(&'a Requested, &'a mut Sent),
 }
@@ -784,15 +639,12 @@ impl Applied {
 }
 
 /// A plan applied through the layer (C38, C44, C111) and what landed
-/// said: the one road every apply takes, a reviewed file's, the stored
-/// policy's compiled now, a selection's, whose compile's `noted` way on
-/// stands in its one document, and each of a refresh to its end, `of` a
-/// policy or a request: one that another follows leaves what is left for
-/// that one to say.
+/// said: the one road every apply takes, a reviewed file's and each round
+/// of a request's command, `of` telling which: a round that another follows
+/// leaves what is left for that one to say.
 async fn apply_round(
     opened: &mut acquisition_verbs::Opened,
     plan: &RefreshPlan,
-    noted: Option<Said>,
     mut of: ApplyOf<'_>,
     json: bool,
 ) -> Result<Applied> {
@@ -802,19 +654,18 @@ async fn apply_round(
     // plan's own
     let asked = match &of {
         ApplyOf::Request(asked, _) => Some((*asked).clone()),
-        ApplyOf::Alone | ApplyOf::Policy(_) => Requested::of(&plan),
+        ApplyOf::Alone => Requested::of(&plan),
     };
     // what this plan's own budget left out
     let cut = plan.budget.map(|b| b.left_out);
     // every printed next step names the account this apply runs as
     let account = opened.account.selector().clone();
-    // what the apply offers next, after what its compile noted
+    // what the apply offers next
     let onward = |spent: &[Spent], remaining: Option<u64>, changed: bool| {
-        let mut ways: Vec<Said> = noted.iter().cloned().collect();
-        ways.extend(match &asked {
+        let mut ways: Vec<Said> = match &asked {
             Some(asked) => onward::requested(asked, remaining.unwrap_or(0), spent, &account),
-            None => onward::applied(&plan, spent, remaining, &account),
-        });
+            None => onward::applied(&plan, spent, &account),
+        };
         if changed {
             ways.push(onward::landed_events(&account));
         }
@@ -822,9 +673,7 @@ async fn apply_round(
     };
     let mut slot = None;
     let applied = match &mut of {
-        ApplyOf::Policy(sent) | ApplyOf::Request(_, sent) => {
-            opened.apply_next(&plan, &mut slot, sent).await
-        }
+        ApplyOf::Request(_, sent) => opened.apply_next(&plan, &mut slot, sent).await,
         ApplyOf::Alone => opened.apply(&plan, &mut slot).await,
     };
     if let Some(client) = &slot {
@@ -837,11 +686,6 @@ async fn apply_round(
         // skipped and unknown reporting says
         nothing => {
             let (spent, remaining) = match &nothing {
-                Apply::Spent {
-                    spent,
-                    remaining_requests,
-                    ..
-                } if asked.is_none() => (spent.as_slice(), *remaining_requests),
                 Apply::Spent { spent, .. } => (spent.as_slice(), cut),
                 _ => (&[][..], None),
             };
@@ -860,13 +704,10 @@ async fn apply_round(
                 &plan,
                 acquisition_store::now(),
                 &wait_hint(&offers),
-                offers.line(|way| matches!(way, Way::RefreshPlan { .. })),
             );
             println!("{}", said.unwrap_or_default());
             // it sent nothing, so it spent no budget, whatever it leaves
-            if asked.is_some()
-                && let Some(line) = request_left_said(remaining, None, &offers)
-            {
+            if let Some(line) = request_left_said(remaining, None, &offers) {
                 println!("{line}");
             }
             return Ok(Applied::nothing(None));
@@ -892,7 +733,6 @@ async fn apply_round(
     let mut landed = opened
         .landed(
             &mut client,
-            &plan,
             submitted,
             (!json).then_some(&mut report as &mut (dyn FnMut(&acquisition_verbs::Progress) + Send)),
             Some("jobs"),
@@ -901,7 +741,7 @@ async fn apply_round(
         // C165 and C143: a failure's way on as this terminal's commands
         .offered(&crate::terminal::Terminal::writing());
     let succeeded = matches!(landed.result.outcome, Outcome::Success { .. });
-    // what a request's reviewed plan left out: it counts nothing itself
+    // what a reviewed plan's budget left out: it counts nothing itself
     let mut left = None;
     // the request's budget, where all of it was sent
     let mut spent_budget = None;
@@ -909,13 +749,11 @@ async fn apply_round(
     let next = match of {
         _ if !succeeded => Ok(None),
         ApplyOf::Alone => {
-            if let Some(asked) = &asked {
-                left = cut;
-                spent_budget = asked.max_requests.filter(|n| n.get() == sending);
-            }
+            left = cut;
+            let budget = plan.budget.map(|b| b.max_requests);
+            spent_budget = budget.filter(|n| n.get() == sending);
             Ok(None)
         }
-        ApplyOf::Policy(sent) => opened.plan_after(&plan, sent),
         ApplyOf::Request(asked, sent) => match opened.round_requested(asked, sent) {
             Ok(After::Next(plan)) => Ok(Some(plan)),
             Ok(After::Spent(rest)) => {
@@ -966,15 +804,8 @@ async fn apply_round(
         eprint!("{report}");
     }
     println!("{changes}");
-    // the last line (C53: the next action) carries the account the apply
-    // ran as, the plan's place and its budget (C42), so it plans the
-    // league just applied as printed
-    let command = offers.line(|way| matches!(way, Way::RefreshPlan { .. }));
-    let line = match &asked {
-        Some(_) => request_left_said(remaining, spent_budget, &offers),
-        None => acquisition_verbs::words::remaining_said(remaining, &plan, command),
-    };
-    if let Some(line) = line {
+    // the last line (C53: the next action)
+    if let Some(line) = request_left_said(remaining, spent_budget, &offers) {
         println!("{line}");
     }
     if matches!(landed.result.outcome, Outcome::Failure { .. })
@@ -990,9 +821,9 @@ async fn apply_round(
     })
 }
 
-/// What a request's budget left, `left` of its requests, `spent` that
-/// budget where all of it was sent, and the same command again; none where
-/// it left nothing.
+/// What a plan's budget left, `left` of its requests, `spent` that
+/// budget where all of it was sent, and the same command again where a
+/// request made the plan; none where it left nothing.
 fn request_left_said(
     left: Option<u64>,
     spent: Option<std::num::NonZeroU64>,
@@ -1064,8 +895,8 @@ fn columns(rows: &[(usize, String, String)]) -> String {
     out
 }
 
-/// What authorizes the plan (C44): the stored policy at a
-/// revision, the selection itself, or the request, in words.
+/// What the plan was made from (C44): the request, in words, or in an
+/// older plan the policy at a revision, or a selection.
 fn authority(plan: &RefreshPlan) -> String {
     if let Some(request) = &plan.basis.request {
         return request_said(request);
@@ -1134,9 +965,10 @@ fn pages_awaiting(plan: &RefreshPlan) -> String {
 
 /// What a request's plan cannot hold yet, which its command goes on to and
 /// one plan applied alone does not: what the listing it fetches newly
-/// lists, where a filter chooses, and the pages of the map and unique tabs
-/// it fetches with none on record, counted, since a filter may choose a
-/// hundred. Nothing under a budget that left anything out: no round
+/// lists, where a filter chooses (a listing another job holds is not the
+/// command's to wait on, so it goes on to nothing of it), and the pages of
+/// the map and unique tabs it fetches with none on record, counted, since a
+/// filter may choose a hundred. Nothing under a budget that left anything out: no round
 /// follows, and a page on record the budget cut would read as none.
 fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
     let filters = |action: &RefreshAction| match action {
@@ -1155,7 +987,8 @@ fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
     if plan.actions.iter().any(filters) {
         out.push_str(
             "the listing is fetched first: the command goes on to what it newly lists and the \
-             request selects, and this plan applied alone does not\n",
+             request selects, unless another job already holds the listing, and this plan applied \
+             alone does not\n",
         );
     }
     if !request.pages() {
@@ -1336,10 +1169,8 @@ fn render_plan(
     if !expand {
         out.push_str(&render_wire(plan));
     }
-    // a selection compiled here is applied by the command that compiled
-    // it: no command to name but a reviewed file's. Where the index
-    // establishes no words for the plan's account, no apply is printed,
-    // and the line says why
+    // Where the index establishes no words for the plan's account, no apply
+    // is printed, and the line says why
     let accounts = offers
         .line(|way| matches!(way, Way::Accounts))
         .map(|line| format!("; `{line}` lists them"))
@@ -1420,10 +1251,9 @@ fn budget_line(plan: &RefreshPlan) -> String {
     }
 }
 
-/// The league's tabs the policy's entry does not cover, against all
-/// of them, and the command that names them; nothing where every tab is
-/// covered, or where the plan carries no count (a selection plan, a bare
-/// envelope read from a file).
+/// The league's tabs an older plan document says its policy did not cover,
+/// against all of them, and the command that names them; nothing where
+/// every tab was covered, or where the plan carries no count.
 fn uncovered_line(uncovered: Option<&UncoveredTabs>, account: Option<&str>) -> String {
     match uncovered {
         Some(u) if u.count > 0 => format!(
@@ -1937,58 +1767,55 @@ mod tests {
         super::render_plan(&planned, expand, source, account, &offers)
     }
     use acquisition_plan::SkipReason;
-    use acquisition_store::{
-        AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
-        SYNC_POLICY_SCOPE, TabSnapshot,
-    };
     use acquisition_verbs::refresh::PlanAges;
+    use serde_json::json;
 
-    fn example() -> Value {
-        serde_json::from_str(acquisition_verbs::frontend::POLICY_EXAMPLE).unwrap()
+    /// A plan as a file one kept holds it, with no store behind it: made
+    /// from what `basis` names, over a stash list and a character list, or
+    /// the actions given in their place.
+    fn kept(basis: Value, actions: Option<Value>, budget: Option<Value>) -> RefreshPlan {
+        let never = json!({ "kind": "never_listed" });
+        let actions = actions.unwrap_or_else(|| {
+            json!([
+                { "action": "list_stashes", "realm": "pc", "league": "Standard", "reason": never },
+                { "action": "list_characters", "realm": "pc", "reason": never },
+            ])
+        });
+        let requests = actions.as_array().unwrap().len();
+        let mut plan = json!({
+            "plan_schema": acquisition_plan::REFRESH_PLAN_SCHEMA, "operation": "refresh", "provider": "mock",
+            "account_uuid": "u-cli", "account_name": "Alice#1234",
+            "realm": "pc", "league": "Standard", "generated_at": 2_000,
+            "basis": { "snapshot_taken_at": 1_000, "snapshot_response": 0,
+                       "stash_listing": null, "character_listing": null },
+            "max_age_seconds": 0, "actions": actions,
+            "skipped_tabs": [], "unknown_tabs": [],
+            "skipped_characters": [], "unknown_characters": [],
+            "logical_requests": requests,
+            "wire_sends": { "min": requests, "max": 3 * requests, "prerequisites": [
+                "a HEAD on first contact with each route this daemon lifetime",
+                "an OAuth token refresh if the access token has expired",
+            ] },
+        });
+        for (member, value) in basis.as_object().unwrap() {
+            match member.as_str() {
+                "max_age_seconds" | "head" => plan[member] = value.clone(),
+                _ => plan["basis"][member] = value.clone(),
+            }
+        }
+        if let Some(budget) = budget {
+            plan["budget"] = budget;
+        }
+        acquisition_verbs::refresh::read_plan(&plan).unwrap().plan
     }
 
-    /// A plan with no store behind it, compiled through the layer.
+    /// An older plan, of a policy.
     fn tiny_plan() -> RefreshPlan {
-        acquisition_verbs::refresh::compile(
-            "mock",
-            &tiny_snapshot(),
-            "Alice#1234",
-            &Selector::typed("Alice#1234"),
-            2_000,
+        kept(
+            json!({ "policy_revision": 1, "max_age_seconds": 3_600 }),
+            None,
             None,
         )
-        .unwrap()
-    }
-
-    /// The facts [`tiny_plan`] compiles from: a policy and nothing else.
-    fn tiny_snapshot() -> RefreshSnapshot {
-        RefreshSnapshot {
-            account_uuid: "u-cli".into(),
-            account_name: Some("Alice#1234".into()),
-            realm: "pc".into(),
-            league: "Standard".into(),
-            taken_at: 1_000,
-            stash_listing: None,
-            tabs: Vec::new(),
-            character_listing: None,
-            characters: Vec::new(),
-            league_listings: Default::default(),
-            policy: Some(AnnotationRow {
-                scope: SYNC_POLICY_SCOPE.into(),
-                key: SYNC_POLICY_KEY.into(),
-                kind: SYNC_POLICY_KIND.into(),
-                value: example(),
-                revision: 1,
-                created_at: 1_000,
-                created_at_age: None,
-                updated_at: 1_000,
-                updated_at_age: None,
-                written_via: "test".into(),
-                actor: None,
-            }),
-            response_watermark: 0,
-            fetches: Default::default(),
-        }
     }
 
     /// The CLI's own flag check, before the layer's staleness gate:
@@ -2151,77 +1978,44 @@ mod tests {
         assert!(!text.contains("T0") && !text.contains("Exile0"), "{text}");
     }
 
-    /// C42: a deep selection under a budget can keep a map tab and leave
-    /// its page on record out, so the plan's actions cannot say the tab
-    /// has no page to fetch: the line is said of no tab of a plan whose
-    /// budget left anything out, and of a tab whose pages none are on
-    /// record where it left nothing out.
+    /// C42: an older plan of tabs named with their pages, cut by a budget,
+    /// can keep a map tab and leave its page on record out, so the plan's
+    /// actions cannot say the tab has no page to fetch: the line is said of
+    /// no tab of a plan whose budget left anything out, and of a tab whose
+    /// pages none are on record where it left nothing out.
     #[test]
     fn a_budget_that_cuts_a_known_page_never_says_the_tab_has_none() {
-        let tab = |id: &str, parent: Option<&str>, fetched_at: i64| TabSnapshot {
-            id: id.into(),
-            parent: parent.map(str::to_string),
-            name: format!("Maps {id}"),
-            r#type: "MapStash".into(),
-            idx: None,
-            listed_at: Some(1_500),
-            listed_response: Some(1),
-            fetched_at: Some(fetched_at),
-            metadata: Value::Null,
-            item_count: 0,
+        let selected = json!({ "kind": "selected" });
+        let place = |action: &str| json!({ "action": action, "realm": "pc", "league": "Standard", "reason": selected });
+        let fetch = |action: &str, id: &str| {
+            let mut fetch = place(action);
+            fetch["id"] = json!(id);
+            fetch["name"] = json!(format!("Maps {id}"));
+            fetch["tab_type"] = json!("MapStash");
+            fetch
         };
-        let mut snapshot = tiny_snapshot();
-        snapshot.stash_listing = Some(ListingBasis {
-            response_id: 1,
-            fetched_at: 1_500,
-        });
-        // the tab fetched before its page: the tab ranks first
-        snapshot.tabs = vec![tab("maps", None, 1_100), tab("p1", Some("maps"), 1_200)];
-        let selection = acquisition_plan::PlanSelection {
-            tabs: Some(acquisition_plan::Selection::Ids(vec!["maps".into()])),
-            characters: Vec::new(),
-            deep: true,
+        let mut page = fetch("fetch_substash", "p1");
+        page["parent"] = json!("maps");
+        let tab = json!([place("list_stashes"), fetch("fetch_tab", "maps")]);
+        let mut whole = tab.clone();
+        whole.as_array_mut().unwrap().push(page);
+        let awaiting = |actions: &Value, left_out: Option<u64>| {
+            let basis = json!({ "selection": { "tabs": ["maps"], "deep": true },
+                                "stash_listing": { "response_id": 1, "fetched_at": 1_500 } });
+            let budget = left_out.map(|n| json!({ "max_requests": 2, "left_out": n }));
+            pages_awaiting(&kept(basis, Some(actions.clone()), budget))
         };
-        let plan = |snapshot: &RefreshSnapshot, budget: Option<u64>| {
-            acquisition_plan::plan_selection(
-                "mock",
-                snapshot,
-                &selection,
-                2_000,
-                budget.and_then(NonZeroU64::new),
-            )
-            .unwrap()
-        };
-        // the budget keeps the listing and the tab, and leaves the page out
-        let cut = plan(&snapshot, Some(2));
-        assert!(
-            matches!(
-                &cut.actions[..],
-                [
-                    RefreshAction::ListStashes { .. },
-                    RefreshAction::FetchTab { id, .. }
-                ] if id == "maps"
-            ),
-            "{:?}",
-            cut.actions
-        );
-        assert_eq!(cut.budget.map(|b| b.left_out), Some(1));
-        assert!(
-            !pages_awaiting(&cut).contains("pages of"),
-            "{}",
-            pages_awaiting(&cut)
-        );
+        let cut = awaiting(&tab, Some(1));
+        assert!(!cut.contains("pages of"), "{cut}");
         // uncut, the page is planned, and nothing says the tab has none
-        assert!(!pages_awaiting(&plan(&snapshot, None)).contains("pages of"));
+        assert!(!awaiting(&whole, None).contains("pages of"));
         // with no page on record, uncut and under a budget that left
         // nothing out, the line stands
-        snapshot.tabs.truncate(1);
-        for budget in [None, Some(2)] {
+        for budget in [None, Some(0)] {
+            let said = awaiting(&tab, budget);
             assert!(
-                pages_awaiting(&plan(&snapshot, budget))
-                    .contains("pages of \"Maps maps\": none to fetch on record"),
-                "{budget:?}: {}",
-                pages_awaiting(&plan(&snapshot, budget))
+                said.contains("pages of \"Maps maps\": none to fetch on record"),
+                "{budget:?}: {said}"
             );
         }
     }
@@ -2366,7 +2160,12 @@ mod tests {
 
     #[test]
     fn the_expanded_form_keeps_one_line_per_action_and_the_default_groups_them() {
-        let mut plan = tiny_plan();
+        let mut plan = kept(
+            json!({ "request": { "tabs": {}, "characters": {} },
+                    "head": { "selected": 0, "never_fetched": 0 } }),
+            None,
+            None,
+        );
         plan.actions = wall();
         plan.logical_requests = plan.actions.len() as u64;
         let grouped = render_plan(
@@ -2398,7 +2197,10 @@ mod tests {
         // Both end with the next step; the default is the decision view and
         // the expanded form retains the audit detail.
         for text in [&grouped, &expanded] {
-            assert!(text.contains("next: acq refresh --apply"), "{text}");
+            assert!(
+                text.ends_with("next: acq refresh --account a --realm pc --league Standard\n"),
+                "{text}"
+            );
             assert!(!text.contains("os error"), "{text}");
         }
         assert!(

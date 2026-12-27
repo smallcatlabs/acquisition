@@ -24,10 +24,10 @@
 //! (`acquisition-client/tests/harness/journey.rs`). Standard is synced
 //! first, unrecorded, so the store is a user's; then, recorded: the
 //! league list, the policy shown and written back with the realm whole
-//! (Standard kept, the new league added), plans and applies over the new
-//! league until the plan says nothing to do in it, its tabs and
-//! Standard's (every item where it was, nothing moved), the reads that
-//! take a league, the bare plan, and the negative case: a league the
+//! (Standard kept, the new league added), a plan of the new league and the
+//! one command that fetches it whole, to where a plan says nothing to do in
+//! it, its tabs and Standard's (every item where it was, nothing moved), the reads that
+//! take a league, Standard's plan, and the negative case: a league the
 //! list does not hold, noted on the receipt and the plan, and the
 //! apply's failure naming it on the mock's 404 (the mock's convention,
 //! never GGG's answer, which is unrecorded and never provoked). Then the
@@ -68,11 +68,13 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
     let _login = harness::login_as_mock(&base, &[]);
 
     // Standard synced first, as the owner's store will be: the journey's
-    // policy, planned and applied until the plan names nothing.
+    // policy, the league whole, and the pages of its tabs.
     let out = acq(&base, &["policy", "set", POLICY]);
     assert!(out.status.success(), "{out:?}");
-    for _ in PLAN_REQUESTS {
-        let out = acq(&base, &["refresh", "--apply", "--league", "Standard"]);
+    let place = ["--realm", "pc", "--league", "Standard"];
+    let pages = ["refresh", "tabs", "--pages", "--older-than", "1h"];
+    for fetch in [&["refresh"][..], &pages] {
+        let out = acq(&base, &[fetch, &place].concat());
         assert!(out.status.success(), "{out:?}");
     }
 
@@ -104,49 +106,25 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
     let [first, second] = NEW_LEAGUE_PLAN_REQUESTS;
     steps.extend([
         step(
-            &["refresh", "--plan", league[0], league[1]],
+            &["refresh", "--older-than", "1h", "--plan", "--realm", "pc", league[0], league[1]],
             1,
             &[
                 format!("refresh {LEAGUE} on mock"),
                 format!("{first} request:"),
                 format!("characters: none in {LEAGUE}"),
-                format!("next: acq refresh --apply --account ExileTester --realm pc --league {LEAGUE}"),
+                format!("next: acq refresh --older-than 1h --account ExileTester --realm pc --league {LEAGUE}"),
             ],
         ),
         step(
-            &["refresh", "--apply", league[0], league[1]],
+            &["refresh", "--older-than", "1h", "--realm", "pc", league[0], league[1]],
             1,
             &[
-                format!("{0} request (job ", first),
-                format!("), {0} done", first),
-                format!(
-                    "next: `acq refresh --plan --account ExileTester --realm pc --league {LEAGUE}` — {second} requests more"
-                ),
+                format!("{first}/{first} done"),
+                format!("{second}/{second} done"),
             ],
         ),
         step(
-            &["refresh", "--plan", league[0], league[1]],
-            1,
-            &[
-                format!("fetch {NEW_LEAGUE_TABS_FETCHED} tabs"),
-                format!("{second} requests:"),
-                // a wait, not `ready`: the golden masks its seconds,
-                // which move with the run's speed
-                format!("stash-request-limit  {second} requests — ~"),
-            ],
-        ),
-        step(
-            &["refresh", "--apply", league[0], league[1]],
-            1,
-            &[
-                format!("{0} requests (jobs ", second),
-                format!("), {0} done", second),
-                "nothing added, changed, moved, or removed".into(),
-                "left: nothing".into(),
-            ],
-        ),
-        step(
-            &["refresh", "--plan", league[0], league[1]],
+            &["refresh", "--older-than", "1h", "--plan", league[0], league[1]],
             1,
             &[format!("nothing to do in {LEAGUE}:")],
         ),
@@ -185,14 +163,14 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
                 "no characters in {LEAGUE}: the 2 known are in Standard (run `acq characters --account ExileTester` again"
             )],
         ),
-        step(&["refresh", "--plan", "--league", "Standard"], 1, &["nothing to do in Standard:".into()]),
+        step(&["refresh", "--older-than", "1h", "--plan", "--league", "Standard"], 1, &["nothing to do in Standard:".into()]),
         step(
             &["policy", "set", TYPO_POLICY],
             2,
             &[format!("note: {TYPO} is not among the leagues fetched")],
         ),
         step(
-            &["refresh", "--plan", typo[0], typo[1]],
+            &["refresh", "tabs", "--plan", "--realm", "pc", typo[0], typo[1]],
             1,
             &[
                 format!("note: {TYPO} is not among the leagues fetched"),
@@ -205,7 +183,7 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
         Step {
             exit: 1,
             ..step(
-                &["refresh", "--apply", typo[0], typo[1]],
+                &["refresh", "tabs", "--realm", "pc", typo[0], typo[1]],
                 1,
                 &[
                     format!("stashes {TYPO}  GET /stash/{TYPO} returned 404 Not Found"),

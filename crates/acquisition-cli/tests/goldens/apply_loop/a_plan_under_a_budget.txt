@@ -1,64 +1,49 @@
 # golden apply_loop/a_plan_under_a_budget: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq refresh --plan --max-requests 3
+$ acq refresh --older-than 1h --max-requests 3 --plan
 # holds "3 requests:"
-# holds "4 more left out"
+# holds "6 more left out"
 # holds "--max-requests 3"
 --- stdout
-refresh Standard on mock as ExileTester — policy 1
+refresh Standard on mock as ExileTester — tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
 facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
+selected: 9, 9 never fetched
 
 3 requests:
-  fetch 3 substashes under 1 tab
-    uniq/u001  (unnamed)
-    uniq/u002  (unnamed)
-    uniq/u003  (unnamed)
-reason: selected substashes never fetched
-budget: the first 3 requests kept, likeliest changed first; 4 more left out
-skipped 8 tabs: 7 fresh, 1 folder — container only
-skipped 2 characters: 2 fresh
+  fetch 3 tabs
+    cur1  Currency
+    dump  Dump
+    old1  Old 1
+reason: selected tabs never fetched
+budget: the first 3 requests kept, likeliest changed first; 6 more left out
 
-quote (<age> ago):
-  stash-request-limit  3 requests — ready
+quote: ETA unavailable until 1 rate-limit policy is learned
 wire: 3–9 sends; plus first-contact HEADs and token refresh if needed
-next: acq refresh --apply --max-requests 3 --account ExileTester --realm pc --league Standard
+next: acq refresh --older-than 1h --max-requests 3 --account ExileTester --realm pc --league Standard
 
-$ acq refresh --apply --max-requests 1
-# holds "applying 1 request (3 more left out by the budget) as job"
-# holds "3 requests more are planned now in all, and that command plans the first 1 of them"
-# holds "`acq refresh --plan --max-requests 1 --account ExileTester"
---- stdout
-applying 1 request (3 more left out by the budget) as job <j1>
-job <j1> done: 1 request (job <j2>), 1 done
-changed: +1 added at 1 location since the apply started; 1 response recorded (acq store events --account ExileTester)
-next: `acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard` — 3 requests more are planned now in all, and that command plans the first 1 of them (what this apply revealed, such as a map or unique tab's substashes, what its budget left out, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
---- stderr
-place: pc Standard
-job <j1> (00000000-0000-4000-8000-85b8bb136b8e): 1/1 done; submitted <age> ago, started <age> ago, finished <age> ago
-
-$ acq refresh --plan --max-requests 5
-# holds "1 request:"
+$ acq refresh --older-than 1h --max-requests 5 --plan
+# holds "4 requests:"
 # holds "budget: up to 5 requests; nothing left out"
 --- stdout
-refresh Standard on mock as ExileTester — policy 1
+refresh Standard on mock as ExileTester — tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
 facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
+selected: 9, 4 never fetched, fetched <age> before the plan
+pages left out: 3 pages, 9 items by GGG's count, of 1 tab; `--pages` fetches them
+  Uniques: 3 pages, 9 items
 
-1 request:
-  fetch 1 substash under 1 tab
-    maps/m004  (unnamed)
-reason: selected substashes never fetched
+4 requests:
+  fetch 2 tabs
+    maps  Maps
+    mape  Maps (empty)
+  fetch 2 characters
+    fake0001  StashHoarder
+    fake0002  MuleQuadTab
+reason: selected tabs and characters never fetched
 budget: up to 5 requests; nothing left out
-skipped 14 tabs: 13 fresh, 1 folder — container only
-skipped 2 characters: 2 fresh
+skipped 5 tabs: 5 fresh
 
 quote (<age> ago):
-  stash-request-limit  1 request — ready
-wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
-next: acq refresh --apply --max-requests 5 --account ExileTester --realm pc --league Standard
-
-$ acq refresh --apply=<scratch>/budgeted.json
-# holds "acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard"
---- stderr
-place: pc Standard
-Error: the sync policy moved: the plan cites revision 1, but revision 2 is stored — review and replan with `acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard`
---- exit 1
+  character            2 requests — ETA unavailable (unlearned)
+  stash-request-limit  2 requests — ready
+wire: 4–12 sends; plus first-contact HEADs and token refresh if needed
+next: acq refresh --older-than 1h --max-requests 5 --account ExileTester --realm pc --league Standard

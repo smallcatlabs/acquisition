@@ -1554,7 +1554,7 @@ fn describe_at_a_terminal() {
             "accessory.ring",
             // the set the key names, exactly: never-fetched characters
             // may sit in other leagues
-            "the leagues holding a never-fetched tab, the most first; characters never fetched are counted by type under `never_fetched_by_type`",
+            "the leagues holding a never-fetched tab, the most first, each with how many `tabs`",
         ],
     );
     t.run(

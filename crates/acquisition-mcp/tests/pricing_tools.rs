@@ -173,11 +173,31 @@ fn c236_a_tool_sent_no_place_answers_the_one_the_policy_names() {
     let dir = scratch("mcp-split");
     Seeded::split().write(&dir.0.join("store"), harness::now());
     let mut mcp = Mcp::start(&dir.0, &[]);
-    for name in ["tabs", "price_status", "shop_render", "refresh_plan"] {
+    for name in ["tabs", "price_status", "shop_render"] {
         let doc = mcp.expect_ok(name, json!({}));
         assert_eq!(place_said(&doc), (&json!(PC), &json!(SETTLERS)), "{name}");
         let whole = json!({ "realm": PC, "league": SETTLERS });
         assert_eq!(doc, mcp.expect_ok(name, whole), "{name}");
+    }
+}
+
+/// C240 (a refresh fetches what its request selects): `refresh_plan` with
+/// no `request` is the league whole, what the bare `acq refresh` fetches
+/// over the same world: every tab but a
+/// folder, its pages apart, and every character, in the league held and not
+/// the one a policy names; and the characters alone where the league has no
+/// stash.
+#[test]
+fn c240_a_plan_asked_nothing_is_the_league_whole() {
+    use harness::seeded::{ELSEWHERE_WHOLE, MAGE_WHOLE, assert_fetches_whole};
+    for (name, world, whole) in [
+        ("mcp-whole", Seeded::elsewhere(), ELSEWHERE_WHOLE),
+        ("mcp-whole-poe2", Seeded::mage(), MAGE_WHOLE),
+    ] {
+        let dir = scratch(name);
+        world.write(&dir.0.join("store"), harness::now());
+        let mut mcp = Mcp::start(&dir.0, &[]);
+        assert_fetches_whole(&mcp.expect_ok("refresh_plan", json!({})), whole);
     }
 }
 
@@ -188,9 +208,6 @@ fn c236_a_tool_sent_no_place_answers_the_one_the_policy_names() {
 #[test]
 fn c235_each_place_a_tool_is_offered_answers_there_as_it_was_called() {
     let dir = scratch("mcp-offered-places");
-    // the reads over what the facts hold, the plan over what a policy names
-    let planned = scratch("mcp-offered-plans");
-    Seeded::owner().write(&planned.0.join("store"), harness::now());
     Seeded::owner()
         .no_policy()
         .write(&dir.0.join("store"), harness::now());
@@ -209,15 +226,12 @@ fn c235_each_place_a_tool_is_offered_answers_there_as_it_was_called() {
         ("shop_render", json!({ "size": 2000 }), 3, |doc| {
             doc["size"] == 2000
         }),
-        ("refresh_plan", json!({ "max_requests": 1 }), 2, |doc| {
-            doc["plan"]["actions"].as_array().map(Vec::len) == Some(1)
+        ("refresh_plan", json!({ "max_requests": 3 }), 3, |doc| {
+            doc["plan"]["budget"]["max_requests"] == 3
         }),
     ];
     for (name, mut args, places, kept) in cases {
         args["account"] = json!(ALICE);
-        if name == "refresh_plan" {
-            mcp = Mcp::start(&planned.0, &[]);
-        }
         let (ok, refused) = tool(&mut mcp, name, args.clone());
         assert!(!ok && refused["kind"] == "several_places", "{refused}");
         let offers = refused["offers"].as_array().unwrap();
@@ -267,7 +281,7 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
             &["price", "status", "--league", "Hardcore"],
             true,
         ),
-        // a league the policy covers and the facts hold nothing of: its
+        // a league the facts hold nothing of: its
         // refresh plan offered on each surface, saying the same
         (
             "price_status",
@@ -277,8 +291,8 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
         ),
         // the plan document, one on both surfaces: the envelope under
         // `plan` and its words beside it, no quote and why, with no
-        // daemon; the policy's league, and the league the Settlers status
-        // offers the plan of
+        // daemon; a league held, and the league the Settlers status offers
+        // the plan of
         (
             "refresh_plan",
             json!({ "league": "Standard" }),
@@ -480,7 +494,11 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
     ];
     for (name, args, verb, succeeds) in cases {
         let (tool_ok, by_tool) = tool(&mut mcp, name, args.clone());
-        let (cli_ok, by_cli) = cli(base, verb);
+        let (cli_ok, mut by_cli) = cli(base, verb);
+        // a plan is what the tool answers, so it offers no refresh beside it
+        if *name == "refresh_plan" {
+            by_cli.as_object_mut().unwrap().shift_remove("offers");
+        }
         assert_eq!(
             (tool_ok, cli_ok),
             (*succeeds, *succeeds),

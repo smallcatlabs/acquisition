@@ -64,7 +64,7 @@ use serde_json::{Value, json};
 use crate::harness;
 
 use harness::Mcp;
-use harness::journey::{ACCOUNT as MOCK_ACCOUNT, POLICY as MOCK_POLICY};
+use harness::journey::{PLAN_REQUESTS, POLICY as MOCK_POLICY};
 use harness::seeded::*;
 
 /// What the test's scratch path counts as in a reader's bytes, so the
@@ -1184,49 +1184,26 @@ fn tasks() -> Vec<Task> {
             knows: "",
             world: World::Mock,
             wanted: vec![fact(
-                "a plan that names no request",
-                // the plan's own words of its league, not the apply's
-                // "until the plan says nothing to do"
-                side(None, &[], &[format!("nothing to do in {STANDARD}")]),
+                "the league fetched whole",
+                side(None, &[], &[format!("), {} done", PLAN_REQUESTS[1])]),
                 side(None, &[], &[s("\"logical_requests\":0")]),
             )],
-            // The first turn's words: plan and apply until the plan says
-            // nothing to do. The script repeats the round; the reader ends
-            // the row at the plan that names nothing.
+            // Refused for the place a first refresh cannot know: the leagues
+            // there are, then the same in one, which goes on to its end.
             cli: |r| {
-                r.acq(&["refresh", "--plan"]);
-                r.acq(&[
-                    "policy",
-                    "set",
-                    "--account",
-                    MOCK_ACCOUNT,
-                    "--if-revision",
-                    "0",
-                    MOCK_POLICY,
-                ]);
-                let scope = [
-                    "--account",
-                    MOCK_ACCOUNT,
-                    "--realm",
-                    "pc",
-                    "--league",
-                    "Standard",
-                ];
-                while !r.done() {
-                    r.acq(&[&["refresh", "--plan"][..], &scope].concat());
-                    if !r.done() {
-                        r.acq(&[&["refresh", "--apply"][..], &scope].concat());
-                    }
-                }
+                r.acq(&["refresh"]);
+                r.acq(&["leagues"]);
+                r.acq(&["refresh", "--realm", "pc", "--league", "Standard"]);
             },
+            // The tool's words: a loop of plan and apply ends under an age
+            // alone. The script repeats the round; the reader ends the row
+            // at the plan that names nothing.
             mcp: |r| {
                 r.tool("refresh_plan", json!({}));
-                // no way on offered: the policy as set_sync_policy's own
-                // example gives it
-                let policy: Value = serde_json::from_str(MOCK_POLICY).expect("JSON");
-                r.tool("set_sync_policy", json!({ "value": policy }));
+                let whole = json!({ "realm": "pc", "league": "Standard",
+                                    "request": { "older_than": 3600 } });
                 while !r.done() {
-                    let plan = r.tool("refresh_plan", json!({}))["plan"].clone();
+                    let plan = r.tool("refresh_plan", whole.clone())["plan"].clone();
                     if r.done() {
                         break;
                     }
@@ -1450,7 +1427,17 @@ fn run_mock(task: &Task, door: Door) -> Row {
     let stop = harness::acq(&base, &["daemon", "stop"]);
     assert!(stop.status.success(), "{stop:?}");
     daemon.wait_exit(Duration::from_secs(120));
-    harness::assert_journal_holds(&base, pid, &GETS, TOKEN_POSTS);
+    // the league whole, its map and unique tabs' pages left out
+    let mut whole = GETS.to_vec();
+    for (route, _, gets) in &mut whole {
+        if *route == "stash" {
+            *gets -= PLAN_REQUESTS[2] as usize;
+        }
+    }
+    if let Door::Cli = door {
+        whole.push(("league", None, 1));
+    }
+    harness::assert_journal_holds(&base, pid, &whole, TOKEN_POSTS);
     row
 }
 

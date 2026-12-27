@@ -1985,7 +1985,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     assert_eq!(planned["plan"]["account_uuid"], UUID, "{planned}");
     // its text, the plan's render, prints the apply as her: the apply
     // itself, which needs a daemon, is replayed in the seat's twin world
-    // (`a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account`)
+    // (`a_twins_refresh_plan_prints_a_command_that_runs_as_its_account`)
     let argv: Vec<&str> = offer["argv"]
         .as_array()
         .unwrap()

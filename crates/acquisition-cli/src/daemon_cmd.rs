@@ -10,7 +10,7 @@ use acquisition_verbs::DaemonReport;
 /// or point this shell at its world.
 pub(crate) fn mismatch_words(world_matches: bool) -> &'static str {
     if world_matches {
-        "`acq daemon stop` stops it, a job command (`acq profile`, `acq refresh --apply`) replaces it"
+        "`acq daemon stop` stops it, a job command (`acq profile`, `acq refresh`) replaces it"
     } else {
         "a job command from this shell refuses it too (another world is never replaced) — `acq daemon stop` stops it, or point ACQ_STORE_DIR at its world"
     }

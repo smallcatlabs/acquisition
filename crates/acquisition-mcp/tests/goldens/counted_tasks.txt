@@ -13,23 +13,23 @@ task  door  calls  refused  bytes    polled  answer
 4     mcp   5      3        11000    no      reached
 5     cli   6      1        44000    no      reached
 5     mcp   4      1        34000    no      reached
-6     cli   9      1        4400     no      reached
-6     mcp   12     1        20000    yes     reached
+6     cli   3      1        1600     no      reached
+6     mcp   8      1        13000    yes     reached
 7     cli   1      0        590      no      reached
 7     mcp   1      0        2900     no      reached
 8     cli   5      2        42000    no      reached
 8     mcp   5      2        43000    no      reached
 9     cli   7      1        47000    no      reached
 9     mcp   4      1        33000    no      reached
-10    cli   3      1        6200     no      reached
-10    mcp   2      1        5800     no      reached
+10    cli   3      1        6300     no      reached
+10    mcp   2      1        5900     no      reached
 
 ## 0 cli: the first turn
            14000  acq --help
 
 ## 0 mcp: the first turn
             1200  initialize
-           46000  tools/list
+           45000  tools/list
 
 ## 1 cli: What do I hold, and how old is it? wanted: Standard on pc; Hardcore on pc; Standard on poe2; the tab Never never fetched; an age
             3300  acq store --help
@@ -57,7 +57,7 @@ task  door  calls  refused  bytes    polled  answer
   refused   1000  search {}
             7300  search {"scope":{"account":"Alice#1234"}}
            28000  describe {"names":["fields"]}
-            5100  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234"}}
+            5200  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234"}}
 
 ## 3 cli: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    210  acq tabs
@@ -105,30 +105,20 @@ task  door  calls  refused  bytes    polled  answer
             2700  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{"text":"name=\"Kaom's Heart\""},"view":{"rows":{}}}
             2000  show {"id":"kaom","account":"Alice#1234"}
 
-## 6 cli: Bring my stash up to date wanted: a plan that names no request
-  refused    250  acq refresh --plan
-             340  acq policy set --account ExileTester --if-revision 0 '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
-             430  acq refresh --plan --account ExileTester --realm pc --league Standard
-             580  acq refresh --apply --account ExileTester --realm pc --league Standard
-             700  acq refresh --plan --account ExileTester --realm pc --league Standard
-             620  acq refresh --apply --account ExileTester --realm pc --league Standard
-             730  acq refresh --plan --account ExileTester --realm pc --league Standard
-             390  acq refresh --apply --account ExileTester --realm pc --league Standard
-             320  acq refresh --plan --account ExileTester --realm pc --league Standard
+## 6 cli: Bring my stash up to date wanted: the league fetched whole
+  refused    100  acq refresh
+             290  acq leagues
+            1200  acq refresh --realm pc --league Standard
 
-## 6 mcp: Bring my stash up to date wanted: a plan that names no request
-  refused    210  refresh_plan {}
-            1600  set_sync_policy {"value":{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}}
-            2600  refresh_plan {}
+## 6 mcp: Bring my stash up to date wanted: the league fetched whole
+  refused    220  refresh_plan {}
+            2700  refresh_plan {"realm":"pc","league":"Standard","request":{"older_than":3600}}
              360  apply_plan {"plan":<the plan refresh_plan returned>}
              520  job_result {"id":<the job apply_plan returned>}
-            4900  refresh_plan {}
+            4800  refresh_plan {"realm":"pc","league":"Standard","request":{"older_than":3600}}
              360  apply_plan {"plan":<the plan refresh_plan returned>}
              540  job_result {"id":<the job apply_plan returned>}
-            5300  refresh_plan {}
-             370  apply_plan {"plan":<the plan refresh_plan returned>}
-             530  job_result {"id":<the job apply_plan returned>}
-            2800  refresh_plan {}
+            2800  refresh_plan {"realm":"pc","league":"Standard","request":{"older_than":3600}}
 
 ## 7 cli: I play one league: what is priced? wanted: Hardcore, 1 item
              590  acq price

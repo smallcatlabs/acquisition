@@ -557,12 +557,7 @@ fn c236_a_bare_verb_answers_the_place_the_policy_names() {
     let base = scratch.0.clone();
     Seeded::split().write(&base, harness::now());
     let whole = ["--realm", "pc", "--league", SETTLERS];
-    for args in [
-        &["tabs"][..],
-        &["price", "status"],
-        &["shop", "render"],
-        &["refresh", "--plan"],
-    ] {
+    for args in [&["tabs"][..], &["price", "status"], &["shop", "render"]] {
         let answer = |at: &[&str], json: &[&str]| acq(&base, &[args, at, json].concat());
         let bare = answer(&[], &["--json"]);
         assert!(bare.status.success(), "{bare:?}");
@@ -619,9 +614,6 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
             r#"price item/i-nowhere-{n} {{"version":1,"type":"skip"}}"#
         ));
     }
-    // the reads over what the facts hold, the plan over what a policy names
-    let planned = harness::scratch("offered-plans");
-    owner.clone().write(&planned.0, harness::now());
     owner.no_policy().write(&base, harness::now());
     // what an offer that dropped one of the request's flags would not
     // answer: pc Standard holds other types, and four tabs of this one
@@ -647,25 +639,21 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
             doc["size"] == 2000
         }),
         (
-            &["refresh", "--plan", "--max-requests", "1"],
-            &["pc Settlers", "pc Standard"],
-            |doc| doc["plan"]["budget"]["max_requests"] == 1,
+            &["refresh", "--plan", "--max-requests", "3"],
+            &held,
+            |doc| doc["plan"]["budget"]["max_requests"] == 3,
         ),
     ];
     for (args, places, kept) in cases {
-        let base = match args[0] {
-            "refresh" => &planned.0,
-            _ => &base,
-        };
         let refused = [&["--account", ALICE], args, &["--json"]].concat();
-        let refused = sole_json(&acq(base, &refused));
+        let refused = sole_json(&acq(&base, &refused));
         assert_eq!(refused["kind"], "several_places", "{args:?}: {refused}");
         let offers = refused["offers"].as_array().unwrap();
         let answered: Vec<String> = offers
             .iter()
             .map(|offer| {
                 assert!(harness::offered_line(offer).contains("--account 'Alice#1234'"));
-                let doc = harness::run_argv(base, offer, &[]);
+                let doc = harness::run_argv(&base, offer, &[]);
                 assert!(kept(&doc), "{offer}: {doc}");
                 let (realm, league) = place_said(&doc);
                 format!("{realm} {league}")
@@ -790,7 +778,7 @@ fn every_read_leaf_answers_over_the_seeded_world_with_no_daemon() {
                 standard.to_vec(),
             ]
             .concat(),
-            vec!["policy 1"],
+            vec!["every tab; every character"],
         ),
         (as_(ALICE, &["policy", "show"]), vec![SETTLERS]),
         (
@@ -1056,7 +1044,7 @@ fn apply_in_flight(base: &Path) -> Option<(u64, usize, usize)> {
 /// daemon. A backup is taken while a refresh ingests: the refresh's apply
 /// is running with children landed and children waiting when the backup
 /// starts, and still running when it ends (the mock's stash policy, 15
-/// fetches in 10 s, holds the third refresh's later fetches). A restore
+/// fetches in 10 s, holds the second refresh's later fetches). A restore
 /// under the live daemon is refused, nothing written. Then the person's
 /// sequence: log in, stop the daemon, a restore that puts back the saved
 /// searches and names the two files the login made, the facts and the
@@ -1070,24 +1058,18 @@ fn a_store_whose_files_are_gone_is_logged_into_and_restored() {
     let base = scratch.0.clone();
     let daemon = harness::login(&base, "alice");
     let mock = base.join("store").join("mock");
-    // the listing, then the tabs (learning the substashes); the third, deep
-    // refresh fetches more than the stash policy's window admits at once
-    for deep in [false, true] {
-        let args: &[&str] = match deep {
-            false => &["refresh", "--all", "--realm", "pc", "--league", "Standard"],
-            true => &[
-                "refresh", "--all", "--deep", "--realm", "pc", "--league", "Standard",
-            ],
-        };
-        let fetched = harness::acq(&base, args);
-        assert!(fetched.status.success(), "{fetched:?}");
-    }
+    // the listing, the tabs and the substashes they name; the second refresh
+    // fetches them all again, more than the stash policy's window admits
+    let every = ["refresh", "tabs", "--pages"];
+    let place = ["--realm", "pc", "--league", "Standard"];
+    let fetched = harness::acq(&base, &[&every[..], &place].concat());
+    assert!(fetched.status.success(), "{fetched:?}");
     let saved = harness::acq(
         &base,
         &["saved", "set", "--name", "uniques", "rarity=unique"],
     );
     assert!(saved.status.success(), "{saved:?}");
-    let mut ingesting = harness::command(&base, &["refresh", "--all", "--deep"])
+    let mut ingesting = harness::command(&base, &every)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
@@ -1102,7 +1084,7 @@ fn a_store_whose_files_are_gone_is_logged_into_and_restored() {
         }
         assert!(
             started.elapsed() < std::time::Duration::from_secs(30),
-            "the third refresh never had children landed and children waiting"
+            "the second refresh never had children landed and children waiting"
         );
         std::thread::sleep(std::time::Duration::from_millis(20));
     };

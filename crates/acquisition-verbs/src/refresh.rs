@@ -1,11 +1,11 @@
-//! The refresh flow as every frontend asks it (C46): compile the stored
-//! policy into a plan (C39, offline), quote it if a daemon runs (C10, an
-//! observation that never spawns), apply it once (C38, plans are
-//! binding; C44 and C111, the spend gates) and say what landed. A refresh
-//! request ([`Requested`], C240) goes the same road, compiled from what it
-//! selects and no stored policy, read at no point of it. Each
-//! answer is one type both surfaces serialise: the CLI's `--json` prints
-//! it, the MCP returns it, the CLI's text is a function of it.
+//! The refresh flow as every frontend asks it (C46): compile a refresh
+//! request ([`Requested`], C240) into a plan (C39, offline), quote it if a
+//! daemon runs (C10, an observation that never spawns), apply it once
+//! (C38, plans are binding; C44 and C111, the spend gates) and say what
+//! landed. No stored policy is read at any point of it, but by a
+//! [`Round`]. Each answer is one type both surfaces serialise: the CLI's
+//! `--json` prints it, the MCP returns it, the CLI's text is a function of
+//! it.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
@@ -15,13 +15,13 @@ use std::time::{Duration, Instant};
 use acquisition_client::client::{Client, Observed};
 use acquisition_plan::place;
 use acquisition_plan::{
-    After, PlanError, PlanNotes, PlanSelection, RefreshPlan, RefreshRequest, RequestWords, Spent,
-    SpentBy, SyncPolicy, apply_params_of, plan_notes, plan_refresh, plan_request,
-    plan_request_after, plan_selection,
+    After, FacetWords, PlanError, PlanNotes, RefreshPlan, RefreshRequest, RequestWords, Spent,
+    SpentBy, apply_params_of, plan_notes, plan_refresh, plan_request, plan_request_after,
 };
 use acquisition_protocol::job::{JobInfo, Outcome};
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
-use acquisition_protocol::realm::Realm;
+use acquisition_protocol::realm::{Family, Realm};
+use acquisition_store::age::Age;
 use acquisition_store::{Mark, RefreshSnapshot, Selector, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -49,16 +49,14 @@ pub struct Planned {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quote_note: Option<QuoteNote>,
     /// What the compile saw beside the plan (C126, a league the list
-    /// lacks; a covered league with no character listed): as recorded
-    /// for a plan document read from a file, empty for a bare envelope,
-    /// which records none.
+    /// lacks; a league with no character listed): as recorded for a plan
+    /// document read from a file, empty for a bare envelope, which records
+    /// none.
     #[serde(skip_serializing_if = "PlanNotes::is_empty")]
     pub notes: PlanNotes,
-    /// The league's non-folder tabs the policy's entry does not cover,
-    /// against all of them, from the snapshot the policy plan compiled
-    /// over; the verbs' own observation beside the envelope (C38),
-    /// absent on a selection plan and on a bare envelope read from a
-    /// file, as recorded for a plan document read from one.
+    /// The league's non-folder tabs outside the sync policy, against all
+    /// of them, as a saved document of a policy's plan records them; no
+    /// plan compiled here has it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uncovered_tabs: Option<UncoveredTabs>,
 }
@@ -73,34 +71,6 @@ pub struct UncoveredTabs {
     pub count: usize,
     /// The league's non-folder tabs on disk.
     pub of: usize,
-}
-
-impl UncoveredTabs {
-    /// Over `snapshot`, whose policy names its league: none where the
-    /// snapshot has no policy this build reads, or the policy does not
-    /// name the league (the compile refuses those first).
-    pub fn of(snapshot: &RefreshSnapshot) -> Option<UncoveredTabs> {
-        let policy = SyncPolicy::from_value(&snapshot.policy.as_ref()?.value).ok()?;
-        let entry = policy.league(Realm::parse(&snapshot.realm)?, &snapshot.league)?;
-        let tabs: Vec<_> = snapshot
-            .tabs
-            .iter()
-            .filter(|t| !acquisition_store::is_folder_type(&t.r#type))
-            .collect();
-        let count = tabs
-            .iter()
-            .filter(|t| {
-                !entry
-                    .tabs
-                    .as_ref()
-                    .is_some_and(|s| s.covers_tab(&t.id, t.parent.as_deref()))
-            })
-            .count();
-        Some(UncoveredTabs {
-            count,
-            of: tabs.len(),
-        })
-    }
 }
 
 /// C53 (an age the text prints stands in words beside its epoch) for a
@@ -323,11 +293,10 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
 }
 
 /// An envelope this build does not read, refused with the plan compiled
-/// again where the envelope names its account, realm and league as one
-/// does, and in the planner's words alone where it does not. One of a
-/// refresh request is compiled again from that request; where the request
-/// itself does not read there is none to send, and the stored policy's
-/// plan would be another.
+/// again from the refresh request it was made from, where the envelope
+/// names its account, realm and league as one does; in the planner's words
+/// alone where it does not, or where it carries no request that reads:
+/// there is none to send again.
 fn unread(error: PlanError, envelope: &Value) -> Fault {
     let word = |key: &str| envelope[key].as_str();
     let scope = word("account_name")
@@ -341,26 +310,18 @@ fn unread(error: PlanError, envelope: &Value) -> Fault {
     let max_requests = envelope["budget"]["max_requests"]
         .as_u64()
         .and_then(NonZeroU64::new);
-    let again = match &envelope["basis"]["request"] {
-        Value::Null => Way::RefreshPlan {
-            account,
+    let Ok(request) = RefreshRequest::deserialize(&envelope["basis"]["request"]) else {
+        return Fault::Plan(error);
+    };
+    let again = Way::Refresh {
+        account,
+        asked: Box::new(Requested {
+            request,
             realm,
             league,
             max_requests,
-        },
-        written => match RefreshRequest::deserialize(written) {
-            Ok(request) => Way::Refresh {
-                account,
-                asked: Box::new(Requested {
-                    request,
-                    realm,
-                    league,
-                    max_requests,
-                }),
-                plan: true,
-            },
-            Err(_) => return Fault::Plan(error),
-        },
+        }),
+        plan: true,
     };
     Fault::UnreadPlan {
         error,
@@ -426,10 +387,7 @@ pub enum Apply {
         left_out: Option<u64>,
     },
     /// Every request of the plan is spent (C111): fetched after it was
-    /// compiled, or held by a job. `remaining_requests` is what a plan
-    /// compiled now would fetch, `None` for a selection's or a request's
-    /// plan, and while a queued request has not landed (or the compile
-    /// failed).
+    /// compiled, or held by a job.
     Spent {
         applied: bool,
         requests: u64,
@@ -438,7 +396,6 @@ pub enum Apply {
         skipped: Skipped,
         #[serde(skip_serializing_if = "Option::is_none")]
         left_out: Option<u64>,
-        remaining_requests: Option<u64>,
     },
     /// The unspent actions went to the daemon as one `apply` job.
     Submitted(Submitted),
@@ -462,11 +419,11 @@ pub struct Submitted {
     pub since: Mark,
 }
 
-/// The requests a refresh to its end (`acq refresh --apply --to-end`) has
-/// submitted, over its applies: the one rule of what it sends and what is
-/// left, for the terminal, which waits, and a [`Round`], which is read.
-/// Each is submitted once, so the refresh ends however short the policy's
-/// age is; one another job holds was not submitted here, and is left. The
+/// The requests a refresh to its end has submitted, over its applies: the
+/// one rule of what it sends and what is left, for the terminal, which
+/// waits, and a [`Round`], which is read.
+/// Each is submitted once, so the refresh ends however short its age is;
+/// one another job holds was not submitted here, and is left. The
 /// planner holds it, since a request's compile leaves out what was sent
 /// before it cuts (`acquisition_plan::plan_request_after`).
 pub use acquisition_plan::Sent;
@@ -489,8 +446,19 @@ pub struct Requested {
 }
 
 impl Requested {
-    /// The command whose first plan `plan` is; none for the plan of a
-    /// policy or a selection. Never of a later round's, whose budget is
+    /// The league whole ([`RefreshRequest::whole`]) by `age`, under no
+    /// budget: what the offers that refresh a league ask.
+    pub fn whole(realm: Realm, league: &str, age: Option<Age>) -> Requested {
+        Requested {
+            request: RefreshRequest::whole(realm, age),
+            realm,
+            league: league.to_string(),
+            max_requests: None,
+        }
+    }
+
+    /// The command whose first plan `plan` is; none for an older plan, of
+    /// a policy or a selection. Never of a later round's, whose budget is
     /// what the rounds before it left.
     pub fn of(plan: &RefreshPlan) -> Option<Requested> {
         Some(Requested {
@@ -504,7 +472,8 @@ impl Requested {
 
 /// What an apply did once its job finished: its job's result
 /// (`jobs::result_live`, C165), the store's changes since the submit, and
-/// what a plan compiled now would still fetch (C53: the next action).
+/// what is left (C53: the next action), which the command that drives the
+/// rounds counts and one apply alone does not know.
 #[derive(Debug, Serialize)]
 pub struct Landed {
     #[serde(flatten)]
@@ -582,12 +551,10 @@ impl StoreChanges {
     }
 }
 
-/// C39 (the planner, offline) and C46: the one compile every frontend
-/// calls, from a snapshot, cut to `budget` where one is given (C42). A
+/// C39 (the planner, offline): the stored policy's compile, a [`Round`]'s,
+/// from a snapshot, cut to `budget` where one is given (C42). A
 /// snapshot with no policy is [`Fault::NoSyncPolicy`] naming the account
-/// `username`; a league the policy does not cover is [`Fault::NotCovered`]
-/// as the account, whose refusal offers the leagues it does. Each way
-/// names it by `selector` (#479).
+/// `username`, and by `selector` in its words (#479).
 pub fn compile(
     provider: &str,
     snapshot: &RefreshSnapshot,
@@ -600,18 +567,6 @@ pub fn compile(
         acquisition_plan::PlanError::NoSyncPolicy => Fault::NoSyncPolicy {
             username: username.to_string(),
             selector: selector.clone(),
-        },
-        acquisition_plan::PlanError::LeagueNotCovered {
-            realm,
-            league,
-            covered,
-        } => Fault::NotCovered {
-            username: username.to_string(),
-            selector: selector.clone(),
-            realm,
-            league,
-            covered,
-            max_requests: budget,
         },
         other => Fault::from(other),
     })
@@ -778,6 +733,12 @@ impl crate::frontend::Account {
     /// the things the request names by id narrow. No stored policy is
     /// read. `words` that are no request are refused before any file is
     /// read, and a place named whole reads none. It contacts no daemon.
+    ///
+    /// Words that name neither tabs nor characters ask for the league
+    /// whole. Which of the two that is the realm says, so the place is
+    /// resolved first, over every realm that has characters, and the
+    /// request made after it: both, or the characters alone in a realm
+    /// with no stash tabs.
     pub fn requested(
         &self,
         realm: Option<Realm>,
@@ -785,13 +746,40 @@ impl crate::frontend::Account {
         words: RequestWords,
         max_requests: Option<NonZeroU64>,
     ) -> anyhow::Result<Requested> {
-        let request =
-            RefreshRequest::read(words).map_err(|e| Fault::Plan(PlanError::Request(e)))?;
-        let (realm, league) = match (realm, league) {
-            (Some(realm), Some(league)) => (realm, league.to_string()),
+        let read = |words: RequestWords| {
+            RefreshRequest::read(words).map_err(|e| Fault::Plan(PlanError::Request(e)))
+        };
+        let placed = |request: &RefreshRequest| match (realm, league) {
+            (Some(realm), Some(league)) => Ok((realm, league.to_string())),
             _ => {
                 let selector = self.selector();
-                place::resolve_request(&self.facts()?, realm, league, &request, selector)?
+                place::resolve_request(&self.facts()?, realm, league, request, selector)
+            }
+        };
+        let every = Some(FacetWords::default());
+        let (request, (realm, league)) = match (&words.tabs, &words.characters) {
+            (None, None) => {
+                let both = read(RequestWords {
+                    tabs: every.clone(),
+                    characters: every.clone(),
+                    ..words.clone()
+                })?;
+                // the characters alone: every realm has them
+                let characters = RefreshRequest::whole(Realm::Poe2, None);
+                let place = placed(&characters)?;
+                let request = match Family::Stashes.accepts(place.0) {
+                    true => both,
+                    false => read(RequestWords {
+                        characters: every,
+                        ..words
+                    })?,
+                };
+                (request, place)
+            }
+            _ => {
+                let request = read(words)?;
+                let place = placed(&request)?;
+                (request, place)
             }
         };
         Ok(Requested {
@@ -804,32 +792,25 @@ impl crate::frontend::Account {
 }
 
 impl Opened {
+    /// The facts and the stored policy's row, for a [`Round`]'s compile.
     fn snapshot(&self, realm: Realm, league: &str) -> Result<RefreshSnapshot, Fault> {
         self.facts
             .refresh_snapshot(realm.as_str(), league, &self.intent)
             .map_err(Fault::Other)
     }
 
-    /// C240: what a request's plan is compiled from and spent against, the
-    /// facts with no policy row read, so a row this build cannot read
-    /// stops none of it.
+    /// C240: what a request's plan is compiled from and every plan is spent
+    /// against, the facts with no policy row read, so a row that moved, is
+    /// gone or this build cannot read stops none of it.
     fn facts_alone(&self, realm: Realm, league: &str) -> Result<RefreshSnapshot, Fault> {
         self.facts
             .refresh_facts(realm.as_str(), league, &self.intent)
             .map_err(Fault::Other)
     }
 
-    /// The snapshot `plan` is spent against, by what authorizes it.
-    fn snapshot_of(&self, plan: &RefreshPlan) -> Result<RefreshSnapshot, Fault> {
-        match &plan.basis.request {
-            Some(_) => self.facts_alone(plan.realm, &plan.league),
-            None => self.snapshot(plan.realm, &plan.league),
-        }
-    }
-
-    /// C39 and C46: the stored policy and the facts on record compiled
-    /// into a plan for one (realm, league), offline, cut to `budget`
-    /// where one is given (C42).
+    /// C39: the stored policy and the facts on record compiled into a plan
+    /// for one (realm, league), offline, cut to `budget` where one is given
+    /// (C42): a [`Round`]'s, and no other surface's.
     pub fn compile(
         &self,
         realm: Realm,
@@ -848,87 +829,38 @@ impl Opened {
         )
     }
 
-    /// C39 then C10: compile, cut to `budget` where one is given (C42:
-    /// before the quote, so the quote is of the plan cut), then ask a
-    /// running daemon's quote; the compile's notes (C126) from the same
-    /// snapshot.
-    pub async fn plan(
-        &mut self,
-        realm: Realm,
-        league: &str,
-        budget: Option<NonZeroU64>,
-    ) -> Result<Planned, Fault> {
-        let snapshot = self.snapshot(realm, league)?;
-        // One read of the clock: the plan's `generated_at`, its notes and
-        // its ages all say one instant (a fresh plan read twice could say
-        // `1s ago`).
-        let now = acquisition_store::now();
-        let plan = compile(
-            self.account.frontend.provider,
-            &snapshot,
-            &self.account.entry.username,
-            &self.account.selector,
-            now,
-            budget,
-        )?;
-        let mut planned = quote(&self.account.frontend.root, plan).await;
-        planned.notes = plan_notes(&snapshot, now, planned.plan.generated_at);
-        planned.uncovered_tabs = UncoveredTabs::of(&snapshot);
-        Ok(planned.aged(now))
-    }
-
-    /// C44: an explicit selection compiled into a plan for one
-    /// (realm, league) over the same snapshot, with no stored policy, cut
-    /// to `budget` where one is given (C42).
-    pub fn compile_selection(
-        &self,
-        realm: Realm,
-        league: &str,
-        selection: &PlanSelection,
-        now: i64,
-        budget: Option<NonZeroU64>,
-    ) -> Result<RefreshPlan, Fault> {
-        let snapshot = self.snapshot(realm, league)?;
-        plan_selection(
-            self.account.frontend.provider,
-            &snapshot,
-            selection,
-            now,
-            budget,
-        )
-        .map_err(Fault::from)
-    }
-
-    /// The selection compiled, then a running daemon's quote, as
-    /// [`Opened::plan`] is for the policy: the CLI's `refresh --tabs` lands
-    /// here.
-    pub async fn plan_selection(
-        &mut self,
-        realm: Realm,
-        league: &str,
-        selection: &PlanSelection,
-        budget: Option<NonZeroU64>,
-    ) -> Result<Planned, Fault> {
-        let now = acquisition_store::now();
-        let plan = self.compile_selection(realm, league, selection, now, budget)?;
-        Ok(quote(&self.account.frontend.root, plan).await.aged(now))
-    }
-
     /// C240: a request's one plan, offline, cut to its budget: what
     /// `--plan` prints and the MCP returns, and what a command sends first.
     pub fn compile_requested(&self, asked: &Requested, now: i64) -> Result<RefreshPlan, Fault> {
         let snapshot = self.facts_alone(asked.realm, &asked.league)?;
-        let provider = self.account.frontend.provider;
-        plan_request(provider, &snapshot, &asked.request, now, asked.max_requests)
-            .map_err(Fault::from)
+        self.compiled(&snapshot, asked, now)
     }
 
-    /// [`Opened::compile_requested`], then a running daemon's quote, as
-    /// [`Opened::plan`] is for the policy.
+    /// [`Opened::compile_requested`]'s plan, then a running daemon's quote,
+    /// which is of the plan cut (C10, C42), and the compile's notes (C126)
+    /// from the same snapshot.
     pub async fn plan_requested(&mut self, asked: &Requested) -> Result<Planned, Fault> {
+        let snapshot = self.facts_alone(asked.realm, &asked.league)?;
+        // One read of the clock: the plan's `generated_at`, its notes and
+        // its ages all say one instant (a fresh plan read twice could say
+        // `1s ago`).
         let now = acquisition_store::now();
-        let plan = self.compile_requested(asked, now)?;
-        Ok(quote(&self.account.frontend.root, plan).await.aged(now))
+        let plan = self.compiled(&snapshot, asked, now)?;
+        let mut planned = quote(&self.account.frontend.root, plan).await;
+        let generated_at = planned.plan.generated_at;
+        planned.notes = plan_notes(&snapshot, &asked.request, now, generated_at);
+        Ok(planned.aged(now))
+    }
+
+    fn compiled(
+        &self,
+        snapshot: &RefreshSnapshot,
+        asked: &Requested,
+        now: i64,
+    ) -> Result<RefreshPlan, Fault> {
+        let provider = self.account.frontend.provider;
+        plan_request(provider, snapshot, &asked.request, now, asked.max_requests)
+            .map_err(Fault::from)
     }
 
     /// C240: what a command that applies a request to its end does next,
@@ -944,23 +876,6 @@ impl Opened {
         let provider = self.account.frontend.provider;
         let (request, budget) = (&asked.request, asked.max_requests);
         plan_request_after(provider, &snapshot, request, now, sent, budget).map_err(Fault::from)
-    }
-
-    /// What a plan compiled now over the facts would fetch, under no
-    /// budget (C42: what is left, not what one apply would send): `None` when
-    /// the compile fails, the apply's own answer standing without it, and
-    /// for a selection plan, whose own selection would fetch it all again
-    /// by name, so no count of it says what is left, and for a request's,
-    /// the same: its command's rounds say what is left
-    /// ([`Opened::round_requested`]).
-    fn remaining(&self, plan: &RefreshPlan) -> Option<u64> {
-        if plan.basis.selection.is_some() || plan.basis.request.is_some() {
-            return None;
-        }
-        let snapshot = self.snapshot(plan.realm, &plan.league).ok()?;
-        let provider = self.account.frontend.provider;
-        let next = plan_refresh(provider, &snapshot, acquisition_store::now(), None).ok()?;
-        Some(next.logical_requests)
     }
 
     /// C38 (plans are binding), C44 (the spend gate) and C111 (a request
@@ -996,24 +911,7 @@ impl Opened {
         sent: &mut Sent,
     ) -> Result<Apply, Fault> {
         let frontend = self.account.frontend.clone();
-        let username = self.account.entry.username.clone();
-        plan.check_spendable(
-            frontend.provider,
-            self.account.entry.uuid.as_deref(),
-            &self.intent,
-        )
-        .map_err(|error| match error {
-            acquisition_plan::SpendError::PolicyGone { .. }
-            | acquisition_plan::SpendError::PolicyMoved { .. } => Fault::Replan {
-                error: Box::new(error),
-                username: username.clone(),
-                selector: self.account.selector.clone(),
-                realm: plan.realm,
-                league: plan.league.clone(),
-                max_requests: plan.budget.map(|b| b.max_requests),
-            },
-            other => Fault::Spend(other),
-        })?;
+        plan.check_spendable(frontend.provider, self.account.entry.uuid.as_deref())?;
         let skipped = Skipped::of(plan);
         if plan.actions.is_empty() {
             // A strict subset of zero actions is satisfied by doing
@@ -1027,7 +925,7 @@ impl Opened {
                 left_out: left_out(plan),
             });
         }
-        let facts = self.snapshot_of(plan)?;
+        let facts = self.facts_alone(plan.realm, &plan.league)?;
         let (mut unspent, mut spent) = plan.unspent(&facts, &[]);
         unspent.retain(|action| !sent.holds(action));
         if !unspent.is_empty() {
@@ -1036,7 +934,7 @@ impl Opened {
             }
             if let Some(connected) = client.as_mut() {
                 let jobs = crate::jobs::every(connected, ListState::Open).await?;
-                let facts = self.snapshot_of(plan)?;
+                let facts = self.facts_alone(plan.realm, &plan.league)?;
                 (unspent, spent) = plan.unspent(&facts, &jobs);
                 unspent.retain(|action| !sent.holds(action));
             }
@@ -1048,10 +946,6 @@ impl Opened {
         let connected = match client.as_mut() {
             Some(connected) if !unspent.is_empty() => connected,
             _ => {
-                // Queued requests have not landed, so what a plan compiled
-                // now would fetch still counts them: no remaining count.
-                let queued = spent.iter().any(|s| matches!(s.by, SpentBy::Queued { .. }));
-                let remaining_requests = if queued { None } else { self.remaining(plan) };
                 return Ok(Apply::Spent {
                     applied: false,
                     requests: 0,
@@ -1062,7 +956,6 @@ impl Opened {
                     spent,
                     skipped,
                     left_out: left_out(plan),
-                    remaining_requests,
                 });
             }
         };
@@ -1090,36 +983,13 @@ impl Opened {
         }))
     }
 
-    /// The plan after `landed`, an apply of the stored policy's refresh to
-    /// its end that succeeded: its league's, compiled now; none where it
-    /// holds no request `sent` does not, the refresh's end. A plan the
-    /// policy did not authorize is refused, since the policy's plan is not
-    /// what follows it: a request's next round is
-    /// [`Opened::round_requested`].
-    pub fn plan_after(
-        &self,
-        landed: &RefreshPlan,
-        sent: &Sent,
-    ) -> Result<Option<RefreshPlan>, Fault> {
-        if landed.basis.policy_revision.is_none() {
-            let what = "a plan the sync policy did not make has no next plan of the policy's";
-            return Err(Fault::Other(anyhow::anyhow!(what)));
-        }
-        let now = acquisition_store::now();
-        let plan = self.compile(landed.realm, &landed.league, now, None)?;
-        let goes_on = sent.unsent(&plan).next().is_some();
-        Ok(goes_on.then_some(plan))
-    }
-
     /// C53 (the next action) and C34: wait for a submitted apply, then
-    /// say what landed — the outcome, the store's changes since the
-    /// submit, and what the plan's (realm, league) still wants. `jobs`
-    /// is the caller's command that lists jobs, which a halt's refusal
+    /// say what landed: the outcome and the store's changes since the
+    /// submit. `jobs` is the caller's command that lists jobs, which a halt's refusal
     /// names ([`wait`]).
     pub async fn landed(
         &mut self,
         client: &mut Client,
-        plan: &RefreshPlan,
         submitted: Submitted,
         progress: Option<&mut (dyn FnMut(&Progress) + Send)>,
         jobs: Option<&str>,
@@ -1128,27 +998,21 @@ impl Opened {
         let result = result_live(client, submitted.job_id)
             .await?
             .acted(&self.account.frontend);
-        self.landing(plan, &submitted, result)
+        self.landing(&submitted, result)
     }
 
     /// What follows the wait in [`Opened::landed`], for a caller that read
     /// the end itself (a [`Round`]): `result`, the submitted apply's end
     /// as the daemon or the ledger gave it, said as the account it was
-    /// submitted as, then the store's changes since its mark and what the
-    /// plan's (realm, league) still wants.
-    pub fn landing(
-        &self,
-        plan: &RefreshPlan,
-        submitted: &Submitted,
-        mut result: JobResult,
-    ) -> Result<Landed, Fault> {
+    /// submitted as, then the store's changes since its mark.
+    pub fn landing(&self, submitted: &Submitted, mut result: JobResult) -> Result<Landed, Fault> {
         // the account the apply was submitted as, whatever the status says
         result.account = Some(submitted.account.clone());
         let store_changes = StoreChanges::since(&self.facts, submitted.since)?;
         Ok(Landed {
             result,
             store_changes,
-            remaining_requests: self.remaining(plan),
+            remaining_requests: None,
             spent: aged(submitted.spent.clone(), acquisition_store::now()),
             left_out: submitted.left_out,
         })
@@ -1285,6 +1149,28 @@ pub struct RoundDocument {
     pub again: Option<u64>,
 }
 
+impl Opened {
+    /// What a [`Round`]'s league would still fetch, its stored policy
+    /// compiled now over the facts, under no budget (C42: what is left, not
+    /// what one apply would send): none when the compile fails, the
+    /// apply's own answer standing without it.
+    fn remaining(&self, plan: &RefreshPlan) -> Option<u64> {
+        let now = acquisition_store::now();
+        let next = self.compile(plan.realm, &plan.league, now, None).ok()?;
+        Some(next.logical_requests)
+    }
+
+    /// The plan after `landed`, an apply of the stored policy's refresh to
+    /// its end that succeeded: its league's, compiled now; none where it
+    /// holds no request `sent` does not, the refresh's end.
+    fn plan_after(&self, landed: &RefreshPlan, sent: &Sent) -> Result<Option<RefreshPlan>, Fault> {
+        let now = acquisition_store::now();
+        let plan = self.compile(landed.realm, &landed.league, now, None)?;
+        let goes_on = sent.unsent(&plan).next().is_some();
+        Ok(goes_on.then_some(plan))
+    }
+}
+
 impl crate::frontend::Account {
     /// C232: one round of `acq refresh --apply` for the league `league`
     /// on the realm the word `realm` names, as the terminal starts one
@@ -1316,12 +1202,19 @@ impl crate::frontend::Account {
         let applied = opened.apply_next(&plan, &mut slot, &mut sent).await?;
         drop(slot);
         let now = acquisition_store::now();
-        let unsubmitted = crate::words::unsubmitted_said(&applied, &plan, now, "", None);
+        let unsubmitted = crate::words::unsubmitted_said(&applied, &plan, now, "");
         let (said, submitted) = match applied {
             Apply::Submitted(submitted) => (
                 crate::words::applying_line(&submitted, &plan, now, ""),
                 Some(submitted),
             ),
+            // what is left still counts a queued request, which has not
+            // landed: said only where none is
+            Apply::Spent { spent, .. } if holding_jobs(&spent).is_empty() => {
+                let left = crate::words::remaining_said(opened.remaining(&plan));
+                let said = unsubmitted.into_iter().chain(left);
+                (said.collect::<Vec<_>>().join("\n"), None)
+            }
             Apply::Spent { .. } | Apply::Nothing { .. } => (unsubmitted.unwrap_or_default(), None),
         };
         let watched = submitted.map(|submitted| Watched {
@@ -1518,7 +1411,7 @@ impl Round {
         let mut submitted = match applied {
             Apply::Submitted(submitted) => submitted,
             nothing => {
-                let why = crate::words::unsubmitted_said(&nothing, &plan, now, "", None);
+                let why = crate::words::unsubmitted_said(&nothing, &plan, now, "");
                 return Ok(Onward::Last(why));
             }
         };
@@ -1569,13 +1462,11 @@ impl Round {
         let succeeded = matches!(result.outcome, Outcome::Success { .. });
         let result = match &watched.origin {
             Origin::Submitted(began) => {
-                let landed = began
-                    .opened
-                    .landing(&began.plan, &began.submitted, result)?;
+                let landed = began.opened.landing(&began.submitted, result)?;
                 let mut said = crate::words::changes_line(&landed.store_changes, None);
                 let left = || {
-                    let remaining = landed.remaining_requests.filter(|_| succeeded);
-                    crate::words::remaining_said(remaining, &began.plan, None)
+                    let remaining = began.opened.remaining(&began.plan);
+                    crate::words::remaining_said(remaining.filter(|_| succeeded))
                 };
                 if let Some(last) = why.or_else(left) {
                     said = format!("{said}\n{last}");
@@ -1673,6 +1564,9 @@ impl Round {
     }
 }
 
+/// The age what a refresh left is refreshed by: a day.
+const LEFT_SINCE: Age = Age::OlderThan(86_400);
+
 /// The way to what a refresh of `league` left, and that league as a
 /// window's chooser names it, its realm always said.
 fn way_to_what_is_left(
@@ -1681,12 +1575,10 @@ fn way_to_what_is_left(
     league: &str,
 ) -> (Way, String) {
     (
-        Way::RefreshApply {
+        Way::Refresh {
             account: account.selector.clone(),
-            realm,
-            league: league.to_string(),
-            plan: None,
-            max_requests: None,
+            asked: Box::new(Requested::whole(realm, league, Some(LEFT_SINCE))),
+            plan: false,
         },
         format!("{league} ({})", realm.as_str()),
     )

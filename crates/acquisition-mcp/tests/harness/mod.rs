@@ -517,19 +517,11 @@ fn shape(object: &Map<String, Value>) -> Vec<&String> {
     object.keys().filter(|k| *k != "offers").collect()
 }
 
-/// Offers on two surfaces: as many, each saying the same; the terminal's
-/// apply of a plan apart, which this server takes the plan itself for and
-/// offers no request for.
+/// Offers on two surfaces: as many, each saying the same.
 fn offered_otherwise(server: &Value, cli: &Value, path: &str) -> Option<String> {
     let says = |v: &Value| -> Vec<Value> {
         v.as_array()
-            .map(|offers| {
-                offers
-                    .iter()
-                    .filter(|o| !o["request"].to_string().contains("refresh --apply"))
-                    .map(|o| o["says"].clone())
-                    .collect()
-            })
+            .map(|offers| offers.iter().map(|o| o["says"].clone()).collect())
             .unwrap_or_default()
     };
     (says(server) != says(cli)).then(|| format!("{path}: {server} does not say {cli}"))

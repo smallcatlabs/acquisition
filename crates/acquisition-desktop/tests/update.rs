@@ -151,9 +151,9 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
     let last = end["job_id"].as_u64().expect("the last round's job");
     assert!(last > id, "the maps' pages are a later round's: {end}");
     assert_eq!(state(&base, last), "done");
-    let left = [
-        "refresh", "--plan", "--realm", "pc", "--league", "Standard", "--json",
-    ];
+    let left =
+        "refresh tabs --pages characters --older-than 1h --plan --realm pc --league Standard";
+    let left: Vec<&str> = left.split(' ').chain(["--json"]).collect();
     let left: Value = serde_json::from_str(&harness::acq(&base, &left)).expect("JSON");
     assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
     assert_eq!(read(&desk), end, "a refresh that is over");

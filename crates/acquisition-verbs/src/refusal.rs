@@ -31,10 +31,8 @@
 //!   `span`; an ambiguous saved search's `searches`, ten beside `total`
 //!   and `left_out` (C53).
 
-use std::num::NonZeroU64;
-
 use acquisition_client::client::DaemonError;
-use acquisition_plan::place::{Listed, Place, PlaceNeeded, Places};
+use acquisition_plan::place::{Listed, Place, PlaceNeeded};
 use acquisition_plan::pricing::{Missing, Refused, RefusedKind, Retry};
 use acquisition_protocol::realm::{Family, Realm};
 use acquisition_search::answer::{Request, Scope};
@@ -75,22 +73,6 @@ pub enum Way {
         realm: Realm,
         league: String,
     },
-    /// The refresh plan of one league, compiled from the stored policy,
-    /// cut to `max_requests` where it carries one (C42: a next step of a
-    /// plan compiled under a budget carries the budget).
-    RefreshPlan {
-        account: Selector,
-        realm: Realm,
-        league: String,
-        max_requests: Option<NonZeroU64>,
-    },
-    /// Every tab of one league selected for a refresh, its listing
-    /// fetched first, whatever the sync policy covers.
-    RefreshAll {
-        account: Selector,
-        realm: Realm,
-        league: String,
-    },
     /// A refresh request (C240), its place, its account and its whole
     /// budget named: applied to its end, or with `plan` its one plan,
     /// which sends nothing. A surface whose request holds no spelling of
@@ -100,18 +82,14 @@ pub enum Way {
         asked: Box<Requested>,
         plan: bool,
     },
-    /// The refresh of one league applied: its stored policy compiled now,
-    /// cut to `max_requests` where it carries one, or with `plan` the
-    /// reviewed envelope at that path, which carries its own budget and
-    /// so none here (C42). A surface that applies a plan it is handed,
-    /// never one it compiles from a scope, sends none
-    /// ([`Surface::request`]).
+    /// The reviewed plan of one league in the file at `plan`, applied: it
+    /// carries its own budget, and so none here (C42). A surface that is
+    /// handed a plan and no path sends none ([`Surface::request`]).
     RefreshApply {
         account: Selector,
         realm: Realm,
         league: String,
-        plan: Option<String>,
-        max_requests: Option<NonZeroU64>,
+        plan: String,
     },
     /// One price target in one league, or where the facts hold it when
     /// neither is named (a receipt whose counts could not be read).
@@ -335,18 +313,13 @@ pub fn again(envelope: &Value, account: &str) -> Option<(Value, bool)> {
     Some((envelope, restarted))
 }
 
-/// A plan compiled again, and from what: `way` is [`Way::RefreshPlan`] or
-/// [`Way::Refresh`].
+/// The plan of [`Fault::UnreadPlan`] compiled again.
 fn replan(way: Way) -> (Way, String) {
-    let from = |realm: Realm, league: &str, what: &str| {
-        let realm = realm.as_str();
-        format!("the plan of {realm} {league} compiled again, from {what}")
-    };
     let says = match &way {
-        Way::Refresh { asked, .. } => {
-            from(asked.realm, &asked.league, "the request it was made from")
-        }
-        Way::RefreshPlan { realm, league, .. } => from(*realm, league, "the policy as it stands"),
+        Way::Refresh { asked, .. } => format!(
+            "the plan of {} {} compiled again, from the request it was made from",
+            asked.realm, asked.league
+        ),
         _ => "the plan compiled again".to_string(),
     };
     (way, says)
@@ -366,7 +339,7 @@ pub fn document(e: &anyhow::Error, surface: &dyn Surface) -> Value {
         offers.extend(pointed.ways.iter().cloned());
     } else if let Some(fault) = e.chain().find_map(|c| c.downcast_ref::<Fault>()) {
         doc.extend(fault.fields());
-        offers = ways_over(fault, surface.repeats_from_its_start(), &mut doc);
+        offers = fault_ways(fault, surface.repeats_from_its_start());
     } else if let Some(refused) = Refused::find(e) {
         doc.extend(refused.fields());
         match &refused.kind {
@@ -550,16 +523,6 @@ impl std::error::Error for Arguments {}
 /// name known and the accounts' list. The last of them is the one a fault's
 /// words name ([`crate::ways::fault_words`]).
 pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, String)> {
-    ways_over(fault, repeats_from_its_start, &mut Map::new())
-}
-
-/// [`fault_ways`], the list of places they are over written into `doc`
-/// where the fault has one ([`Places::told`]).
-fn ways_over(
-    fault: &Fault,
-    repeats_from_its_start: bool,
-    doc: &mut Map<String, Value>,
-) -> Vec<(Way, String)> {
     let policy = |username: &str, account: &Selector| {
         (
             Way::PolicyShow {
@@ -591,41 +554,8 @@ fn ways_over(
             .collect::<Vec<_>>()
     };
     match fault {
-        // a league the policy does not cover: the plan of each it does
-        // there, past the first ten the policy shown, as the words name them
-        Fault::NotCovered {
-            username,
-            selector,
-            realm,
-            covered,
-            max_requests,
-            ..
-        } => {
-            let covered = covered.iter().map(|league| Place {
-                covered: true,
-                ..Place::at(*realm, Some(league))
-            });
-            Places::new(covered.collect()).told(
-                doc,
-                |place| plan_of(selector, place, *max_requests),
-                || policy(username, selector),
-            )
-        }
-        // a plan whose policy moved, or that is no envelope this build
-        // reads: the plan compiled again, as the account and in the scope
-        // it names
-        Fault::Replan {
-            selector,
-            realm,
-            league,
-            max_requests,
-            ..
-        } => vec![replan(Way::RefreshPlan {
-            account: selector.clone(),
-            realm: *realm,
-            league: league.clone(),
-            max_requests: *max_requests,
-        })],
+        // a plan that is no envelope this build reads: compiled again from
+        // the request it carries, as the account and in the scope it names
         Fault::UnreadPlan { again, .. } => vec![replan(again.as_ref().clone())],
         // a value this build cannot read: the policy shown, as the account
         // it was refused for
@@ -715,23 +645,6 @@ fn every_league(account: &Selector) -> (Way, String) {
         },
         "the sync policy, and every league on disk in every realm".into(),
     )
-}
-
-/// The refresh plan of one place the policy covers, cut as the request's
-/// was (C42).
-fn plan_of(
-    account: &Selector,
-    place: &Place,
-    max_requests: Option<NonZeroU64>,
-) -> Option<(Way, String)> {
-    let plan = Way::RefreshPlan {
-        account: account.clone(),
-        realm: place.realm,
-        league: place.league.clone()?,
-        max_requests,
-    };
-    let says = format!("the plan of {}, which the policy covers", place.said());
-    Some((plan, says))
 }
 
 /// The ways on from a realm or a league left unnamed (C235), each as the

@@ -58,8 +58,8 @@
 //! blocked item asks nothing of a refresh. *Coverage* is each posted
 //! item's container against the sync policy, by the planner's rule
 //! ([`Selection::covers_tab`]). *Staleness* is a covered item older than
-//! the policy's window, the declaration the planner refreshes by, so the
-//! refresh the line cites is the one that fetches it. *Positions* are the
+//! the policy's window, and the refresh the line cites is of the league by
+//! that window ([`stale_refresh`]), so it fetches the item. *Positions* are the
 //! posted stash items fetched before the stash listing their `Stash<n>`
 //! comes from: a tab reindexed between the two would move the link.
 
@@ -67,6 +67,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
 use acquisition_protocol::realm::Realm;
+use acquisition_store::age::Age;
 use acquisition_store::bound::bounded;
 use acquisition_store::coverage::{FetchedLocation, location_name};
 use serde::{Deserialize, Serialize};
@@ -74,7 +75,7 @@ use serde::{Deserialize, Serialize};
 use crate::currency::{self, CurrencyTableError};
 use crate::listing::{Facts, Listing, ListingReport, ReportHeader, Side};
 use crate::price::{Amount, Price, PriceTarget};
-use crate::{Selection, SyncPolicy};
+use crate::{RefreshRequest, Selection, SyncPolicy};
 
 /// The render's JSON shape; changes are additive (C53) until they are
 /// not, and then this moves — never for a default bound, a count beside
@@ -346,9 +347,9 @@ pub struct PageTab {
 }
 
 /// What the render was told about the sync policy (C72): none is set,
-/// the stored one cannot be read, or the policy at a revision — with the
-/// request count of the `RefreshPlan` the caller compiled from it, if it
-/// compiled one.
+/// the stored one cannot be read, or the policy at a revision, with the
+/// count of the refresh its staleness is remedied by, where the caller
+/// compiled it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PolicySource<'a> {
     NotSet,
@@ -359,10 +360,19 @@ pub enum PolicySource<'a> {
     Set {
         policy: &'a SyncPolicy,
         revision: i64,
-        /// The request count of the `RefreshPlan` the caller compiled
-        /// from this policy now, or why it could not.
-        refresh: Result<u64, String>,
+        /// The request count of [`stale_refresh`] compiled now, or why it
+        /// could not be; none for a league the policy does not cover, which
+        /// has no window to refresh by.
+        refresh: Option<Result<u64, String>>,
     },
+}
+
+/// The refresh that fetches what the page calls stale: a league of
+/// `realm` whole, by the policy's window rounded down to a whole minute,
+/// the least age a command says, so that no stale item is left out of it.
+pub fn stale_refresh(realm: Realm, window_seconds: u32) -> RefreshRequest {
+    let age = Age::OlderThan(window_seconds - window_seconds % 60);
+    RefreshRequest::whole(realm, Some(age))
 }
 
 /// The C72 report, over the posted items only.
@@ -377,8 +387,8 @@ pub struct Freshness {
     /// The league's `max_age_seconds`, when the policy covers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_seconds: Option<u32>,
-    /// What `acq refresh --plan` would send now, when the caller
-    /// compiled it.
+    /// What the league's refresh by the policy's window
+    /// ([`stale_refresh`]) would send now, when the caller compiled it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_requests: Option<u64>,
     /// Why the caller could not compile that plan, when it could not.
@@ -1085,8 +1095,9 @@ fn freshness(report: &ListingReport, entries: &[Entry], opts: &RenderOptions<'_>
         } => {
             out.policy_revision = Some(*revision);
             match refresh {
-                Ok(n) => out.refresh_requests = Some(*n),
-                Err(why) => out.refresh_problem = Some(why.clone()),
+                Some(Ok(n)) => out.refresh_requests = Some(*n),
+                Some(Err(why)) => out.refresh_problem = Some(why.clone()),
+                None => {}
             }
             let Some(league) = policy.league(report.header.realm, &report.header.league) else {
                 out.policy = "league_not_covered".into();

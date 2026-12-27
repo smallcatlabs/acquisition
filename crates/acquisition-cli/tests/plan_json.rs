@@ -1,10 +1,9 @@
 //! Process-level pin of the `--json` stdout contract for the policy/plan
-//! surface (C44 end to end: a moved policy revision refuses apply with
-//! the remedy named; C38: a tampered envelope never reaches the daemon;
-//! C41: plan and no-op apply run with no daemon at all — `ACQ_NO_SPAWN`
-//! makes any contact an error): the CLI is itself an API (C11),
-//! apply consumes `refresh --plan --json`, the document or its `plan`
-//! alone, and only a spawned
+//! surface (C38: a tampered envelope never reaches the daemon; C41: plan
+//! and no-op apply run with no daemon at all — `ACQ_NO_SPAWN` makes any
+//! contact an error): the CLI is itself an API (C11), apply consumes
+//! `refresh --plan --json`, the document or its `plan` alone, and only a
+//! spawned
 //! binary can prove what actually lands on stdout — the in-process tests
 //! cannot see it.
 //!
@@ -127,11 +126,12 @@ fn json_stdout_is_the_contract_surface() {
 
     // `--json` is total: a refusal is {"error": …} on stdout with exit 1,
     // not prose on stderr.
-    let out = acq(&base, &["refresh", "--plan", "--json"]);
+    let planned = ["refresh", "tabs", "--older-than", "1h", "--plan", "--json"];
+    let out = acq(&base, &[&planned[..], &["--never-fetched"]].concat());
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let err = sole_json(&out);
     assert!(
-        err["error"].as_str().unwrap().contains("no sync policy"),
+        err["error"].as_str().unwrap().contains("are both given"),
         "{err}"
     );
 
@@ -178,18 +178,8 @@ fn json_stdout_is_the_contract_surface() {
     let written = receipt.shift_remove("written");
     assert_eq!(receipt.shift_remove("prior"), Some(Value::Null));
     assert!(receipt.shift_remove("target").is_some() && receipt.shift_remove("undo").is_some());
-    // what follows it: the plan of the league it covers
-    let offers = receipt.shift_remove("offers").unwrap();
-    let lines: Vec<String> = offers
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(harness::offered_line)
-        .collect();
-    assert_eq!(
-        lines,
-        ["acq refresh --plan --account 'Alice#1234' --realm pc --league Standard"]
-    );
+    // nothing follows it: no refresh reads a policy
+    assert_eq!(receipt.get("offers"), None);
     // the policy in words: the receipt's lines are the read's, and the
     // read's text prints them; their wording is the verbs' golden
     let said = receipt.shift_remove("said").unwrap();
@@ -223,7 +213,7 @@ fn json_stdout_is_the_contract_surface() {
     // trust. No daemon means no quote: the reason stands beside the
     // envelope as `quote_note`, never in it, with the plan's ages and the
     // compile's notes, and nothing is said on stderr.
-    let out = acq(&base, &["refresh", "--plan", "--json"]);
+    let out = acq(&base, &planned);
     assert!(out.status.success(), "{out:?}");
     let planned = sole_json(&out);
     let envelope = planned["plan"].clone();
@@ -233,7 +223,7 @@ fn json_stdout_is_the_contract_surface() {
     assert_eq!(plan.account_uuid, UUID);
     assert_eq!(plan.account_name.as_deref(), Some(USER));
     assert_eq!(plan.provider, "mock");
-    assert_eq!(plan.basis.policy_revision, Some(1));
+    assert_eq!(plan.basis.policy_revision, None);
     // The seeded facts: one listed, never-fetched tab (the listing itself
     // is fresh at plan time, so the fetch is the single action).
     assert_eq!(plan.logical_requests, 1, "{:?}", plan.actions);
@@ -245,11 +235,6 @@ fn json_stdout_is_the_contract_surface() {
         "{planned}"
     );
     assert_eq!(planned["generated_at_age"], json!("0s ago"), "{planned}");
-    assert_eq!(
-        planned["uncovered_tabs"],
-        json!({ "count": 0, "of": 1 }),
-        "{planned}"
-    );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{out:?}");
 
     // ---- the apply gates that run before any daemon contact ----
@@ -257,14 +242,14 @@ fn json_stdout_is_the_contract_surface() {
     // the daemon would fail with its distinct "forbids starting" error —
     // the assertions below prove each gate fires first.)
 
-    // The staleness gate (C44), end to end: the reviewed plan cites
-    // revision 1; a policy write moves intent to revision 2; applying the
-    // stale plan is a structured refusal naming both revisions, whether
-    // the file holds the document `--plan --json` printed or its `plan`
-    // alone: `--apply` reads either.
-    let document_file = base.join("stale-document.json");
+    // A reviewed plan, the document `--plan --json` printed or its `plan`
+    // alone, applies as it is over a policy written since: it passes the
+    // gate, and then needs the daemon, which this harness forbids. The
+    // refusal is the connect policy's, proving apply spends only through a
+    // daemon.
+    let document_file = base.join("document.json");
     std::fs::write(&document_file, &out.stdout).unwrap();
-    let envelope_file = base.join("stale-plan.json");
+    let envelope_file = base.join("plan.json");
     std::fs::write(&envelope_file, serde_json::to_vec(&envelope).unwrap()).unwrap();
     let out = acq(&base, &["policy", "set", policy, "--json"]);
     assert!(out.status.success(), "{out:?}");
@@ -273,24 +258,10 @@ fn json_stdout_is_the_contract_surface() {
         let apply_arg = format!("--apply={}", file.display());
         let out = acq(&base, &["refresh", &apply_arg, "--json"]);
         assert_eq!(out.status.code(), Some(1), "{out:?}");
-        let err = sole_json(&out);
-        let msg = err["error"].as_str().unwrap();
-        assert!(
-            msg.contains("revision 1") && msg.contains("revision 2") && msg.contains("replan"),
-            "{}: {msg}",
-            file.display()
-        );
-        assert!(err["offers"].is_array(), "the replan offered: {err}");
+        let msg = sole_json(&out);
+        let msg = msg["error"].as_str().unwrap();
+        assert!(msg.contains("ACQ_NO_SPAWN"), "{}: {msg}", file.display());
     }
-
-    // A plan at the current revision passes the gate — and then needs the
-    // daemon, which this harness forbids: the refusal is the connect
-    // policy's, proving apply spends only through a daemon.
-    let out = acq(&base, &["refresh", "--apply", "--json"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let msg = sole_json(&out);
-    let msg = msg["error"].as_str().unwrap();
-    assert!(msg.contains("ACQ_NO_SPAWN"), "{msg}");
 
     // A tampered envelope never reaches the daemon either: the planner's
     // validating parse refuses it whole (forged counts are exactly what
@@ -317,7 +288,7 @@ fn json_stdout_is_the_contract_surface() {
         assert_eq!(err["kind"], json!("refused"), "{err}");
         assert_eq!(
             harness::offered_line(&err["offers"][0]),
-            "acq refresh --plan --account 'Alice#1234' --realm pc --league Standard",
+            "acq refresh tabs --older-than 1h --plan --account 'Alice#1234' --realm pc --league Standard",
             "{err}"
         );
         assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{out:?}");
@@ -343,9 +314,9 @@ fn json_stdout_is_the_contract_surface() {
         )
         .unwrap();
     drop(store);
-    let out = acq(&base, &["refresh", "--apply", "--json"]);
+    let out = acq(&base, &["refresh", "tabs", "--older-than", "1h", "--json"]);
     assert!(out.status.success(), "{out:?}");
-    let done = sole_json(&out);
+    let done = sole_json(&out)["rounds"][0].clone();
     assert_eq!(done["requests"], json!(0));
     assert!(
         done["note"].as_str().unwrap().contains("nothing to do"),
@@ -353,13 +324,12 @@ fn json_stdout_is_the_contract_surface() {
     );
 }
 
-/// The adapter's part of `acq refresh --characters` (C76): the flag's
-/// comma-separated ids reach the selection, which compiles with no policy
-/// at all and prints the named character by id and name before the
-/// apply, which here needs the daemon this harness forbids; `--all` names
-/// no character; and a bare `refresh` names the flag among its choices.
+/// The adapter's part of what a refresh fetches: `acq refresh characters`
+/// takes ids, and prints the named character by id and name before the
+/// apply, which here needs the daemon this harness forbids; `acq refresh
+/// tabs` names no character; and a bare `acq refresh` is both.
 #[test]
-fn refresh_characters_names_characters_by_id_in_a_selection() {
+fn refresh_is_the_league_whole_and_each_part_after_its_word() {
     let scratch = harness::scratch("e2e-characters");
     let base = scratch.0.clone();
     let mock = seed_store(&base);
@@ -378,11 +348,10 @@ fn refresh_characters_names_characters_by_id_in_a_selection() {
         .unwrap();
     drop(store);
 
-    let out = acq(&base, &["refresh", "--characters", "c1,gone"]);
+    let out = acq(&base, &["refresh", "characters", "c1", "gone"]);
     let said = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     for fact in [
-        "a selection",
         "list characters",
         "fetch 1 character",
         "c1  Alpha",
@@ -396,17 +365,13 @@ fn refresh_characters_names_characters_by_id_in_a_selection() {
         "{out:?}"
     );
 
-    let out = acq(&base, &["refresh", "--all"]);
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert!(said.contains("fetch 1 tab"), "{said}");
-    assert!(!said.contains("character"), "{said}");
-
-    let out = acq(&base, &["refresh"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("--characters <id,...>"),
-        "{out:?}"
-    );
+    for (args, characters) in [(&["refresh", "tabs"][..], false), (&["refresh"], true)] {
+        let out = acq(&base, args);
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(said.contains("fetch 1 tab "), "{said}");
+        assert_eq!(said.contains("fetch 2 characters "), characters, "{said}");
+        assert_eq!(said.contains("list characters"), characters, "{said}");
+    }
 }
 
 /// C36 (the sync policy; retired, its rule and reason at
@@ -436,9 +401,6 @@ fn a_poe2_policy_set_alone_leaves_the_pc_policy_standing() {
         "{both}"
     );
     assert!(both["value"]["realms"]["poe2"].is_object(), "{both}");
-    // The pc plan still compiles: its coverage survived the poe2 write.
-    let out = acq(&base, &["refresh", "--plan", "--realm", "pc", "--json"]);
-    assert!(out.status.success(), "{out:?}");
     let gone = set(&[no_poe2]);
     assert_eq!(gone["revision"], json!(3));
     assert_eq!(gone["value"], serde_json::from_str::<Value>(pc).unwrap());
@@ -598,14 +560,14 @@ fn a_policy_receipts_undo_runs_as_printed_and_so_does_a_clears() {
 }
 
 /// A saved plan reviewed with `--plan=FILE` says what its compile
-/// recorded — why no quote stands, the compile's notes, the tabs outside
-/// the policy — in its text and in its JSON, on every path the review
+/// recorded — why no quote stands, the compile's notes, and in an older
+/// document the tabs outside the policy it was made from — in its text and in its JSON, on every path the review
 /// takes: a document with work to do, a document with none (all it covers
 /// fresh, its JSON still carrying the quote's note), and a bare envelope,
 /// which recorded none and says none. The table's cells are which of the
 /// three each surface shows, the text's said in the words the compile
-/// said it in: the quote's note as recorded, each other line as the
-/// compiled plan's text says it.
+/// said it in: the quote's note and the tabs outside as recorded, the
+/// notes' line as the compiled plan's text says it.
 #[test]
 fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
     let scratch = harness::scratch("e2e-recorded");
@@ -627,7 +589,7 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
             harness::now(),
         )
         .unwrap();
-    // the realm's characters listed, none in the league the policy covers
+    // the realm's characters listed, none in the league planned
     store
         .record(
             &Endpoint::Characters { realm: "pc".into() },
@@ -640,41 +602,43 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
         )
         .unwrap();
     drop(store);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":["t1"],"characters":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
     let save = |name: &str, doc: &Value| {
         let path = base.join(name);
         std::fs::write(&path, serde_json::to_vec(doc).unwrap()).unwrap();
         path
     };
     let compiled = || {
-        (sole_json(&acq(&base, &["refresh", "--plan", "--json"])), {
-            let out = acq(&base, &["refresh", "--plan"]);
-            assert!(out.status.success(), "{out:?}");
-            String::from_utf8(out.stdout).unwrap()
-        })
+        let hour = ["refresh", "--older-than", "1h", "--plan"];
+        let mut document = sole_json(&acq(&base, &[&hour[..], &["--json"]].concat()));
+        // as an older document has it: no compile writes the member
+        document["uncovered_tabs"] = json!({ "count": 1, "of": 2 });
+        let out = acq(&base, &hour);
+        assert!(out.status.success(), "{out:?}");
+        (document, String::from_utf8(out.stdout).unwrap())
     };
     let (planned, planned_text) = compiled();
-    assert_eq!(planned["plan"]["logical_requests"], json!(1), "{planned}");
+    assert_eq!(planned["plan"]["logical_requests"], json!(2), "{planned}");
     let with_work = save("with-work.json", &planned);
     let bare = save("bare.json", &planned["plan"]);
-    // t1 fetched: the plan has nothing to do, and its document still
+    // both tabs fetched: the plan has nothing to do, and its document still
     // records why no quote stands
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
-    store
-        .record(
-            &Endpoint::Stash {
-                realm: "pc".into(),
-                league: "Standard".into(),
-                id: "t1".into(),
-                sub: None,
-            },
-            &json!({ "league": "Standard", "id": "t1", "deep": false }),
-            200,
-            &json!({ "stash": { "id": "t1", "name": "One", "type": "PremiumStash", "items": [] } }),
-            harness::now(),
-        )
-        .unwrap();
+    for id in ["t1", "t2"] {
+        store
+            .record(
+                &Endpoint::Stash {
+                    realm: "pc".into(),
+                    league: "Standard".into(),
+                    id: id.into(),
+                    sub: None,
+                },
+                &json!({ "league": "Standard", "id": id, "deep": false }),
+                200,
+                &json!({ "stash": { "id": id, "name": id, "type": "PremiumStash", "items": [] } }),
+                harness::now(),
+            )
+            .unwrap();
+    }
     drop(store);
     let (fresh, fresh_text) = compiled();
     assert_eq!(fresh["plan"]["actions"], json!([]), "{fresh}");
@@ -687,11 +651,14 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
         ("characters: none in ", "notes"),
         ("outside the policy: ", "uncovered_tabs"),
     ];
-    // each line as the compile said it: the quote's note as its document
-    // recorded it, the others as its text said them
+    // each line as the compile said it: the notes' as its text said it, the
+    // others as its document recorded them
     let said = |saved: &Value, compiled_text: &str| {
         observations.map(|(line, member)| match member {
             "quote_note" => format!("{line}{}", saved[member].as_str().unwrap()),
+            "uncovered_tabs" => {
+                format!("{line}1 of 2 tabs (`acq policy set --account 'Alice#1234'` names them)")
+            }
             _ => compiled_text
                 .lines()
                 .find(|l| l.starts_with(line))

@@ -62,6 +62,14 @@ fn location(id: &str) -> Option<String> {
     Some(id.to_string())
 }
 
+fn never(league: &str, tabs: usize, pages: usize) -> LeagueNever {
+    LeagueNever {
+        league: league.to_string(),
+        tabs,
+        pages,
+    }
+}
+
 #[test]
 fn c162_an_empty_set_has_no_fetch_and_no_list() {
     let coverage = of(RealmScope::All, &[], &[], &[], 0);
@@ -105,7 +113,7 @@ fn c162_one_never_fetched_tab_is_its_type_never_fetched() {
             items: 0,
         }]
     );
-    assert_eq!(coverage.never_fetched_leagues, vec!["Std".to_string()]);
+    assert_eq!(coverage.never_fetched_leagues, vec![never("Std", 1, 0)]);
     assert_eq!(coverage.span.oldest_fetch, None);
 }
 
@@ -269,7 +277,33 @@ fn c162_the_most_never_fetched_come_first_ties_by_name() {
         .map(|t| t.kind.as_str())
         .collect();
     assert_eq!(kinds, vec!["MapStash", "BlightStash", "CurrencyStash"]);
-    assert_eq!(coverage.never_fetched_leagues, vec!["Zed", "Alpha", "Beta"]);
+    let ones = ["Alpha", "Beta"].map(|league| never(league, 1, 0));
+    assert_eq!(coverage.never_fetched_leagues[0], never("Zed", 2, 0));
+    assert_eq!(coverage.never_fetched_leagues[1..], ones);
+}
+
+/// The tabs a league's `never_fetched_leagues` counts are those a list of
+/// its never-fetched tabs holds: a page is counted apart, one whose tab is
+/// not on record nowhere, and a league with never-fetched pages alone is
+/// not named.
+#[test]
+fn a_leagues_never_fetched_tabs_leave_its_pages_apart() {
+    let page = |league: &str, id: &str, parent: &str| LocationRow {
+        parent: Some(parent.to_string()),
+        ..tab(league, id, "MapStash", None)
+    };
+    let coverage = over(&[
+        (tab("Std", "f", "Folder", None), 0),
+        (page("Std", "m", "f"), 0),
+        (page("Std", "p1", "m"), 0),
+        (page("Std", "p2", "m"), 0),
+        (page("Std", "o", "gone"), 0),
+        (tab("Std", "a", "NormalStash", None), 0),
+        (tab("Hc", "m", "MapStash", Some(5)), 0),
+        (page("Hc", "p1", "m"), 0),
+    ]);
+    assert_eq!(coverage.never_fetched, 6);
+    assert_eq!(coverage.never_fetched_leagues, vec![never("Std", 2, 2)]);
 }
 
 #[test]
@@ -439,7 +473,7 @@ fn c162_a_coverage_serializes_its_span_in_place_populated_and_empty_aged_or_not(
         3,
     );
     let text = |c: &Coverage| serde_json::to_string(c).unwrap();
-    let head = r#"{"items":3,"realms_held":["pc"],"leagues":["Hc","Std"],"fetched":2,"never_fetched":1,"never_fetched_by_type":[{"type":"MapStash","tabs":1,"fetched":0,"never":1,"items":0}],"never_fetched_leagues":["Std"],"folders":0,"#;
+    let head = r#"{"items":3,"realms_held":["pc"],"leagues":["Hc","Std"],"fetched":2,"never_fetched":1,"never_fetched_by_type":[{"type":"MapStash","tabs":1,"fetched":0,"never":1,"items":0}],"never_fetched_leagues":[{"league":"Std","tabs":1,"pages":0}],"folders":0,"#;
     let (a, x) = (
         r#"{"kind":"stash","id":"a","name":"tab a","realm":"pc","league":"Std"}"#,
         r#"{"kind":"character","id":"x","name":"char x","realm":"pc","league":"Hc"}"#,

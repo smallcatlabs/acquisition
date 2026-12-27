@@ -22,8 +22,8 @@ Commands:
   store         The shared store itself (what the daemon writes; every frontend reads)
   stashes       List stash tabs for a league: a second rate-limit policy, paced in parallel with the character routes
   stash         Fetch one stash tab (or one substash of a map/unique tab)
-  refresh       Refresh tabs and characters. `acq refresh tabs` and `acq refresh characters` fetch what a filter chooses by what the listing says (type, name, folder, class) and by age, with no sync policy; every flag stands after that word
-  policy        The per-account sync policy: the declared coverage and freshness that `acq refresh --plan` compiles into requests
+  refresh       Refresh a league: every tab in it, a folder's among them, and every character; in poe2, which has no stash tabs, its characters. `acq refresh tabs` and `acq refresh characters` fetch what a filter chooses by what the listing says (type, name, folder, class), or what is named by id; every flag of theirs stands after that word
+  policy        The per-account sync policy: the coverage and freshness declared for each league. No refresh reads it: `acq shop render` tells its page's stale items by it
   submit        Submit any job kind by hand
   dash          One snapshot of the running daemon as JSON, with --json alone. It shows what `acq daemon status` only counts: every rate-limit policy's windows (hits against the limit), the routes with no policy, the recent HTTP sends and the recent errors. It carries the jobs and the rails too, which `acq jobs` and `acq daemon status` say in words. Observes only, never spawning a daemon
   version       What this build is: the package version, the shared-contract revision the daemon handshake compares — a digest over the protocol and store crates' manifests and `src` trees, the root manifest and the lock, never a git commit — and the sibling `acqd` a job command would start, as found on disk (path, length, modification time; no hash — the run record hashes it). This reports the candidate; `acq daemon status` reports the daemon running. `--json`: {"version", "contract", "provider", "acqd": {path, len, mtime_ns} | null}, plus "acqd_absent" (why) when acqd is null; `--version` is the human form of the first two
@@ -447,9 +447,11 @@ Options:
 ## `acq refresh`
 
 ```text
-Refresh tabs and characters. `acq refresh tabs` and `acq refresh characters` fetch what a filter chooses by what the listing says (type, name, folder, class) and by age, with no sync policy; every flag stands after that word.
+Refresh a league: every tab in it, a folder's among them, and every character; in poe2, which has no stash tabs, its characters. `acq refresh tabs` and `acq refresh characters` fetch what a filter chooses by what the listing says (type, name, folder, class), or what is named by id; every flag of theirs stands after that word.
 
-`--tabs`, `--all` and `--characters` name a selection, compiled into a plan, printed and applied at once: each named tab or character fetched however fresh (under `--max-requests N`, the plan's first N requests, its listings counted first), under `--deep` a map or unique tab's pages on record with it; a page named by its own id is fetched alone. Selection is explicit — there is no default. Keeping a league up to date is the plan path: `acq policy set` once, then `--plan` and `--apply` until the plan says nothing to do — the listings first, then the tabs, then the pages of the map and unique tabs those revealed (known only once their tab is fetched); each apply ends by saying what is left.
+The listings are fetched first, then each tab and character, however fresh, unless an age is given: after an interruption, `--older-than` goes on to what was not fetched. The pages of map and unique tabs are left out, and the plan says how many: `acq refresh tabs --pages` fetches them too.
+
+The command prints its plan and applies it, then plans the same request again as each apply lands, without what it has sent. It ends where nothing is left to send, where a round sends nothing because other jobs hold or have just fetched all of it, or where one does not succeed. With --json it prints one document at the end: `rounds`, each apply's own, and `total`, how many; where a fault ended it after a round had run, the failure's `error` and `kind` stand beside them. No sync policy is read.
 
 Usage: acq refresh [OPTIONS]
        acq refresh <COMMAND>
@@ -461,38 +463,29 @@ Commands:
 
 Options:
 
-      --all
-          Every tab in the league (folder children included, folders not), and no character: `--characters` names those
+      --older-than <AGE>
+          Only what was fetched longer ago than this, or never, or what a newer listing disputes; a listing too only where it is that old. A whole number and m, h or d (90m, 6h, 2d)
 
-      --tabs <TABS>
-          Comma-separated tab ids
-
-      --characters <CHARACTERS>
-          Comma-separated character ids, as `acq store characters` lists them, with the realm's character listing fetched beside them; alone, or with --tabs or --all
-
-      --deep
-          With --tabs or --all: a named map or unique tab's pages on record are fetched with it, within --max-requests where it is given
+      --never-fetched
+          Only what was never fetched; a listing only where there is none
 
       --plan[=<FILE>]
-          Compile the stored sync policy (`acq policy`) into the explicit action set and print it — nothing is submitted or sent. A running daemon adds its read-only quote. With --json, prints the plan document: the serializable envelope under `plan`, and beside it its ages in words, why it has no quote where it has none, the compile's notes and the tabs outside the policy. `--plan=FILE` (or `=-` for stdin) renders a reviewed plan instead, that document or its `plan` alone, through the same renderer, with the quote it carries and what a document's compile recorded beside it, its ages said again now
+          Print the plan and send nothing. A running daemon adds its read-only quote. With --json, prints the plan document: the serializable envelope under `plan`, and beside it its ages in words, why it has no quote where it has none, and the compile's notes. `--plan=FILE` (or `=-` for stdin) prints a reviewed plan instead, that document or its `plan` alone, with the quote it carries and its ages said again now
 
       --expand
           With --plan: one line per action and every quote note, instead of the grouped view (groups over ten entities are counted)
 
-      --apply[=<FILE>]
-          Execute the plan: exactly its actions, as one `apply` parent job that never expands the set. Bare `--apply` compiles the stored policy now, so it never fetches what is fresh; `--apply=FILE` (or `--apply=-` for stdin) reads a reviewed plan: the document `refresh --plan --json` prints, or its `plan` envelope alone. A plan spends each request once: a target fetched after the plan was compiled, or a request the daemon already holds, is named and not sent again, so applying a file twice, or retrying an apply that is still running, sends nothing (`applied: false` and `spent` in JSON, exit 0). To fetch what is fresh, name it: `acq stash`, `acq character`, `refresh --tabs`. Refused if the stored policy revision no longer matches the plan's
+      --apply=<FILE>
+          Apply a reviewed plan (`--apply=-` reads stdin): the document `acq refresh --plan --json` or `acq refresh tabs --plan --json` prints, or its `plan` envelope alone. Exactly its actions are sent, as one round: one `apply` parent job that never expands the set. A plan spends each request once: a target fetched after the plan was compiled, or a request the daemon already holds, is named and not sent again, so applying a file twice, or retrying an apply that is still running, sends nothing (`applied: false` and `spent` in JSON, exit 0)
 
       --max-requests <N>
-          Cut the plan to its first N requests where it is compiled, and say how many it left out: a plan is in one order, likeliest changed first (the listings, then what a newer listing disputes, then what was never fetched, then the oldest fetch). With a bare --plan, a bare --apply, or a selection; refused beside a plan file, whose budget was given where it was compiled. The next step a budgeted plan prints carries it
-
-      --to-end
-          With a bare --apply: go on to the end. As each apply lands, the league is planned again and what is new in that plan applied, such as a map or unique tab's pages, until a plan holds nothing this command has not sent. It sends each request once, so what goes stale while it runs waits for the next refresh. It stops before that where an apply does not succeed, or sends nothing because another job holds its requests, and its exit is the last apply's. With --json, one document at the end: `rounds`, each apply's own, and `total`, how many; where a fault ended it after a round had run, the failure's `error` and `kind` stand beside them. Refused beside a plan file, a selection or --max-requests
+          Send at most N requests, over all the command's rounds, the listings first and then the likeliest changed. With N spent it says what is left and ends. An N the listings alone would spend is refused. With --plan, the one plan is cut to its first N. A budget or an age beside a plan file is refused: the file was compiled already
 
       --league <LEAGUE>
-          The league. Without it, the only one the sync policy names; --tabs and --characters take first the one the store holds all they name in, and where the policy names none, the only one the store holds. Over several, it is refused as `acq tabs` is. With `--plan=FILE` or `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
+          The league. Without it, the only one the store holds a tab or a fetched character in, whatever the sync policy names. Over several, it is refused with a command for each. With a plan file the plan's own league governs; giving --league too asserts they agree
 
       --realm <REALM>
-          pc, xbox, sony, or poe2 (a poe2 policy entry can cover characters only). Without it, as --league says. With `--plan=FILE` or `--apply=FILE`, the plan's own realm governs; giving --realm too asserts they agree
+          pc, xbox, sony, or poe2 (characters only). Without it, as --league says. With a plan file the plan's own realm governs; giving --realm too asserts they agree
 
   -h, --help
           Print help (see a summary with '-h')
@@ -502,7 +495,8 @@ Reading a plan as an agent: the text is a function of the plan document, so coun
   jq '[.plan.actions[] | .action] | group_by(.) | map({(.[0]): length}) | add'          # requests by kind
   jq '[.plan.actions[] | select(.action == "fetch_substash") | .parent] | group_by(.) | map({(.[0]): length}) | add'   # substashes per parent
   jq '[.plan.skipped_tabs[], .plan.skipped_characters[] | .reason.kind] | group_by(.) | map({(.[0]): length}) | add'   # skips by reason
-`acq refresh --apply --json` is the apply job's result as `acq result --json` gives it (its times, a failure's `kind` and `offers`) with `store_changes` beside it; `acq store events --summary --json` is the per-location summary.
+An agent that reviews each plan and applies it (`--plan --json` to a file, then `--apply=FILE`) gives --older-than, and is done when a plan holds no actions: with no age every plan is the whole league again.
+`acq refresh --apply=FILE --json` is the apply job's result as `acq result --json` gives it (its times, a failure's `kind` and `offers`) with `store_changes` beside it; `acq store events --summary --json` is the per-location summary.
 ```
 
 ## `acq refresh tabs`
@@ -624,14 +618,14 @@ Options:
 ## `acq policy`
 
 ```text
-The per-account sync policy: the declared coverage and freshness that `acq refresh --plan` compiles into requests
+The per-account sync policy: the coverage and freshness declared for each league. No refresh reads it: `acq shop render` tells its page's stale items by it
 
 Usage: acq policy [OPTIONS] [COMMAND]
 
 Commands:
-  show   Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are fetched again. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
+  show   Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are stale. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
   set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds a league, all of it; to add part of one, read the policy with `acq policy show` and write its realm back with the league added. `--replace` writes the whole policy instead. Prints the policy now stored in words
-  keep   Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, each fetched again once a day old. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words; `acq refresh --apply --to-end --realm <realm> --league <league>`, naming the league kept, then fetches it
+  keep   Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, at an age of a day. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words. It fetches nothing: `acq refresh --realm <realm> --league <league>` does
   clear  Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
   help   Print this message or the help of the given subcommand(s)
 
@@ -642,7 +636,7 @@ Options:
 ## `acq policy show`
 
 ```text
-Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are fetched again. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
+Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are stale. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
 
 Usage: acq policy show [OPTIONS]
 
@@ -678,14 +672,14 @@ The policy, version 3:
   tabs              "all", or a list of tab ids (`acq stashes` or `acq tabs` print them); an id covers
                     the tab, a folder's children and a map or unique tab's substashes; not under poe2
   characters        "all", or a list of character ids (`acq store characters`)
-  max_age_seconds   required: what is older than this is fetched again; a plan made sooner says nothing to do
-A league entry names tabs, characters or both. Nothing is fetched by setting a policy: `acq refresh --plan` shows what it asks for, `acq refresh --apply` fetches it.
+  max_age_seconds   required: how old what is covered may be before `acq shop render` calls it stale
+A league entry names tabs, characters or both. A policy fetches nothing and no refresh reads it: `acq refresh --league <league>` fetches a league.
 ```
 
 ## `acq policy keep`
 
 ```text
-Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, each fetched again once a day old. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words; `acq refresh --apply --to-end --realm <realm> --league <league>`, naming the league kept, then fetches it
+Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, at an age of a day. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words. It fetches nothing: `acq refresh --realm <realm> --league <league>` does
 
 Usage: acq policy keep [OPTIONS] --realm <REALM> --league <LEAGUE>
 
@@ -716,7 +710,7 @@ Submit any job kind by hand
 Usage: acq submit [OPTIONS] <KIND>
 
 Arguments:
-  <KIND>  One a client may submit: profile, characters, character, leagues, stashes, stash, apply, sleep, fetch, whoami. sleep, fetch, whoami run against the mock alone and are refused in real mode. apply takes `{"jobs": [{"kind", "params"}, …]}`, the single requests a plan authorizes (stashes, stash, characters, character); `acq refresh --apply` sends a reviewed plan after the checks this skips
+  <KIND>  One a client may submit: profile, characters, character, leagues, stashes, stash, apply, sleep, fetch, whoami. sleep, fetch, whoami run against the mock alone and are refused in real mode. apply takes `{"jobs": [{"kind", "params"}, …]}`, the single requests a plan authorizes (stashes, stash, characters, character); `acq refresh --apply=FILE` sends a reviewed plan after the checks this skips
 
 Options:
       --params <PARAMS>      JSON params, as the verb of the same name sends them: characters `{"realm"}`, character `{"name", "realm"}`, stashes `{"league", "realm"}`, stash `{"id", "sub", "deep", "league", "realm"}`, sleep `{"seconds"}` (0 to 3600); realm defaults to pc and league to Standard. A name, league or id is one path segment of at most 255 bytes: a slash, a control character, or only dots and spaces before any `;` is refused; a stash needs its id. `acq status <id> --json` shows a job's params [default: {}]

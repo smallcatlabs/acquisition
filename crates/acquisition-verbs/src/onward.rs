@@ -10,14 +10,17 @@
 
 use acquisition_plan::listing::{GameText, ListView, ListingReport, Relation, ShowView};
 use acquisition_plan::price::{PriceTarget, PriceWrite};
-use acquisition_plan::shop::{ShopRender, lists_realm};
-use acquisition_plan::{LeagueNote, NotedList, PlanNotes, RefreshPlan, Spent, SyncPolicy};
+use acquisition_plan::shop::{ShopRender, lists_realm, stale_refresh};
+use acquisition_plan::{
+    FacetWords, LeagueNote, NotedList, PlanNotes, RefreshPlan, RefreshRequest, RequestWords, Spent,
+};
 use acquisition_protocol::protocol::Response;
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Counts, QueryInput, Request, Scope, Shape};
 use acquisition_search::corpus;
 use acquisition_search::tabs::Tabs;
 use acquisition_search::tree::{Node, Op, Value as Term};
+use acquisition_store::age::Age;
 use acquisition_store::{Selector, Status};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -26,7 +29,6 @@ use crate::daemon::DaemonReport;
 use crate::events::EventSummary;
 use crate::frontend::{Accounts, Act, PolicyShown, PolicyWritten};
 use crate::jobs::Jobs;
-use crate::leagues::{PolicyRead, PolicyState};
 use crate::refresh::{Apply, Requested, holding_jobs};
 use crate::refusal::{Only, Surface, Way, offer};
 use crate::saved::{SavedRow, SavedSearches, SavedWritten};
@@ -140,21 +142,16 @@ fn whole(left_out: usize, account: Option<&Selector>) -> Vec<Said> {
     )]
 }
 
-/// One league's refresh plan, cut to `max_requests` where the plan before
-/// it was (C42, a next step carries the budget).
-fn plan(
-    account: &Selector,
-    realm: Realm,
-    league: &str,
-    max_requests: Option<std::num::NonZeroU64>,
-) -> Said {
+/// The plan of a refresh of the league whole, by `age` where one is given,
+/// which sends nothing.
+fn plan(account: &Selector, realm: Realm, league: &str, age: Option<Age>) -> Said {
+    let way = Way::Refresh {
+        account: account.clone(),
+        asked: Box::new(Requested::whole(realm, league, age)),
+        plan: true,
+    };
     (
-        Way::RefreshPlan {
-            account: account.clone(),
-            realm,
-            league: league.to_string(),
-            max_requests,
-        },
+        way,
         format!("what a refresh of {realm} {league} would fetch"),
     )
 }
@@ -246,24 +243,27 @@ pub fn tabs(
     league: &str,
 ) -> Vec<Said> {
     if listed.counts.tabs == 0 {
-        let mut ways = vec![
-            (
-                Way::Submit {
-                    account: Some(account.clone()),
-                    kind: "stashes".into(),
-                    params: json!({ "realm": realm.as_str(), "league": league }),
-                },
-                format!("the tab list of {realm} {league}, fetched"),
-            ),
-            (
-                Way::RefreshAll {
-                    account: account.clone(),
-                    realm,
-                    league: league.to_string(),
-                },
-                format!("a refresh of {realm} {league}: its tab list and every tab in it"),
-            ),
-        ];
+        let says = format!("the tab list of {realm} {league}, fetched");
+        let list = Way::Submit {
+            account: Some(account.clone()),
+            kind: "stashes".into(),
+            params: json!({ "realm": realm.as_str(), "league": league }),
+        };
+        let mut ways = vec![(list, says)];
+        let every = RefreshRequest::read(RequestWords {
+            tabs: Some(FacetWords::default()),
+            ..RequestWords::default()
+        });
+        if let Ok(request) = every {
+            let asked = Requested {
+                request,
+                realm,
+                league: league.to_string(),
+                max_requests: None,
+            };
+            let says = format!("a refresh of {realm} {league}: its tab list and every tab in it");
+            ways.push(refresh(asked, account, &says));
+        }
         ways.extend(whole(held.left_out, Some(account)));
         return ways;
     }
@@ -396,44 +396,10 @@ pub fn policy_shown(shown: &PolicyShown, account: &Selector) -> Vec<Said> {
     whole(left_out, Some(account))
 }
 
-/// A policy's write: the plan of each league the realms it wrote cover,
-/// ten of them and past them the policy, which names every one; and the
-/// fetch of the list each league no listing names was read against.
+/// A policy's write: the fetch of the list each league no listing names was
+/// read against.
 pub fn policy_written(written: &PolicyWritten) -> Vec<Said> {
-    let account = &written.target.selector;
-    let mut ways = Vec::new();
-    if let Ok(policy) = SyncPolicy::from_value(&written.row.value) {
-        let plans: Vec<Said> = written
-            .target
-            .realms
-            .iter()
-            .filter_map(|realm| Some((*realm, policy.realms.get(realm)?)))
-            .flat_map(|(realm, covered)| {
-                covered
-                    .leagues
-                    .keys()
-                    .map(move |league| plan(account, realm, league, None))
-            })
-            .collect();
-        let (plans, more) = acquisition_store::bound::bounded(plans, None, false);
-        ways = plans;
-        if more > 0 {
-            ways.push((
-                Way::PolicyShow {
-                    account: account.clone(),
-                    expand: false,
-                },
-                "the sync policy, every league it names".to_string(),
-            ));
-        }
-    }
-    ways.extend(league_notes(&written.league_notes, account));
-    ways
-}
-
-/// A league the policy named before it was kept: its plan.
-pub fn league_stood(account: &Selector, realm: Realm, league: &str) -> Vec<Said> {
-    vec![plan(account, realm, league, None)]
+    league_notes(&written.league_notes, &written.target.selector)
 }
 
 /// C126 (a league no listing names is a note): the fetch of each list a
@@ -461,8 +427,8 @@ pub fn noted(notes: &PlanNotes, account: Option<&Selector>) -> Option<Said> {
 /// Where a plan's text was read from, which decides how it is applied.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PlanFrom<'a> {
-    /// Compiled for this answer: applied by compiling it again under its
-    /// own budget.
+    /// Compiled for this answer: applied by its request, compiled again
+    /// under its own budget.
     Compiled,
     /// A file, which an apply reads again.
     File(&'a str),
@@ -489,33 +455,23 @@ pub fn planned(
         ));
         return ways;
     };
-    if let (PlanFrom::Compiled, Some(asked)) = (from, Requested::of(plan)) {
-        let says = "the request compiled again as things then stand, and applied to its end";
-        ways.push(refresh(asked, account, says));
-        return ways;
+    match from {
+        // compiled again, so only a file's is the plan as reviewed
+        PlanFrom::Compiled => {
+            let says = "the request compiled again as things then stand, and applied to its end";
+            ways.extend(Requested::of(plan).map(|asked| refresh(asked, account, says)));
+        }
+        PlanFrom::File(path) => ways.push((
+            Way::RefreshApply {
+                account: account.clone(),
+                realm: plan.realm,
+                league: plan.league.clone(),
+                plan: path.to_string(),
+            },
+            "this plan, applied".to_string(),
+        )),
+        PlanFrom::Spent => {}
     }
-    // the league's apply compiles again as the facts and the policy then
-    // stand, so only a file's is the plan as reviewed
-    let (file, max_requests, says) = match from {
-        PlanFrom::File(path) => (Some(path.to_string()), None, "this plan, applied"),
-        // a selection is applied by the request that compiled it
-        PlanFrom::Compiled if plan.basis.policy_revision.is_some() => (
-            None,
-            plan.budget.map(|b| b.max_requests),
-            "the league's plan compiled again as things then stand, and applied",
-        ),
-        PlanFrom::Compiled | PlanFrom::Spent => return ways,
-    };
-    ways.push((
-        Way::RefreshApply {
-            account: account.clone(),
-            realm: plan.realm,
-            league: plan.league.clone(),
-            plan: file,
-            max_requests,
-        },
-        says.to_string(),
-    ));
     ways
 }
 
@@ -557,31 +513,17 @@ fn held(spent: &[Spent]) -> Option<Said> {
     Some((way, says.to_string()))
 }
 
-/// An apply that sent nothing new or has ended: the job that holds a
-/// request of the plan, waited on, and the league's plan again under the
-/// same budget where `remaining` says work is left; for a request's plan,
-/// reviewed and applied alone, what [`requested`] offers for what its
-/// budget left out.
-pub fn applied(
-    plan_applied: &RefreshPlan,
-    spent: &[Spent],
-    remaining: Option<u64>,
-    account: &Selector,
-) -> Vec<Said> {
-    if let Some(asked) = Requested::of(plan_applied) {
-        let left = plan_applied.budget.map_or(0, |b| b.left_out);
-        return requested(&asked, left, spent, account);
+/// A reviewed plan applied alone, which sent nothing new or has ended:
+/// what [`requested`] offers for what its budget left out; for an older
+/// plan, which carries no request, the job that holds a request of it.
+pub fn applied(plan: &RefreshPlan, spent: &[Spent], account: &Selector) -> Vec<Said> {
+    match Requested::of(plan) {
+        Some(asked) => {
+            let left = plan.budget.map_or(0, |b| b.left_out);
+            requested(&asked, left, spent, account)
+        }
+        None => held(spent).into_iter().collect(),
     }
-    let mut ways: Vec<Said> = held(spent).into_iter().collect();
-    if remaining.is_some_and(|n| n > 0) {
-        ways.push(plan(
-            account,
-            plan_applied.realm,
-            &plan_applied.league,
-            plan_applied.budget.map(|b| b.max_requests),
-        ));
-    }
-    ways
 }
 
 /// An apply answered before its job ends: that job's state and result
@@ -590,11 +532,7 @@ pub fn applied(
 pub fn apply_answered(plan: &RefreshPlan, answer: &Apply, account: &Selector) -> Vec<Said> {
     match answer {
         Apply::Nothing { .. } => Vec::new(),
-        Apply::Spent {
-            spent,
-            remaining_requests,
-            ..
-        } => applied(plan, spent, *remaining_requests, account),
+        Apply::Spent { spent, .. } => applied(plan, spent, account),
         Apply::Submitted(job) => {
             let mut ways = submitted(job.job_id);
             if job.left_out.is_some_and(|n| n > 0)
@@ -776,14 +714,12 @@ pub fn saved_written(written: &SavedWritten, account: Option<&Selector>) -> Vec<
 
 /// `price status`, as `account`: the list of each count that has one, and
 /// the answer's next step last; for a league whose facts hold no items and
-/// whose rows all read, its refresh plan where `policy` covers it, or the
-/// policy itself where this build cannot read what it covers. The clear of
-/// each row that cannot be read is offered where `expand` lists them.
+/// whose rows all read, the plan of its refresh. The clear of each row that
+/// cannot be read is offered where `expand` lists them.
 pub fn price_status(
     report: &ListingReport,
     held: &LeaguesHeld,
     account: &Selector,
-    policy: &PolicyRead,
     expand: bool,
 ) -> Vec<Said> {
     let (h, c, rows) = (&report.header, &report.counts, &report.rows);
@@ -811,17 +747,7 @@ pub fn price_status(
     if c.items == 0 {
         ways.extend(whole(unlisted, Some(account)));
         if rows.unreadable_total == 0 {
-            if policy.names(h.realm, &h.league) {
-                ways.push(plan(account, h.realm, &h.league, None));
-            } else if policy.state == PolicyState::Unreadable {
-                ways.push((
-                    Way::PolicyShow {
-                        account: account.clone(),
-                        expand: false,
-                    },
-                    "the sync policy, which this build cannot read".to_string(),
-                ));
-            }
+            ways.push(plan(account, h.realm, &h.league, None));
         }
         return ways;
     }
@@ -929,17 +855,23 @@ pub fn price_written(write: &PriceWrite, live: bool, account: &Selector) -> Vec<
 }
 
 /// A shop render or one of its pages: the league's status where it has no
-/// item or its realm is one the site does not list, the refresh plan where a posted item's facts are past the
-/// policy's window, and the items the game decides where nothing is posted
-/// or blocked.
+/// item or its realm is one the site does not list; the plan of the
+/// league's refresh by the policy's window
+/// ([`acquisition_plan::shop::stale_refresh`]) where a posted item's facts
+/// are past it; and the items the game decides where nothing is posted or
+/// blocked.
 pub fn shop(render: &ShopRender, held: &LeaguesHeld, account: &Selector) -> Vec<Said> {
     let list = price_list(&render.listing, account);
     let c = &render.counts;
     let mut ways = Vec::new();
     if c.items == 0 || !lists_realm(list.realm) {
         ways.push(list.status());
-    } else if c.posted > 0 && render.freshness.stale_total > 0 {
-        ways.push(plan(account, list.realm, &list.league, None));
+    } else if c.posted > 0
+        && render.freshness.stale_total > 0
+        && let Some(window) = render.freshness.window_seconds
+    {
+        let age = stale_refresh(list.realm, window).age();
+        ways.push(plan(account, list.realm, &list.league, age));
     } else if c.posted == 0 && c.blocked == 0 {
         ways.push(list.only(
             Some(Only::Effective("game")),

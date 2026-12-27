@@ -163,7 +163,10 @@ async fn a_quote_with_no_daemon_is_the_one_note() {
         )
         .unwrap();
     let mut opened = account.open().unwrap();
-    let planned = opened.plan(Realm::Pc, "Standard", None).await.unwrap();
+    let asked = account
+        .requested(Some(Realm::Pc), Some("Standard"), Default::default(), None)
+        .unwrap();
+    let planned = opened.plan_requested(&asked).await.unwrap();
     assert_eq!(
         planned.quote_note,
         Some(acquisition_verbs::QuoteNote::NoDaemon)
@@ -379,40 +382,84 @@ async fn with_no_daemon_the_queue_and_its_counts_are_the_ledgers() {
 
 // ---- the apply flow over the mock (C38, C111, C23) -----------------------
 
-/// C111: a plan applied, landed, and applied again sends nothing the
-/// second time, and says what a plan compiled now would fetch.
+/// C44 and C111: an older plan, which names the policy revision it was
+/// made from, applies as it is whatever the policy now holds, moved, gone
+/// or unreadable; applied again it is spent and sends nothing.
 #[tokio::test]
-async fn a_plan_applied_twice_is_spent_the_second_time() {
+async fn c44_an_older_plan_applies_once_whatever_the_policy_now_holds() {
     let s = session("twice");
-    let (_daemon, _frontend, mut opened, mut client) = world(&s).await;
-    let plan = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
+    let (knob, journal) = harness::journal_on(&s.base);
+    let (_daemon, frontend, _, mut client) = world_with(&s, &[(knob, &journal)]).await;
+    let account = frontend.account(None).unwrap();
+    // a tab never fetched each, so each plan holds work; the unreadable one
+    // last, since no policy is written over it
+    for (now_holds, tab) in [("moved", "cur1"), ("gone", "maps"), ("unreadable", "uniq")] {
+        let stored = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
+            { "tabs": [tab], "max_age_seconds": 3_600 } } } } });
+        account
+            .set_policy(&stored, Expect::Current, PolicyWrite::Replace)
+            .unwrap();
+        let mut opened = account.open().unwrap();
+        let plan = policy_plan(&opened, harness::now(), None);
+        assert!(plan.basis.policy_revision.is_some(), "{plan:?}");
+        match now_holds {
+            "moved" => {
+                account
+                    .set_policy(&stored, Expect::Current, PolicyWrite::Replace)
+                    .unwrap();
+            }
+            "gone" => {
+                account.clear_policy(Expect::Current).unwrap();
+            }
+            _ => store_policy_row(&s, &account, "{nope"),
+        }
+        let mut slot = None;
+        let before = harness::sends(&s.base).len();
+        let applied = opened.apply(&plan, &mut slot).await.unwrap();
+        let Apply::Submitted(submitted) = applied else {
+            panic!("{now_holds}: {applied:?}")
+        };
+        let landed = opened.landed(&mut client, submitted, None, None);
+        let landed = landed.await.unwrap();
+        assert!(
+            matches!(landed.result.outcome, Outcome::Success { .. }),
+            "{now_holds}: {landed:?}"
+        );
+        assert!(landed.store_changes.responses > 0, "{landed:?}");
+        let sent = asked_for(&s, before);
+        assert_eq!(sent.len(), plan.actions.len(), "{now_holds}: {sent:?}");
+        let again = opened.apply(&plan, &mut slot).await.unwrap();
+        let Apply::Spent { spent, .. } = &again else {
+            panic!("{now_holds}: {again:?}")
+        };
+        assert_eq!(spent.len(), plan.actions.len(), "{again:?}");
+        assert_eq!(asked_for(&s, before), sent, "{now_holds}");
+    }
+}
+
+/// The account's stored policy row put to `value`, which no writer checked.
+fn store_policy_row(s: &Session, account: &Account, value: &str) {
+    let uuid = account.id().unwrap();
+    let path = acquisition_store::annotations_path(&s.base.join("store").join("mock"), uuid);
+    let rows = rusqlite::Connection::open(path)
+        .unwrap()
+        .execute(
+            "UPDATE annotations SET value = ?1 WHERE kind = ?2",
+            [value, acquisition_store::SYNC_POLICY_KIND],
+        )
         .unwrap();
-    assert!(!plan.actions.is_empty(), "{plan:?}");
-    let mut slot = None;
-    let Apply::Submitted(submitted) = opened.apply(&plan, &mut slot).await.unwrap() else {
-        panic!("the first apply sent nothing")
-    };
-    let landed = opened
-        .landed(&mut client, &plan, submitted, None, None)
-        .await
+    assert_eq!(rows, 1);
+}
+
+/// An older plan, of the policy stored when it was compiled, as a file one
+/// kept holds it: no surface makes one.
+fn policy_plan(opened: &Opened, now: i64, budget: Option<u64>) -> RefreshPlan {
+    let snapshot = opened
+        .facts
+        .refresh_snapshot("pc", "Standard", &opened.intent)
         .unwrap();
-    assert!(
-        matches!(landed.result.outcome, Outcome::Success { .. }),
-        "{landed:?}"
-    );
-    assert!(landed.store_changes.responses > 0, "{landed:?}");
-    let again = opened.apply(&plan, &mut slot).await.unwrap();
-    let Apply::Spent {
-        spent,
-        remaining_requests,
-        ..
-    } = &again
-    else {
-        panic!("{again:?}")
-    };
-    assert_eq!(spent.len(), plan.actions.len(), "{again:?}");
-    assert!(remaining_requests.is_some(), "{again:?}");
+    let budget = budget.and_then(std::num::NonZeroU64::new);
+    acquisition_plan::plan_refresh("mock", &snapshot, now, budget).unwrap()
 }
 
 /// The refresh request `request` of pc Standard, as a surface's JSON
@@ -439,7 +486,7 @@ async fn run(opened: &mut Opened, asked: &Requested) -> (Vec<RefreshPlan>, After
             panic!("a round sent nothing: {plan:?}")
         };
         let client = slot.as_mut().expect("the submit's connection");
-        let landed = opened.landed(client, &plan, submitted, None, None);
+        let landed = opened.landed(client, submitted, None, None);
         let landed = landed.await.unwrap();
         assert!(
             matches!(landed.result.outcome, Outcome::Success { .. }),
@@ -540,18 +587,7 @@ async fn c240_a_request_runs_by_age_and_pages_whatever_policy_is_stored() {
     account
         .set_policy(&elsewhere, Expect::Current, PolicyWrite::Replace)
         .unwrap();
-    let store = |value: &str| {
-        let uuid = account.id().unwrap();
-        let path = acquisition_store::annotations_path(&s.base.join("store").join("mock"), uuid);
-        let rows = rusqlite::Connection::open(path)
-            .unwrap()
-            .execute(
-                "UPDATE annotations SET value = ?1 WHERE kind = ?2",
-                [value, acquisition_store::SYNC_POLICY_KIND],
-            )
-            .unwrap();
-        assert_eq!(rows, 1);
-    };
+    let store = |value: &str| store_policy_row(&s, &account, value);
 
     let hour = |tabs: serde_json::Value, pages: bool| json!({ "tabs": tabs, "pages": pages, "older_than": 3_600 });
     let maps = json!({ "type": "MapStash" });
@@ -620,19 +656,14 @@ async fn c240_a_reviewed_request_is_applied_as_one_round_and_once() {
         panic!("the file sent nothing")
     };
     opened
-        .landed(&mut client, &plan, submitted, None, None)
+        .landed(&mut client, submitted, None, None)
         .await
         .unwrap();
     let sent = asked_for(&s, before);
     assert_eq!(sent, [&["/stash/Standard"], &MAP_TABS[..]].concat());
 
     let again = opened.apply(&plan, &mut slot).await.unwrap();
-    let Apply::Spent {
-        spent,
-        remaining_requests: None,
-        ..
-    } = &again
-    else {
+    let Apply::Spent { spent, .. } = &again else {
         panic!("{again:?}")
     };
     assert_eq!(spent.len(), plan.actions.len());
@@ -640,31 +671,22 @@ async fn c240_a_reviewed_request_is_applied_as_one_round_and_once() {
 }
 
 /// C111: a plan whose every request a queued apply holds is spent with
-/// no remaining count, since what is queued has not landed.
+/// the job named.
 #[tokio::test]
-async fn a_plan_held_whole_by_a_queued_job_has_no_remaining_count() {
+async fn a_plan_held_whole_by_a_queued_job_names_it() {
     let s = session("held");
     let (_daemon, _frontend, mut opened, _client) = world(&s).await;
-    let plan = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap();
+    let plan = policy_plan(&opened, harness::now(), None);
     let mut slot = None;
     let first = opened.apply(&plan, &mut slot).await.unwrap();
     let Apply::Submitted(submitted) = first else {
         panic!("{first:?}")
     };
     let again = opened.apply(&plan, &mut slot).await.unwrap();
-    let Apply::Spent {
-        spent,
-        remaining_requests,
-        note,
-        ..
-    } = &again
-    else {
+    let Apply::Spent { spent, note, .. } = &again else {
         panic!("{again:?}")
     };
     assert_eq!(spent.len(), plan.actions.len(), "{again:?}");
-    assert_eq!(*remaining_requests, None, "{again:?}");
     assert!(
         note.contains(&format!("job {}", submitted.job_id)),
         "{note}"
@@ -689,7 +711,7 @@ struct Plain;
 impl acquisition_verbs::ways::Spelling for Plain {
     fn way(&self, way: &acquisition_verbs::refusal::Way) -> Option<String> {
         // the one way a round's own text names (a refresh found)
-        matches!(way, acquisition_verbs::refusal::Way::RefreshApply { .. }).then(|| "Update".into())
+        matches!(way, acquisition_verbs::refusal::Way::Refresh { .. }).then(|| "Update".into())
     }
 
     fn verb(&self, _: &acquisition_verbs::ways::Verb) -> String {
@@ -832,11 +854,7 @@ async fn a_second_round_while_the_first_holds_its_requests_is_spent_and_stops_no
         halt(&mut client).await.is_some(),
         "the setup met the ceiling"
     );
-    let requests = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap()
-        .actions
-        .len();
+    let requests = policy_plan(&opened, harness::now(), None).actions.len();
     let account = frontend.account(None).unwrap();
     let mut first = account.round("pc", "Standard").await.unwrap();
     let id = first
@@ -922,16 +940,18 @@ async fn a_request_another_job_holds_is_not_sent_by_a_refresh_to_its_end() {
         halt(&mut client).await.is_some(),
         "the setup met the ceiling"
     );
-    let plan = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap();
+    let account = opened.account.clone();
+    let asked = requested(&account, json!({ "tabs": {} }), None);
+    let mut sent = Sent::default();
+    let After::Next(plan) = opened.round_requested(&asked, &sent).unwrap() else {
+        panic!("nothing to send")
+    };
     let held = plan.actions.last().expect("a plan of several requests");
     let (kind, params) = held.job();
     submit(&frontend, &mut client, kind, params, 0, None)
         .await
         .expect("another's job");
 
-    let mut sent = acquisition_verbs::refresh::Sent::default();
     let applied = opened
         .apply_next(&plan, &mut Some(client), &mut sent)
         .await
@@ -941,8 +961,10 @@ async fn a_request_another_job_holds_is_not_sent_by_a_refresh_to_its_end() {
     };
     assert_eq!(submitted.requests, plan.actions.len() - 1);
     assert_eq!(sent.unsent(&plan).collect::<Vec<_>>(), [held]);
-    let next = opened.plan_after(&plan, &sent).unwrap();
-    assert!(next.is_some(), "the refresh is not at its end");
+    let After::Next(next) = opened.round_requested(&asked, &sent).unwrap() else {
+        panic!("the refresh is not at its end")
+    };
+    assert!(next.actions.contains(held), "{next:?}");
 }
 
 /// C232: a refresh to its end says how it ended beside what its rounds
@@ -1026,11 +1048,7 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
         halt(&mut client).await.is_some(),
         "the setup met the ceiling"
     );
-    let requests = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap()
-        .actions
-        .len();
+    let requests = policy_plan(&opened, harness::now(), None).actions.len();
     let account = frontend.account(None).unwrap();
     let mut round = account.round("pc", "Standard").await.unwrap();
     let id = round.document(&Plain).job_id.expect("the round submitted");
@@ -1115,11 +1133,7 @@ async fn a_round_outlives_a_daemon_absent_once_and_ends_where_it_stays_gone() {
         halt(&mut client).await.is_some(),
         "the setup met the ceiling"
     );
-    let requests = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap()
-        .actions
-        .len();
+    let requests = policy_plan(&opened, harness::now(), None).actions.len();
     let account = frontend.account(None).unwrap();
     let mut round = account.round("pc", "Standard").await.unwrap();
     let id = round.document(&Plain).job_id.expect("the round submitted");
@@ -1932,7 +1946,7 @@ async fn a_click_shows_a_refresh_started_elsewhere_which_is_stopped_dismissed_an
     let first = elsewhere(&frontend, &mut client, &alice).await;
 
     let refused = shown.update(Ok(("pc", "Hardcore"))).await.unwrap_err();
-    assert!(matches!(refused, Fault::NotCovered { .. }), "{refused:?}");
+    assert!(matches!(refused, Fault::Plan(_)), "{refused:?}");
     let said = shown.document(&Plain);
     assert!(said.round.is_none(), "{said:?}");
     assert_eq!(others(&shown), [first], "a click refused");
@@ -2074,9 +2088,7 @@ async fn a_refresh_started_elsewhere_is_read_to_its_end_and_never_gone_on_with()
         shown.read().await;
     }
     shown.read().await;
-    let more = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap();
+    let more = policy_plan(&opened, harness::now(), None);
     assert!(!more.actions.is_empty(), "nothing was left to go on to");
     let applies: Vec<u64> = harness::every_job(&mut client)
         .await
@@ -2576,11 +2588,7 @@ async fn the_rounds_document_at_each_state() {
     states.push(("started elsewhere, landed", to_its_end(&mut seen).await));
 
     // what the first revealed, held whole under the halt
-    let requests = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap()
-        .actions
-        .len();
+    let requests = policy_plan(&opened, harness::now(), None).actions.len();
     let mut held_round = account.round("pc", "Standard").await.unwrap();
     let b_id = held_round
         .document(&Plain)
@@ -3044,11 +3052,7 @@ async fn a_window_from_before_an_update_replaces_nothing() {
         "the setup met the ceiling"
     );
     let pid = client.daemon().pid();
-    let requests = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap()
-        .actions
-        .len();
+    let requests = policy_plan(&opened, harness::now(), None).actions.len();
 
     let window = Frontend::window("test").expect("the scratch environment");
     let Door::Window {
@@ -3164,9 +3168,7 @@ async fn a_window_from_before_an_update_replaces_nothing() {
 async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     let s = session("children");
     let (_daemon, frontend, mut opened, mut client) = world(&s).await;
-    let mut plan = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap();
+    let mut plan = policy_plan(&opened, harness::now(), None);
     let total = plan.actions.len() as u64;
     let tab = plan
         .actions
@@ -3201,7 +3203,7 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
         panic!("nothing sent")
     };
     let landed = opened
-        .landed(&mut client, &plan, submitted, None, None)
+        .landed(&mut client, submitted, None, None)
         .await
         .unwrap();
     let Outcome::Failure { children, .. } = &landed.result.outcome else {
@@ -3293,9 +3295,7 @@ async fn a_cancel_is_one_document_and_a_finished_jobs_is_refused() {
 async fn a_running_daemon_quotes_the_plan() {
     let s = session("quoted");
     let (_daemon, frontend, opened, _client) = world(&s).await;
-    let plan = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap();
+    let plan = policy_plan(&opened, harness::now(), None);
     let planned = quote(&frontend.root, plan).await;
     assert_eq!(planned.quote_note, None, "{:?}", planned.quote_note);
     assert!(planned.plan.quote.is_some());
@@ -3310,9 +3310,7 @@ async fn a_running_daemon_quotes_the_plan() {
 async fn c210_a_plan_is_never_quoted_or_applied_as_the_account_signed_in_instead() {
     let s = session("whose-plan");
     let (_daemon, frontend, mut opened, mut client) = world(&s).await;
-    let plan = opened
-        .compile(Realm::Pc, "Standard", harness::now(), None)
-        .unwrap();
+    let plan = policy_plan(&opened, harness::now(), None);
     let alice = plan.account_uuid.clone();
     client
         .request(&Request::AuthLogout {
@@ -3652,7 +3650,8 @@ async fn c147_a_frontend_over_another_world_acts_in_its_world_not_the_environmen
     );
     assert!(snapshot.policy.is_some(), "the policy written to B");
     // The quote asks B's daemon.
-    let planned = opened.plan(Realm::Pc, "Standard", None).await.unwrap();
+    let asked = requested(&account, json!({}), None);
+    let planned = opened.plan_requested(&asked).await.unwrap();
     assert_eq!(planned.quote_note, None, "{:?}", planned.quote_note);
     // The daemon's report is B's daemon.
     match frontend.daemon().await.expect("the report") {

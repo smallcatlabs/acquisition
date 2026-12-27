@@ -12,7 +12,7 @@ selected: 5, 1 never fetched, the oldest fetch <age> before the plan and the new
 pages left out: 1 page, 1 item by GGG's count, of 1 tab; `--pages` fetches them
   Maps: 1 page, 1 item
 
-the listing is fetched first: the command goes on to what it newly lists and the request selects, and this plan applied alone does not
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
 6 requests:
   list stashes          the selection is read from it
   fetch 5 tabs          5 selected
@@ -62,7 +62,7 @@ refresh Standard on mock as Alice#1234 — characters fetched longer ago than 2d
 facts: characters listed <age> before the plan; plan made <age> ago
 selected: 1, fetched <age> before the plan
 
-the listing is fetched first: the command goes on to what it newly lists and the request selects, and this plan applied alone does not
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
 2 requests:
   list characters
   fetch 1 character

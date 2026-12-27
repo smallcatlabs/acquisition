@@ -391,19 +391,7 @@ fn c240_a_request_takes_the_stores_one_place_whatever_a_policy_names() {
     let policy = SyncPolicy::from_value(&json!({
         "version": 3, "realms": { "pc": { "leagues": { "Settlers": every } } } }))
     .unwrap();
-    let selection = PlanSelection {
-        tabs: Some(Selection::All),
-        characters: Vec::new(),
-        deep: false,
-    };
-    let old = resolve(
-        &store,
-        Some(&policy),
-        None,
-        None,
-        &Asks::Selection(&selection),
-        &account,
-    );
+    let old = resolve(&store, Some(&policy), None, None, &Asks::Stashes, &account);
     assert_eq!(old.unwrap(), (Realm::Pc, "Settlers".to_string()));
     assert_eq!(place(&store, "", "", &tabs), "xbox New");
 

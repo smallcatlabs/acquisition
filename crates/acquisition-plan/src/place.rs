@@ -40,7 +40,7 @@ use serde_json::{Value, json};
 
 use crate::price::PriceTarget;
 use crate::pricing::{Refused, RefusedKind, held_places};
-use crate::{Chosen, PlanSelection, RefreshRequest, Selection, SyncPolicy};
+use crate::{Chosen, RefreshRequest, SyncPolicy};
 
 /// One place, with what holds it: its live tabs and characters on disk,
 /// and whether the sync policy covers it (C36).
@@ -295,11 +295,6 @@ pub enum Asks<'a> {
     League,
     /// A read of a league's stash tabs.
     Tabs,
-    /// A plan of the stored policy, whose compile refuses a policy that is
-    /// absent or that this build cannot read before a place is resolved.
-    Policy,
-    /// A plan of what is named here.
-    Selection(&'a PlanSelection),
     /// A league's stash list, sent by hand.
     Stashes,
     /// One stash tab by its id, sent by hand.
@@ -312,8 +307,7 @@ impl Asks<'_> {
     fn family(&self) -> Family {
         match self {
             Asks::Tabs | Asks::Stashes | Asks::Stash(_) => Family::Stashes,
-            Asks::Selection(selection) if selection.tabs.is_some() => Family::Stashes,
-            Asks::League | Asks::Policy | Asks::Selection(_) => Family::Characters,
+            Asks::League => Family::Characters,
         }
     }
 
@@ -336,18 +330,11 @@ impl Asks<'_> {
     /// The places the facts hold each thing it names in that the endpoints
     /// take: none for one held only where they do not.
     fn targets(&self, store: &Store, league: Option<&str>) -> Result<Vec<Vec<Place>>> {
-        let (tabs, characters): (&[String], &[String]) = match self {
-            Asks::League | Asks::Tabs | Asks::Policy | Asks::Stashes => (&[], &[]),
-            Asks::Stash(id) => (&[id.to_string()], &[]),
-            Asks::Selection(selection) => (
-                match &selection.tabs {
-                    Some(Selection::Ids(ids)) => ids,
-                    Some(Selection::All) | None => &[],
-                },
-                &selection.characters,
-            ),
+        let tabs: &[String] = match self {
+            Asks::League | Asks::Tabs | Asks::Stashes => &[],
+            Asks::Stash(id) => &[id.to_string()],
         };
-        targets_of(store, self.family(), tabs, characters, league)
+        targets_of(store, self.family(), tabs, &[], league)
     }
 }
 
@@ -408,7 +395,7 @@ pub fn resolve(
             .map_err(anyhow::Error::msg)?;
     }
     let list = candidates(store, policy, family)?;
-    let by_hand = matches!(asks, Asks::Selection(_) | Asks::Stashes | Asks::Stash(_));
+    let by_hand = matches!(asks, Asks::Stashes | Asks::Stash(_));
     match find(realm, league, true, &list, &asks.targets(store, league)?) {
         Found::One(place) => Ok((place.realm, place.league.unwrap_or_default())),
         found => {

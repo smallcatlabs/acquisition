@@ -804,7 +804,7 @@ fn auth_status_with_no_daemon_says_what_a_daemon_would_restore() {
     assert_eq!(status["running"], false, "{status}");
 }
 
-/// A deep selection of a map tab with no pages on record said its pages
+/// A refresh of a map tab and its pages, none on record, said its pages
 /// "arrive with its fetch; apply, then select it again for them", and
 /// after a fetch that listed none said it again, word for word: followed,
 /// it loops. The plan cannot tell never fetched from fetched with none,
@@ -812,7 +812,7 @@ fn auth_status_with_no_daemon_says_what_a_daemon_would_restore() {
 /// the mock's "Maps (empty)" lists no pages, and both runs print the one
 /// line.
 #[test]
-fn a_deep_selection_of_a_tab_with_no_pages_on_record_promises_none() {
+fn a_refresh_of_a_tab_with_no_pages_on_record_promises_none() {
     let scratch = harness::scratch("seat-no-pages");
     let base = scratch.0.clone();
     let (_daemon, _pid) = start_daemon(&base);
@@ -822,77 +822,15 @@ fn a_deep_selection_of_a_tab_with_no_pages_on_record_promises_none() {
             .status
             .success()
     );
-    let line = "pages of \"Maps (empty)\": none to fetch on record — its fetch lists any it has, \
-                and one that lists none means it has none";
+    let line = "pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it \
+                has, and the command goes on to them";
     let mut t = Transcript::new(&base);
     for _ in 0..2 {
-        let out = t.run(&["refresh", "--tabs", "mape", "--deep"], &[line]);
+        let out = t.run(&["refresh", "tabs", "mape", "--pages"], &[line]);
         assert!(out.status.success(), "{}", text(&out));
         assert!(!stdout(&out).contains("select it again"), "{}", text(&out));
     }
     golden(file!(), "a_tab_with_no_pages_on_record", &t);
-}
-
-/// "Everything in one league" took two rounds and nothing said so: a map
-/// or unique tab's substashes can be planned only once the tab has been
-/// fetched, and the first apply ended on its tally. An apply now ends by
-/// compiling the policy again and saying what is still planned, as a
-/// number in JSON and as the next action in text, until nothing is.
-#[test]
-fn an_apply_ends_by_saying_what_a_new_plan_would_still_fetch() {
-    let scratch = harness::scratch("seat-rounds");
-    let base = scratch.0.clone();
-    let (_daemon, _pid) = start_daemon(&base);
-    let _login = login(&base, "alice");
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
-    // The listings a plan compiles from.
-    assert!(
-        acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
-            .status
-            .success()
-    );
-    assert!(acq(&base, &["characters"]).status.success());
-
-    let mut t = Transcript::new(&base);
-    let out = t.run(
-        &["refresh", "--apply"],
-        &[
-            "next: `acq refresh --plan --account alice --realm pc --league Standard` — ",
-            " more are planned now",
-            // every cause the count can have (under a 60 s age, five
-            // listings had gone stale)
-            "what it left undone, or what went stale since",
-        ],
-    );
-    assert!(out.status.success(), "{}", text(&out));
-    let said = stdout(&out);
-    let last = said.lines().last().unwrap_or_default();
-    assert!(
-        last.starts_with(
-            "next: `acq refresh --plan --account alice --realm pc --league Standard` — "
-        ) && last.contains(" more are planned now"),
-        "{said}"
-    );
-    golden(file!(), "an_apply_ends_on_what_is_still_planned", &t);
-
-    // The count itself is the verbs crate's (C111); the second round here
-    // is what leaves nothing planned.
-    let out = acq(&base, &["refresh", "--apply", "--json"]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-
-    let mut t = Transcript::new(&base);
-    // the facts line prints where nothing is to do, as on every plan
-    let said = stdout(&t.run(
-        &["refresh", "--plan"],
-        &[
-            "nothing to do",
-            "facts: stash listed ",
-            "; characters listed ",
-        ],
-    ));
-    assert!(said.contains("nothing to do"), "{said}");
-    golden(file!(), "the_second_round_leaves_nothing_planned", &t);
 }
 
 /// `search --describe` was 117,523 bytes with no way to read it in parts
@@ -1312,21 +1250,19 @@ fn shows_price_line_says_why_none() {
     assert_eq!(doc["price"]["why"], "nothing applies", "{}", doc["price"]);
 }
 
-/// A daemon with `alice` logged in, a Standard policy over every tab and
-/// the stash listing on record; the plan document compiled from it is
-/// written to `plan.json` under `base` as `--plan --json` prints it, and
+/// A daemon with `alice` logged in and Standard's stash listing on record;
+/// the plan document of every tab by an age, compiled from it, is written to `plan.json` under `base` as `--plan --json` prints it, and
 /// its envelope returned beside the file's `--apply` and the login's
 /// guard.
 fn a_saved_plan(base: &Path) -> (String, Value, harness::StopOnDrop) {
     let guard = login(base, "alice");
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(base, &["policy", "set", policy]).status.success());
     assert!(
         acq(base, &["stashes", "--realm", "pc", "--league", "Standard"])
             .status
             .success()
     );
-    let out = acq(base, &["refresh", "--plan", "--json"]);
+    let tabs = ["refresh", "tabs", "--older-than", "1h", "--plan", "--json"];
+    let out = acq(base, &tabs);
     let plan = sole_json(&out)["plan"].clone();
     let path = base.join("plan.json");
     std::fs::write(&path, &out.stdout).unwrap();
@@ -1344,14 +1280,12 @@ fn an_applied_plan_says_its_listings_before_the_plan_and_its_own_age_now() {
     let base = scratch.0.clone();
     let (_daemon, _pid) = start_daemon(&base);
     let (_, _, _login) = a_saved_plan(&base);
-    // two rounds: the second fetches the substashes the first revealed
-    for _ in 0..2 {
-        let out = acq(&base, &["refresh", "--apply", "--json"]);
-        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    }
+    let tabs = ["refresh", "tabs", "--older-than", "1h", "--json"];
+    let out = acq(&base, &tabs);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     // a plan with nothing to do, made two minutes ago over a stash list
     // 53 seconds older than it
-    let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
+    let mut plan = sole_json(&acq(&base, &[&tabs[..], &["--plan"]].concat()))["plan"].clone();
     assert_eq!(plan["actions"], json!([]), "{plan}");
     let made = harness::now() - 150;
     plan["generated_at"] = json!(made);
@@ -1404,7 +1338,7 @@ fn a_plan_file_applied_twice_sends_nothing_the_second_time() {
     assert!(planned > 1, "{plan}");
 
     // What spent the plan is the verbs crate's (C111,
-    // `a_plan_applied_twice_is_spent_the_second_time`); here, the exit
+    // `c44_an_older_plan_applies_once_whatever_the_policy_now_holds`); here, the exit
     // codes and the line the second apply says.
     let first = acq(&base, &["refresh", &apply, "--json"]);
     assert_eq!(first.status.code(), Some(0), "{}", text(&first));
@@ -1587,7 +1521,7 @@ fn an_apply_retried_while_its_requests_wait_queues_nothing_more() {
     let _ = first.wait();
 
     // What the daemon's list spends is the verbs crate's (C111,
-    // `a_plan_held_whole_by_a_queued_job_has_no_remaining_count`); here,
+    // `a_plan_held_whole_by_a_queued_job_names_it`); here,
     // the exit code and the text: the shared note names the job holding
     // the requests, and the CLI's own way to wait for it follows.
     // Stays a literal: the apply above is killed mid-fan-out by design,
@@ -3247,21 +3181,6 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         &["policy", "show"],
         &["held: pc Allflame (not named), Rehearsal (named), Standard (named), characters with no league; xbox Standard (no policy for xbox)"],
     );
-    t.run(
-        &["refresh", "--plan", "--league", "Rehearsal"],
-        &["outside the policy: 2 of 3 tabs (`acq policy set --account 'Alice#1234'` names them)"],
-    );
-    let out = acq(
-        &base,
-        &["refresh", "--plan", "--league", "Rehearsal", "--json"],
-    );
-    assert_eq!(
-        sole_json(&out)["uncovered_tabs"],
-        json!({ "count": 2, "of": 3 }),
-        "{}",
-        text(&out)
-    );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{}", text(&out));
     for args in [
         &[
             "price", "status", "--realm", "pc", "--league", "Standard", "--json",
@@ -4421,11 +4340,8 @@ fn printed_in_line(said: &str, marker: &str) -> Vec<String> {
         .collect()
 }
 
-/// With a second account known, the next steps `policy set`, `refresh
-/// --plan`, `refresh --apply` and `tabs` printed named no account, and
-/// `policy set`'s named no league, so as printed it planned Standard,
-/// which the policy did not cover, and the rest were refused as
-/// ambiguous. Each names the account the verb ran as and the scope it
+/// With a second account known, the next steps `refresh --plan` and `tabs`
+/// printed named no account, so as printed they were refused as ambiguous. Each names the account the verb ran as and the scope it
 /// resolved, and runs as printed in a world of one logged-in account and
 /// one the index holds alone.
 #[test]
@@ -4442,55 +4358,26 @@ fn every_printed_next_runs_as_printed_with_a_store_only_account_known() {
         stdout(&out)
     };
 
+    let next = |args: &[&str]| {
+        let planned = [
+            &["refresh", "--plan", "--realm", "pc", "--account", "seat"],
+            args,
+        ];
+        let out = acq(&base, &planned.concat());
+        assert!(out.status.success(), "{}", text(&out));
+        let said = stdout(&out);
+        let next = said.lines().find_map(|l| l.strip_prefix("next: "));
+        let next = next.unwrap_or_else(|| panic!("no next line: {said}"));
+        assert!(next.contains("--account seat"), "{next}");
+        next.to_string()
+    };
     // a league whose name starts with `-` is spelled attached, so the
     // parser reads it as the value it is
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600},"-L":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let out = acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            policy,
-            "--if-revision",
-            "0",
-            "--account",
-            "seat",
-        ],
-    );
-    let said = stdout(&out);
-    assert!(out.status.success(), "{}", text(&out));
-    let previews = printed_in_line(&said, "preview the work with");
-    assert_eq!(previews.len(), 2, "one plan per league written: {said}");
-    let hyphen = previews
-        .iter()
-        .find(|p| p.contains("--league=-L"))
-        .unwrap_or_else(|| panic!("`-L` spelled attached: {said}"));
-    let out = run_as_printed(&base, hyphen);
-    assert!(out.status.success(), "`{hyphen}`: {}", text(&out));
-    assert!(
-        stdout(&out).contains("refresh -L on mock"),
-        "{}",
-        text(&out)
-    );
-    let preview = previews
-        .iter()
-        .find(|p| p.contains("--league Rehearsal"))
-        .unwrap_or_else(|| panic!("no Rehearsal plan: {said}"));
-
-    // the plan, as printed; its apply, as printed
-    let planned = run(preview);
-    let apply = planned
-        .lines()
-        .find_map(|l| l.strip_prefix("next: "))
-        .unwrap_or_else(|| panic!("no next line: {planned}"))
-        .to_string();
-    assert!(apply.contains("--account seat"), "{apply}");
-    let applied = run(&apply);
-    // the first round lists the tabs it then fetches, so more are planned
-    let [again] = &printed_in_next(&applied)[..] else {
-        panic!("one command in the apply's next line: {applied}");
-    };
-    run(again);
+    let hyphen = next(&["--league=-L"]);
+    assert!(hyphen.contains("--league=-L"), "{hyphen}");
+    assert!(run(&format!("{hyphen} --plan")).contains("refresh -L on mock"));
+    // the plan's command, as printed
+    run(&next(&["--league", "Rehearsal"]));
 
     // a league counted past one row prints its two next commands
     let listed = stdout(&acq(
@@ -4527,114 +4414,6 @@ fn every_printed_next_runs_as_printed_with_a_store_only_account_known() {
         );
         run(command);
     }
-}
-
-/// A plan of a league the policy does not cover said what was wrong and
-/// not what to do. The refusal names the leagues the policy covers on the
-/// realm, and its document offers the plan of each, which runs as
-/// printed.
-#[test]
-fn a_plan_of_an_uncovered_league_names_and_offers_the_covered_ones() {
-    let scratch = harness::scratch("seat-uncovered");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Allflame":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
-
-    // Stays a literal: one refusal line, which a golden holds no better.
-    let out = acq(&base, &["refresh", "--plan", "--league", "Standard"]);
-    assert!(!out.status.success());
-    let said = text(&out);
-    assert!(
-        said.contains(
-            "the sync policy covers Allflame on realm pc, not Standard: name one with `--league`"
-        ),
-        "{said}"
-    );
-
-    let out = acq(
-        &base,
-        &["refresh", "--plan", "--league", "Standard", "--json"],
-    );
-    assert!(!out.status.success());
-    let refused = sole_json(&out);
-    let offers = refused["offers"].as_array().cloned().unwrap_or_default();
-    let [offer] = &offers[..] else {
-        panic!("one offer, the covered league's plan: {refused}");
-    };
-    assert_eq!(
-        offer["says"], "the plan of pc Allflame, which the policy covers",
-        "{refused}"
-    );
-    let line = harness::offered_line(offer);
-    let run = run_as_printed(&base, &line);
-    assert!(run.status.success(), "`{line}`: {}", text(&run));
-    assert!(stdout(&run).contains("in Allflame"), "{}", text(&run));
-
-    // Eleven leagues: ten named
-    // and offered, the rest counted, and what lists them all (C53).
-    let leagues: Vec<String> = (1..=11)
-        .map(|n| format!("\"L{n:02}\":{{\"tabs\":\"all\",\"max_age_seconds\":3600}}"))
-        .collect();
-    let policy = format!(
-        r#"{{"version":3,"realms":{{"pc":{{"leagues":{{{}}}}}}}}}"#,
-        leagues.join(",")
-    );
-    let out = acq(&base, &["policy", "set", &policy]);
-    let said = stdout(&out);
-    assert!(out.status.success(), "{}", text(&out));
-    let previews = printed_in_line(&said, "preview the work with");
-    assert_eq!(
-        previews.len(),
-        11,
-        "ten plans and what lists the rest: {said}"
-    );
-    assert!(
-        said.contains(", and 1 more: `acq policy show --account 'Alice#1234'` lists them"),
-        "{said}"
-    );
-    let out = acq(&base, &["refresh", "--plan", "--league", "Standard"]);
-    let said = text(&out);
-    assert!(
-        said.contains(
-            "covers L01, L02, L03, L04, L05, L06, L07, L08, L09, L10 and 1 more on realm pc, \
-             not Standard: name one with `--league`; \
-             `acq policy show --account 'Alice#1234'` lists them all"
-        ),
-        "{said}"
-    );
-    let refused = sole_json(&acq(
-        &base,
-        &[
-            "refresh",
-            "--plan",
-            "--league",
-            "Standard",
-            "--max-requests",
-            "5",
-            "--json",
-        ],
-    ));
-    // the ten plans, each under the budget asked, and the policy shown, which the words name
-    assert_eq!(
-        refused["offers"].as_array().map(Vec::len),
-        Some(11),
-        "{refused}"
-    );
-    let budgeted = refused["offers"].as_array().unwrap()[..10]
-        .iter()
-        .filter(|o| harness::offered_line(o).contains("--max-requests 5"))
-        .count();
-    assert_eq!(budgeted, 10, "{refused}");
-    assert_eq!(
-        (&refused["total"], &refused["left_out"]),
-        (&json!(11), &json!(1)),
-        "{refused}"
-    );
-    assert_eq!(
-        refused["offers"][10]["request"], "acq policy show --account 'Alice#1234'",
-        "{refused}"
-    );
 }
 
 /// A price write refused for its revision named the revision and offered
@@ -4770,20 +4549,17 @@ fn a_price_set_in_a_substash_says_the_shop_blocks_it() {
 }
 
 /// #479: in a world where a second account has the logged-in one's name,
-/// with facts of its own, the plan's text prints its apply naming the
-/// account by its id, and the apply, run as printed against the mock,
+/// with facts of its own, the plan's text prints its command naming the
+/// account by its id, and the command, run as printed against the mock,
 /// fetches into that account's facts and none of the twin's. The fetch
 /// an empty league list offers, stored or in the status, names it too,
 /// and run as printed lands that account's list alone.
 #[test]
-fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
+fn a_twins_refresh_plan_prints_a_command_that_runs_as_its_account() {
     let scratch = harness::scratch("seat-twin-apply");
     let base = scratch.0.clone();
     let (_daemon, _pid) = start_daemon(&base);
     let _login = login(&base, "seat");
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Rehearsal":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let out = acq(&base, &["policy", "set", policy, "--account", "seat"]);
-    assert!(out.status.success(), "{}", text(&out));
     let known = sole_json(&acq(&base, &["accounts", "--json"]));
     let uuid = known["accounts"][0]["uuid"].as_str().unwrap().to_string();
     let mock = base.join("store").join("mock");
@@ -4843,7 +4619,10 @@ fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
         &base,
         &[
             "refresh",
+            "tabs",
             "--plan",
+            "--realm",
+            "pc",
             "--league",
             "Rehearsal",
             "--account",
@@ -4857,7 +4636,7 @@ fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
         .find_map(|l| l.strip_prefix("next: "))
         .unwrap_or_else(|| panic!("no next line: {rendered}"));
     assert!(
-        apply.starts_with("acq refresh --apply") && apply.contains(&format!("--account {uuid} ")),
+        apply.starts_with("acq refresh tabs ") && apply.contains(&format!("--account {uuid} ")),
         "{apply}"
     );
     let run = run_as_printed(&base, apply);
@@ -4888,10 +4667,9 @@ fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone()
             harness::now(),
         )
         .unwrap();
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let out = acq(&base, &["policy", "set", policy, "--account", "u-a"]);
-    assert!(out.status.success(), "{}", text(&out));
-    let out = acq(&base, &["refresh", "--plan", "--account", "u-a", "--json"]);
+    let place = ["--realm", "pc", "--league", "Standard"];
+    let plan = ["refresh", "tabs", "--plan", "--account", "u-a", "--json"];
+    let out = acq(&base, &[&plan[..], &place].concat());
     assert!(out.status.success(), "{}", text(&out));
     let document = serde_json::from_slice::<Value>(&out.stdout).unwrap();
     let plan = document["plan"].clone();
@@ -4920,7 +4698,7 @@ fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone()
     let out = acq(&base, &["refresh", &format!("--plan={}", file.display())]);
     let rendered = stdout(&out);
     assert!(out.status.success(), "{}", text(&out));
-    assert!(!rendered.contains("acq refresh --apply"), "{rendered}");
+    assert!(!rendered.contains("acq refresh"), "{rendered}");
     assert!(!rendered.contains("u-a"), "{rendered}");
 
     // the whole document, its league note beside it, read in a world
@@ -4950,7 +4728,7 @@ fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone()
     assert!(out.status.success(), "{}", text(&out));
     assert!(rendered.contains("never fetched"), "{rendered}");
     assert!(!rendered.contains("--account"), "{rendered}");
-    assert!(!rendered.contains("acq refresh --apply"), "{rendered}");
+    assert!(!rendered.contains("acq refresh"), "{rendered}");
     let index = theirs.join("accounts.json");
     std::fs::remove_file(&index).unwrap();
     let out = render();
@@ -4973,32 +4751,18 @@ fn a_saved_plans_next_step_names_the_account_as_the_index_spells_it_now() {
     let (_daemon, _pid) = start_daemon(&base);
     let _login = login(&base, "seat");
     seed_one_account(&base, "Other#1", "u-other");
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-    let out = acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            policy,
-            "--if-revision",
-            "0",
-            "--account",
-            "seat",
-        ],
-    );
-    assert!(out.status.success(), "{}", text(&out));
-    let out = acq(
-        &base,
-        &[
-            "refresh",
-            "--plan",
-            "--league",
-            "Rehearsal",
-            "--account",
-            "seat",
-            "--json",
-        ],
-    );
+    let place = [
+        "--realm",
+        "pc",
+        "--league",
+        "Rehearsal",
+        "--account",
+        "seat",
+    ];
+    let run = |args: &[&str]| acq(&base, &[args, &place].concat());
+    assert!(run(&["stashes"]).status.success());
+    let budgeted = ["--max-requests", "1", "--plan", "--json"];
+    let out = run(&[&["refresh", "tabs", "--older-than", "1h"], &budgeted[..]].concat());
     assert!(out.status.success(), "{}", text(&out));
     let mut plan = serde_json::from_slice::<Value>(&out.stdout).unwrap()["plan"].clone();
     let uuid = plan["account_uuid"].as_str().unwrap().to_string();

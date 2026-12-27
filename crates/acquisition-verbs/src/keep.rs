@@ -26,7 +26,7 @@ use crate::frontend::{Account, PolicyWritten, policy_refused};
 use crate::refusal::{Pointed, Way};
 use crate::words::policy_said;
 
-/// The age past which what a kept league holds is fetched again: a day.
+/// The age past which what a kept league holds is stale: a day.
 const KEPT_FOR_SECONDS: u32 = 86_400;
 
 /// What [`Account::keep_league`] did.

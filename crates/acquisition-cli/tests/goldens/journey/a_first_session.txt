@@ -3,16 +3,18 @@
 $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
 # holds "revision 1"
 --- stdout
-sync policy written (revision 1) — preview the work with `acq refresh --plan --account ExileTester --realm pc --league Standard`
+sync policy written (revision 1)
   pc Standard: every stash tab and every character, when older than 1h
 note: the league list was never fetched, so Standard is not read against it (`acq leagues --account ExileTester` fetches it)
 
-$ acq refresh --plan
+$ acq refresh --plan --realm pc --league Standard
 # holds "2 requests"
 --- stdout
-refresh Standard on mock as ExileTester — policy 1
+refresh Standard on mock as ExileTester — every tab; every character
 facts: stash never listed; characters never listed; plan made <age> ago
+selected: 0
 
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
 2 requests:
   list stashes
   list characters
@@ -20,78 +22,71 @@ reason: stash and characters never listed
 
 quote: ETA unavailable until 2 rate-limit policies are learned
 wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
-next: acq refresh --apply --account ExileTester --realm pc --league Standard
+next: acq refresh --account ExileTester --realm pc --league Standard
 
-$ acq refresh --apply
-# holds "2 requests (jobs "
-# holds "), 2 done"
+$ acq refresh --realm pc --league Standard
 # holds "(00000000-0000-4000-8000-85b8bb136b8e): 2/2 done"
+# holds "(00000000-0000-4000-8000-85b8bb136b8e): 9/9 done"
 --- stdout
+refresh Standard on mock as ExileTester — every tab; every character
+facts: stash never listed; characters never listed; plan made <age> ago
+selected: 0
+
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
+2 requests:
+  list stashes
+  list characters
+reason: stash and characters never listed
+
+quote: ETA unavailable until 2 rate-limit policies are learned
+wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
 applying 2 requests as job <j1>
 job <j1> done: 2 requests (jobs <j2>–<j3>), 2 done
 changed: no items — 2 responses recorded, nothing added, changed, moved, or removed
-next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 9 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
---- stderr
-place: pc Standard
-job <j1> (00000000-0000-4000-8000-85b8bb136b8e): 2/2 done; submitted <age> ago, started <age> ago, finished <age> ago
-
-$ acq refresh --plan
-# holds "9 requests"
---- stdout
-refresh Standard on mock as ExileTester — policy 1
-facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
-
-9 requests:
-  fetch 7 tabs
-    cur1  Currency
-    dump  Dump
-    old1  Old 1
-    old2  Old 2
-    uniq  Uniques
-    maps  Maps
-    mape  Maps (empty)
-  fetch 2 characters
-    fake0001  StashHoarder
-    fake0002  MuleQuadTab
-reason: selected tabs and characters never fetched
-skipped 1 tab: 1 folder — container only
-
-quote: ETA unavailable until 2 rate-limit policies are learned
-wire: 9–27 sends; plus first-contact HEADs and token refresh if needed
-next: acq refresh --apply --account ExileTester --realm pc --league Standard
-
-$ acq refresh --apply
-# holds "(00000000-0000-4000-8000-85b8bb136b8e): 9/9 done"
-# holds "7 requests more are planned now"
-# holds "added"
---- stdout
 applying 9 requests as job <j4>
 job <j4> done: 9 requests (jobs <j5>–<j6>), 9 done
 changed: +30 added at 6 locations since the apply started; 9 responses recorded (acq store events --account ExileTester)
-next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
 place: pc Standard
+job <j1> (00000000-0000-4000-8000-85b8bb136b8e): 2/2 done; submitted <age> ago, started <age> ago, finished <age> ago
 job <j4> (00000000-0000-4000-8000-85b8bb136b8e): 9/9 done; submitted <age> ago, started <age> ago, finished <age> ago
 
-$ acq refresh --apply
+$ acq refresh tabs --pages --older-than 1h
 # holds "(00000000-0000-4000-8000-85b8bb136b8e): 7/7 done"
-# holds "every covered entry is fresh"
 --- stdout
+refresh Standard on mock as ExileTester — tabs fetched longer ago than 1h, or never, with their pages
+facts: stash listed <age> before the plan; plan made <age> ago
+selected: 14, 7 never fetched, fetched <age> before the plan
+
+7 requests:
+  fetch 7 substashes under 2 tabs
+    uniq/u001  (unnamed)
+    uniq/u002  (unnamed)
+    uniq/u003  (unnamed)
+    maps/m001  (unnamed)
+    maps/m002  (unnamed)
+    maps/m003  (unnamed)
+    maps/m004  (unnamed)
+reason: selected substashes never fetched
+skipped 7 tabs: 7 fresh
+
+quote (<age> ago):
+  stash-request-limit  7 requests — ~<eta>s
+wire: 7–21 sends; plus first-contact HEADs and token refresh if needed
 applying 7 requests as job <j7>
 job <j7> done: 7 requests (jobs <j8>–<j9>), 7 done
 changed: +19 added at 7 locations since the apply started; 7 responses recorded (acq store events --account ExileTester)
-left: nothing — every covered entry is fresh
 --- stderr
 place: pc Standard
 job <j7> (00000000-0000-4000-8000-85b8bb136b8e): 7/7 done; submitted <age> ago, started <age> ago, finished <age> ago
 
-$ acq refresh --plan
+$ acq refresh --older-than 1h --plan
 # holds "nothing to do"
 --- stdout
-nothing to do in Standard: covered entries are fresh (under 1h) or do not need fetching
+nothing to do in Standard: all 9 tabs and characters the request selects are fresh (under 1h)
 facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
-skipped 15 tabs: 14 fresh, 1 folder — container only
-skipped 2 characters: 2 fresh
+request: tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
+selected: 9, fetched <age> before the plan
 
 quote: no rate-limited work
 

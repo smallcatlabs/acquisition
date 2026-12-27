@@ -62,7 +62,7 @@ pub fn status(cx: &Ctx, args: PriceStatusArgs, json: bool) -> Result<()> {
     let held = Held::with(r, &store, &policy, realm, league, expand)?;
     // its ways on in the document, as this terminal sends them; the text
     // reads them there
-    let ways = onward::price_status(&held.answer, &held.leagues_held, account, &policy, expand);
+    let ways = onward::price_status(&held.answer, &held.leagues_held, account, expand);
     let document = Offered::with(held, ways, &Terminal::this_command());
     emit(&document, json, |document| {
         render_status(
@@ -366,18 +366,9 @@ fn render_status(
                     "next: `{every}` lists the rows that cannot be read\n"
                 ));
             }
-        } else if let Some(plan) = offers.line(|way| matches!(way, Way::RefreshPlan { .. })) {
+        } else if let Some(plan) = offers.line(|way| matches!(way, Way::Refresh { .. })) {
             out.push_str(&format!(
                 "next: `{plan}` shows what a refresh would fetch\n"
-            ));
-        } else if let Some(shown) = offers.line(|way| matches!(way, Way::PolicyShow { .. })) {
-            out.push_str(&format!(
-                "next: this build cannot read the sync policy, so what a refresh of {place} would fetch is not known: `{shown}` shows it\n"
-            ));
-        } else {
-            out.push_str(&format!(
-                "next: the sync policy does not cover {place}, so no refresh plan fetches it: `acq policy set {}` covers a league\n",
-                write_flags(account)
             ));
         }
         return out;
@@ -1238,9 +1229,7 @@ fn covered_line(covered: Option<Covering<'_>>, write: &PriceWrite, account: &Sel
 #[cfg(test)]
 mod tests {
     use super::*;
-    use acquisition_plan::SyncPolicy;
     use acquisition_protocol::realm::Realm;
-    use acquisition_verbs::leagues::{PolicyRead, PolicyState};
 
     /// The status text over `r` as `status` prints it: with the offers
     /// its document carries, as this terminal sends them.
@@ -1254,17 +1243,7 @@ mod tests {
         // a test's account, typed: no index stands behind it
         let held: acquisition_verbs::LeaguesHeld =
             acquisition_verbs::LeaguesHeld::none(r.header.realm, &r.header.league);
-        let mut covered = json!({});
-        covered[r.header.league.as_str()] = json!({ "tabs": "all", "max_age_seconds": 86400 });
-        let policy = PolicyRead {
-            state: PolicyState::Set,
-            revision: Some(1),
-            policy: SyncPolicy::from_value(
-                &json!({ "version": 3, "realms": { "pc": { "leagues": covered } } }),
-            )
-            .ok(),
-        };
-        let ways = onward::price_status(r, &held, &Selector::typed(account), &policy, expand);
+        let ways = onward::price_status(r, &held, &Selector::typed(account), expand);
         let offers = Offers::of(ways, &Terminal::typed(&["price", "status"]));
         super::render_status(r, now, expand, account, leagues, &offers)
     }

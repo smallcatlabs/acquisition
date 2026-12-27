@@ -11,7 +11,7 @@ use acquisition_verbs::jobs::{job_account, result_live, session_account, submit}
 use acquisition_verbs::onward::{self, Offered};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{Account, Asks, DaemonReport, Fault, Frontend, Jobs};
-use anyhow::{Result, bail};
+use anyhow::Result;
 use serde_json::json;
 
 use crate::auth_cmd::{forget, keyring_said, login, print_auth};
@@ -294,83 +294,16 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             let (words, args) = cmd.asked();
             plan_cmd::refresh_requested(cx, words, args, cli.json).await
         }
-        Cmd::Refresh {
-            cmd: None,
-            all,
-            tabs,
-            characters,
-            deep,
-            plan,
-            expand,
-            apply,
-            max_requests,
-            to_end,
-            league,
-            realm,
-        } => {
-            if let Some(source) = plan {
-                // Bare `--plan` compiles the stored policy; `=FILE` renders
-                // a reviewed envelope.
-                let source = (!source.is_empty()).then_some(source);
-                return plan_cmd::refresh_plan(
-                    cx,
-                    realm,
-                    league.as_deref(),
-                    source.as_deref(),
-                    cli.json,
-                    expand,
-                    max_requests,
-                )
-                .await;
+        Cmd::Refresh { cmd: None, whole } => match (&whole.plan, &whole.apply) {
+            (Some(file), _) if !file.is_empty() => {
+                plan_cmd::refresh_plan(cx, file, &whole, cli.json)
             }
-            if let Some(source) = apply {
-                // Bare `--apply` (clap's empty default_missing_value)
-                // means "compile the stored policy now and run that".
-                let source = (!source.is_empty()).then_some(source);
-                if to_end {
-                    return plan_cmd::refresh_to_end(
-                        cx,
-                        realm,
-                        league.as_deref(),
-                        source.as_deref(),
-                        cli.json,
-                    )
-                    .await;
-                }
-                return plan_cmd::refresh_apply(
-                    cx,
-                    realm,
-                    league.as_deref(),
-                    source.as_deref(),
-                    max_requests,
-                    cli.json,
-                )
-                .await;
+            (_, Some(file)) => plan_cmd::refresh_apply(cx, file, &whole, cli.json).await,
+            _ => {
+                let (words, args) = whole.asked();
+                plan_cmd::refresh_requested(cx, words, args, cli.json).await
             }
-            if !all && tabs.is_empty() && characters.is_empty() {
-                bail!(
-                    "refresh needs --all, --tabs <id,...>, --characters <id,...>, --plan, or --apply"
-                );
-            }
-            let tabs = if all {
-                Some(acquisition_plan::Selection::All)
-            } else {
-                (!tabs.is_empty()).then_some(acquisition_plan::Selection::Ids(tabs))
-            };
-            plan_cmd::refresh_selection(
-                cx,
-                realm,
-                league.as_deref(),
-                acquisition_plan::PlanSelection {
-                    tabs,
-                    characters,
-                    deep,
-                },
-                max_requests,
-                cli.json,
-            )
-            .await
-        }
+        },
         Cmd::Price { cmd } => match cmd.unwrap_or(PriceCmd::Status(Default::default())) {
             PriceCmd::Status(args) => price_cmd::status(cx, args, cli.json),
             PriceCmd::Show(args) => price_cmd::show(cx, args, cli.json),

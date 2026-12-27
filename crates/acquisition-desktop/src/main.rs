@@ -214,8 +214,8 @@ impl acquisition_verbs::ways::Spelling for Spelled {
         use acquisition_verbs::refusal::Way;
         match way {
             Way::Accounts => Some("`acq accounts`".into()),
-            // the button that is `acq refresh --apply --to-end` (C232)
-            Way::RefreshPlan { .. } | Way::RefreshApply { .. } => Some(UPDATE.into()),
+            // the button that refreshes the league on screen (C232)
+            Way::Refresh { .. } => Some(UPDATE.into()),
             _ => None,
         }
     }
@@ -223,9 +223,7 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
         use acquisition_verbs::ways::Verb;
         match verb {
-            // each as its fault places it: the subject after a colon, a
-            // clause after "declare one first"
-            Verb::PolicySet { .. } => "a policy set with `acq policy set`".into(),
+            // a clause after "declare one first"
             Verb::FirstPolicy { .. } => " with `acq policy set`".into(),
         }
     }
@@ -234,7 +232,7 @@ impl acquisition_verbs::ways::Spelling for Spelled {
         use acquisition_verbs::ways::Field;
         match field {
             Field::Account => Some("--account".into()),
-            Field::League | Field::ReplaceAt { .. } => None,
+            Field::ReplaceAt { .. } => None,
         }
     }
 
@@ -937,23 +935,15 @@ fn no_click(on: &str, carries: &str) -> Response {
 mod tests {
     /// Every fault's words in this program's spelling, over the verbs'
     /// one table of them, read as a sentence: no space doubled, none at
-    /// either end. A league the policy does not cover is refused at a
-    /// click, where the window has no league to name but the one it
-    /// stands in: a row that covers one says the cause alone.
+    /// either end.
     #[test]
     fn every_faults_words_are_spaced_as_one_sentence() {
-        use acquisition_verbs::fault::Fault;
         for fault in acquisition_verbs::ways::remedy_rows() {
             let words = acquisition_verbs::ways::fault_words(&fault, &super::Spelled::Window);
             assert!(!words.contains("  "), "{words:?}");
             // how to sign in is the window's own way (C143)
             assert!(!words.contains("acq auth"), "{words:?}");
             assert_eq!(words.trim(), words, "{words:?}");
-            if let Fault::NotCovered { covered, .. } = &fault
-                && !covered.is_empty()
-            {
-                assert_eq!(words, fault.to_string());
-            }
         }
     }
 

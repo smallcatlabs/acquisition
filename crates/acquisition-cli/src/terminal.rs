@@ -145,12 +145,6 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
         use acquisition_verbs::ways::Verb;
         match verb {
-            Verb::PolicySet { account } => {
-                format!(
-                    "`acq policy set {}`",
-                    crate::price_cmd::write_flags(account)
-                )
-            }
             // the create-only example, every word quoted for the shell
             Verb::FirstPolicy { account } => format!(
                 ", e.g. `{}`",
@@ -162,7 +156,6 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
         use acquisition_verbs::ways::Field;
         Some(match field {
-            Field::League => "`--league`".into(),
             Field::Account => "--account".into(),
             Field::ReplaceAt { revision } => format!("`--replace --if-revision {revision}`"),
         })
@@ -453,19 +446,27 @@ impl Line {
     }
 }
 
-/// A refresh request as the command that asks it, `acq refresh tabs` or
-/// `acq refresh characters`, its place named; under `plan`, the form that
-/// sends nothing. None for a request no one command asks: of both tabs
-/// and characters, or by an age that is no whole minute.
+/// A refresh request as the command that asks it, its place named: `acq
+/// refresh` for every tab and character, else `acq refresh tabs` or `acq
+/// refresh characters`; under `plan`, the form that sends nothing. None for
+/// a request no one command asks: of tabs and characters where anything
+/// narrows either or adds their pages, or by an age that is no whole
+/// minute.
 fn refresh_line(
     account: &str,
     asked: &acquisition_verbs::refresh::Requested,
     plan: bool,
 ) -> Option<Line> {
     let request = asked.request.words();
-    let (verb, chosen) = match (request.tabs, request.characters) {
-        (Some(tabs), None) => ("tabs", tabs),
-        (None, Some(characters)) => ("characters", characters),
+    let every = acquisition_plan::FacetWords::default();
+    let (verb, chosen): (&[&str], _) = match (request.tabs, request.characters) {
+        (Some(tabs), None) => (&["refresh", "tabs"], tabs),
+        (None, Some(characters)) => (&["refresh", "characters"], characters),
+        (Some(tabs), Some(characters))
+            if tabs == every && characters == every && !request.pages =>
+        {
+            (&["refresh"], every)
+        }
         _ => return None,
     };
     let older_than = match request.older_than {
@@ -486,7 +487,7 @@ fn refresh_line(
         ("--not-name", &chosen.not_name),
         ("--not-folder", &chosen.not_folder),
     ];
-    let mut line = acq(&["refresh", verb]);
+    let mut line = acq(verb);
     for (flag, values) in filter {
         for value in values.values() {
             line = line.option(flag, value);
@@ -598,21 +599,6 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 realm,
                 league,
             } => acq(&["tabs"]).scope(account, *realm, league),
-            // C42: a budget is given where a plan is compiled, beside the
-            // mode that compiles it
-            Way::RefreshPlan {
-                account,
-                realm,
-                league,
-                max_requests,
-            } => acq(&["refresh", "--plan"])
-                .given("--max-requests", *max_requests)
-                .scope(account, *realm, league),
-            Way::RefreshAll {
-                account,
-                realm,
-                league,
-            } => acq(&["refresh", "--all"]).scope(account, *realm, league),
             Way::Refresh {
                 account,
                 asked,
@@ -625,13 +611,8 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 realm,
                 league,
                 plan,
-                max_requests,
             } => acq(&["refresh"])
-                .words(&[match plan {
-                    Some(path) => format!("--apply={path}"),
-                    None => "--apply".to_string(),
-                }])
-                .given("--max-requests", *max_requests)
+                .words(&[format!("--apply={plan}")])
                 .scope(account, *realm, league),
             Way::PriceShow {
                 target,
@@ -966,6 +947,7 @@ mod tests {
     /// back to the request and the budget it spells.
     #[test]
     fn a_refresh_request_is_spelled_as_its_command() {
+        use acquisition_plan::FacetWords;
         use acquisition_verbs::refresh::Requested;
         use acquisition_verbs::refusal::Way;
         let line = |request: serde_json::Value, max_requests: Option<u64>, plan: bool| {
@@ -1026,7 +1008,25 @@ mod tests {
                 format!("acq refresh characters {place} -- -1"),
             ),
             (
+                json!({ "tabs": {}, "characters": {}, "older_than": 3_600 }),
+                Some(5),
+                true,
+                format!("acq refresh --older-than 1h --plan --max-requests 5 {place}"),
+            ),
+            (
                 json!({ "tabs": {}, "characters": {} }),
+                None,
+                false,
+                format!("acq refresh {place}"),
+            ),
+            (
+                json!({ "tabs": {}, "characters": {}, "pages": true }),
+                None,
+                false,
+                String::new(),
+            ),
+            (
+                json!({ "tabs": {}, "characters": { "class": "Witch" } }),
                 None,
                 false,
                 String::new(),
@@ -1043,10 +1043,19 @@ mod tests {
                 continue;
             }
             let read = <Cli as clap::Parser>::try_parse_from(said.split(' ')).unwrap();
-            let crate::cli::Cmd::Refresh { cmd: Some(cmd), .. } = read.cmd else {
+            let crate::cli::Cmd::Refresh { cmd, whole } = read.cmd else {
                 panic!("{said}")
             };
-            let (words, run) = cmd.asked();
+            let (mut words, run) = match cmd {
+                Some(cmd) => cmd.asked(),
+                None => whole.asked(),
+            };
+            // the league whole is words that name neither, which the place
+            // settles
+            if words.tabs.is_none() && words.characters.is_none() {
+                words.tabs = Some(FacetWords::default());
+                words.characters = Some(FacetWords::default());
+            }
             let read = acquisition_plan::RefreshRequest::read(words).unwrap();
             assert_eq!(serde_json::to_value(read).unwrap(), request, "{said}");
             assert_eq!(run.max_requests.map(|n| n.get()), max_requests, "{said}");
@@ -1208,28 +1217,6 @@ mod tests {
         assert!(words.contains("`--replace --if-revision 3`"), "{words}");
         assert!(
             words.contains("`acq policy show --account 'Alice#1234'` names it"),
-            "{words}"
-        );
-    }
-
-    /// #479: a realm the policy covers no league of names the policy's
-    /// write as the account it was refused for, so it runs as printed
-    /// with a second account known.
-    #[test]
-    fn a_realm_with_no_league_covered_names_the_write_as_its_account() {
-        let words = acquisition_verbs::ways::fault_words(
-            &Fault::NotCovered {
-                username: "Alice#1234".into(),
-                selector: acquisition_store::Selector::typed("u-alice"),
-                realm: acquisition_protocol::realm::Realm::Xbox,
-                league: "Standard".into(),
-                covered: Vec::new(),
-                max_requests: None,
-            },
-            &Spelled,
-        );
-        assert!(
-            words.ends_with(": `acq policy set --account u-alice` covers a league"),
             "{words}"
         );
     }

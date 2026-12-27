@@ -102,42 +102,13 @@ pub enum Fault {
     Plan(PlanError),
     /// A plan handed over that is no envelope this build reads (its
     /// words), whose account and scope are readable all the same: the
-    /// remedy is the plan compiled again there, under the budget it
-    /// names, if any (C42), `again`: the stored policy's
-    /// ([`Way::RefreshPlan`]), or the refresh request's it was made from
-    /// ([`Way::Refresh`]). Kind `refused`.
+    /// remedy is the refresh request it was made from compiled again there
+    /// ([`Way::Refresh`]), under the budget it names, if any (C42),
+    /// `again`. Kind `refused`.
     UnreadPlan { error: PlanError, again: Box<Way> },
-    /// The policy covers no such league on the realm a plan was asked
-    /// for ([`PlanError::LeagueNotCovered`], its words), as the account
-    /// it was asked for: the refusal offers the plan of each league the
-    /// policy covers there (`refusal::document`), each as `selector` and
-    /// under the budget it was asked under, if any (C42). Kind `refused`.
-    NotCovered {
-        username: String,
-        selector: Selector,
-        realm: acquisition_protocol::realm::Realm,
-        league: String,
-        covered: Vec<String>,
-        max_requests: Option<std::num::NonZeroU64>,
-    },
-    /// A plan that may not be spent here: its policy gone or moved, the
-    /// wrong provider or account (C44). Kind `refused`.
+    /// A plan that may not be spent here: the wrong provider or account
+    /// (C44). Kind `refused`.
     Spend(SpendError),
-    /// A plan whose policy is gone or moved since it was compiled
-    /// ([`SpendError::PolicyGone`], [`SpendError::PolicyMoved`], their
-    /// words), as the account and the scope it was applied in: the remedy
-    /// is the plan compiled again there, which a surface names in its own
-    /// spelling, under the budget the plan was compiled under, if any
-    /// (C42: a next step of a budgeted plan carries its budget), as
-    /// `selector`. Kind `refused`.
-    Replan {
-        error: Box<SpendError>,
-        username: String,
-        selector: Selector,
-        realm: acquisition_protocol::realm::Realm,
-        league: String,
-        max_requests: Option<std::num::NonZeroU64>,
-    },
     /// The policy write refused: invalid, unmergeable, or the store's
     /// compare-and-swap. Kind `refused`; the compare-and-swap's is
     /// `conflict`, with `revision` and `current`, in the one refusal
@@ -262,9 +233,7 @@ impl Fault {
             | Fault::NoUuid { .. }
             | Fault::NoSyncPolicy { .. }
             | Fault::Plan(_)
-            | Fault::NotCovered { .. }
             | Fault::Spend(_)
-            | Fault::Replan { .. }
             | Fault::UnreadPlan { .. }
             | Fault::Policy(_)
             | Fault::UnreadablePolicy { .. }
@@ -458,22 +427,7 @@ impl fmt::Display for Fault {
                 write!(f, "no sync policy is set for {username}")
             }
             Fault::Plan(e) => write!(f, "{e}"),
-            Fault::NotCovered {
-                realm,
-                league,
-                covered,
-                ..
-            } => write!(
-                f,
-                "{}",
-                PlanError::LeagueNotCovered {
-                    realm: *realm,
-                    league: league.clone(),
-                    covered: covered.clone(),
-                }
-            ),
             Fault::Spend(e) => write!(f, "{e}"),
-            Fault::Replan { error, .. } => write!(f, "{error}"),
             Fault::UnreadPlan { error, .. } => write!(f, "{error}; compile it again"),
             Fault::Policy(e) => write!(f, "{e}"),
             Fault::UnreadablePolicy {
@@ -509,7 +463,7 @@ impl fmt::Display for Fault {
 impl std::error::Error for Fault {}
 
 /// The planner's own words carry no account: the compile that meets a
-/// missing policy or a league not covered names one (`refresh::compile`).
+/// missing policy names one (`refresh::compile`).
 impl From<PlanError> for Fault {
     fn from(e: PlanError) -> Fault {
         Fault::Plan(e)

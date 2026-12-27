@@ -282,11 +282,9 @@ fn the_grammar_reads_alternatives() {
     assert_eq!(parsed[2], (vec!["result".into()], vec![]));
     let parsed = parse("acq auth status | check | logout");
     assert_eq!(parsed[2].0, vec!["auth".to_string(), "logout".to_string()]);
-    let parsed = parse("acq refresh --tabs a,b,c | --all [--deep]");
-    assert_eq!(
-        parsed[1],
-        (vec!["refresh".into()], vec!["all".into(), "deep".into()])
-    );
+    let parsed = parse("acq refresh --plan | --older-than 6h [--expand]");
+    let both = vec!["older-than".into(), "expand".into()];
+    assert_eq!(parsed[1], (vec!["refresh".into()], both));
     let parsed = parse("acq policy set '<json>'|-|@FILE [--if-revision N]");
     assert_eq!(
         parsed[0],
@@ -295,11 +293,8 @@ fn the_grammar_reads_alternatives() {
             vec!["if-revision".into()]
         )
     );
-    let parsed = parse("acq refresh --apply[=plan.json] [--max-requests N]");
-    assert_eq!(
-        parsed[0].1,
-        vec!["apply".to_string(), "max-requests".to_string()]
-    );
+    let parsed = parse("acq refresh --plan[=plan.json] [--expand]");
+    assert_eq!(parsed[0].1, vec!["plan".to_string(), "expand".to_string()]);
     let parsed = parse("acq <verb> --help");
     assert_eq!(parsed[0], (vec![], vec!["help".into()]));
     assert_eq!(

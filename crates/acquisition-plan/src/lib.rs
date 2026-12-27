@@ -61,9 +61,9 @@
 //! - **Two league plans of one realm applied together each list its
 //!   characters**: the list is the realm's and a plan is a league's, an
 //!   accepted residual.
-//! - A saved plan is read back by [`RefreshPlan::from_value`], held to its
-//!   authorization by [`RefreshPlan::check_spendable`], and cut to what is
-//!   still owed by [`RefreshPlan::unspent`] (C111).
+//! - A saved plan is read back by [`RefreshPlan::from_value`], held to the
+//!   provider and the account it names by [`RefreshPlan::check_spendable`],
+//!   and cut to what is still owed by [`RefreshPlan::unspent`] (C111).
 
 // The lint ratchet (C47, "Panics are for broken internal invariants
 // only"): the planner's production code panics on nothing external — a
@@ -624,7 +624,7 @@ pub struct PlanNotes {
     /// receipt said so).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub league: Option<LeagueNote>,
-    /// The policy covers this league's characters, the realm's character
+    /// The request chooses this league's characters, the realm's character
     /// listing is on record, and it names none in the league: why the
     /// plan has no character work (a new league before its first
     /// character).
@@ -644,22 +644,20 @@ impl PlanNotes {
     }
 }
 
-/// The notes of a compile over `snapshot` ([`PlanNotes`]). A snapshot
-/// with no policy, or whose policy does not cover its league, has none:
-/// the compile refuses it first. A league note's age is said at `now`,
-/// the answer's time; the character listing's is measured before the
-/// plan's `generated_at`, as the plan's own listings are (C53).
-pub fn plan_notes(snapshot: &RefreshSnapshot, now: i64, generated_at: i64) -> PlanNotes {
-    let covered = || {
-        let policy = SyncPolicy::from_value(&snapshot.policy.as_ref()?.value).ok()?;
-        let realm = Realm::parse(&snapshot.realm)?;
-        let entry = policy.league(realm, &snapshot.league)?;
-        Some((realm, entry.characters.is_some()))
-    };
-    let Some((realm, characters_covered)) = covered() else {
+/// The notes of `request`'s compile over `snapshot` ([`PlanNotes`]). A
+/// league note's age is said at `now`, the answer's time; the character
+/// listing's is measured before the plan's `generated_at`, as the plan's
+/// own listings are (C53).
+pub fn plan_notes(
+    snapshot: &RefreshSnapshot,
+    request: &RefreshRequest,
+    now: i64,
+    generated_at: i64,
+) -> PlanNotes {
+    let Some(realm) = Realm::parse(&snapshot.realm) else {
         return PlanNotes::default();
     };
-    let no_characters_listed = characters_covered
+    let no_characters_listed = matches!(request.characters(), Some(Chosen::Filter(_)))
         && snapshot.character_listing.is_some()
         && snapshot.characters.is_empty();
     let league = (realm, snapshot.league.as_str());
@@ -1346,11 +1344,10 @@ impl RefreshPlan {
     }
 }
 
-/// Why a plan must not be spent (C44). A plan is authorization *derived
-/// from intent at a revision*: intent edited since revokes it, and a plan
-/// for another identity is never spent here. Fact drift does not refuse:
-/// the authorization is the bounded action set, not a claim about the
-/// world, and the next plan reconciles.
+/// Why a plan must not be spent (C44): it is for another identity.
+/// Neither a fact that moved since nor the stored policy refuses one: the
+/// authorization is the bounded action set reviewed, not a claim about
+/// the world, and the next plan reconciles.
 #[derive(Debug)]
 pub enum SpendError {
     /// The plan names a different provider than this frontend runs against.
@@ -1361,15 +1358,6 @@ pub enum SpendError {
         plan_uuid: String,
         selected_uuid: Option<String>,
     },
-    /// The sync policy the plan derives from no longer exists.
-    PolicyGone { plan_revision: i64 },
-    /// The sync policy moved since the plan was compiled.
-    PolicyMoved {
-        plan_revision: i64,
-        stored_revision: i64,
-    },
-    /// The policy row could not be read — an error, never "no policy".
-    Annotations(AnnotationError),
 }
 
 impl std::fmt::Display for SpendError {
@@ -1388,20 +1376,6 @@ impl std::fmt::Display for SpendError {
                  replan as the right account",
                 selected_uuid.as_deref().unwrap_or("unmapped")
             ),
-            SpendError::PolicyGone { plan_revision } => write!(
-                f,
-                "the sync policy is gone (the plan cites revision {plan_revision}); \
-                 declare one and replan"
-            ),
-            SpendError::PolicyMoved {
-                plan_revision,
-                stored_revision,
-            } => write!(
-                f,
-                "the sync policy moved: the plan cites revision {plan_revision}, but revision \
-                 {stored_revision} is stored — review and replan"
-            ),
-            SpendError::Annotations(e) => write!(f, "{e}"),
         }
     }
 }
@@ -1409,17 +1383,14 @@ impl std::fmt::Display for SpendError {
 impl std::error::Error for SpendError {}
 
 impl RefreshPlan {
-    /// The apply-time gate, run by the frontend immediately before submit,
-    /// since the daemon is intent-blind: the provider the plan names, the
-    /// account it was derived for, and the sync-policy revision it cites
-    /// against a fresh read of the row. It races a policy write between
-    /// read and submit, an accepted residual, as an unconditional `policy
-    /// set` does.
+    /// The apply-time gate, run by the frontend immediately before submit:
+    /// the provider the plan names and the account it was derived for.
+    /// Nothing stored is read, so an older plan that cites a sync-policy
+    /// revision is spent as it is, whatever the policy now holds.
     pub fn check_spendable(
         &self,
         provider: &str,
         selected_uuid: Option<&str>,
-        annotations: &Annotations,
     ) -> Result<(), SpendError> {
         if self.provider != provider {
             return Err(SpendError::WrongProvider {
@@ -1433,23 +1404,7 @@ impl RefreshPlan {
                 selected_uuid: selected_uuid.map(String::from),
             });
         }
-        // C44: a selection plan's authorization is the
-        // selection itself, and a request's its request (C240): no
-        // policy revision is checked, and no policy row read
-        let Some(plan_revision) = self.basis.policy_revision else {
-            return Ok(());
-        };
-        match annotations
-            .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
-            .map_err(SpendError::Annotations)?
-        {
-            None => Err(SpendError::PolicyGone { plan_revision }),
-            Some(row) if row.revision != plan_revision => Err(SpendError::PolicyMoved {
-                plan_revision,
-                stored_revision: row.revision,
-            }),
-            Some(_) => Ok(()),
-        }
+        Ok(())
     }
 
     /// C111: the actions an apply may still send, and the ones already

@@ -46,7 +46,6 @@ impl acquisition_verbs::ways::Spelling for Spoken {
     fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
         use acquisition_verbs::ways::Verb;
         match verb {
-            Verb::PolicySet { .. } => "set_sync_policy".into(),
             Verb::FirstPolicy { .. } => " with set_sync_policy".into(),
         }
     }
@@ -54,7 +53,6 @@ impl acquisition_verbs::ways::Spelling for Spoken {
     fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
         use acquisition_verbs::ways::Field;
         Some(match field {
-            Field::League => "`league`".into(),
             Field::Account => match searching() {
                 true => "`scope.account`".into(),
                 false => "`account`".into(),
@@ -245,30 +243,6 @@ impl refusal::Surface for Spoken {
             } => (
                 "tabs",
                 json!({ "account": account, "realm": realm, "league": league }),
-            ),
-            // C42: a plan's budget is given where it is compiled
-            Way::RefreshPlan {
-                account,
-                realm,
-                league,
-                max_requests,
-            } => (
-                "refresh_plan",
-                json!({
-                    "account": account, "realm": realm, "league": league,
-                    "max_requests": max_requests,
-                }),
-            ),
-            Way::RefreshAll {
-                account,
-                realm,
-                league,
-            } => (
-                "refresh_plan",
-                json!({
-                    "account": account, "realm": realm, "league": league,
-                    "selection": { "tabs": "all" },
-                }),
             ),
             // a request's plan is what `refresh_plan` answers, whether it
             // is then reviewed or applied, so its own answer, which

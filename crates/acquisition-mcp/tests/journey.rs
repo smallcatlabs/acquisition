@@ -34,9 +34,13 @@ fn a_first_session_through_the_tools_holds_the_journeys_facts() {
     let written = mcp.expect_ok("set_sync_policy", json!({ "value": policy }));
     assert_eq!(written["revision"], json!(POLICY_REVISION), "{written}");
 
-    // plan and apply until the plan names nothing
+    // plan and apply until the plan names nothing: every tab with its
+    // pages and every character, by an age, since with none each plan is
+    // all of it again
+    let whole = json!({ "realm": "pc", "league": "Standard", "request":
+        { "tabs": {}, "characters": {}, "pages": true, "older_than": 3600 } });
     for requests in PLAN_REQUESTS {
-        let plan = mcp.expect_ok("refresh_plan", json!({}));
+        let plan = mcp.expect_ok("refresh_plan", whole.clone());
         assert_eq!(plan["plan"]["logical_requests"], json!(requests), "{plan}");
         let applied = mcp.expect_ok("apply_plan", json!({ "plan": plan["plan"] }));
         assert_eq!(applied["requests"], json!(requests), "{applied}");
@@ -48,7 +52,7 @@ fn a_first_session_through_the_tools_holds_the_journeys_facts() {
             "{outcome}"
         );
     }
-    let plan = mcp.expect_ok("refresh_plan", json!({}));
+    let plan = mcp.expect_ok("refresh_plan", whole);
     assert_eq!(plan["plan"]["logical_requests"], json!(0), "{plan}");
 
     let tabs = mcp.expect_ok("tabs", json!({}));
@@ -214,7 +218,10 @@ fn a_new_league_through_the_tools_holds_the_rehearsals_facts() {
     let written = mcp.expect_ok("set_sync_policy", json!({ "value": policy }));
     assert!(written.get("league_notes").is_none(), "{written}");
 
-    let plan = mcp.expect_ok("refresh_plan", json!({ "league": LEAGUE }));
+    let plan = mcp.expect_ok(
+        "refresh_plan",
+        json!({ "realm": "pc", "league": LEAGUE, "request": { "older_than": 3600 } }),
+    );
     assert_eq!(
         (&plan["plan"]["league"], &plan["plan"]["logical_requests"]),
         (&json!(LEAGUE), &json!(NEW_LEAGUE_PLAN_REQUESTS[0])),

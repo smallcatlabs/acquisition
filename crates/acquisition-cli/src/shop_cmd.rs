@@ -223,7 +223,7 @@ fn freshness_lines(
     out.push_str(leagues);
     match f.policy.as_str() {
         "not_set" => out.push_str(&format!(
-            "policy: none set, so no refresh covers the page's facts; `acq policy set {}` declares coverage\n",
+            "policy: none set, so none of the page's facts is covered; `acq policy set {}` declares coverage\n",
             crate::price_cmd::write_flags(account)
         )),
         "unreadable" => out.push_str(&format!(
@@ -232,7 +232,7 @@ fn freshness_lines(
             f.policy_problem.as_deref().unwrap_or("?")
         )),
         "league_not_covered" => out.push_str(&format!(
-            "policy: revision {} does not cover {}{}; the page's facts refresh only if it does\n",
+            "policy: revision {} does not cover {}{}, so none of the page's facts is covered\n",
             f.policy_revision.unwrap_or(0),
             realm_prefix(r.listing.realm),
             r.listing.league
@@ -268,10 +268,10 @@ fn freshness_lines(
                 ));
             }
             if f.stale_total > 0 {
-                // the plan of the render's league, as the account it
-                // ran as, so it runs as printed
+                // the plan of the league whole at the policy's window, as
+                // the account it ran as, so it runs as printed
                 let plan = offers
-                    .line(|way| matches!(way, Way::RefreshPlan { .. }))
+                    .line(|way| matches!(way, Way::Refresh { .. }))
                     .unwrap_or_default();
                 let remedy = match (f.refresh_requests, &f.refresh_problem) {
                     (Some(n), _) => format!("`{plan}` would send {n} requests"),
@@ -713,7 +713,7 @@ mod tests {
         );
         assert_eq!(
             lines[4],
-            "stale: 1 item on the page last seen past the policy's window of 3600s (oldest covered stale item 63m ago); `acq refresh --plan --account a --realm pc --league Standard` would send 7 requests"
+            "stale: 1 item on the page last seen past the policy's window of 3600s (oldest covered stale item 63m ago); `acq refresh --older-than 1h --plan --account a --realm pc --league Standard` would send 7 requests"
         );
         assert!(
             lines[5]
@@ -828,7 +828,7 @@ mod tests {
         broken.freshness.refresh_problem = Some("no such league".into());
         let text = render_text(&broken, 5000, false, &Selector::typed("a"), Some(&[]), "");
         assert!(
-            text.contains("; `acq refresh --plan --account a --realm pc --league Standard` could not be compiled: no such league\n"),
+            text.contains("; `acq refresh --older-than 1h --plan --account a --realm pc --league Standard` could not be compiled: no such league\n"),
             "{text}"
         );
 
@@ -840,7 +840,7 @@ mod tests {
             text.contains(&format!("\n{facts}\npolicy: none set")),
             "{text}"
         );
-        assert!(text.contains("policy: none set, so no refresh covers the page's facts; `acq policy set --account a` declares coverage\n"), "{text}");
+        assert!(text.contains("policy: none set, so none of the page's facts is covered; `acq policy set --account a` declares coverage\n"), "{text}");
         assert!(!text.contains("coverage:"), "{text}");
         assert!(text.contains("positions: 1 item"), "{text}");
 

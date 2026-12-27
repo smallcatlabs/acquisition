@@ -29,9 +29,6 @@ use crate::refusal::{self, Way};
 /// that example (never an offer: the value is the reader's to choose).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Verb {
-    /// The verb that writes a sync policy, by its name, as `account`
-    /// (#479: a command printed with the account in hand names it).
-    PolicySet { account: Selector },
     /// The verb that writes a first sync policy for the account `account`
     /// names, as a surface shows it: its example, or its name.
     FirstPolicy { account: Selector },
@@ -40,8 +37,6 @@ pub enum Verb {
 /// A request's field a fault's words name, where the reader fills it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Field {
-    /// The league a request names.
-    League,
     /// The account a request names.
     Account,
     /// A policy written whole over the stored one at `revision`.
@@ -194,29 +189,9 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                 account: selector.clone()
             })
         ),
-        Fault::NotCovered {
-            covered, selector, ..
-        } => match covered.len() {
-            0 => format!(
-                "{fault}: {} covers a league",
-                spelling.verb(&Verb::PolicySet {
-                    account: selector.clone()
-                })
-            ),
-            n if n <= acquisition_store::bound::LISTED => format!(
-                "{fault}{}",
-                said(": name one with ", spelling.field(&Field::League), "")
-            ),
-            // each clause stands or falls alone: the field's, then the way's
-            _ => format!(
-                "{fault}{}{}",
-                said(": name one with ", spelling.field(&Field::League), ""),
-                said("; ", on(), " lists them all")
-            ),
-        },
         // the plan compiled again as the account and in the scope the
         // apply ran in, so it runs as printed
-        Fault::Replan { .. } | Fault::UnreadPlan { .. } => {
+        Fault::UnreadPlan { .. } => {
             format!("{fault}{}", said(" with ", on(), ""))
         }
         // A merge reads the stored row to merge into, so the retry is a
@@ -310,11 +285,7 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         Fault::UnknownAccount { .. } => vec![Offer],
         Fault::AmbiguousAccount { .. } => vec![Offer, Words],
         Fault::NoSyncPolicy { .. } => vec![Words],
-        Fault::NotCovered { covered, .. } => match covered.len() {
-            0 => vec![Words],
-            _ => vec![Offer, Words],
-        },
-        Fault::Replan { .. } | Fault::UnreadPlan { .. } => vec![Offer],
+        Fault::UnreadPlan { .. } => vec![Offer],
         Fault::UnreadablePolicy { .. } => vec![Offer, Words],
         Fault::NoDaemon { .. } | Fault::NoJobOnDisk { .. } => vec![Next],
         Fault::Unfinished { .. } => vec![Offer, Next],
@@ -393,7 +364,6 @@ pub fn remedy_rows() -> Vec<Fault> {
     // a fixture's rows, with no index behind them: each by its name typed
     let selector = Selector::typed(&account);
     let next = "a person starts one from a terminal: `acqd`".to_string();
-    let leagues = |n: usize| (1..=n).map(|i| format!("L{i:02}")).collect::<Vec<_>>();
     let rows = || {
         [account.as_str(), "Bob#5678"].map(|username| crate::AccountRow {
             username: username.into(),
@@ -404,14 +374,6 @@ pub fn remedy_rows() -> Vec<Fault> {
             store: format!("/w/{username}.db").into(),
             selector: Some(Selector::typed(username)),
         })
-    };
-    let not_covered = |covered: Vec<String>| Fault::NotCovered {
-        username: account.clone(),
-        selector: selector.clone(),
-        realm: Realm::Pc,
-        league: "Standard".into(),
-        covered,
-        max_requests: None,
     };
     let another = |world: &str| Fault::AnotherDaemon {
         found: Box::new(DaemonId::judged(
@@ -502,32 +464,10 @@ pub fn remedy_rows() -> Vec<Fault> {
             detail: "unknown field".into(),
         }),
         Fault::Plan(PlanError::Request(RequestError::BothAges)),
-        not_covered(Vec::new()),
-        not_covered(leagues(1)),
-        not_covered(leagues(acquisition_store::bound::LISTED + 1)),
         Fault::Spend(SpendError::WrongProvider {
             plan: "ggg".into(),
             running: "mock".into(),
         }),
-        Fault::Replan {
-            error: Box::new(SpendError::PolicyGone { plan_revision: 2 }),
-            username: account.clone(),
-            selector: selector.clone(),
-            realm: Realm::Pc,
-            league: "Standard".into(),
-            max_requests: None,
-        },
-        Fault::UnreadPlan {
-            error: PlanError::MalformedPlan {
-                detail: "unknown field".into(),
-            },
-            again: Box::new(Way::RefreshPlan {
-                account: selector.clone(),
-                realm: Realm::Pc,
-                league: "Standard".into(),
-                max_requests: None,
-            }),
-        },
         Fault::Policy(PutPolicyError::Invalid(PlanError::MalformedPolicy {
             detail: "unknown field".into(),
         })),
@@ -588,18 +528,15 @@ mod tests {
     fn the_rows_hold_every_cause() {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
-        assert_eq!(causes.len(), 27);
+        assert_eq!(causes.len(), 25);
     }
 
-    /// A surface's spelling with no word for any field, and a word for
-    /// every way or for none.
-    struct NoField {
-        ways: bool,
-    }
+    /// A surface's spelling with no word for any field or way.
+    struct NoField;
 
     impl Spelling for NoField {
         fn way(&self, _: &Way) -> Option<String> {
-            self.ways.then(|| "`the way`".to_string())
+            None
         }
         fn verb(&self, _: &Verb) -> String {
             String::new()
@@ -614,32 +551,17 @@ mod tests {
 
     /// A field a surface has no word for leaves out the clause that names
     /// it, whole: with no way spelled either, a fault that asks a field
-    /// says its cause alone. A way's clause stands or falls by itself:
-    /// spelled, the long uncovered league's says the way after the cause.
+    /// says its cause alone.
     #[test]
-    fn a_field_with_no_word_leaves_its_clause_out_and_a_way_stands_alone() {
+    fn a_field_with_no_word_leaves_its_clause_out() {
         let mut asking = 0;
         for fault in remedy_rows() {
-            let (words, what) = asked(&fault, &NoField { ways: false });
+            let (words, what) = asked(&fault, &NoField);
             if what.fields > 0 {
                 asking += 1;
                 assert_eq!(words, fault.to_string());
             }
         }
-        assert_eq!(
-            asking, 4,
-            "the ambiguous account, two uncovered leagues, the unreadable policy"
-        );
-        let long = remedy_rows()
-            .into_iter()
-            .find(|fault| {
-                matches!(fault, Fault::NotCovered { covered, .. }
-                    if covered.len() > acquisition_store::bound::LISTED)
-            })
-            .expect("the long uncovered league");
-        assert_eq!(
-            fault_words(&long, &NoField { ways: true }),
-            format!("{long}; `the way` lists them all")
-        );
+        assert_eq!(asking, 2, "the ambiguous account, the unreadable policy");
     }
 }

@@ -92,6 +92,27 @@ pub const SAVED_ID: &str = "5eed5eed5eed";
 pub const SAVED_NAME: &str = "Life rings";
 pub const SAVED_TEXT: &str = "line(template:life arg1>=90)";
 
+/// What a refresh of the league whole fetches, tabs then characters, by
+/// every door that asks one: of [`Seeded::elsewhere`], its map tab's page
+/// left out and its folder no tab, and of [`Seeded::mage`].
+pub const ELSEWHERE_WHOLE: (&[&str], &[&str]) = (&["c1", "m1", "t1", "t2", "t3"], &["ch1"]);
+pub const MAGE_WHOLE: (&[&str], &[&str]) = (&[], &["mage"]);
+
+/// The tabs and the characters a plan document fetches, each in order, held
+/// to `whole`, a refresh of a league whole.
+pub fn assert_fetches_whole(document: &Value, whole: (&[&str], &[&str])) {
+    let fetched = |action: &str| -> Vec<&str> {
+        let actions = document["plan"]["actions"].as_array().expect("actions");
+        let of = actions.iter().filter(|a| a["action"] == action);
+        let mut ids: Vec<&str> = of.map(|a| a["id"].as_str().expect("an id")).collect();
+        ids.sort_unstable();
+        ids
+    };
+    assert_eq!(fetched("fetch_tab"), whole.0, "{document}");
+    assert_eq!(fetched("fetch_character"), whole.1, "{document}");
+    assert!(fetched("fetch_substash").is_empty(), "{document}");
+}
+
 /// An instant to write the world at when a test then records facts of
 /// its own at fixed instants after it (40, 50 …), so that its records are
 /// the newer fetches.
@@ -163,6 +184,29 @@ impl Seeded {
                 SETTLERS: { "tabs": "all", "max_age_seconds": 86400 } } } } }));
         }
         split
+    }
+
+    /// [`Seeded::home`] under a policy that names another league alone, which
+    /// a refresh of her league whole never reads.
+    pub fn elsewhere() -> Seeded {
+        let mut elsewhere = Seeded::home();
+        elsewhere.accounts[0].policy = Seeded::split().accounts[0].policy.clone();
+        elsewhere
+    }
+
+    /// Alice alone with a PoE2 character and nothing else: a league with no
+    /// stash tabs.
+    pub fn mage() -> Seeded {
+        let mut mage = Seeded::owner().alone(ALICE).scopes(&[]);
+        mage.add(&format!("as {ALICE}"));
+        mage.add(concat!(
+            r#"characters poe2"#,
+            "\n",
+            r#"  {"id":"mage","name":"Mage","league":"Standard"}"#,
+            "\n",
+            r#"character poe2/Mage {"id":"mage","name":"Mage","league":"Standard","equipment":[],"inventory":[]}"#,
+        ));
+        mage
     }
 
     /// The same facts with no sync policy, so a request that names no

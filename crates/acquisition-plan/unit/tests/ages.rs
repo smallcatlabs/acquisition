@@ -71,21 +71,13 @@ fn c53_the_no_characters_note_says_its_listings_age() {
         100,
     )
     .unwrap();
-    let mut a = Annotations::open_memory_for("u-1").unwrap();
-    a.put::<SyncPolicy>(
-        SYNC_POLICY_SCOPE,
-        SYNC_POLICY_KEY,
-        &serde_json::json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "characters": "all", "max_age_seconds": 3600 } } } } }),
-        None,
-        &Provenance::via("test"),
-    )
-    .unwrap();
-    let snapshot = s.refresh_snapshot("pc", "Standard", &a).unwrap();
+    let a = Annotations::open_memory_for("u-1").unwrap();
+    let snapshot = s.refresh_facts("pc", "Standard", &a).unwrap();
+    let request = RefreshRequest::whole(Realm::Pc, None);
     // measured before the plan's own `generated_at`, as the plan's
     // wrapper measures its listings, whatever the answer's time (C53, one
     // clock per age)
-    let notes = plan_notes(&snapshot, 100 + 9 * 3_600, 100 + 5 * 3_600);
+    let notes = plan_notes(&snapshot, &request, 100 + 9 * 3_600, 100 + 5 * 3_600);
     assert!(notes.no_characters_listed, "{notes:?}");
     assert_eq!(
         notes.character_listing_fetched_at_age.as_deref(),

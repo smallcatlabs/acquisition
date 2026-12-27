@@ -3,7 +3,7 @@
 $ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":3600}}}}}'
 # holds "note: the poe2 character list was never fetched, so poe2/Standard is not read against it (`acq characters --account ExileTester --realm poe2` fetches it)"
 --- stdout
-sync policy written (revision 1) — preview the work with `acq refresh --plan --account ExileTester --realm poe2 --league Standard`
+sync policy written (revision 1)
   poe2 Standard: no stash tabs and every character, when older than 1h
 note: the poe2 character list was never fetched, so poe2/Standard is not read against it (`acq characters --account ExileTester --realm poe2` fetches it)
 
@@ -36,40 +36,52 @@ not in the league list, fetched for pc alone; known from what is on disk: Standa
 $ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":3600}}}}}'
 # holds "revision 2"
 --- stdout
-sync policy written (revision 2) — preview the work with `acq refresh --plan --account ExileTester --realm poe2 --league Standard`
+sync policy written (revision 2)
   poe2 Standard: no stash tabs and every character, when older than 1h
 
 $ acq refresh --plan --realm poe2 --league Standard
 # holds "refresh poe2/Standard"
 --- stdout
-refresh poe2/Standard on mock as ExileTester — policy 2
+refresh poe2/Standard on mock as ExileTester — every character
 facts: characters listed <age> before the plan; plan made <age> ago
+selected: 1, 1 never fetched
 
-1 request:
-  fetch 1 character
-    fake2001  SecondExile
-reason: selected characters never fetched
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
+2 requests:
+  list characters          the selection is read from it
+  fetch 1 character        1 selected
+    fake2001  SecondExile  selected
 
-quote: ETA unavailable until 1 rate-limit policy is learned
-wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
-next: acq refresh --apply --account ExileTester --realm poe2 --league Standard
+quote (<age> ago):
+  character-list-request-limit  1 request — ready
+  character/poe2                1 request — ETA unavailable (unlearned)
+wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
+next: acq refresh characters --account ExileTester --realm poe2 --league Standard
 
 $ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standrad":{"characters":"all","max_age_seconds":3600}}}}}'
 # holds "note: poe2/Standrad is not among the leagues of the characters fetched "
 --- stdout
-sync policy written (revision 3) — preview the work with `acq refresh --plan --account ExileTester --realm poe2 --league Standrad`
+sync policy written (revision 3)
   poe2 Standrad: no stash tabs and every character, when older than 1h
 note: poe2/Standrad is not among the leagues of the characters fetched <age> ago (`acq characters --account ExileTester --realm poe2`)
 
 $ acq refresh --plan --realm poe2 --league Standrad
 # holds "note: poe2/Standrad is not among the leagues of the characters fetched "
 --- stdout
-nothing to do in poe2/Standrad: no requests authorized
-facts: no covered facts; plan made <age> ago
+refresh poe2/Standrad on mock as ExileTester — every character
+facts: characters listed <age> before the plan; plan made <age> ago
+selected: 0
+
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
+1 request:
+  list characters  the selection is read from it
 note: poe2/Standrad is not among the leagues of the characters fetched <age> ago (`acq characters --account ExileTester --realm poe2`)
 characters: none in poe2/Standrad (the realm's character listing, listed <age> before the plan)
 
-quote: no rate-limited work
+quote (<age> ago):
+  character-list-request-limit  1 request — ready
+wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
+next: acq refresh characters --account ExileTester --realm poe2 --league Standrad
 
 $ acq submit leagues --params '{"realm":"poe2"}'
 # holds "this build asks GGG for the pc league list alone, so a leagues job takes no realm but pc, not poe2"

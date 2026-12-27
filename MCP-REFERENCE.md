@@ -16,10 +16,10 @@ Accounts this machine has logged into (from the store's non-secret index; no dae
 
 ### `apply_plan`
 
-Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. A policy's plan is refused offline if the policy moved since (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false`, a policy's with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` ["ages"].
+Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false`. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` ["ages"].
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `plan` (object, required) — refresh_plan's answer whole, or its `plan`. Checked before any send: schema, fields, counts, league, then account id, provider and policy revision; names are not checked.
+- `plan` (object, required) — refresh_plan's answer whole, or its `plan`. Checked before any send: schema, fields, counts, league, then account id and provider; names are not checked.
 
 ### `cancel_job`
 
@@ -51,7 +51,7 @@ No arguments.
 
 ### `describe`
 
-What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 8 KB, daemon 7 KB, the rest under 4 KB. A pattern ("~resist") reads the language's names and definitions alone. An unknown name is refused with every name it knows.
+What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 12 KB, store 9 KB, daemon 7 KB, the rest under 4 KB. A pattern ("~resist") reads the language's names and definitions alone. An unknown name is refused with every name it knows.
 
 - `names` (array | null) — Omitted: the index, an entry a line. A name answers whole: a section (fields, computed, answer, trade, pricing, daemon and store), an entry (league, ages), a category's id; all, everything. "~resist": the language's entries whose name or definition matches, whole if ten or fewer, else their lines.
 
@@ -161,14 +161,13 @@ The currency table this build ships (no store, no daemon): every row — `tag`, 
 
 ### `refresh_plan`
 
-Compile a refresh plan for one realm and league, sending nothing: from the stored sync policy, or from a `request` or a `selection`, which need none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` ["ages"].
+Compile a refresh plan for one realm and league, sending nothing: the league whole, or what `request` chooses. With no age it holds everything chosen, however fresh, so a loop of plan and apply ends only under an `older_than`. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). `notes` names a league the fetched list lacks or one with no character listed. Review it, then hand `plan` to apply_plan. Its ages: `describe` ["ages"].
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `league` (string | null) — The league; omitted, the only one the sync policy names. A `selection` takes its own first, and where the policy names none, the only one held; a `request`, the only one held.
+- `league` (string | null) — The league; omitted, the only one held, whatever the sync policy names.
 - `max_requests` (integer | null) — A budget of requests, one or more, on this one plan: it keeps its first this many actions, likeliest changed first, and `budget.left_out` counts the rest. Given where the plan is compiled; apply_plan applies it as cut.
 - `realm` (string | null) — pc, xbox, sony or poe2 (characters only); omitted, as `league`.
-- `request` (object) — What to fetch, chosen by filter words or ids and by age in place of the stored policy, never beside `selection`: e.g. {"tabs": {"not_type": ["MapStash", "UniqueStash"]}, "older_than": 3600}, the age in seconds. `describe` ["refresh request"] says every word.
-- `selection` (object) — An explicit selection, compiled in place of the stored policy: {"tabs": "all" or [tab ids], "characters": [character ids], "deep": true to fetch a named map or unique tab's pages on record with it}, any of them left out; a page's own id fetches it alone; ids as `tabs` and `characters` list them.
+- `request` (object) — What to fetch: filter words or ids, and an age, e.g. {"tabs": {"not_type": ["MapStash", "UniqueStash"]}, "older_than": 3600}, the age in seconds. Omitted, or naming neither `tabs` nor `characters`, the league whole, map and unique tabs' pages left out. `describe` ["refresh request"] says every word.
 
 ### `saved_search_clear`
 
@@ -267,7 +266,7 @@ Submit a job to the daemon and return its id at once; poll job_status, then job_
 
 ### `sync_policy`
 
-The account's sync policy (declared coverage and freshness) with its revision — what refresh_plan compiles (no daemon). `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk with `named` where the policy names them, ten a realm, `expand` all (`describe` ["store"]). Each age is in words beside its time (`describe` with names ["ages"]).
+The account's sync policy (declared coverage and freshness) with its revision (no daemon); no refresh reads it. `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk with `named` where the policy names them, ten a realm, `expand` all (`describe` ["store"]). Each age is in words beside its time (`describe` with names ["ages"]).
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every league and name in `said` and `leagues_held`, not ten.

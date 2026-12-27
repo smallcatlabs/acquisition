@@ -205,22 +205,26 @@ pub(crate) enum Cmd {
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
     },
-    /// Refresh tabs and characters. `acq refresh tabs` and `acq refresh
-    /// characters` fetch what a filter chooses by what the listing says
-    /// (type, name, folder, class) and by age, with no sync policy; every
-    /// flag stands after that word.
+    /// Refresh a league: every tab in it, a folder's among them, and every
+    /// character; in poe2, which has no stash tabs, its characters. `acq
+    /// refresh tabs` and `acq refresh characters` fetch what a filter
+    /// chooses by what the listing says (type, name, folder, class), or
+    /// what is named by id; every flag of theirs stands after that word.
     ///
-    /// `--tabs`, `--all` and `--characters` name a selection, compiled into a plan, printed and applied at
-    /// once: each named tab or character fetched however fresh (under
-    /// `--max-requests N`, the plan's first N requests, its listings counted first), under `--deep`
-    /// a map or unique tab's pages on record with it; a page named by its
-    /// own id is fetched alone.
-    /// Selection is explicit — there is no default. Keeping a league up to date is the
-    /// plan path: `acq policy set` once, then `--plan` and `--apply` until
-    /// the plan says nothing to do — the listings first, then the tabs,
-    /// then the pages of the map and unique tabs those revealed (known
-    /// only once their tab is fetched); each apply ends by saying what is
-    /// left.
+    /// The listings are fetched first, then each tab and character, however
+    /// fresh, unless an age is given: after an interruption, `--older-than`
+    /// goes on to what was not fetched. The pages of map and unique tabs
+    /// are left out, and the plan says how many: `acq refresh tabs --pages`
+    /// fetches them too.
+    ///
+    /// The command prints its plan and applies it, then plans the same
+    /// request again as each apply lands, without what it has sent. It ends
+    /// where nothing is left to send, where a round sends nothing because
+    /// other jobs hold or have just fetched all of it, or where one does
+    /// not succeed. With --json it prints one document at the end:
+    /// `rounds`, each apply's own, and `total`, how many; where a fault
+    /// ended it after a round had run, the failure's `error` and `kind`
+    /// stand beside them. No sync policy is read.
     // a flag before the subcommand would be parsed and dropped, a budget
     // with it, so clap refuses one
     #[command(
@@ -232,105 +236,21 @@ with `jq` over `acq refresh --plan --json` rather than parsing prose; the envelo
   jq '[.plan.actions[] | .action] | group_by(.) | map({(.[0]): length}) | add'          # requests by kind
   jq '[.plan.actions[] | select(.action == \"fetch_substash\") | .parent] | group_by(.) | map({(.[0]): length}) | add'   # substashes per parent
   jq '[.plan.skipped_tabs[], .plan.skipped_characters[] | .reason.kind] | group_by(.) | map({(.[0]): length}) | add'   # skips by reason
-`acq refresh --apply --json` is the apply job's result as `acq result --json` gives it (its times, a failure's \
+An agent that reviews each plan and applies it (`--plan --json` to a file, then `--apply=FILE`) gives \
+--older-than, and is done when a plan holds no actions: with no age every plan is the whole league again.
+`acq refresh --apply=FILE --json` is the apply job's result as `acq result --json` gives it (its times, a failure's \
 `kind` and `offers`) with `store_changes` beside it; `acq store events --summary --json` is the per-location \
 summary."
     )]
     Refresh {
         #[command(subcommand)]
         cmd: Option<RefreshCmd>,
-        /// Every tab in the league (folder children included, folders
-        /// not), and no character: `--characters` names those.
-        #[arg(long, conflicts_with = "tabs")]
-        all: bool,
-        /// Comma-separated tab ids.
-        #[arg(long, value_delimiter = ',')]
-        tabs: Vec<String>,
-        /// Comma-separated character ids, as `acq store characters`
-        /// lists them, with the realm's character listing fetched beside
-        /// them; alone, or with --tabs or --all.
-        #[arg(long, value_delimiter = ',')]
-        characters: Vec<String>,
-        /// With --tabs or --all: a named map or unique tab's pages on record
-        /// are fetched with it, within --max-requests where it is given.
-        #[arg(long)]
-        deep: bool,
-        /// Compile the stored sync policy (`acq policy`) into the explicit
-        /// action set and print it — nothing is submitted or sent. A
-        /// running daemon adds its read-only quote. With --json, prints
-        /// the plan document: the serializable envelope under `plan`, and
-        /// beside it its ages in words, why it has no quote where it has
-        /// none, the compile's notes and the tabs outside the policy.
-        /// `--plan=FILE`
-        /// (or `=-` for stdin) renders a reviewed plan instead, that
-        /// document or its `plan` alone, through the same renderer, with
-        /// the quote it carries and what a document's compile recorded
-        /// beside it, its ages said again now.
-        #[arg(long, value_name = "FILE", num_args = 0..=1, require_equals = true,
-              default_missing_value = "", conflicts_with_all = ["all", "tabs", "characters", "deep"])]
-        plan: Option<String>,
-        /// With --plan: one line per action and every quote note, instead
-        /// of the grouped view (groups over ten entities are counted).
-        #[arg(long, requires = "plan")]
-        expand: bool,
-        /// Execute the plan: exactly its actions, as one `apply` parent
-        /// job that never expands the set. Bare `--apply` compiles the
-        /// stored policy now, so it never fetches what is fresh;
-        /// `--apply=FILE` (or `--apply=-` for stdin) reads a reviewed plan:
-        /// the document `refresh --plan --json` prints, or its `plan`
-        /// envelope alone. A plan spends each
-        /// request once: a target fetched after the plan was compiled, or
-        /// a request the daemon already holds, is named and not sent
-        /// again, so applying a file twice, or retrying an apply that is
-        /// still running, sends nothing (`applied: false` and `spent` in
-        /// JSON, exit 0). To fetch what is fresh, name it: `acq stash`,
-        /// `acq character`, `refresh --tabs`. Refused if the stored
-        /// policy revision no longer matches the plan's.
-        #[arg(long, value_name = "FILE", num_args = 0..=1, require_equals = true,
-              default_missing_value = "", conflicts_with_all = ["all", "tabs", "characters", "deep", "plan"])]
-        apply: Option<String>,
-        /// Cut the plan to its first N requests where it is compiled, and
-        /// say how many it left out: a plan is in one order, likeliest
-        /// changed first (the listings, then what a newer listing
-        /// disputes, then what was never fetched, then the oldest fetch).
-        /// With a bare --plan, a bare --apply, or a selection; refused
-        /// beside a plan file, whose budget was given where it was
-        /// compiled. The next step a budgeted plan prints carries it.
-        #[arg(long, value_name = "N")]
-        max_requests: Option<std::num::NonZeroU64>,
-        /// With a bare --apply: go on to the end. As each apply lands, the
-        /// league is planned again and what is new in that plan applied,
-        /// such as a map or unique tab's pages, until a plan holds nothing
-        /// this command has not sent. It sends each request once, so what
-        /// goes stale while it runs waits for the next refresh. It stops
-        /// before that where an apply does not succeed, or sends nothing
-        /// because another job holds its requests, and its exit is the last
-        /// apply's. With --json, one document at the end: `rounds`, each
-        /// apply's own, and `total`, how many; where a fault ended it after
-        /// a round had run, the failure's `error` and `kind` stand beside
-        /// them. Refused beside a plan file, a selection or --max-requests.
-        // the modes named too: one that conflicts with `--apply` would
-        // otherwise excuse the want of it
-        #[arg(long, requires = "apply",
-              conflicts_with_all = ["max_requests", "plan", "all", "tabs", "characters", "deep"])]
-        to_end: bool,
-        /// The league. Without it, the only one the sync policy names;
-        /// --tabs and --characters take first the one the store holds all
-        /// they name in, and where the policy names none, the only one the
-        /// store holds. Over several, it is refused as `acq tabs` is. With
-        /// `--plan=FILE` or `--apply=FILE`, the plan's own league governs;
-        /// giving --league too asserts they agree.
-        #[arg(long)]
-        league: Option<String>,
-        /// pc, xbox, sony, or poe2 (a poe2 policy entry can cover
-        /// characters only). Without it, as --league says. With
-        /// `--plan=FILE` or `--apply=FILE`, the plan's own realm governs;
-        /// giving --realm too asserts they agree.
-        #[arg(long, value_parser = acquisition_verbs::realm)]
-        realm: Option<Realm>,
+        #[command(flatten)]
+        whole: RefreshArgs,
     },
-    /// The per-account sync policy: the declared coverage and freshness
-    /// that `acq refresh --plan` compiles into requests.
+    /// The per-account sync policy: the coverage and freshness declared
+    /// for each league. No refresh reads it: `acq shop render` tells its
+    /// page's stale items by it.
     Policy {
         #[command(subcommand)]
         cmd: Option<PolicyCmd>,
@@ -544,7 +464,7 @@ summary."
     },
 }
 
-/// The two refresh requests: what each selects is told by what the
+/// The two refreshes of a part: what each selects is told by what the
 /// listing carries and by age, and no sync policy is read.
 #[derive(Subcommand)]
 pub(crate) enum RefreshCmd {
@@ -626,6 +546,87 @@ impl RefreshCmd {
             pages,
             older_than: run.older_than,
             never_fetched: run.never_fetched,
+        };
+        (words, run)
+    }
+}
+
+/// What `acq refresh`, the league whole, was typed with: a request's own
+/// words, or a reviewed plan's file.
+#[derive(clap::Args)]
+pub(crate) struct RefreshArgs {
+    /// Only what was fetched longer ago than this, or never, or what a
+    /// newer listing disputes; a listing too only where it is that old. A
+    /// whole number and m, h or d (90m, 6h, 2d).
+    #[arg(long, value_name = "AGE", value_parser = acquisition_store::age::read_window)]
+    pub older_than: Option<u32>,
+    /// Only what was never fetched; a listing only where there is none.
+    #[arg(long)]
+    pub never_fetched: bool,
+    /// Print the plan and send nothing. A running daemon adds its
+    /// read-only quote. With --json, prints the plan document: the
+    /// serializable envelope under `plan`, and beside it its ages in
+    /// words, why it has no quote where it has none, and the compile's
+    /// notes. `--plan=FILE` (or `=-` for stdin) prints a reviewed plan
+    /// instead, that document or its `plan` alone, with the quote it
+    /// carries and its ages said again now.
+    #[arg(long, value_name = "FILE", num_args = 0..=1, require_equals = true,
+          default_missing_value = "")]
+    pub plan: Option<String>,
+    /// With --plan: one line per action and every quote note, instead
+    /// of the grouped view (groups over ten entities are counted).
+    #[arg(long, requires = "plan")]
+    pub expand: bool,
+    /// Apply a reviewed plan (`--apply=-` reads stdin): the document
+    /// `acq refresh --plan --json` or `acq refresh tabs --plan --json`
+    /// prints, or its `plan` envelope alone. Exactly its actions are sent,
+    /// as one round: one `apply` parent job that never expands the set. A
+    /// plan spends each request once: a target fetched after the plan was
+    /// compiled, or a request the daemon already holds, is named and not
+    /// sent again, so applying a file twice, or retrying an apply that is
+    /// still running, sends nothing (`applied: false` and `spent` in
+    /// JSON, exit 0).
+    #[arg(long, value_name = "FILE", require_equals = true,
+          conflicts_with_all = ["plan", "expand"])]
+    pub apply: Option<String>,
+    /// Send at most N requests, over all the command's rounds, the
+    /// listings first and then the likeliest changed. With N spent it says
+    /// what is left and ends. An N the listings alone would spend is
+    /// refused. With --plan, the one plan is cut to its first N. A budget
+    /// or an age beside a plan file is refused: the file was compiled
+    /// already.
+    #[arg(long, value_name = "N")]
+    pub max_requests: Option<std::num::NonZeroU64>,
+    /// The league. Without it, the only one the store holds a tab or a
+    /// fetched character in, whatever the sync policy names. Over several,
+    /// it is refused with a command for each. With a plan file the plan's
+    /// own league governs; giving --league too asserts they agree.
+    #[arg(long)]
+    pub league: Option<String>,
+    /// pc, xbox, sony, or poe2 (characters only). Without it, as --league
+    /// says. With a plan file the plan's own realm governs; giving --realm
+    /// too asserts they agree.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Option<Realm>,
+}
+
+impl RefreshArgs {
+    /// The league whole, as a request's words give it: neither tabs nor
+    /// characters named. For a run with no plan file.
+    pub(crate) fn asked(self) -> (RequestWords, RequestArgs) {
+        let run = RequestArgs {
+            older_than: self.older_than,
+            never_fetched: self.never_fetched,
+            plan: self.plan.is_some(),
+            expand: self.expand,
+            max_requests: self.max_requests,
+            league: self.league,
+            realm: self.realm,
+        };
+        let words = RequestWords {
+            older_than: run.older_than,
+            never_fetched: run.never_fetched,
+            ..RequestWords::default()
         };
         (words, run)
     }
@@ -1244,7 +1245,7 @@ pub(crate) struct EventsArgs {
 pub(crate) enum PolicyCmd {
     /// Print the policy in words with its revision (the default): each
     /// league it names, which tabs and characters, and the age past which
-    /// they are fetched again. Then its stored value, and each realm's
+    /// they are stale. Then its stored value, and each realm's
     /// leagues on disk with whether the policy names them, ten a realm.
     Show {
         /// List every league, tab and character named and every league on
@@ -1269,17 +1270,17 @@ The policy, version 3:
   tabs              \"all\", or a list of tab ids (`acq stashes` or `acq tabs` print them); an id covers
                     the tab, a folder's children and a map or unique tab's substashes; not under poe2
   characters        \"all\", or a list of character ids (`acq store characters`)
-  max_age_seconds   required: what is older than this is fetched again; a plan made sooner says nothing to do
-A league entry names tabs, characters or both. Nothing is fetched by setting a policy: \
-`acq refresh --plan` shows what it asks for, `acq refresh --apply` fetches it.")]
+  max_age_seconds   required: how old what is covered may be before `acq shop render` calls it stale
+A league entry names tabs, characters or both. A policy fetches nothing and no refresh reads it: \
+`acq refresh --league <league>` fetches a league.")]
     Set(PolicySetArgs),
     /// Add one league to the policy, all of it: every tab (poe2 has none)
-    /// and every character, those that come later included, each fetched
-    /// again once a day old. The other leagues stay as they are. A league
+    /// and every character, those that come later included, at an age of a
+    /// day. The other leagues stay as they are. A league
     /// the policy names already stays as it is too, even where it keeps
     /// less: nothing is written, and the answer says so. Prints the policy
-    /// now stored in words; `acq refresh --apply --to-end --realm <realm>
-    /// --league <league>`, naming the league kept, then fetches it.
+    /// now stored in words. It fetches nothing: `acq refresh --realm
+    /// <realm> --league <league>` does.
     Keep(PolicyKeepArgs),
     /// Remove the policy: the account is then as one that never wrote
     /// one. Prints what it removed and the command that puts it back. A
@@ -1333,7 +1334,7 @@ fn submit_kind_help() -> String {
     format!(
         "One a client may submit: {}. {} run against the mock alone and are refused in real \
 mode. apply takes `{{\"jobs\": [{{\"kind\", \"params\"}}, …]}}`, the single requests a plan \
-authorizes (stashes, stash, characters, character); `acq refresh --apply` sends a reviewed \
+authorizes (stashes, stash, characters, character); `acq refresh --apply=FILE` sends a reviewed \
 plan after the checks this skips",
         client_kinds(false),
         MOCK_ONLY_KINDS.join(", ")
@@ -1458,23 +1459,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn refresh_plan_conflicts_with_the_execute_selectors() {
-        // `--plan` compiles the stored policy; --all/--tabs/--deep name a
-        // selection, compiled and applied at once. Mixing them must be a parse error, not a
-        // silently ignored flag.
-        for bad in [
-            vec!["acq", "refresh", "--plan", "--all"],
-            vec!["acq", "refresh", "--plan", "--tabs", "a,b"],
-            vec!["acq", "refresh", "--plan", "--deep"],
-        ] {
-            assert!(Cli::try_parse_from(&bad).is_err(), "{bad:?} must not parse");
-        }
-        assert!(Cli::try_parse_from(["acq", "refresh", "--plan"]).is_ok());
-        assert!(Cli::try_parse_from(["acq", "refresh", "--plan", "--league", "Hardcore"]).is_ok());
-        assert!(Cli::try_parse_from(["acq", "policy", "set", "{}", "--if-revision", "4"]).is_ok());
-    }
-
-    #[test]
     fn price_set_takes_a_type_then_an_optional_amount_and_currency() {
         for ok in [
             vec!["acq", "price", "set", "item/i1", "exact", "12.5", "chaos"],
@@ -1505,80 +1489,54 @@ mod tests {
         assert!(Cli::try_parse_from(["acq", "price", "set", "item/i1"]).is_err());
     }
 
-    /// C42: under `--max-requests` a selection fetches its first N
-    /// requests, not every target it names, and `--deep`'s pages with
-    /// them: the help says so where it says what each fetches.
+    /// `acq refresh` runs a request or a plan file: a plan's file is given
+    /// with `=`, so a following flag is never swallowed as it, `--apply`
+    /// always takes one, a budget is one request or more, and what narrows
+    /// a refresh stands after `tabs` or `characters`.
     #[test]
-    fn the_refresh_help_qualifies_the_selection_and_its_pages_by_a_budget() {
-        let cmd = <Cli as clap::CommandFactory>::command();
-        let refresh = cmd.find_subcommand("refresh").expect("refresh");
-        let about = refresh
-            .get_long_about()
-            .or(refresh.get_about())
-            .expect("refresh's about")
-            .to_string();
-        let selection = about
-            .split(". ")
-            .find(|s| s.contains("fetched however fresh"))
-            .expect("the sentence on what a selection fetches");
-        assert!(selection.contains("--max-requests"), "{about}");
-        // a selection's listing is a request of its plan, and the first:
-        // a budget of one fetches the listing and no named target
-        assert!(selection.contains("listings counted first"), "{about}");
-        let deep = refresh
-            .get_arguments()
-            .find(|a| a.get_id() == "deep")
-            .and_then(|a| a.get_help())
-            .expect("--deep's help")
-            .to_string();
-        assert!(deep.contains("--max-requests"), "{deep}");
-    }
-
-    #[test]
-    fn refresh_apply_conflicts_with_every_other_mode_and_a_budget_is_one_or_more() {
-        // `--apply` executes a plan; the selection's flags and `--plan`
-        // are different modes. A budget is a count of requests, at least
-        // one, given beside any mode that compiles a plan (C42).
+    fn refresh_takes_a_request_or_a_plan_file() {
         for bad in [
-            vec!["acq", "refresh", "--apply", "--all"],
-            vec!["acq", "refresh", "--apply", "--tabs", "a,b"],
-            vec!["acq", "refresh", "--apply", "--deep"],
-            vec!["acq", "refresh", "--apply", "--plan"],
-            vec!["acq", "refresh", "--apply", "--max-requests", "0"],
-            vec!["acq", "refresh", "--apply", "--max-requests", "-1"],
-            vec!["acq", "refresh", "--to-end"],
-            vec!["acq", "refresh", "--plan", "--to-end"],
-            vec!["acq", "refresh", "--tabs", "a", "--to-end"],
-            vec!["acq", "refresh", "--apply", "--to-end", "--tabs", "a"],
-            vec!["acq", "refresh", "--apply", "--to-end", "--max-requests=5"],
+            &["--apply"][..],
+            &["--apply", "plan.json"],
+            &["--apply=plan.json", "--plan"],
+            &["--apply=plan.json", "--expand"],
+            &["--expand"],
+            &["--max-requests", "0"],
+            &["--max-requests", "-1"],
+            &["--older-than", "6"],
+            &["--to-end"],
+            &["--all"],
+            &["--tabs", "a,b"],
+            &["--characters", "a"],
+            &["--deep"],
+            &["--pages"],
         ] {
-            assert!(Cli::try_parse_from(&bad).is_err(), "{bad:?} must not parse");
+            let args = ["acq", "refresh"].iter().chain(bad);
+            assert!(Cli::try_parse_from(args).is_err(), "{bad:?} must not parse");
         }
-        assert!(Cli::try_parse_from(["acq", "refresh", "--apply"]).is_ok());
-        assert!(Cli::try_parse_from(["acq", "refresh", "--apply=plan.json"]).is_ok());
-        assert!(Cli::try_parse_from(["acq", "refresh", "--apply=-"]).is_ok());
-        assert!(Cli::try_parse_from(["acq", "refresh", "--apply", "--to-end"]).is_ok());
-        for budgeted in [
-            &["acq", "refresh", "--apply", "--max-requests", "5"][..],
-            &["acq", "refresh", "--plan", "--max-requests", "5"],
-            &["acq", "refresh", "--tabs", "a", "--max-requests", "5"],
+        for (good, plan, apply) in [
+            (&[][..], None, None),
+            (&["--max-requests", "5", "--older-than", "6h"], None, None),
+            (&["--never-fetched", "--league", "Hardcore"], None, None),
+            (&["--plan", "--json"], Some(""), None),
+            (&["--plan", "--expand"], Some(""), None),
+            (&["--plan=plan.json", "--expand"], Some("plan.json"), None),
+            (&["--apply=plan.json", "--json"], None, Some("plan.json")),
+            (&["--apply=-"], None, Some("-")),
         ] {
-            assert!(Cli::try_parse_from(budgeted).is_ok(), "{budgeted:?}");
+            let args = ["acq", "refresh"].iter().chain(good);
+            let Cmd::Refresh { cmd: None, whole } = Cli::try_parse_from(args).unwrap().cmd else {
+                panic!("{good:?}")
+            };
+            let read = (whole.plan.as_deref(), whole.apply.as_deref());
+            assert_eq!(read, (plan, apply), "{good:?}");
         }
-        // The optional value takes `=` only, so a following flag can never
-        // be swallowed as the FILE.
-        let cli = Cli::try_parse_from(["acq", "refresh", "--apply", "--json"]).unwrap();
-        match cli.cmd {
-            Cmd::Refresh { apply, .. } => assert_eq!(apply.as_deref(), Some("")),
-            other => panic!("parsed into the wrong command: {}", other_name(&other)),
-        }
+        assert!(Cli::try_parse_from(["acq", "policy", "set", "{}", "--if-revision", "4"]).is_ok());
     }
 
     /// A refresh request's command takes its own words alone, and a flag
-    /// before it, which would be read as the old selection's and dropped, a
-    /// budget among them, is refused, a global one's too. The old command
-    /// lines parse as they did, a tab whose id is the command's name among
-    /// them.
+    /// before it, which would be read as the league's and dropped, a
+    /// budget among them, is refused, a global one's too.
     #[test]
     fn a_refresh_request_refuses_another_kinds_word_and_a_flag_before_it() {
         for bad in [
@@ -1591,7 +1549,7 @@ mod tests {
             &["store", "characters", "--folder", "a"],
             &["refresh", "--max-requests", "5", "tabs"],
             &["refresh", "--league", "L", "characters"],
-            &["refresh", "--all", "tabs"],
+            &["refresh", "--never-fetched", "tabs"],
             &["refresh", "--plan", "tabs"],
             &["refresh", "--apply=f", "tabs"],
             &["refresh", "--json", "tabs"],
@@ -1616,13 +1574,6 @@ mod tests {
                 matches!(read.cmd, Cmd::Refresh { cmd: Some(_), .. }),
                 "{good:?}"
             );
-        }
-        let read = Cli::try_parse_from(["acq", "refresh", "--tabs", "tabs", "--json"]).unwrap();
-        match read.cmd {
-            Cmd::Refresh {
-                cmd: None, tabs, ..
-            } => assert_eq!((tabs, read.json), (vec!["tabs".to_string()], true)),
-            _ => panic!("the old selection's flag"),
         }
         let words = [
             "acq",
@@ -1656,21 +1607,5 @@ mod tests {
         assert_eq!(tabs.name.values(), ["a, b", "-c"], "a comma is a name's");
         assert_eq!(tabs.ids, Some(vec!["x".to_string()]));
         assert_eq!(words.older_than, Some(172_800));
-    }
-
-    fn other_name(_: &Cmd) -> &'static str {
-        "not refresh"
-    }
-
-    #[test]
-    fn plan_takes_an_optional_file_and_expand_needs_it() {
-        assert!(Cli::try_parse_from(["acq", "refresh", "--plan=plan.json"]).is_ok());
-        assert!(Cli::try_parse_from(["acq", "refresh", "--plan", "--expand"]).is_ok());
-        assert!(Cli::try_parse_from(["acq", "refresh", "--expand"]).is_err());
-        let cli = Cli::try_parse_from(["acq", "refresh", "--plan", "--json"]).unwrap();
-        match cli.cmd {
-            Cmd::Refresh { plan, .. } => assert_eq!(plan.as_deref(), Some("")),
-            other => panic!("parsed into the wrong command: {}", other_name(&other)),
-        }
     }
 }

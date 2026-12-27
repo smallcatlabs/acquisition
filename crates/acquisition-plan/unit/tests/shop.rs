@@ -402,7 +402,7 @@ fn c47_corrupt_facts_and_unruled_words_are_cells_never_panics() {
         &opts(PolicySource::Set {
             policy: &policy,
             revision: 1,
-            refresh: Err("no such league".into()),
+            refresh: Some(Err("no such league".into())),
         }),
     )
     .unwrap();
@@ -436,7 +436,7 @@ fn c47_corrupt_facts_and_unruled_words_are_cells_never_panics() {
         &opts(PolicySource::Set {
             policy: &policy,
             revision: 1,
-            refresh: Ok(3),
+            refresh: Some(Ok(3)),
         }),
     )
     .unwrap();
@@ -693,7 +693,7 @@ fn c53_the_oldest_stale_age_stands_in_words_beside_its_seconds() {
         &opts(PolicySource::Set {
             policy: &policy,
             revision: 4,
-            refresh: Ok(7),
+            refresh: Some(Ok(7)),
         }),
     )
     .unwrap();
@@ -719,7 +719,7 @@ fn c72_coverage_staleness_and_positions_are_reported_never_enforced() {
         &opts(PolicySource::Set {
             policy: &policy,
             revision: 4,
-            refresh: Ok(7),
+            refresh: Some(Ok(7)),
         }),
     )
     .unwrap();
@@ -781,7 +781,7 @@ fn c72_coverage_staleness_and_positions_are_reported_never_enforced() {
         &opts(PolicySource::Set {
             policy: &policy,
             revision: 5,
-            refresh: Err("nothing to plan".into()),
+            refresh: Some(Err("nothing to plan".into())),
         }),
     )
     .unwrap();
@@ -806,7 +806,7 @@ fn c72_coverage_staleness_and_positions_are_reported_never_enforced() {
         &opts(PolicySource::Set {
             policy: &policy,
             revision: 6,
-            refresh: Ok(0),
+            refresh: Some(Ok(0)),
         }),
     )
     .unwrap();
@@ -1043,7 +1043,7 @@ fn the_render_json_matches_the_committed_fixture() {
         &opts(PolicySource::Set {
             policy: &policy,
             revision: 4,
-            refresh: Ok(7),
+            refresh: Some(Ok(7)),
         }),
     )
     .unwrap();
@@ -1583,7 +1583,7 @@ mod real_scale {
                 PolicySource::Set {
                     policy: &covering,
                     revision: 3,
-                    refresh: Ok(2),
+                    refresh: Some(Ok(2)),
                 },
             ),
         )
@@ -1619,7 +1619,7 @@ mod real_scale {
                 PolicySource::Set {
                     policy: &elsewhere,
                     revision: 4,
-                    refresh: Ok(0),
+                    refresh: Some(Ok(0)),
                 },
             ),
         )
@@ -1642,7 +1642,7 @@ mod real_scale {
                 PolicySource::Set {
                     policy: &wide,
                     revision: 5,
-                    refresh: Ok(400),
+                    refresh: Some(Ok(400)),
                 },
             ),
         )

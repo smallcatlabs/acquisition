@@ -2,11 +2,11 @@
 //! binaries and the send journal (the GGG-side contract surface,
 //! TESTING-NOTES.md): a real daemon over the in-process mock, a scripted
 //! browserless login, and the CLI as the only interface. The planner's
-//! unit tests pin the plan; this pins what applying a character-only
-//! PoE2 policy actually sends and files (C55–C62):
+//! unit tests pin the plan; this pins what applying a PoE2 league whole
+//! actually sends and files (C55–C62):
 //!
-//! - a poe2 entry covering characters only is the ordinary v3 shape, and
-//!   its plan is the realm's character listing alone, then the fetch;
+//! - PoE2 has no stash, so the league whole is its characters: the plan is
+//!   the realm's character listing alone, then the fetch;
 //! - the sends go out on the realm-suffixed character routes
 //!   (`character-list/poe2`, `character/poe2`), each probed before its
 //!   first counted send, and nothing goes out on a stash route;
@@ -44,56 +44,40 @@ fn login_journaled(base: &Path) -> harness::StopOnDrop {
     harness::login_as_mock(base, &[(knob, journal.as_str())])
 }
 
-/// `refresh --plan --realm poe2 --json`'s `plan` as the planner's own
-/// validated envelope.
+/// `refresh --plan --json`'s `plan`, of the PoE2 league by an age, as the
+/// planner's own validated envelope.
 fn plan(base: &Path) -> RefreshPlan {
-    let out = acq(base, &["refresh", "--plan", "--realm", "poe2", "--json"]);
+    let whole = ["refresh", "--older-than", "1h", "--plan", "--json"];
+    let place = ["--realm", "poe2", "--league", "Standard"];
+    let out = acq(base, &[&whole[..], &place].concat());
     assert!(out.status.success(), "{out:?}");
     RefreshPlan::from_value(&sole_json(&out)["plan"]).expect("stdout's `plan` is a valid envelope")
 }
 
-/// Apply the poe2 plan and return the parent job's successful payload.
-fn apply(base: &Path) -> Value {
-    let out = acq(base, &["refresh", "--apply", "--realm", "poe2", "--json"]);
+/// Apply the plan as a reviewed file and return its document.
+fn applied(base: &Path, plan: &RefreshPlan) -> Value {
+    let file = base.join("plan.json");
+    std::fs::write(&file, serde_json::to_vec(plan).unwrap()).unwrap();
+    let out = acq(
+        base,
+        &["refresh", &format!("--apply={}", file.display()), "--json"],
+    );
     assert!(out.status.success(), "{out:?}");
-    let outcome = sole_json(&out);
+    sole_json(&out)
+}
+
+/// [`applied`], a job submitted: the parent's successful payload.
+fn apply(base: &Path, plan: &RefreshPlan) -> Value {
+    let outcome = applied(base, plan);
     assert_eq!(outcome["outcome"], json!("success"), "{outcome}");
     outcome["payload"].clone()
 }
 
 #[test]
-fn a_character_only_poe2_policy_closes_its_loop_on_the_poe2_routes() {
+fn a_poe2_league_whole_closes_its_loop_on_the_poe2_character_routes() {
     let scratch = harness::scratch("cw");
     let base = scratch.0.clone();
     let _daemon = login_journaled(&base);
-
-    // A character-only PoE2 entry is the ordinary v3 shape; a tabs facet
-    // under poe2 is refused at the write, nothing stored.
-    let out = acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            r#"{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#,
-            "--json",
-        ],
-    );
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        sole_json(&out)["error"].as_str().unwrap().contains("poe2"),
-        "{out:?}"
-    );
-    let out = acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            r#"{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":3600}}}}}"#,
-            "--json",
-        ],
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["revision"], json!(1));
 
     // Cycle 1 — the realm's characters were never listed: the listing
     // alone, realm-wide (no league on the action), no stash work at all.
@@ -110,7 +94,7 @@ fn a_character_only_poe2_policy_closes_its_loop_on_the_poe2_routes() {
         first.actions
     );
     assert!(first.basis.stash_listing.is_none() && first.basis.character_listing.is_none());
-    let payload = apply(&base);
+    let payload = apply(&base, &first);
     assert_eq!(payload["children"]["done"], json!(1));
 
     // Cycle 2 — the mock's one PoE2 character owes its first fetch, by
@@ -126,7 +110,7 @@ fn a_character_only_poe2_policy_closes_its_loop_on_the_poe2_routes() {
         second.actions
     );
     assert!(second.basis.character_listing.is_some());
-    let payload = apply(&base);
+    let payload = apply(&base, &second);
     assert_eq!(payload["children"]["done"], json!(1));
 
     // The PoE2 body's `skills` array was lifted: the skill is an item at
@@ -172,9 +156,7 @@ fn a_character_only_poe2_policy_closes_its_loop_on_the_poe2_routes() {
         "{:?}",
         third.skipped_characters
     );
-    let out = acq(&base, &["refresh", "--apply", "--realm", "poe2", "--json"]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["requests"], json!(0));
+    assert_eq!(applied(&base, &third)["requests"], json!(0));
 
     // The journal: exactly the poe2 character routes, each probed first,
     // every send 2xx, and nothing on a stash route or a pc route.

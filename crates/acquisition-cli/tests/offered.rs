@@ -164,9 +164,7 @@ fn left_out(document: &Value) -> u64 {
 /// [`sends`] would not see it.
 fn refused_by_its_realm(argv: &[&str]) -> bool {
     let fetches_tabs = match argv {
-        words if words.contains(&"refresh") => {
-            words.contains(&"--all") || words.contains(&"--tabs")
-        }
+        words if words.contains(&"refresh") => words.contains(&"tabs"),
         words => words.contains(&"stashes") || words.contains(&"stash"),
     };
     let realm = argv
@@ -332,7 +330,7 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                 &["tabs", "--league", "Nowhere"],
                 &[
                     "acq stashes --account 'Alice#1234' --realm pc --league Nowhere",
-                    "acq refresh --all --account 'Alice#1234' --realm pc --league Nowhere",
+                    "acq refresh tabs --account 'Alice#1234' --realm pc --league Nowhere",
                     "acq --account 'Alice#1234' tabs --league=Nowhere --expand",
                 ],
             ),
@@ -380,11 +378,6 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                     "acq price list --account 'Alice#1234' --realm pc --league Standard --relation conflict --expand",
                 ],
             ),
-            // a league the policy does not cover, and one it does
-            row(
-                &["price", "status", "--league", "L01"],
-                &["acq --account 'Alice#1234' price status --league=L01 --expand"],
-            ),
             row(
                 &["price", "status", "--league", "Settlers"],
                 &[
@@ -427,7 +420,7 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
             row(
                 &["shop", "render", "--league", "Standard"],
                 &[
-                    "acq refresh --plan --account 'Alice#1234' --realm pc --league Standard",
+                    "acq refresh --older-than 1d --plan --account 'Alice#1234' --realm pc --league Standard",
                     "acq --account 'Alice#1234' shop render --league=Standard --expand",
                 ],
             ),
@@ -446,10 +439,10 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                     "--league",
                     "Standard",
                     "--max-requests",
-                    "1",
+                    "3",
                 ],
                 &[
-                    "acq refresh --apply --max-requests 1 --account 'Alice#1234' --realm pc --league Standard",
+                    "acq refresh --max-requests 3 --account 'Alice#1234' --realm pc --league Standard",
                 ],
             ),
         ],
@@ -476,7 +469,7 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
     let unique: Vec<String> = (0..12).map(|n| format!("u{n:02}")).collect();
     assert!(ids.iter().eq(unique.iter()), "{offer}: {whole}");
 
-    // the league's apply compiles again, and says so; the plan's document,
+    // the plan's command compiles again, and says so; the plan's document,
     // its offers among it, reads back as a file, whose apply is that plan
     let says = |document: &Value| document["offers"][0]["says"].as_str().unwrap().to_string();
     let compiled = offline_acq(
@@ -570,8 +563,6 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                 "{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Mirage\":{\"tabs\":\"all\",\"max_age_seconds\":3600}}},\"poe2\":{\"leagues\":{\"Standrad\":{\"characters\":\"all\",\"max_age_seconds\":3600}}}}}",
             ],
             &[
-                "acq refresh --plan --account 'Alice#1234' --realm pc --league Mirage",
-                "acq refresh --plan --account 'Alice#1234' --realm poe2 --league Standrad",
                 "acq leagues --account 'Alice#1234'",
                 "acq characters --account 'Alice#1234' --realm poe2",
                 "acq policy set --account 'Alice#1234' --replace --if-revision 2 '{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":86400},\"Settlers\":{\"tabs\":\"all\",\"max_age_seconds\":86400}}}}}'",
@@ -589,14 +580,13 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                 "1",
             ],
             &[
-                "acq refresh --plan --account 'Alice#1234' --realm poe2 --league Standard",
                 "acq policy set --account 'Alice#1234' --replace --if-revision 2 '{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":86400},\"Settlers\":{\"tabs\":\"all\",\"max_age_seconds\":86400}}}}}'",
             ],
         ),
         // a league named already stands, narrower than all of it
         row(
             &["policy", "keep", "--realm", "pc", "--league", "Settlers"],
-            &["acq refresh --plan --account 'Alice#1234' --realm pc --league Settlers"],
+            &[],
         ),
         row(
             &["saved", "set", "--id", "5eed5eed5eed", "--name", "Rings"],
@@ -634,7 +624,7 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
         }
     }
 
-    // a policy this build cannot read covers what it cannot say
+    // a policy this build cannot read is in no refresh's way
     let unread = scratch("offered-unread");
     let mock = Seeded::owner().alone(ALICE).write(&unread.0, EARLY);
     rusqlite::Connection::open(acquisition_store::annotations_path(&mock, ALICE_UUID))
@@ -648,7 +638,7 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
         &unread.0,
         &[row(
             &["price", "status", "--realm", "pc", "--league", "Settlers"],
-            &["acq policy show --account 'Alice#1234'"],
+            &["acq refresh --plan --account 'Alice#1234' --realm pc --league Settlers"],
         )],
     );
 
@@ -795,7 +785,7 @@ const SPELLED: &[(&str, Class)] = &[
     ("acq price show {flags} item/<id>", Class::Hole),
     ("acq price show {scope} <target>", Class::Hole),
     ("acq reference currency <word>", Class::Hole),
-    ("acq refresh {} --characters <ids>", Class::Hole),
+    ("acq refresh characters {} <ids>", Class::Hole),
     ("acq refresh --apply=FILE", Class::Hole),
     ("acq saved set --name NAME 'QUERY'", Class::Hole),
     ("acq saved show ID", Class::Hole),
@@ -807,14 +797,13 @@ const SPELLED: &[(&str, Class)] = &[
     ("acq daemon status", Class::Refusal),
     ("acq jobs --watch", Class::Refusal),
     ("acq refresh --plan --json", Class::Refusal),
-    ("acq refresh --plan --max-requests N", Class::Refusal),
     ("acq accounts", Class::Prose),
     (
         "acq diagnose: read it, then paste all of it into the issue, between two lines of three backticks.",
         Class::Prose,
     ),
     ("acq profile", Class::Prose),
-    ("acq refresh --apply", Class::Prose),
+    ("acq refresh", Class::Prose),
     ("acq result {} --json", Class::Whole),
     ("acq {} (contract {}), provider {}, {}", Class::Prose),
     ("acq {}, provider {}", Class::Prose),

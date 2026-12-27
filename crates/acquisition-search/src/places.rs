@@ -40,6 +40,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use acquisition_store::coverage::FetchSpan;
+use acquisition_store::filter::holds_pages;
 use acquisition_store::{Annotations, CharacterRow, LeagueHeld, Store, TabRow};
 use serde::Serialize;
 
@@ -753,7 +754,6 @@ fn tab_tree(rows: Vec<TabRow>, stand: &dyn Fn(Kind, TabRow, Vec<Place>) -> Place
         .iter()
         .map(|r| (r.id.clone(), r.r#type.clone()))
         .collect();
-    let container = |t: &str| matches!(t, "MapStash" | "UniqueStash");
     let mut top: Vec<(Kind, TabRow)> = Vec::new();
     let mut under: HashMap<String, Vec<(Kind, TabRow)>> = HashMap::new();
     for row in rows {
@@ -762,7 +762,7 @@ fn tab_tree(rows: Vec<TabRow>, stand: &dyn Fn(Kind, TabRow, Vec<Place>) -> Place
             Kind::Folder
         } else {
             match parent.as_deref().map(|p| types.get(p)) {
-                Some(Some(t)) if container(t) => Kind::Page,
+                Some(Some(t)) if holds_pages(t) => Kind::Page,
                 // a parent the store does not hold: a page whose tab is
                 // gone from the listing
                 Some(None) => Kind::Page,
@@ -772,7 +772,7 @@ fn tab_tree(rows: Vec<TabRow>, stand: &dyn Fn(Kind, TabRow, Vec<Place>) -> Place
         match parent.filter(|p| {
             types
                 .get(p)
-                .is_some_and(|t| container(t) || acquisition_store::is_folder_type(t))
+                .is_some_and(|t| holds_pages(t) || acquisition_store::is_folder_type(t))
         }) {
             Some(p) => under.entry(p).or_default().push((kind, row)),
             None => top.push((kind, row)),

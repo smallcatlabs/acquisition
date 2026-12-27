@@ -3,8 +3,8 @@
 //! real pair of binaries over the mock, held as one golden transcript
 //! whose facts come from the table the MCP's twin reads too
 //! (`acquisition-client/tests/harness/journey.rs`). Every command but the
-//! login and the status is recorded: write a policy, plan and apply until
-//! the plan says nothing to do, list the tabs, three searches the
+//! login and the status is recorded: write a policy, read a plan of the
+//! league whole, fetch it to its end, then the pages it left, list the tabs, three searches the
 //! fixture's real items answer, price the ring, show it, render the shop,
 //! clear the price, stop the daemon. Then, by field: `daemon status
 //! --json` before the stop names the daemon the test started, the send
@@ -60,42 +60,28 @@ fn a_first_session_reads_as_a_user_meets_it_and_the_journal_holds() {
             &[format!("revision {POLICY_REVISION}")],
         ),
         step(
-            &["refresh", "--plan"],
+            &["refresh", "--plan", "--realm", "pc", "--league", "Standard"],
             1,
             &[format!("{} requests", PLAN_REQUESTS[0])],
         ),
+        // the listings, then the tabs and characters they name: one
+        // command, the second round planned as the first lands
         step(
-            &["refresh", "--apply"],
+            &["refresh", "--realm", "pc", "--league", "Standard"],
             1,
-            &[
-                format!("{0} requests (jobs ", PLAN_REQUESTS[0]),
-                format!("), {0} done", PLAN_REQUESTS[0]),
-                format!("({id}): {0}/{0} done", PLAN_REQUESTS[0]),
-            ],
+            &[PLAN_REQUESTS[0], PLAN_REQUESTS[1]].map(|n| format!("({id}): {n}/{n} done")),
+        ),
+        // the pages those tabs revealed, which are asked for by name
+        step(
+            &["refresh", "tabs", "--pages", "--older-than", "1h"],
+            1,
+            &[format!("({id}): {0}/{0} done", PLAN_REQUESTS[2])],
         ),
         step(
-            &["refresh", "--plan"],
+            &["refresh", "--older-than", "1h", "--plan"],
             1,
-            &[format!("{} requests", PLAN_REQUESTS[1])],
+            &["nothing to do".into()],
         ),
-        step(
-            &["refresh", "--apply"],
-            1,
-            &[
-                format!("({id}): {0}/{0} done", PLAN_REQUESTS[1]),
-                format!("{} requests more are planned now", PLAN_REQUESTS[2]),
-                "added".into(),
-            ],
-        ),
-        step(
-            &["refresh", "--apply"],
-            1,
-            &[
-                format!("({id}): {0}/{0} done", PLAN_REQUESTS[2]),
-                "every covered entry is fresh".into(),
-            ],
-        ),
-        step(&["refresh", "--plan"], 1, &["nothing to do".into()]),
         step(
             &["tabs"],
             1,

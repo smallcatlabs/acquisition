@@ -13,7 +13,7 @@ trade   from a URL: PARTIAL — 2 clauses not run, so this is not the site's sea
         reported  status     Online, available or securable is the seller's state, not the item's, so it means nothing in your stash.
 query   league=Standard sum(line("# to maximum Life" source=explicit).arg1)>=70
 scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched
-        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
+        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · 1 tab in Standard · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
 total   3 matches (the oldest fetch <age> ago, pc · Standard / Rings; the newest <age> ago, pc · Standard / Dump)
             1 location was never fetched: nothing here says what it holds
 rows    Doom Loop Two-Stone Ring · rare · Standard / Rings · x 0, y 0 · fetched <age> ago
@@ -53,7 +53,7 @@ trade   from the query JSON: PARTIAL — 11 clauses not run, so this is not the 
         NOT RUN   … and 1 more: the JSON's query.trade.clauses
 query   (every item in scope)
 scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched
-        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
+        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · 1 tab in Standard · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
 total   10 matches (the oldest fetch <age> ago, pc · Standard / Rings; the newest <age> ago, pc · Standard / ~price 3 chaos)
             1 location was never fetched: nothing here says what it holds
 rows    Chaos Orb · Standard / Exile (equipment) · fetched <age> ago
@@ -97,7 +97,7 @@ trade   from the query JSON: PARTIAL — 3 clauses not run, so this is not the s
         NOT RUN   stats.0.1  its group translates whole or not at all, and is unsupported
 query   (every item in scope)
 scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched
-        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
+        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · 1 tab in Standard · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
 total   10 matches (the oldest fetch <age> ago, pc · Standard / Rings; the newest <age> ago, pc · Standard / ~price 3 chaos)
             1 location was never fetched: nothing here says what it holds
 rows    Chaos Orb · Standard / Exile (equipment) · fetched <age> ago
@@ -117,7 +117,7 @@ trade   from the query JSON: exact — every clause with a stash meaning ran as 
         nothing   stats.0  its minimum 2 is above its maximum 1
 query   false()
 scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched
-        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
+        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · 1 tab in Standard · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
 total   0 matches
             1 location was never fetched: nothing here says what it holds
 offers  each part of the query forced true and forced false, the part fewest items match first

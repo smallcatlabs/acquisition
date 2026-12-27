@@ -56,8 +56,10 @@ use crate::price::{
     BUYOUT_KIND, BUYOUT_VERSION, Buyout, PriceTarget, PriceWrite, PriceWriteError, clear_buyout,
     set_buyout,
 };
-use crate::shop::{ITEMS_TOKEN, Page, PolicySource, RenderOptions, ShopRender, render};
-use crate::{StoredPolicy, plan_refresh, stored_policy};
+use crate::shop::{
+    ITEMS_TOKEN, Page, PolicySource, RenderOptions, ShopRender, render, stale_refresh,
+};
+use crate::{StoredPolicy, plan_request, stored_policy};
 
 /// A refusal an agent branches on, beside its words (C11): what kind it
 /// is, and for a write refused for its revision the row's revision now
@@ -1188,9 +1190,10 @@ pub struct ShopArgs<'a> {
 }
 
 /// `shop render`: the listing state rendered through [`render`], the sync
-/// policy read for the freshness report only — and the refresh the
-/// staleness line cites compiled offline as `refresh --plan` compiles it,
-/// so the count it prints is that command's. `provider` is the plan's.
+/// policy read for the freshness report only, and the refresh the
+/// staleness line cites ([`stale_refresh`]) compiled offline as a refresh
+/// request is, so the count it prints is that command's. `provider` is the
+/// plan's.
 pub fn shop_render(
     store: &Store,
     annotations: &Annotations,
@@ -1211,14 +1214,15 @@ pub fn shop_render(
         StoredPolicy::Set { revision, policy } => {
             // The plan the staleness line cites, or why there is none: a
             // snapshot or compile failure is reported, never swallowed.
-            let refresh = store
-                .refresh_snapshot(realm.as_str(), league, annotations)
-                .map_err(|e| e.to_string())
-                .and_then(|s| {
-                    plan_refresh(provider, &s, args.now, None)
-                        .map(|plan| plan.logical_requests)
-                        .map_err(|e| e.to_string())
-                });
+            let refresh = policy.league(realm, league).map(|covered| {
+                let request = stale_refresh(realm, covered.max_age_seconds);
+                let facts = store
+                    .refresh_facts(realm.as_str(), league, annotations)
+                    .map_err(|e| e.to_string())?;
+                plan_request(provider, &facts, &request, args.now, None)
+                    .map(|plan| plan.logical_requests)
+                    .map_err(|e| e.to_string())
+            });
             PolicySource::Set {
                 policy,
                 revision: *revision,

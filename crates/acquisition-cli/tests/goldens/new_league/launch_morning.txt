@@ -42,19 +42,21 @@ held: pc Standard (named)
 $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
 # holds "revision 2"
 --- stdout
-sync policy written (revision 2) — preview the work with `acq refresh --plan --account ExileTester --realm pc --league Rehearsal`, `acq refresh --plan --account ExileTester --realm pc --league Standard`
+sync policy written (revision 2)
   pc Rehearsal: every stash tab and every character, when older than 1h
   pc Standard: every stash tab and every character, when older than 1h
 
-$ acq refresh --plan --league Rehearsal
+$ acq refresh --older-than 1h --plan --realm pc --league Rehearsal
 # holds "refresh Rehearsal on mock"
 # holds "1 request:"
 # holds "characters: none in Rehearsal"
-# holds "next: acq refresh --apply --account ExileTester --realm pc --league Rehearsal"
+# holds "next: acq refresh --older-than 1h --account ExileTester --realm pc --league Rehearsal"
 --- stdout
-refresh Rehearsal on mock as ExileTester — policy 2
-facts: stash never listed; plan made <age> ago
+refresh Rehearsal on mock as ExileTester — tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
+facts: stash never listed; characters listed <age> before the plan; plan made <age> ago
+selected: 0
 
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
 1 request:
   list stashes
 reason: stash never listed
@@ -63,67 +65,43 @@ characters: none in Rehearsal (the realm's character listing, listed <age> befor
 quote (<age> ago):
   stash-list-request-limit  1 request — ready
 wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
-next: acq refresh --apply --account ExileTester --realm pc --league Rehearsal
+next: acq refresh --older-than 1h --account ExileTester --realm pc --league Rehearsal
 
-$ acq refresh --apply --league Rehearsal
-# holds "1 request (job "
-# holds "), 1 done"
-# holds "next: `acq refresh --plan --account ExileTester --realm pc --league Rehearsal` — 7 requests more"
+$ acq refresh --older-than 1h --realm pc --league Rehearsal
+# holds "1/1 done"
+# holds "7/7 done"
 --- stdout
-applying 1 request as job <j2>
-job <j2> done: 1 request (job <j3>), 1 done
-changed: no items — 1 response recorded, nothing added, changed, moved, or removed
-next: `acq refresh --plan --account ExileTester --realm pc --league Rehearsal` — 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
---- stderr
-place: pc Rehearsal
-job <j2> (00000000-0000-4000-8000-85b8bb136b8e): 1/1 done; submitted <age> ago, started <age> ago, finished <age> ago
+refresh Rehearsal on mock as ExileTester — tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
+facts: stash never listed; characters listed <age> before the plan; plan made <age> ago
+selected: 0
 
-$ acq refresh --plan --league Rehearsal
-# holds "fetch 7 tabs"
-# holds "7 requests:"
-# holds "stash-request-limit  7 requests — ~"
---- stdout
-refresh Rehearsal on mock as ExileTester — policy 2
-facts: stash listed <age> before the plan; plan made <age> ago
-
-7 requests:
-  fetch 7 tabs
-    rh-cur1  Currency
-    rh-dump  Dump
-    rh-old1  Old 1
-    rh-old2  Old 2
-    rh-uniq  Uniques
-    rh-maps  Maps
-    rh-mape  Maps (empty)
-reason: selected tabs never fetched
-skipped 1 tab: 1 folder — container only
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
+1 request:
+  list stashes
+reason: stash never listed
 characters: none in Rehearsal (the realm's character listing, listed <age> before the plan)
 
 quote (<age> ago):
-  stash-request-limit  7 requests — ~<eta>s
-wire: 7–21 sends; plus first-contact HEADs and token refresh if needed
-next: acq refresh --apply --account ExileTester --realm pc --league Rehearsal
-
-$ acq refresh --apply --league Rehearsal
-# holds "7 requests (jobs "
-# holds "), 7 done"
-# holds "nothing added, changed, moved, or removed"
-# holds "left: nothing"
---- stdout
+  stash-list-request-limit  1 request — ready
+wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
+applying 1 request as job <j2>
+job <j2> done: 1 request (job <j3>), 1 done
+changed: no items — 1 response recorded, nothing added, changed, moved, or removed
 applying 7 requests as job <j4>
 job <j4> done: 7 requests (jobs <j5>–<j6>), 7 done
 changed: no items — 7 responses recorded, nothing added, changed, moved, or removed
-left: nothing — every covered entry is fresh
 --- stderr
 place: pc Rehearsal
+job <j2> (00000000-0000-4000-8000-85b8bb136b8e): 1/1 done; submitted <age> ago, started <age> ago, finished <age> ago
 job <j4> (00000000-0000-4000-8000-85b8bb136b8e): 7/7 done; submitted <age> ago, started <age> ago, finished <age> ago
 
-$ acq refresh --plan --league Rehearsal
+$ acq refresh --older-than 1h --plan --league Rehearsal
 # holds "nothing to do in Rehearsal:"
 --- stdout
-nothing to do in Rehearsal: covered entries are fresh (under 1h) or do not need fetching
-facts: stash listed <age> before the plan; plan made <age> ago
-skipped 8 tabs: 7 fresh, 1 folder — container only
+nothing to do in Rehearsal: all 7 tabs and characters the request selects are fresh (under 1h)
+facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
+request: tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
+selected: 7, fetched <age> before the plan
 characters: none in Rehearsal (the realm's character listing, listed <age> before the plan)
 
 quote: no rate-limited work
@@ -200,32 +178,34 @@ $ acq store characters --league Rehearsal
 --- stdout
 no characters in Rehearsal: the 2 known are in Standard (run `acq characters --account ExileTester` again for one made since)
 
-$ acq refresh --plan --league Standard
+$ acq refresh --older-than 1h --plan --league Standard
 # holds "nothing to do in Standard:"
 --- stdout
-nothing to do in Standard: covered entries are fresh (under 1h) or do not need fetching
+nothing to do in Standard: all 9 tabs and characters the request selects are fresh (under 1h)
 facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
-skipped 15 tabs: 14 fresh, 1 folder — container only
-skipped 2 characters: 2 fresh
+request: tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
+selected: 9, fetched <age> before the plan
 
 quote: no rate-limited work
 
 $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600},"Typo":{"tabs":"all","max_age_seconds":3600}}}}}'
 # holds "note: Typo is not among the leagues fetched"
 --- stdout
-sync policy written (revision 3) — preview the work with `acq refresh --plan --account ExileTester --realm pc --league Rehearsal`, `acq refresh --plan --account ExileTester --realm pc --league Standard`, `acq refresh --plan --account ExileTester --realm pc --league Typo`
+sync policy written (revision 3)
   pc Rehearsal: every stash tab and every character, when older than 1h
   pc Standard: every stash tab and every character, when older than 1h
   pc Typo: every stash tab and no characters, when older than 1h
 note: Typo is not among the leagues fetched <age> ago (`acq leagues --account ExileTester`)
 
-$ acq refresh --plan --league Typo
+$ acq refresh tabs --plan --realm pc --league Typo
 # holds "note: Typo is not among the leagues fetched"
 # holds "1 request:"
 --- stdout
-refresh Typo on mock as ExileTester — policy 3
+refresh Typo on mock as ExileTester — every tab
 facts: stash never listed; plan made <age> ago
+selected: 0
 
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
 1 request:
   list stashes
 reason: stash never listed
@@ -234,12 +214,25 @@ note: Typo is not among the leagues fetched <age> ago (`acq leagues --account Ex
 quote (<age> ago):
   stash-list-request-limit  1 request — ready
 wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
-next: acq refresh --apply --account ExileTester --realm pc --league Typo
+next: acq refresh tabs --account ExileTester --realm pc --league Typo
 
-$ acq refresh --apply --league Typo
+$ acq refresh tabs --realm pc --league Typo
 # holds "stashes Typo  GET /stash/Typo returned 404 Not Found"
 # holds "its children failed; each failed child's own result says why: `acq result "
 --- stdout
+refresh Typo on mock as ExileTester — every tab
+facts: stash never listed; plan made <age> ago
+selected: 0
+
+the listing is fetched first: the command goes on to what it newly lists and the request selects, unless another job already holds the listing, and this plan applied alone does not
+1 request:
+  list stashes
+reason: stash never listed
+note: Typo is not among the leagues fetched <age> ago (`acq leagues --account ExileTester`)
+
+quote (<age> ago):
+  stash-list-request-limit  1 request — ready
+wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
 applying 1 request as job <j7>
 changed: no items — 0 responses recorded, nothing added, changed, moved, or removed
 --- stderr

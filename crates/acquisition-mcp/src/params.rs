@@ -385,23 +385,16 @@ pub(crate) struct SetPolicyParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlanParams {
-    /// The league; omitted, the only one the sync policy names. A
-    /// `selection` takes its own first, and where the policy names none,
-    /// the only one held; a `request`, the only one held.
+    /// The league; omitted, the only one held, whatever the sync policy
+    /// names.
     pub(crate) league: Option<String>,
     /// pc, xbox, sony or poe2 (characters only); omitted, as `league`.
     pub(crate) realm: Option<String>,
-    /// An explicit selection, compiled in place of the stored policy:
-    /// {"tabs": "all" or [tab ids], "characters": [character ids],
-    /// "deep": true to fetch a named map or unique tab's pages on record
-    /// with it}, any of them left out; a page's own id fetches it alone; ids as `tabs` and `characters` list
-    /// them.
-    #[schemars(with = "Option<Value>")]
-    pub(crate) selection: Option<acquisition_plan::PlanSelection>,
-    /// What to fetch, chosen by filter words or ids and by age in place of
-    /// the stored policy, never beside `selection`: e.g. {"tabs":
-    /// {"not_type": ["MapStash", "UniqueStash"]}, "older_than": 3600}, the
-    /// age in seconds. `describe` ["refresh request"] says every word.
+    /// What to fetch: filter words or ids, and an age, e.g.
+    /// {"tabs": {"not_type": ["MapStash", "UniqueStash"]}, "older_than":
+    /// 3600}, the age in seconds. Omitted, or naming neither `tabs` nor
+    /// `characters`, the league whole, map and unique tabs' pages left out.
+    /// `describe` ["refresh request"] says every word.
     #[schemars(with = "Option<Value>")]
     pub(crate) request: Option<acquisition_plan::RequestWords>,
     /// A budget of requests, one or more, on this one plan: it keeps its
@@ -417,8 +410,8 @@ pub(crate) struct PlanParams {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ApplyParams {
     /// refresh_plan's answer whole, or its `plan`. Checked before any
-    /// send: schema, fields, counts, league, then account id, provider and
-    /// policy revision; names are not checked.
+    /// send: schema, fields, counts, league, then account id and provider;
+    /// names are not checked.
     pub(crate) plan: Value,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,

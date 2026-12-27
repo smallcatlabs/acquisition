@@ -213,8 +213,9 @@ what the CLI does: read the store (`search`, `describe`, `show`,
 `saved_search_clear`),
 price items and render the shop (`price_status`, `price_list`,
 `price_show`, `price_set`, `price_clear`, `shop_render`,
-`reference_currency`), keep a league fresh (`sync_policy`,
-`set_sync_policy`, `policy_clear`, `refresh_plan`, `apply_plan`), and run jobs
+`reference_currency`), refresh a league or a part of it (`refresh_plan`,
+`apply_plan`), keep what you call fresh (`sync_policy`,
+`set_sync_policy`, `policy_clear`), and run jobs
 (`submit_job`, `list_jobs`, `job_status`, `job_result`, `cancel_job`,
 `daemon_status`).
 
@@ -251,9 +252,11 @@ acq characters [--realm R]   # character list
 acq character <name> [--realm R]   # equipment and inventory
 acq stashes [--league L] [--realm R]   # tab list (PoE1 only)
 acq stash <id> [--sub <id>] [--deep]   # one tab, optionally with substashes
-acq refresh tabs [ID…] [--type T] [--name TEXT] [--folder TEXT] [--not-type T] [--not-name TEXT] [--not-folder TEXT] [--pages] [--older-than 6h | --never-fetched] [--max-requests N] [--plan]   # fetch the tabs chosen by what the listing says, to the end, with no policy: `--not-type MapStash --not-type UniqueStash` is every tab but those; --plan prints the plan and sends nothing
+acq refresh [--league L] [--realm R] [--older-than 6h | --never-fetched] [--max-requests N] [--plan [--expand]] [--json]   # fetch a league whole, every tab and every character, planning again as each round lands; a tab's pages are `refresh tabs --pages`; with no age it is all of it, however fresh, so give an age to go on after an interruption; --plan compiles offline, prints the plan and sends nothing, a running daemon adding its quote
+acq refresh tabs [ID…] [--type T] [--name TEXT] [--folder TEXT] [--not-type T] [--not-name TEXT] [--not-folder TEXT] [--pages] [--older-than 6h | --never-fetched] [--max-requests N] [--plan]   # fetch the tabs named, or chosen by what the listing says, to the end: `--not-type MapStash --not-type UniqueStash` is every tab but those; --plan prints the plan and sends nothing
 acq refresh characters [ID…] [--class C] [--name TEXT] [--not-class C] [--not-name TEXT] [--older-than 6h | --never-fetched] [--max-requests N] [--plan]   # the same for characters
-acq refresh --tabs a,b,c | --all [--deep] | --characters x,y [--max-requests N]   # a selection by id: compiled into a plan, printed, applied at once
+acq refresh --plan=plan.json [--expand]   # a plan kept in a file, what `--plan --json` printed or its `plan` alone, said again to review
+acq refresh --apply=plan.json   # fetch exactly that plan, once and as one round; an age or a budget is given where a plan is compiled, never beside a file
 acq submit <kind> [--params JSON] [--detach]   # submit a job by kind
 acq jobs [--watch] [--all]   # every job counted, ten open and ten finished listed (--all every one)
 acq status <id>   # one job
@@ -261,13 +264,10 @@ acq result <id> [--wait]   # its payload, from disk if no daemon runs
 acq cancel <id>   # cancel a subtree
 acq set-priority <id> <n>   # change priority
 
-# keeping a league fresh: a policy, then a plan you read before it runs
+# what you call fresh: the policy `acq shop render` judges its facts by, and the league a read takes unasked; it fetches nothing
 acq policy [show]   # the sync policy in words, its revision and its JSON; each realm's leagues on disk, named or not
 acq policy set '<json>'|-|@FILE [--if-revision N] [--replace]   # {"version":3,"realms":{"pc":{"leagues":{…}}}}: a realm is written whole, so name every league it keeps; realms not named are kept; prints what is now stored in words
 acq policy keep --realm R --league L [--if-revision N]   # add one league, every tab and character of it, beside those the policy names; one it names already stays as it is
-acq refresh --plan [--realm R] [--league L] [--max-requests N] [--expand] [--json]   # compile offline, likeliest changed first; a budget keeps the first N and says how many it left out; a running daemon adds its quote; --json the plan document, its envelope under `plan`
-acq refresh --apply[=plan.json] [--max-requests N]   # fetch exactly the plan: compiled now, or a file holding what `--plan --json` prints or its `plan` alone; a budget cuts the plan compiled now, never a file; ends on what a new plan would still fetch
-acq refresh --apply --to-end [--realm R] [--league L]   # plan and apply again as each apply lands, until nothing is left that this command has not sent
 
 # pricing and the shop: offline, no daemon
 acq reference currency [WORD] [--expand]   # the currency table
@@ -330,18 +330,16 @@ else every known account's.
   `--league` or `--realm`, a verb that answers for one league takes the
   only one your sync policy names, or where it names none, the only one
   the store holds; `characters` and `character` take a realm alone, by
-  the same rule. A refresh of the policy itself, `refresh` with nothing
-  chosen, needs a policy: the store's league does not stand in for one.
-  `refresh tabs`, `refresh characters` and the MCP's `refresh_plan` with
-  a `request` read no policy, and take the only league the store holds a
-  tab or a fetched character in. Where your policy names another,
-  `tabs` and `refresh tabs` answer for different leagues, each saying
-  which, until both are given the same `--realm` and `--league`.
+  the same rule. A refresh, and the MCP's `refresh_plan`, reads no
+  policy, and takes the only league the store holds a tab or a fetched
+  character in. Where your policy names another, `tabs` and `refresh`
+  answer for different leagues, each saying which, until both are given
+  the same `--realm` and `--league`.
   So a league you hold that your policy does not name is read by naming
   its realm and its league, and right after you point the policy at a
   new league, `tabs` answers for that one, with nothing fetched yet.
   What you name narrows it: `stash <id>`, `character <name>`, `refresh
-  --tabs` and `price show` go where the store holds that tab, character
+  tabs <id>` and `price show` go where the store holds that tab, character
   or item, whatever the policy names. Over several, the verb is refused and nothing is read or sent;
   where naming a league or a realm settles it, the refusal gives a
   command for each of the first ten. A saved plan carries its own.
@@ -353,22 +351,19 @@ else every known account's.
   among it the day it opens. That list is Path of Exile 1's on pc. A
   Path of Exile 2 league is known from your characters: `acq characters
   --realm poe2` fetches their list, and `acq leagues --stored` then names
-  each league one is in. The first
-  policy is written with `--if-revision 0` (the MCP's `if_revision: 0`
-  the same), which lands only where none is stored, and `acq policy
-  clear` undoes it. To keep all of the new league, `acq policy keep
-  --realm <realm> --league <name>` adds it and leaves the others as they
-  are, and `acq refresh --apply --to-end --realm <realm> --league <name>`
-  fetches all of it, planning again as each apply lands; the realm is
-  `poe2` for a Path of Exile 2 league and `pc` for one on that list. To keep part of it, or
-  to read each plan before it runs: add the league to a
-  policy by writing the realm back with every league it keeps (a
-  policy naming only the new league drops Standard); then `acq refresh
-  --plan --league <name>` and `--apply --league <name>` until the plan
-  says nothing to do; the first plan is the listings, one or two (the
-  tab list, and the character list when it is stale), and the plans
-  after it fetch every tab the policy covers, so read each plan's work
-  and its ceiling before applying.
+  each league one is in. `acq refresh --realm <realm> --league <name>`
+  fetches every tab and character of the new league, planning again as
+  each round lands; the realm is `poe2` for a Path of Exile 2 league and
+  `pc` for one on that list. Interrupted, it goes on with `--older-than
+  6h`, which fetches only what is older or missing. To read a plan before
+  it runs, add `--plan`: the first plan of a new league is its listings,
+  one or two, and what they name is planned once they land. For `shop
+  render` to say what is stale in it, `acq policy keep --realm <realm>
+  --league <name>` adds it to the policy and leaves the others as they
+  are. The first policy is written with `--if-revision 0` (the MCP's
+  `if_revision: 0` the same), which lands only where none is stored, and
+  `acq policy clear` undoes it; `policy set` writes a realm back whole,
+  so name every league it keeps.
 - **Your data stays on your machine**, under
   `~/Library/Application Support/com.smallcatlabs.acq` on macOS,
   `~/.local/share/acq` on Linux and `%APPDATA%\smallcatlabs\acq\data`

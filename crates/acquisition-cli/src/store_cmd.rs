@@ -151,7 +151,7 @@ fn no_tabs_text(realm: Realm, league: &str, store: &Store, offers: &Offers) -> S
         realm_prefix(realm),
         store.path().display(),
         job(&|way| matches!(way, Way::Submit { .. })),
-        job(&|way| matches!(way, Way::RefreshAll { .. }))
+        job(&|way| matches!(way, Way::Refresh { .. }))
     )
 }
 
@@ -435,9 +435,7 @@ fn no_characters_text(
         None => Vec::new(),
     };
     if elsewhere.is_empty() {
-        return Ok(format!(
-            "no characters known in {place} (run `{fetch}` or cover them in the sync policy)"
-        ));
+        return Ok(format!("no characters known in {place} (run `{fetch}`)"));
     }
     // each league they are in, in the order first met, with its count
     let mut leagues: Vec<(String, usize)> = Vec::new();
@@ -637,7 +635,7 @@ pub(crate) fn status_text(
 /// place of `<ids>`, so the printed step runs once filled in.
 fn next_fetch(account: &str) -> String {
     format!(
-        "acq refresh {} --characters <ids>",
+        "acq refresh characters {} <ids>",
         crate::price_cmd::write_flags(account)
     )
 }
@@ -1249,7 +1247,7 @@ mod tests {
         for line in [
             "withheld: 1 fetch of tabs or characters the latest list no longer named, carrying 4 items: kept as evidence, in no search or count; nothing to do unless a list names the place again\n",
             "drift: 2 item-shaped objects in characters' data under a key this build does not read as items, so no search counts them: GGG added a kind of item list, which a newer acq reads (kept as `_unlifted` in the stored responses)\n",
-            "next fetch: 3 item-shaped objects in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch (`acq refresh --account a --characters <ids>`, the ids as `acq store characters --account a` lists them)\n",
+            "next fetch: 3 item-shaped objects in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch (`acq refresh characters --account a <ids>`, the ids as `acq store characters --account a` lists them)\n",
             "granted: 8 skill entries that PoE2 characters' items grant (GGG shows a granted skill once in each place it appears, the item's sockets and the character's skills, so one skill can be two entries), kept with their characters and not counted as items (they have no id of their own); nothing to do\n",
             "refused: 1 body the store would not ingest, kept verbatim as evidence (`acq store refused --account a`)\n",
         ] {

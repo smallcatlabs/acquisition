@@ -1,9 +1,3 @@
-== no policy, a plan of it
-{
-  "error": "no sync policy is set for Alice#1234",
-  "kind": "refused"
-}
-
 == nothing, the tabs
 {
   "error": "the sync policy names no league for this request and the store holds none: `realm` and `league` name one",
@@ -146,12 +140,6 @@
       "says": "the same request in poe2"
     }
   ]
-}
-
-== no policy, a plan the facts settle
-{
-  "error": "no sync policy is set for Alice#1234",
-  "kind": "refused"
 }
 
 == poe2 held, the tabs
@@ -347,23 +335,6 @@
   "left_out": 0
 }
 
-== a policy of pc, a plan of xbox
-{
-  "error": "the sync policy names pc Settlers, none in xbox: `league` names one",
-  "kind": "refused",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 0,
-      "characters": 0,
-      "covered": true
-    }
-  ],
-  "total": 1,
-  "left_out": 0
-}
-
 == a policy of pc, a list of xbox
 {
   "error": "the sync policy names pc Settlers, none in xbox: `league` names one",
@@ -381,7 +352,7 @@
   "left_out": 0
 }
 
-== a policy of two realms, a plan
+== a policy of two realms, a read
 {
   "error": "the sync policy names pc Settlers, poe2 Standard: `realm` and `league` name one",
   "kind": "several_places",
@@ -415,7 +386,7 @@
   ]
 }
 
-== a plan of a league neither has
+== a read of a league neither has
 {
   "error": "no realm named in the sync policy has the league New, and several realms are named in the sync policy (pc, poe2): `realm` names one",
   "kind": "several_places",
@@ -481,132 +452,6 @@
   ]
 }
 
-== a plan of a league pc does not cover
-{
-  "error": "the sync policy covers Settlers on realm pc, not New",
-  "kind": "refused",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 0,
-      "characters": 0,
-      "covered": true
-    }
-  ],
-  "total": 1,
-  "left_out": 0,
-  "offers": [
-    {
-      "request": "RefreshPlan { account: \"Alice#1234\", realm: Pc, league: \"Settlers\", max_requests: Some(3) }",
-      "says": "the plan of pc Settlers, which the policy covers",
-      "tool": "refresh_plan"
-    }
-  ]
-}
-
-== every tab and two poe2 characters
-{
-  "error": "the sync policy names pc Keepers, pc Settlers: `league` names one",
-  "kind": "several_places",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Keepers",
-      "tabs": 2,
-      "characters": 0,
-      "covered": true
-    },
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 0,
-      "characters": 0,
-      "covered": true
-    }
-  ],
-  "total": 2,
-  "left_out": 0,
-  "offers": [
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Keepers\") }",
-      "says": "the same request in pc Keepers (2 tabs, covered by the sync policy)"
-    },
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "the same request in pc Settlers (covered by the sync policy)"
-    }
-  ]
-}
-
-== two poe2 characters in pc
-{
-  "error": "the sync policy names pc Keepers, pc Settlers: `league` names one",
-  "kind": "several_places",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Keepers",
-      "tabs": 2,
-      "characters": 0,
-      "covered": true
-    },
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 0,
-      "characters": 0,
-      "covered": true
-    }
-  ],
-  "total": 2,
-  "left_out": 0,
-  "offers": [
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Keepers\") }",
-      "says": "the same request in pc Keepers (2 tabs, covered by the sync policy)"
-    },
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "the same request in pc Settlers (covered by the sync policy)"
-    }
-  ]
-}
-
-== a selection held apart
-{
-  "error": "the sync policy names pc Keepers, pc Settlers: `league` names one",
-  "kind": "several_places",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Keepers",
-      "tabs": 2,
-      "characters": 0,
-      "covered": true
-    },
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 0,
-      "characters": 0,
-      "covered": true
-    }
-  ],
-  "total": 2,
-  "left_out": 0,
-  "offers": [
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Keepers\") }",
-      "says": "the same request in pc Keepers (2 tabs, covered by the sync policy)"
-    },
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "the same request in pc Settlers (covered by the sync policy)"
-    }
-  ]
-}
-
 == a tab held in two
 {
   "error": "the store holds pc Keepers, pc Later: `league` names one",
@@ -639,12 +484,6 @@
       "says": "the same request in pc Later (2 tabs)"
     }
   ]
-}
-
-== a plan of an unreadable policy
-{
-  "error": "annotation account//sync-policy at revision 4 cannot be read (key must be a string at line 1 column 2); a clear or a write naming that revision replaces it",
-  "kind": "refused"
 }
 
 == the tabs of poe2, eleven leagues

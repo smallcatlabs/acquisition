@@ -14,7 +14,7 @@
 //! no request means ([`RequestError`]), so every surface refuses alike and
 //! a compile is never handed a request that says two things.
 
-use acquisition_protocol::realm::Family;
+use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::age::Age;
 use acquisition_store::filter::{CharacterFilter, TabFilter, Words};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -409,6 +409,21 @@ pub struct RefreshRequest {
 }
 
 impl RefreshRequest {
+    /// The league whole in `realm`, by `age` where one is given: every tab
+    /// and every character, or the characters alone in a realm the stash
+    /// endpoints refuse. What a surface's request that names neither facet
+    /// means once its realm is known; a document that names neither is
+    /// still none ([`RequestError::Nothing`]).
+    pub fn whole(realm: Realm, age: Option<Age>) -> RefreshRequest {
+        let tabs = Family::Stashes.accepts(realm);
+        RefreshRequest {
+            tabs: tabs.then(|| Chosen::Filter(TabFilter::default())),
+            characters: Some(Chosen::Filter(CharacterFilter::default())),
+            pages: false,
+            age,
+        }
+    }
+
     /// The request `words` say, or why they say none: neither facet; ids
     /// beside filter words in one facet, or a list of no id; a word of
     /// the other kind, or one with an empty value; pages with no tabs;

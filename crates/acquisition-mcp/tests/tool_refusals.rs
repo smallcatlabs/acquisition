@@ -166,83 +166,10 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
         "{with:?}"
     );
 
-    // A league the policy does not cover: refused in the planner's words,
-    // which name the leagues it covers, and the plan of each offered, sent
-    // back as printed to the same tool.
-    let doc = refusal(
-        &mut mcp,
-        "refresh_plan",
-        json!({ "league": "Allflame" }),
-        "refused",
-    );
-    assert!(
-        doc["error"].as_str().unwrap().starts_with(
-            "the sync policy covers Standard on realm pc, not Allflame: name one with `league`"
-        ),
-        "{doc}"
-    );
-    assert_eq!(
-        doc["offers"],
-        json!([{
-            "request": { "account": USER, "realm": "pc", "league": "Standard" },
-            "says": "the plan of pc Standard, which the policy covers",
-        }]),
-        "{doc}"
-    );
-    let planned = mcp.expect_ok("refresh_plan", doc["offers"][0]["request"].clone());
-    assert_eq!(planned["plan"]["league"], json!("Standard"), "{planned}");
-    // eleven covered: ten named
-    // and offered, the rest counted, and the tool that lists them all
-    let leagues: serde_json::Map<String, Value> = (1..=11)
-        .map(|n| {
-            (
-                format!("L{n:02}"),
-                json!({ "tabs": "all", "max_age_seconds": 3600 }),
-            )
-        })
-        .collect();
-    mcp.expect_ok(
-        "set_sync_policy",
-        json!({ "value": { "version": 3, "realms": { "pc": { "leagues": leagues } } },
-                "if_revision": 1 }),
-    );
-    let doc = refusal(
-        &mut mcp,
-        "refresh_plan",
-        json!({ "league": "Allflame" }),
-        "refused",
-    );
-    assert!(
-        doc["error"].as_str().unwrap().starts_with(
-            "the sync policy covers L01, L02, L03, L04, L05, L06, L07, L08, L09, L10 and 1 more \
-             on realm pc, not Allflame: name one with `league`; `sync_policy` \
-             {\"account\":\"Alice#1234\"} lists them all"
-        ),
-        "{doc}"
-    );
-    // the ten plans, and the policy that lists every league
-    assert_eq!(doc["offers"].as_array().map(Vec::len), Some(11), "{doc}");
-    assert_eq!(
-        doc["offers"][10],
-        json!({
-            "request": { "account": USER },
-            "says": "the sync policy of Alice#1234, with its revision",
-            "tool": "sync_policy",
-        }),
-        "{doc}"
-    );
-
     // What a refresh request refuses is the planner's, in a document's
-    // words, on the plan and on the lists; that it never stands beside a
-    // selection is refresh_plan's own.
+    // words, on the plan and on the lists.
     let named = json!({ "tabs": { "ids": ["t1"], "not_type": "MapStash" } });
     for (tool, args, kind, said) in [
-        (
-            "refresh_plan",
-            json!({ "request": { "tabs": {} }, "selection": { "tabs": "all" } }),
-            "arguments",
-            "`request` and `selection` each say what to fetch",
-        ),
         (
             "refresh_plan",
             json!({ "request": named }),

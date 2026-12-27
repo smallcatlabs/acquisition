@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use harness::seeded::{EARLY, Seeded};
+use harness::seeded::{ALICE, EARLY, ELSEWHERE_WHOLE, MAGE_WHOLE, Seeded, assert_fetches_whole};
 use harness::{Transcript, acq, golden, login_as_mock, offline_acq, scratch, sole_json};
 use serde_json::{Value, json};
 
@@ -64,6 +64,38 @@ fn a_list_says_what_its_words_choose() {
         ],
     );
     golden(file!(), "a_list_under_its_words", &t);
+}
+
+/// C240 (a refresh fetches what its request selects): the bare `acq
+/// refresh` is the league whole, what the MCP's `refresh_plan` with no
+/// `request` plans over the same world: every tab but a folder, its pages
+/// apart, and every character, in the league held and not the one a policy
+/// names; and the characters alone where the league has no stash. Over two
+/// leagues held it is refused with a command for each.
+#[test]
+fn c240_a_bare_refresh_is_the_league_whole() {
+    let plan = ["refresh", "--plan", "--json"];
+    for (name, seeded, whole) in [
+        ("whole", Seeded::elsewhere(), ELSEWHERE_WHOLE),
+        ("whole-poe2", Seeded::mage(), MAGE_WHOLE),
+    ] {
+        let world = scratch(name);
+        seeded.write(&world.0, harness::now());
+        assert_fetches_whole(&sole_json(&offline_acq(&world.0, &plan)), whole);
+    }
+    let world = scratch("whole-several");
+    Seeded::owner().alone(ALICE).write(&world.0, harness::now());
+    let refused = sole_json(&offline_acq(&world.0, &["refresh", "--json"]));
+    assert_eq!(refused["kind"], "several_places", "{refused}");
+    let offers = refused["offers"].as_array().unwrap();
+    let offered: Vec<String> = offers.iter().map(harness::offered_line).collect();
+    let each = [
+        "pc --league Hardcore",
+        "pc --league Standard",
+        "poe2 --league Standard",
+    ]
+    .map(|at| format!("acq --account 'Alice#1234' --json refresh --realm {at}"));
+    assert_eq!(offered, each, "{refused}");
 }
 
 /// `--plan`: the request in words, how old its selection is, the pages it

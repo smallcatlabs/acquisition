@@ -1,19 +1,29 @@
 # golden apply_loop/what_a_plan_file_is_applied_without_is_refused: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
 $ acq refresh --plan=<scratch>/cycle2.json --max-requests 1
-# holds "given where it was compiled"
+# holds "a plan file was compiled already"
+# holds "--max-requests"
 --- stderr
-Error: --max-requests cuts a plan where it is compiled, and a plan file's budget was given where it was compiled: apply the file as it is, or compile a plan under a budget with `acq refresh --plan --max-requests N`
+Error: --max-requests chooses what a plan holds where it is compiled, and a plan file was compiled already: leave --max-requests out, or leave the file out
 --- exit 1
 
 $ acq refresh --apply=<scratch>/cycle2.json --max-requests 1
-# holds "given where it was compiled"
+# holds "a plan file was compiled already"
+# holds "--max-requests"
 --- stderr
-Error: --max-requests cuts a plan where it is compiled, and a plan file's budget was given where it was compiled: apply the file as it is, or compile a plan under a budget with `acq refresh --plan --max-requests N`
+Error: --max-requests chooses what a plan holds where it is compiled, and a plan file was compiled already: leave --max-requests out, or leave the file out
 --- exit 1
 
-$ acq refresh --apply=<scratch>/cycle2.json --to-end
-# holds "a plan file is applied exactly as it is"
+$ acq refresh --plan=<scratch>/cycle2.json --never-fetched
+# holds "a plan file was compiled already"
+# holds "--never-fetched"
 --- stderr
-Error: --to-end plans the league again as each apply lands, and a plan file is applied exactly as it is: apply the file without --to-end, or leave the file out
+Error: --never-fetched chooses what a plan holds where it is compiled, and a plan file was compiled already: leave --never-fetched out, or leave the file out
+--- exit 1
+
+$ acq refresh --apply=<scratch>/cycle2.json --older-than 1h
+# holds "a plan file was compiled already"
+# holds "--older-than"
+--- stderr
+Error: --older-than chooses what a plan holds where it is compiled, and a plan file was compiled already: leave --older-than out, or leave the file out
 --- exit 1
