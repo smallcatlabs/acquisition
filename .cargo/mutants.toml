@@ -46,12 +46,6 @@ test_tool = "nextest"
 # hit counted in its window, a deadline chosen) is pinned instead, by a
 # boundary row at the instant the times are equal.
 exclude_re = [
-    # A lane's report replaced by a send's equal to the one it holds:
-    # each send's headers are heard once (`ChokePoint::observe`, the one
-    # caller of `Limiter::heard` a production path reaches) and each send
-    # id is issued once, so no lane is offered a second report from the
-    # send whose report it already holds, and the tie is never met.
-    'limiter\.rs:557:34: replace > with >= in Limiter::heard$',
     # A landing that unjudges more jobs than it could change (C227): the
     # first every waiting job of any account, realm or league, the second
     # every waiting stash job whatever its account. Unjudging a job that is

@@ -95,9 +95,9 @@ that says "door" says which it means.
   `ACQ_STORE_DIR`; each has a row in the README's knob table.
 - **lane**: one rate-limit counter, a policy's (per account where its
   rules are all `Account`'s) or a route's own until a report names its
-  policy. A send starts on it only when none of its sends is unanswered,
-  each held from its start until its answer is heard, and no two starts
-  are within 200 ms (C222, a send's start; invariant 1).
+  policy. Its count and its closures say when a send may start on it;
+  one request is out at a time across every lane (C222, a send's
+  start; invariant 1).
 - **ledger**: a table of dated rows read from its newest end:
   `RUN-LEDGER.md` for live runs, `SEAT-LEDGER.md` for seats;
   `roadmap/LEDGER.md` for the steps closed before a close became its

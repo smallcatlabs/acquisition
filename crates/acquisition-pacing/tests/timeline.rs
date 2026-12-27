@@ -236,9 +236,9 @@ fn starts(sim: &Sim) -> Vec<(char, Ms)> {
     sim.sends.iter().map(|s| (mark(s.head), s.start)).collect()
 }
 
-/// When each send's headers came.
-fn heard(sim: &Sim, s: usize) -> Ms {
-    sim.sends[s].heard.expect("its headers came").0
+/// When a send's exchange ended, which its report is dated at (C219).
+fn ended(sim: &Sim, s: usize) -> Ms {
+    sim.sends[s].ended.expect("it ended")
 }
 
 #[test]
@@ -251,10 +251,10 @@ fn steady_pacing_against_two_windows() {
     // before to end (C222, a send's start): 700 ms an exchange.
     assert_eq!(at[..4], [('H', 0), ('G', 700), ('G', 1400), ('G', 2100)]);
     // The third GET's report fills the short window: the fourth starts
-    // one period and 100 ms after that report came (C219).
-    assert_eq!(at[4], ('G', heard(&sim, 3) + 4_000 + 100));
+    // one period and 100 ms after that exchange ended (C219).
+    assert_eq!(at[4], ('G', ended(&sim, 3) + 4_000 + 100));
     // The fifth GET's report fills the long window: 15 s and 100 ms.
-    assert_eq!(at[6], ('G', heard(&sim, 5) + 15_000 + 100));
+    assert_eq!(at[6], ('G', ended(&sim, 5) + 15_000 + 100));
     golden(
         file!(),
         "steady_pacing_against_two_windows",
@@ -284,12 +284,12 @@ fn two_routes_share_a_window_another_session_left_hits_on() {
     sc.residue = vec![(-3_000, counter.clone()), (-2_000, counter)];
     let sim = run(sc, 250);
     let at = starts(&sim);
-    // Two HEADs the spacing apart, on two lanes until each report names
-    // the policy; then one lane, a send at a time.
-    assert_eq!(at[..2], [('H', 0), ('H', 200)]);
+    // One send at a time (C222), so the second route's HEAD waits for the
+    // first route's job, the older, and its report finds the lane there.
+    assert_eq!(at[..3], [('H', 0), ('G', 700), ('H', 1_400)]);
     // Two GETs fill what the residue left, and the third waits one period
-    // and 100 ms from the second's report.
-    assert_eq!(at[4], ('G', heard(&sim, 3) + 10_000 + 100));
+    // and 100 ms from the second's end.
+    assert_eq!(at[4], ('G', ended(&sim, 3) + 10_000 + 100));
     golden(
         file!(),
         "two_routes_share_a_window_another_session_left_hits_on",
@@ -310,17 +310,15 @@ fn a_bare_503_and_a_lost_answer_stay_counted() {
     ];
     let sim = run(sc, 500);
     let at = starts(&sim);
-    let ended = |s: usize| sim.sends[s].ended.expect("it ended");
-    // 1 reported, the 503 and the third GET: full. The 503 brought no
-    // report, so the count is dated at its end where that is the later.
-    assert_eq!(at[4], ('G', heard(&sim, 3).max(ended(2)) + 6_000 + 100));
+    // The third GET's report counts the 503 too: full, from its end.
+    assert_eq!(at[4], ('G', ended(&sim, 3) + 6_000 + 100));
     // The lost send holds its lane to its cut, 60 s from its start, and
     // stays counted from there: the last waits a period and 100 ms more.
-    assert_eq!(ended(4), at[4].1 + 60_000);
-    assert_eq!(at[5], ('G', ended(4) + 6_000 + 100));
+    assert_eq!(ended(&sim, 4), at[4].1 + 60_000);
+    assert_eq!(at[5], ('G', ended(&sim, 4) + 6_000 + 100));
     // That GET's report replaces the count, the lost send in it or aged
     // out of it: 1 of 3, so the next two start as the lane frees.
-    assert_eq!(at[6..], [('G', ended(5)), ('G', ended(6))]);
+    assert_eq!(at[6..], [('G', ended(&sim, 5)), ('G', ended(&sim, 6))]);
     golden(
         file!(),
         "a_bare_503_and_a_lost_answer_stay_counted",
@@ -366,17 +364,16 @@ fn a_loosened_limit_and_a_second_policy_start_with_no_wait() {
     sc.faults.reshape = Some((1_500, "p0".into(), account(4)));
     let sim = run(sc, 250);
     let at = starts(&sim);
-    let ended = |s: usize| sim.sends[s].ended.expect("it ended");
     // The second GET's report is the first of the new limits, 2 of 4. The
     // third starts as that GET ends: 2 of the old 2 would have held it a
-    // period and 100 ms from the report.
-    assert_eq!((ended(2), at[3]), (2_100, ('G', 2_100)));
+    // period and 100 ms.
+    assert_eq!((ended(&sim, 2), at[3]), (2_100, ('G', 2_100)));
     // `tab`'s job comes at 5 s, on a policy of its own. Its HEAD starts as
     // it comes and its GET as the HEAD ends: neither waits on p0.
     assert_eq!(at[5..7], [('H', 5_000), ('G', 5_700)]);
     // And p0 was full then: the fourth GET's report filled the new window
-    // at 3.4 s, and the fifth waits a period and 100 ms from it (C219).
-    assert_eq!((heard(&sim, 4), at[7]), (3_400, ('G', 13_500)));
+    // at 3.5 s, and the fifth waits a period and 100 ms from it (C219).
+    assert_eq!((ended(&sim, 4), at[7]), (3_500, ('G', 13_600)));
     golden(
         file!(),
         "a_loosened_limit_and_a_second_policy_start_with_no_wait",

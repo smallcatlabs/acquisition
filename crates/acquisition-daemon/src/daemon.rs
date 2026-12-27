@@ -748,7 +748,7 @@ struct Shared {
     ///
     /// This is ordering ownership, not HTTP capacity: the choke point's
     /// step owns the send bound (C222). One task per lane keeps
-    /// same-policy priority and FIFO stable, and holds a lane's next job
+    /// its priority and FIFO stable, and holds a lane's next job
     /// until its last job's outcome row is written.
     active_jobs: HashSet<JobId>,
 }

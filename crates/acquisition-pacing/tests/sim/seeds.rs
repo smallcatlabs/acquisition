@@ -22,10 +22,10 @@ const KEPT: &[u64] = &[
 
 /// What a batch must reach, or its generator has gone tame: a state no
 /// run reaches is a rule no run tests.
-const STATES: [&str; 13] = [
+const STATES: [&str; 12] = [
     "a window filled",
     "a wait",
-    "a busy lane",
+    "a send out",
     "a lower report",
     "an opening HEAD",
     "an answer with no headers",
@@ -33,7 +33,6 @@ const STATES: [&str; 13] = [
     "a foreign hit",
     "a reshape",
     "a remap",
-    "an overlap at discovery",
     "the 60 s hold",
     "another account's window full on a mixed policy",
 ];

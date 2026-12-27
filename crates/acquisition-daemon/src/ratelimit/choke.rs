@@ -60,10 +60,9 @@ use acquisition_transport::{Answer, Prepared, Transport};
 /// who hears of a 401. The token itself is read by whoever takes the
 /// send's step, as it takes it (C226: the dispatcher's pass, under the
 /// daemon's lock), and travels with the send (`Started`); the session
-/// hears of a rejection *before the rejecting send ends*, so the next
-/// step for its account reads the cleared session. A token read before a
-/// rejection landed, on another lane, may land 401 too, as a send on the
-/// wire may: nothing guards the instant.
+/// hears of a rejection *before the rejecting send ends*, and no other
+/// send starts until it has (C222), so the next step for its account reads
+/// the cleared session.
 pub trait Bearer: Send + Sync {
     /// A 401 of GGG's own landed on `token`; called before its send ends.
     fn rejected(&self, token: &crate::auth::Secret);
@@ -218,19 +217,18 @@ pub(crate) fn body_expired() -> String {
 }
 
 /// C222: a send the step started, from its handoff ([`Limiter::hand_off`])
-/// until its answer is heard: its id, its leave from the ladder, and the
-/// bearer it carries. It owns what it needs (C226: the choke point, its
+/// until its answer is heard: its leave from the ladder and the bearer it
+/// carries. It owns what it needs (C226: the choke point, its
 /// route, its token), so it moves into the task that carries it. Only
 /// the step makes one ([`Lanes::step`]); [`ChokePoint::carry`] and
 /// [`ChokePoint::body_by`] borrow it, and
 /// [`ChokePoint::record_completed`] consumes it, in the order its doc
-/// tells, and so frees its lane. Neither `Clone` nor
+/// tells, and so lets the next send start. Neither `Clone` nor
 /// detachable; dropped, it is an answer of nothing (C161, a cut send):
 /// a trial's closures stand again as long, and the send ends then.
 #[must_use = "a started send is recorded, or its drop is an answer of nothing"]
 struct Started {
     choke: Arc<ChokePoint>,
-    id: SendId,
     route: String,
     /// C223: the route's opening HEAD, uncounted (N24).
     head: bool,
@@ -263,11 +261,12 @@ impl Drop for Started {
         drop(ticket);
         let now = self.choke.now();
         // An answer of nothing opens a HEAD's route (C223).
-        self.choke
+        let _ = self
+            .choke
             .limiter
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .end(self.id, now, true);
+            .end(None, true, now);
         self.choke.tell_changed();
     }
 }
@@ -276,8 +275,7 @@ impl Drop for Started {
 pub(crate) enum Step {
     /// The send started: its request is to be carried at once.
     Go(Box<Leaving>),
-    /// Its lane is busy, or a closure's trial over it is out: try again
-    /// once a report or an end frees it.
+    /// Another send is out: try again once it ends.
     Busy,
     /// Try again after this long.
     Wait(Duration),
@@ -683,30 +681,6 @@ impl ChokePoint {
             .collect()
     }
 
-    /// Every response comes through here, as its headers land: the send
-    /// keeps the instant for its journal line's `heard`, the limiter
-    /// learns from it, and a send its lane held tries its step again, as
-    /// the report may have moved a route off it (C222).
-    fn observe(
-        &self,
-        started: &mut Started,
-        result: &Result<Answer, String>,
-    ) -> Result<(), PolicyObservationError> {
-        let Ok(answer) = result else {
-            return Ok(());
-        };
-        started.heard = Some(self.wall());
-        let observation = self.limiter.lock().unwrap().heard(
-            started.id,
-            &started.route,
-            policy_from_headers(&answer.headers),
-            rate_limit_snapshot(&answer.headers),
-            self.now(),
-        );
-        self.tell_changed();
-        observation
-    }
-
     /// A test's GET from its start to its record, by the loop a refresh
     /// takes ([`Self::start`]). C223: where the step hands off the
     /// route's opening HEAD in its place, the HEAD's answer is recorded
@@ -781,8 +755,8 @@ impl ChokePoint {
         leaving.carry().await
     }
 
-    /// Observation is independent of status classification. Full matching
-    /// headers update pacing on every landed response, while a malformed or
+    /// The limiter's reading is independent of status classification. Full
+    /// matching headers update pacing on every landed response, while a malformed or
     /// mismatched observation becomes a protocol failure only when the HTTP
     /// response would otherwise be a clean success (D8). That failure
     /// comes back as the completed response with the failure named and its
@@ -799,13 +773,12 @@ impl ChokePoint {
         let retry_after = result.as_ref().map_or(RetryAfter::Missing, |answer| {
             retry_after_from_headers(&answer.headers)
         });
-        // C216: the longest restriction the answer's report shows, for
-        // the closure it makes.
-        let restricted = result
+        started.heard = result.is_ok().then(|| self.wall());
+        let report = result
             .as_ref()
             .ok()
-            .and_then(|answer| restricted_of(&policy_from_headers(&answer.headers)));
-        let observation = self.observe(&mut started, &result);
+            .map(|answer| policy_from_headers(&answer.headers));
+        let restricted = report.as_ref().and_then(restricted_of);
         let session_set = result
             .as_ref()
             .is_ok_and(|answer| sets_session(&answer.headers));
@@ -824,8 +797,8 @@ impl ChokePoint {
                 let status = answer.status;
                 // C130: a 3xx's body echoes its target, query and all, and
                 // every caller turns a non-2xx body into failure or refusal
-                // text. It is drained, so the send holds its lane the whole
-                // exchange, and replaced here, once, by where it pointed.
+                // text. It is drained, so the send is out the whole exchange,
+                // and replaced here, once, by where it pointed.
                 let redirect = status
                     .is_redirection()
                     .then(|| redirect_evidence(&answer.headers));
@@ -843,19 +816,12 @@ impl ChokePoint {
         // C129: decided once, here, from the status, the headers and the
         // whole body; the journal, the mark and the caller all read this.
         let verdict = verdict_of(&result, &headers);
-        // D8's precedence: a non-2xx is its status whatever its transfer or
-        // headers did, a 2xx whose body failed is a transport error, and
-        // only a whole 2xx can be a protocol failure.
-        let protocol = match &result {
-            Ok((status, Ok(_))) if status.is_success() => observation.err(),
-            _ => None,
-        };
-        let closed = self.record_completed(
+        let (protocol, closed) = self.record_completed(
             started,
             method,
             url,
             &result,
-            protocol.as_ref().map(ToString::to_string).as_deref(),
+            report,
             &rate,
             &headers,
             verdict,
@@ -885,16 +851,18 @@ impl ChokePoint {
     }
 
     /// Every completed exchange — landed or not — passes through here, and
-    /// its [`Started`] send ends here, in this order: the rails (journal,
-    /// ceiling); the ladder (C216), which hears it as its ticket's answer;
-    /// a 401 of GGG's own told to the bearer that carried it (C87, never
-    /// one Cloudflare gave in GGG's place, C129); the
-    /// dashboard ring; then the send's end in the limiter at `ended`, the
-    /// instant its exchange ended, which frees its lane (C222) and opens a
-    /// HEAD's route unless a block or a 401 answered it (C223). So the next
-    /// send on its lane meets the ceiling, the closure, the cleared token
-    /// and the opened route its answer made. Returns the words of each
-    /// closure the answer made or closed again.
+    /// its [`Started`] send ends here. A 401 of GGG's own is told first to
+    /// the bearer that carried it (C87, never one Cloudflare gave in GGG's
+    /// place, C129), which takes the daemon's lock and so goes before the
+    /// limiter's. The rest is one hold of the limiter's lock, so no send
+    /// starts between its parts (C222): the send's end at `ended`, which
+    /// takes its report and opens a HEAD's route unless a block or a 401
+    /// answered it (C223); the rails (journal, ceiling); the ladder (C216),
+    /// which hears it as its ticket's answer, on the lane its report put
+    /// it on. So the next send meets the ceiling, the closure, the cleared
+    /// token and the opened route its answer made. Returns the protocol
+    /// failure its headers were, if any, and the words of each closure the
+    /// answer made or closed again.
     #[allow(clippy::too_many_arguments)]
     fn record_completed(
         &self,
@@ -902,7 +870,7 @@ impl ChokePoint {
         method: &'static str,
         url: &str,
         result: &Result<(http::StatusCode, Result<String, String>), String>,
-        protocol_failure: Option<&str>,
+        report: Option<Result<Policy, PolicyParseError>>,
         rate: &serde_json::Value,
         headers: &serde_json::Value,
         verdict: Option<Verdict>,
@@ -910,9 +878,27 @@ impl ChokePoint {
         restricted: Option<u64>,
         session_set: bool,
         ended: Instant,
-    ) -> Vec<String> {
+    ) -> (Option<PolicyObservationError>, Vec<String>) {
         let endpoint = started.route.as_str();
-        let (outcome, ok) = match (result, protocol_failure) {
+        let status = result.as_ref().ok().map(|(status, _)| status.as_u16());
+        if status == Some(401)
+            && !verdict.is_some_and(|verdict| verdict.block)
+            && let Some((bearer, token)) = &started.bearer
+        {
+            bearer.rejected(token);
+        }
+        let opens = !keeps_unopened(status, verdict);
+        let mut limiter = self.limiter.lock().unwrap();
+        let taken = limiter.end(report.map(|report| (report, rate.clone())), opens, ended);
+        // D8's precedence: a non-2xx is its status whatever its transfer or
+        // headers did, a 2xx whose body failed is a transport error, and
+        // only a whole 2xx can be a protocol failure.
+        let protocol = match result {
+            Ok((status, Ok(_))) if status.is_success() => taken.err(),
+            _ => None,
+        };
+        let failure = protocol.as_ref().map(ToString::to_string);
+        let (outcome, ok) = match (result, &failure) {
             (_, Some(error)) => (format!("protocol failure: {error}"), false),
             (Ok((status, Err(error))), None) => {
                 (format!("{status}; body transfer failure: {error}"), false)
@@ -922,13 +908,12 @@ impl ChokePoint {
         };
         let path = url_path(url);
         let transport_error = result.as_ref().err().map(String::as_str);
-        let status = result.as_ref().ok().map(|(status, _)| status.as_u16());
         self.rails.record(&SendReport {
             method,
             route: endpoint,
             url_path: &path,
             status,
-            error: transport_error.or(protocol_failure),
+            error: transport_error.or(failure.as_deref()),
             ok,
             counted: !started.head,
             rate,
@@ -939,9 +924,6 @@ impl ChokePoint {
             wait: started.wait,
             session_set,
         });
-        // The lane is read from the limiter first and its lock let go, so
-        // the ladder's write of its file holds no other send's step up.
-        let lane = self.limiter.lock().unwrap().lane(endpoint);
         let ticket = started
             .ticket
             .take()
@@ -949,14 +931,9 @@ impl ChokePoint {
         let closed = self.ladder.answer(
             ticket,
             &heard_of(result, verdict, retry_after, restricted),
-            &lane,
+            &limiter.lane(endpoint),
         );
-        if status == Some(401)
-            && !verdict.is_some_and(|verdict| verdict.block)
-            && let Some((bearer, token)) = &started.bearer
-        {
-            bearer.rejected(token);
-        }
+        drop(limiter);
         {
             let mut sends = self.sends.lock().unwrap();
             if sends.len() >= SEND_HISTORY {
@@ -971,10 +948,8 @@ impl ChokePoint {
                 ok,
             });
         }
-        let opens = !keeps_unopened(status, verdict);
-        self.limiter.lock().unwrap().end(started.id, ended, opens);
         self.tell_changed();
-        closed
+        (protocol, closed)
     }
 
     /// The one way to send a form POST. Its only caller is the token
@@ -1167,10 +1142,10 @@ impl Lanes<'_> {
                         return Step::Halted(UNRECORDED.to_string());
                     }
                     let at = choke.now();
+                    self.limiter.hand_off(route, !head, at);
                     Step::Go(Box::new(Leaving {
                         started: Started {
                             choke: choke.clone(),
-                            id: self.limiter.hand_off(route, !head, at),
                             route: route.to_string(),
                             head,
                             ticket: Some(ticket),

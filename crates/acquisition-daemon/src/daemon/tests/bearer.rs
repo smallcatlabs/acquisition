@@ -23,7 +23,7 @@ use super::door::*;
 use super::harness::*;
 use crate::daemon::*;
 use crate::transport::{Reply, reply};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::{mpsc, oneshot};
 
 /// The bearer a request carried, without `Bearer `; empty for none.
@@ -311,186 +311,6 @@ fn bearer_recording_server(
     })
 }
 
-/// C87 across a send's start (C222). Three jobs on three routes hold the
-/// same valid token; the first two, on two lanes, start 200 ms apart and
-/// are held by the server, and the third waits, holding what it
-/// learned: queued behind the first's lane when its route was learned
-/// up front, or with its HEAD probe on the spacing when it was not, the
-/// clock standing still under the held two. The held two are
-/// then answered 401. The rejection is published before the rejecting
-/// send ends, and the waiter reads the session at each try at its step:
-/// it finds no token, refreshes, and sends the new one. A session
-/// cleared after the rejecting send had ended would let the waiter send
-/// its copy of the rejected bearer. The routes are learned by jobs of
-/// their own, answered before the server holds anything. Returns the
-/// server's arrivals in the held phase, the journal's sends from it and
-/// the three jobs' outcomes.
-fn rejected_bearer_at_the_start(
-    learn_third_route: bool,
-    assert: impl FnOnce(&[Arrival], &[Value], &[(JobInfo, Outcome)]) + 'static,
-) {
-    let clock = Arc::new(ParkingClock::new());
-    let sessions = stale_session(&clock);
-    let (recording, recorded) = oneshot::channel();
-    Door::open(
-        bearer_recording_server("at-old", "at-new", recording),
-        clock,
-        Arc::new(NoopCredentialStore),
-    )
-    .sessions(sessions)
-    .run(|mut door| async move {
-        let Recording {
-            arrivals,
-            holding,
-            mut held,
-            release,
-        } = recorded
-            .await
-            .expect("the door built the scenario's server");
-        let jobs = [
-            ("characters", json!({})),
-            ("stashes", json!({})),
-            ("character", json!({"name": "x"})),
-        ];
-        // The first two routes are always learned first, so their GETs
-        // are what the server holds; the third is learned too, onto the
-        // first's lane, or left for its job's probe to wait out the
-        // spacing. A route is learned by a job of its own, its probe and
-        // its GET answered.
-        let learned = if learn_third_route { 3 } else { 2 };
-        for (kind, params) in &jobs[..learned] {
-            let id = submit_with(&mut door, kind, params.clone()).await;
-            let (job, outcome) = door.await_terminal(id).await;
-            assert_eq!(
-                job.state,
-                JobState::Done,
-                "{kind} learns its route: {outcome:?}"
-            );
-        }
-        let before = door.journal().len();
-
-        holding.store(true, Ordering::SeqCst);
-        let mut ids = Vec::new();
-        for (kind, params) in jobs {
-            ids.push(submit_with(&mut door, kind, params).await);
-        }
-        // The arrival barrier: two GETs held at the server, the second
-        // let go by the spacing the scenario's hand waits out, as the
-        // clock stands still under a held request; then the runtime
-        // quiet, every task parked on what it waits for (the third job
-        // queued behind its lane, or its probe on the spacing).
-        for k in 0..2 {
-            door.await_behind_own_holds("awaiting two GETs held at the server", held.recv())
-                .await
-                .expect("the server announces each held GET");
-            if k == 0 {
-                door.advance(crate::ratelimit::SPACING);
-            }
-        }
-        door.quiet().await;
-        let gets = |arrivals: &[Arrival]| arrivals.iter().filter(|(m, _, _)| m == "GET").count();
-        assert_eq!(
-            gets(&arrivals.lock().unwrap()),
-            2,
-            "the third send must be waiting, not on the wire"
-        );
-        assert!(
-            arrivals.lock().unwrap().iter().all(|(m, _, _)| m == "GET"),
-            "the third route's probe must be waiting, not on the wire"
-        );
-        release.send(true).unwrap();
-        let mut outcomes = Vec::new();
-        for id in ids {
-            outcomes.push(door.await_terminal(id).await);
-        }
-        let sends = door.journal().split_off(before);
-        let arrivals = arrivals.lock().unwrap().clone();
-        assert(&arrivals, &sends, &outcomes);
-        door.finish().await;
-    });
-}
-
-/// What both waiting shapes must show, at the server where dispatch
-/// order is visible and over the journal: no send carrying the
-/// rejected bearer arrives after a 401 has been answered; the two
-/// held GETs carried it; the refresh reached the wire; a send under
-/// the refreshed bearer followed; the two held jobs failed on their
-/// 401 (one of them, and only one, saying the token was cleared) and
-/// the third job never met one.
-fn assert_rejected_bearer_not_dispatched(
-    arrivals: &[Arrival],
-    sends: &[Value],
-    outcomes: &[(JobInfo, Outcome)],
-) {
-    assert!(
-        !arrivals
-            .iter()
-            .any(|(_, bearer, after_401)| bearer == "at-old" && *after_401),
-        "a send carried the rejected bearer after a 401 had been answered: {arrivals:?}"
-    );
-    assert_eq!(
-        arrivals
-            .iter()
-            .filter(|(m, b, _)| m == "GET" && b == "at-old")
-            .count(),
-        2,
-        "the two held GETs carried the old bearer: {arrivals:?}"
-    );
-    assert!(
-        arrivals
-            .iter()
-            .any(|(m, b, after)| m == "GET" && b == "at-new" && *after),
-        "the waiting job's GET went out under the refreshed bearer: {arrivals:?}"
-    );
-    assert!(
-        sends
-            .iter()
-            .any(|l| l["method"] == "POST" && l["route"] == "oauth-token"),
-        "the refresh reached the wire: {sends:?}"
-    );
-    // Whatever this server's body does to the third job afterwards is
-    // not the point.
-    let errors: Vec<&str> = outcomes
-        .iter()
-        .map(|(_, outcome)| match outcome {
-            Outcome::Failure { error, .. } => error.as_str(),
-            _ => "",
-        })
-        .collect();
-    assert_eq!(
-        errors.iter().filter(|e| e.contains("401")).count(),
-        2,
-        "the two held jobs failed on their 401: {errors:?}"
-    );
-    assert!(
-        !errors[2].contains("401"),
-        "the waiting job never met a 401: {}",
-        errors[2]
-    );
-    // One 401 cleared the token; the other met it cleared already, and
-    // only the first says so. Killed mutant:
-    // `SessionBearer::cleared_at` answering `Some` for every send, and
-    // both held jobs say their 401 cleared it.
-    assert_eq!(
-        errors
-            .iter()
-            .filter(|e| e.contains("the next send refreshes"))
-            .count(),
-        1,
-        "only the job whose 401 cleared the token says so: {errors:?}"
-    );
-}
-
-/// The waiting job is on the first's lane, so the dispatcher keeps it
-/// queued until that lane's send ends (one job per lane), and the pass
-/// reads the session as its send starts (C226). Breaker: end the send
-/// in the limiter before the choke's `rejected` call — the third arrival
-/// carries the rejected bearer and this fails.
-#[test]
-fn rejected_access_token_is_not_dispatched_by_a_job_queued_on_its_lane_after_its_401() {
-    rejected_bearer_at_the_start(true, assert_rejected_bearer_not_dispatched);
-}
-
 /// C87 at a send's start (C222, C226): a job that waits on its busy lane
 /// has read no token, and the pass reads the session as its send
 /// starts. Two jobs on one lane: the first, under `at-old`, is held at
@@ -568,12 +388,12 @@ fn c222_a_send_waiting_on_its_lane_reads_the_cleared_token_at_its_next_try() {
 }
 
 /// C226 with C87: a 401 clears the token it was sent with, and no
-/// other. A job's GET under `at-old` is held at the server; an `auth
-/// check` meanwhile installs `at-new`; the GET is then answered 401. Its
-/// job fails on the 401, sent once; the newer token stands, so the next
-/// job's GET carries it with no refresh before it. Breaker: clear the
-/// session's token on a 401 whatever token the send carried, and the
-/// next job refreshes again, a second POST.
+/// other. A job's GET under `at-old` is held at the server; a login's
+/// landing meanwhile installs `at-new`, seeded under `shared`; the GET is
+/// then answered 401. Its job fails on the 401, sent once; the newer
+/// token stands, so the next job's GET carries it with no refresh before
+/// it. Breaker: clear the session's token on a 401 whatever token the
+/// send carried, and the next job refreshes, a POST.
 #[test]
 fn c226_a_401_clears_the_token_it_was_sent_with_and_a_newer_token_stands() {
     let clock = Arc::new(ParkingClock::new());
@@ -601,20 +421,16 @@ fn c226_a_401_clears_the_token_it_was_sent_with_and_a_newer_token_stands() {
         door.await_behind_own_holds("awaiting the GET held", held.recv())
             .await
             .expect("the server announces the held GET");
-        // The clock stands under the held GET: the spacing the refresh
-        // waits behind its start passes by the scenario's hand.
-        door.advance(crate::ratelimit::SPACING);
-        let check = door.request(Request::AuthCheck { account: None }).await;
-        assert!(
-            matches!(
-                check,
-                Response::Auth {
-                    logged_in: true,
-                    ..
-                }
-            ),
-            "the check refreshed: {check:?}"
-        );
+        door.daemon()
+            .shared
+            .lock()
+            .unwrap()
+            .auth
+            .by_id
+            .values_mut()
+            .next()
+            .expect("the one session")
+            .access_token = Some("at-new".into());
         release.send(true).unwrap();
         let (job, outcome) = door.await_terminal(rejected).await;
         assert_eq!(job.state, JobState::Failed, "{outcome:?}");
@@ -638,45 +454,10 @@ fn c226_a_401_clears_the_token_it_was_sent_with_and_a_newer_token_stands() {
         methods.sort();
         assert_eq!(
             methods,
-            ["GET", "GET", "GET", "HEAD", "POST"],
-            "one refresh, the check's, and one GET a job"
+            ["GET", "GET", "GET", "HEAD"],
+            "no refresh, and one GET a job"
         );
         door.finish().await;
-    });
-}
-
-/// The waiting send is the third route's HEAD probe, waiting out the
-/// spacing behind the two GETs. Once they land 401 it reads the cleared
-/// session, refreshes and probes under the new bearer: the probe on the
-/// wire carries `at-new`, and in the journal it follows the token POST.
-/// Breaker: read the bearer's token once, before the start's loop — the
-/// probe carries the rejected bearer after the 401.
-#[test]
-fn rejected_access_token_is_not_dispatched_by_a_waiting_probe_after_its_401() {
-    rejected_bearer_at_the_start(false, |arrivals, sends, outcomes| {
-        assert_rejected_bearer_not_dispatched(arrivals, sends, outcomes);
-        assert!(
-            arrivals
-                .iter()
-                .any(|(m, b, after)| m == "HEAD" && b == "at-new" && *after),
-            "the waiting probe went out under the refreshed bearer: {arrivals:?}"
-        );
-        let refresh = sends
-            .iter()
-            .position(|l| l["method"] == "POST" && l["route"] == "oauth-token")
-            .expect("the refresh is journaled");
-        let probe = sends
-            .iter()
-            .position(|l| {
-                l["method"] == "HEAD"
-                    && crate::ratelimit::split_endpoint_key(l["route"].as_str().unwrap()).0
-                        == "character"
-            })
-            .expect("the third route's probe is journaled");
-        assert!(
-            probe > refresh,
-            "the waiting probe went out after the refresh, not before: {sends:?}"
-        );
     });
 }
 
@@ -968,13 +749,11 @@ fn a_token_rejected_is_not_restored_after_a_restart() {
 }
 
 /// What a scenario holds of [`renaming_server`]: every GET it received
-/// (its path and bearer), the switch into its held phase, the held GETs'
-/// arrivals and their release, and the refresh's arrival and release.
+/// (its path and bearer), the switch into its held phase, and the refresh's
+/// arrival and release.
 struct Renaming {
     gets: Arc<Mutex<Vec<(String, String)>>>,
     holding: Arc<AtomicBool>,
-    held: mpsc::UnboundedReceiver<()>,
-    release_get: watch::Sender<bool>,
     refreshing: mpsc::UnboundedReceiver<()>,
     release_refresh: watch::Sender<bool>,
 }
@@ -983,21 +762,15 @@ struct Renaming {
 /// one policy per path, every GET recorded and answered, and every
 /// refresh answered with `at-new` for `New#2`. Until `holding` is set it
 /// holds nothing. Once set, the refresh is announced on `refreshing` and
-/// held until its release, and the first GET is announced on `held` and
 /// held until its release.
 fn renaming_server(recording: oneshot::Sender<Renaming>) -> Server {
     let gets: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
     let holding = Arc::new(AtomicBool::new(false));
-    let held_gets = Arc::new(AtomicUsize::new(0));
-    let (held_tx, held) = mpsc::unbounded_channel();
-    let (release_get, get_released) = watch::channel(false);
     let (refreshing_tx, refreshing) = mpsc::unbounded_channel();
     let (release_refresh, refresh_released) = watch::channel(false);
     let _ = recording.send(Renaming {
         gets: gets.clone(),
         holding: holding.clone(),
-        held,
-        release_get,
         refreshing,
         release_refresh,
     });
@@ -1012,17 +785,10 @@ fn renaming_server(recording: oneshot::Sender<Renaming>) -> Server {
                 .unwrap()
                 .push((request.path.clone(), bearer.clone()));
         }
-        let release = match () {
-            _ if token && held_phase => {
-                let _ = refreshing_tx.send(());
-                Some(refresh_released.clone())
-            }
-            _ if get && held_phase && held_gets.fetch_add(1, Ordering::SeqCst) < 1 => {
-                let _ = held_tx.send(());
-                Some(get_released.clone())
-            }
-            _ => None,
-        };
+        let release = (token && held_phase).then(|| {
+            let _ = refreshing_tx.send(());
+            refresh_released.clone()
+        });
         let head = request.method == "HEAD";
         async move {
             if let Some(mut released) = release {
@@ -1072,24 +838,15 @@ async fn submit_as(door: &mut Door, kind: &str, params: Value, account: &str) ->
 /// or wait: each is sent once, under the key its route had before, since
 /// a job names its account by its id and a rename moves nothing the
 /// daemon holds. A forced refresh whose answer renames `scenario-user`
-/// to `New#2` is held on the wire beside a held GET, started 200 ms
-/// after it by the scenario's hand; queued behind them on the spacing
-/// (C222, a send's start), as the clock stands still under the held
-/// two, an unauthenticated `fetch`, so the rename lands while the jobs
-/// below wait. Then:
-/// - a job that took the old bearer before the rename waits for its
-///   start; started after it, it finds its session by its id and is
-///   sent once, under the new bearer;
-/// - a job on that job's key is picked only after the rename, and is
-///   sent once under the new bearer;
-/// - a job that joined the refresh in flight (the bearer spent, seeded
-///   under `shared` as the stress test seeds it) is sent once, under the
-///   new bearer.
+/// to `New#2` is held on the wire, and holds every other send (C222), so
+/// the rename lands while the jobs below wait. Then each is sent once,
+/// under the new bearer: one submitted before the refresh landed; one on
+/// its key behind it; and one submitted with the bearer spent (seeded
+/// under `shared` as the stress test seeds it).
 ///
-/// The held GET, on the wire when the rename lands, ends as sent. Every
-/// job is listed under the account's id, and every send after the rename
-/// is journaled under a key a send before it had: an apply's spent check,
-/// which matches open jobs by that id, counts each of them, so the
+/// Every job is listed under the account's id, and every send after the
+/// rename is journaled under a key a send before it had: an apply's spent
+/// check, which matches open jobs by that id, counts each of them, so the
 /// rename opens no window in which a request is sent twice.
 #[test]
 fn at_a_rename_every_job_of_the_account_is_sent_once_under_its_one_key() {
@@ -1108,8 +865,6 @@ fn at_a_rename_every_job_of_the_account_is_sent_once_under_its_one_key() {
         let Renaming {
             gets,
             holding,
-            mut held,
-            release_get,
             mut refreshing,
             release_refresh,
         } = recorded
@@ -1138,12 +893,10 @@ fn at_a_rename_every_job_of_the_account_is_sent_once_under_its_one_key() {
         door.await_behind_own_holds("awaiting the refresh", refreshing.recv())
             .await
             .expect("the server announces the refresh");
-        let blocker = submit_as(&mut door, routes[0].0, routes[0].1.clone(), ID).await;
+        let first = submit_as(&mut door, routes[0].0, routes[0].1.clone(), ID).await;
         door.quiet().await;
         door.advance(crate::ratelimit::SPACING);
-        door.await_behind_own_holds("awaiting the first held GET", held.recv())
-            .await
-            .expect("the server announces the held GET");
+        door.quiet().await;
         let fetch = submit_as(&mut door, routes[3].0, routes[3].1.clone(), ID).await;
         door.quiet().await;
         let waiting = submit_as(&mut door, routes[1].0, routes[1].1.clone(), ID).await;
@@ -1160,11 +913,7 @@ fn at_a_rename_every_job_of_the_account_is_sent_once_under_its_one_key() {
         let picked_after = submit_as(&mut door, routes[1].0, routes[1].1.clone(), ID).await;
         door.quiet().await;
         let on_the_wire = gets.lock().unwrap().clone();
-        assert_eq!(
-            on_the_wire.len(),
-            1,
-            "only the held GET is on the wire before the refresh ends: {on_the_wire:?}"
-        );
+        assert_eq!(on_the_wire, [], "nothing goes beside the refresh");
 
         release_refresh.send(true).unwrap();
         match check.await.expect("the check's task ran to its end") {
@@ -1173,9 +922,8 @@ fn at_a_rename_every_job_of_the_account_is_sent_once_under_its_one_key() {
             }
             other => panic!("the check answered {other:?}"),
         }
-        release_get.send(true).unwrap();
         for (row, id) in [
-            ("on the wire", blocker),
+            ("first in the queue", first),
             ("the fetch", fetch),
             ("in the flight", member),
             ("waiting for its start", waiting),
@@ -1187,9 +935,9 @@ fn at_a_rename_every_job_of_the_account_is_sent_once_under_its_one_key() {
         }
 
         let mut received = gets.lock().unwrap().clone();
-        // the four sent after the rename start in no order across lanes
-        received[1..].sort();
+        received.sort();
         let mut after = vec![
+            (paths[0].clone(), "at-new".to_string()),
             (paths[3].clone(), String::new()),
             (paths[1].clone(), "at-new".to_string()),
             (paths[1].clone(), "at-new".to_string()),
@@ -1197,9 +945,8 @@ fn at_a_rename_every_job_of_the_account_is_sent_once_under_its_one_key() {
         ];
         after.sort();
         assert_eq!(
-            received,
-            [vec![(paths[0].clone(), "at-old".to_string())], after].concat(),
-            "the held GET, then the fetch and each job once under the new bearer"
+            received, after,
+            "the fetch, and each job once under the new bearer"
         );
         let journal = door.journal();
         let gets_of = |lines: &[Value]| -> Vec<String> {

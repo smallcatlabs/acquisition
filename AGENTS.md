@@ -26,8 +26,7 @@ what fails if it breaks, and says where nothing does yet.
 
 1. **Every daemon-originated request to GGG goes through one rate-limit
    choke point**, which starts a request only when no other request
-   known to count against the same rate limit is unanswered, and never
-   within 200 ms of another request's start: API GET, HEAD, OAuth code
+   is unanswered, and never within 200 ms of another request's start: API GET, HEAD, OAuth code
    exchange and OAuth refresh (the token endpoint has its own policy,
    ground truth N33). The browser-owned authorize navigation is outside
    this boundary. A daemon HTTP path that bypasses the choke point is a
@@ -37,7 +36,7 @@ what fails if it breaks, and says where nothing does yet.
    built by one choke point, whose file alone names the transport crate
    outside the daemon's tests); `acquisition-daemon/src/ratelimit/tests/spec.rs`,
    `c161_each_send_is_cut_at_its_deadline_and_frees_its_lane` and
-   `c222_each_send_holds_its_lane_until_its_body_completes`.
+   `c222_each_send_holds_every_other_until_its_body_completes`.
 2. **Rate-limit headers from GGG (`X-Rate-Limit-*`) are the source of
    truth.** Local rate-limit state is a prediction; headers correct it.
    *Pinned:* `acquisition-daemon/src/ratelimit/tests/spec.rs`,

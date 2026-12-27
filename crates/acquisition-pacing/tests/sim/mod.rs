@@ -5,8 +5,8 @@
 //!
 //! The driver is the daemon's `Lanes::step` and answer path
 //! (`ratelimit/choke.rs`) around one send: `admit`, the ladder's word,
-//! `head_due`, `hand_off`; `heard` when its headers come; the ladder's
-//! answer and `end` when its exchange does. The ladder here is the least
+//! `head_due`, `hand_off`; `end`, with what its headers said, and the
+//! ladder's answer when its exchange ends. The ladder here is the least
 //! a 429 needs: its lane closed for the `Retry-After` it asked, and its
 //! job re-queued twice (C26, a 429's fate). A closure names the routes on
 //! the lane at the answer, and is over any lane holding one of them at a
@@ -16,12 +16,11 @@
 //!
 //! - **spacing**: no start within 200 ms of another (invariant 1; C222,
 //!   a send's start).
-//! - **one send a lane**: no start while a send that counts on one of the
-//!   same server counters is unanswered, unless one of the two routes had
-//!   heard no report naming its policy (C222; C219, the discovery).
+//! - **one send at a time**: no start while another is unanswered (C222).
 //! - **refused**: no 429 but one the limiter could not have foreseen: a
 //!   foreign hit, a reshape or a remap after the last report it had heard
-//!   when the send started, or the one over C219 names. A world with no
+//!   when the send started, or a send left out of its counter's count: one
+//!   that counted where no report had said its route does (C219). A world with no
 //!   fault and less jitter than the spacing excuses nothing.
 //! - **headers**: the limiter's word on each answer's headers is the
 //!   model's: a report taken, one naming another policy than its route
@@ -45,9 +44,7 @@ mod seeds;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
-use acquisition_pacing::{
-    Admission, Limiter, Policy, PolicyObservationError, SendId, endpoint_key,
-};
+use acquisition_pacing::{Admission, Limiter, Policy, PolicyObservationError, endpoint_key};
 
 use crate::model::{Answer, CounterId, Method, Ms, Request, Rule, Server, World};
 use crate::timeline;
@@ -168,7 +165,6 @@ impl Scenario {
 
 /// One send, as the checkers record it.
 pub struct Sent {
-    id: SendId,
     pub endpoint: String,
     route: String,
     account: Option<String>,
@@ -183,16 +179,17 @@ pub struct Sent {
     /// When this send started, the policy its endpoint's last report had
     /// named.
     taught: Option<String>,
-    /// It may be the one over C219 names: its endpoint had heard no
-    /// report naming its policy, or a send its counter's count may leave
-    /// out was not yet covered by a report.
-    one_over: bool,
+    /// Its endpoint had heard no report naming its policy, or a send its
+    /// counter's count may leave out was not yet covered by a report.
+    left_out: bool,
     /// The counters the server counted it on, and when it arrived.
     counters: Vec<CounterId>,
     arrived: Option<Ms>,
     /// When its headers came, its status, and whether a report came.
     pub heard: Option<(Ms, u16, bool)>,
     retry_after: Ms,
+    /// The answer, for the limiter at the exchange's end.
+    answer: Option<Answer>,
     pub ended: Option<Ms>,
 }
 
@@ -428,7 +425,7 @@ impl Sim {
             }
             Ev::Arrive(s) => self.arrive(s)?,
             Ev::Heard(s, answer) => self.heard(s, answer)?,
-            Ev::End(s) => self.end(s),
+            Ev::End(s) => self.end(s)?,
         }
         Ok(())
     }
@@ -444,7 +441,7 @@ impl Sim {
         heads.sort();
         for (j, endpoint) in heads {
             match self.limiter.admit(&endpoint, self.instant()) {
-                Admission::Busy => self.see("a busy lane"),
+                Admission::Busy => self.see("a send out"),
                 Admission::Wait(wait) => {
                     let wait = wait.as_nanos().div_ceil(1_000_000) as Ms;
                     if wait == 0 {
@@ -497,49 +494,25 @@ impl Sim {
             ));
         }
         self.last_start = Some(self.now);
-        // One send a lane: the lane is the server's counters.
+        // One send at a time: C222.
+        if let Some(o) = self.sends.iter().position(|sent| sent.ended.is_none()) {
+            return self.fail(format!(
+                "one send at a time: #{s} on {endpoint} starts while #{o} on {} is unanswered",
+                self.sends[o].endpoint
+            ));
+        }
         let mine = self.server.counters(&job.route, job.account.as_deref());
         let taught = self.is_taught(endpoint, &mine);
-        let mut one_over = !taught;
         if !taught && !head {
             for c in &mine {
                 self.left_out.entry(c.clone()).or_default().insert(s);
             }
         }
-        let open = |(o, other): (usize, &Sent)| {
-            let account = other.account.as_deref();
-            let theirs = self.server.counters(&other.route, account);
-            other
-                .ended
-                .is_none()
-                .then(|| (o, other.endpoint.clone(), theirs))
-        };
-        let open: Vec<_> = self.sends.iter().enumerate().filter_map(open).collect();
-        for (o, other, theirs) in open {
-            let shared: Vec<&CounterId> = mine.iter().filter(|c| theirs.contains(c)).collect();
-            if shared.is_empty() {
-                continue;
-            }
-            if other == endpoint || (taught && self.is_taught(&other, &theirs)) {
-                return self.fail(format!(
-                    "one send a lane: #{s} on {endpoint} starts while #{o} on {other} is unanswered, and both count on {} {} of {}",
-                    shared[0].policy, shared[0].rule, shared[0].key
-                ));
-            }
-            // C219: the discovery. Either send's report may leave the
-            // other out.
-            for c in shared {
-                self.left_out.entry(c.clone()).or_default().extend([o, s]);
-            }
-            self.sends[o].one_over = true;
-            one_over = true;
-            self.see("an overlap at discovery");
-        }
-        one_over |= mine.iter().any(|c| self.left_out.contains_key(c));
+        let left_out = !taught || mine.iter().any(|c| self.left_out.contains_key(c));
         if !head && mine.len() > 1 && mine.iter().any(|c| self.another_is_full(c)) {
             self.see("another account's window full on a mixed policy");
         }
-        let id = self.limiter.hand_off(endpoint, !head, self.instant());
+        self.limiter.hand_off(endpoint, !head, self.instant());
         let fate = match self.sc.faults.fates.iter().find(|(n, _)| *n == s) {
             Some((_, fate)) => *fate,
             None if self.rng.percent(self.sc.faults.lost) => Fate::Lost {
@@ -582,7 +555,6 @@ impl Sim {
             _ => self.at(self.now + up, Ev::Arrive(s)),
         }
         self.sends.push(Sent {
-            id,
             endpoint: endpoint.to_string(),
             route: job.route,
             account: job.account,
@@ -593,11 +565,12 @@ impl Sim {
             fate,
             known: self.known.clone(),
             taught: self.taught.get(endpoint).cloned(),
-            one_over,
+            left_out,
             counters: Vec::new(),
             arrived: None,
             heard: None,
             retry_after: 0,
+            answer: None,
             ended: None,
         });
         Ok(())
@@ -629,19 +602,12 @@ impl Sim {
             at: self.now,
         });
         // N9: its route moved since its endpoint's last report, so it
-        // counts where nothing was told of it, beside whatever is out.
+        // counts where nothing was told of it.
         let named = self.sends[s].taught.as_ref();
         let moved = named.is_some_and(|policy| counters.iter().any(|c| c.policy != *policy));
         if moved {
-            for o in 0..self.sends.len() {
-                let other = &self.sends[o];
-                let theirs = self.server.counters(&other.route, other.account.as_deref());
-                if other.ended.is_none() && theirs.iter().any(|c| counters.contains(c)) {
-                    for c in theirs.iter().filter(|c| counters.contains(c)) {
-                        self.left_out.entry(c.clone()).or_default().extend([o, s]);
-                    }
-                    self.sends[o].one_over = true;
-                }
+            for c in &counters {
+                self.left_out.entry(c.clone()).or_default().insert(s);
             }
         }
         if answer.status == 429 {
@@ -689,8 +655,8 @@ impl Sim {
             Some("excused: a foreign hit")
         } else if self.reshaped.iter().any(reshaped) {
             Some("excused: a reshape")
-        } else if sent.one_over {
-            Some("excused: the one over")
+        } else if sent.left_out {
+            Some("excused: a send left out")
         } else {
             None
         };
@@ -707,14 +673,12 @@ impl Sim {
         }
     }
 
-    /// The send's headers come (`ChokePoint::observe`).
+    /// The send's headers come: the checkers' record of them.
     fn heard(&mut self, s: usize, answer: Answer) -> Result<(), Failure> {
         let sent = &self.sends[s];
-        let (id, endpoint) = (sent.id, sent.endpoint.clone());
+        let endpoint = sent.endpoint.clone();
         let arrived = sent.arrived;
         let policy = answer.header("X-Rate-Limit-Policy").map(str::to_string);
-        let before = self.taught.get(&endpoint).cloned();
-        let declared = self.sc.policyless.contains(&sent.route);
         if let (Some(policy), Some(arrived)) = (&policy, arrived) {
             // The checkers' record of the report.
             self.taught.insert(endpoint.clone(), policy.clone());
@@ -759,37 +723,6 @@ impl Sim {
         } else if !self.sc.policyless.contains(&sent.route) {
             self.see("an answer with no headers");
         }
-        let parsed = Policy::parse(|name| answer.header(name).map(str::to_string));
-        let raw = answer
-            .headers
-            .iter()
-            .filter(|(name, _)| name.to_ascii_lowercase().starts_with("x-rate-limit-"))
-            .map(|(name, value)| (name.to_ascii_lowercase(), value.clone().into()))
-            .collect();
-        let now = self.instant();
-        let taken = self
-            .limiter
-            .heard(id, &endpoint, parsed, serde_json::Value::Object(raw), now);
-        // The limiter's word on the headers is the model's (C219): a
-        // report is taken, and one naming another policy than its route
-        // was on is named as the mismatch it is; no rate-limit header at
-        // all is unusable, but on a route declared to have no policy (C32).
-        let said = match &taken {
-            Ok(()) => "taken",
-            Err(PolicyObservationError::PolicyMismatch) => "a mismatch",
-            Err(PolicyObservationError::Parse(_)) => "unusable",
-        };
-        let expected = match (&policy, &before) {
-            (Some(new), Some(old)) if new != old => "a mismatch",
-            (Some(_), _) => "taken",
-            (None, None) if declared => "taken",
-            (None, _) => "unusable",
-        };
-        if said != expected {
-            return self.fail(format!(
-                "headers: the limiter calls #{s}'s on {endpoint} {said} ({taken:?}), and they are {expected}: its route was on {before:?} and its answer names {policy:?}"
-            ));
-        }
         let retry_after = answer.header("Retry-After").and_then(|v| v.parse().ok());
         let sent = &mut self.sends[s];
         sent.heard = Some((self.now, answer.status, policy.is_some()));
@@ -801,33 +734,34 @@ impl Sim {
                 .collect();
             format!("heard #{s} {} [{}]", answer.status, state.join(" "))
         });
+        self.sends[s].answer = Some(answer);
         let body = self.rng.range(self.sc.body.0, self.sc.body.1);
         self.at(self.now + body, Ev::End(s));
         Ok(())
     }
 
-    /// The exchange ends (`ChokePoint::record_completed`): the ladder
-    /// hears the answer, then the limiter the end.
-    fn end(&mut self, s: usize) {
+    /// The exchange ends (`ChokePoint::record_completed`): the limiter
+    /// takes its report, then the ladder hears its answer.
+    fn end(&mut self, s: usize) -> Result<(), Failure> {
         let sent = &self.sends[s];
-        let (id, endpoint, j, head) = (sent.id, sent.endpoint.clone(), sent.job, sent.head);
+        let (endpoint, j, head) = (sent.endpoint.clone(), sent.job, sent.head);
         let refused = matches!(sent.heard, Some((_, 429, _)));
+        let retry_after = sent.retry_after;
+        self.tell(s)?;
         if refused {
-            let until = self.now + sent.retry_after * 1000;
+            let until = self.now + retry_after * 1000;
             self.closed
                 .push((self.limiter.lane(&endpoint).routes, until));
             // A closure is time no world's deadline foresaw.
-            let longer = sent.retry_after * 1000 + self.sc.world.memory_ms.min(self.cycle());
+            let longer = retry_after * 1000 + self.sc.world.memory_ms.min(self.cycle());
             for due in self.due.iter_mut().filter(|due| **due != Ms::MAX) {
                 *due += longer;
             }
         }
-        let now = self.instant();
-        self.limiter.end(id, now, true);
         self.sends[s].ended = Some(self.now);
         self.log(|| format!("end #{s}"));
         if head {
-            return;
+            return Ok(());
         }
         if refused && self.tries[j] < RETRIES {
             self.tries[j] += 1;
@@ -835,6 +769,50 @@ impl Sim {
         } else {
             self.done[j] = true;
         }
+        Ok(())
+    }
+
+    /// The limiter hears the end, and its word on the headers is the
+    /// model's: a report is taken, and one naming another policy than its
+    /// route was on is named as the mismatch it is; no rate-limit header
+    /// at all is unusable, but on a route declared to have no policy (C32).
+    fn tell(&mut self, s: usize) -> Result<(), Failure> {
+        let now = self.instant();
+        let sent = &self.sends[s];
+        let Some(answer) = &sent.answer else {
+            let _ = self.limiter.end(None, true, now);
+            return Ok(());
+        };
+        let parsed = Policy::parse(|name| answer.header(name).map(str::to_string));
+        let raw = answer
+            .headers
+            .iter()
+            .filter(|(name, _)| name.to_ascii_lowercase().starts_with("x-rate-limit-"))
+            .map(|(name, value)| (name.to_ascii_lowercase(), value.clone().into()))
+            .collect();
+        let heard = Some((parsed, serde_json::Value::Object(raw)));
+        let taken = self.limiter.end(heard, true, now);
+        let said = match &taken {
+            Ok(()) => "taken",
+            Err(PolicyObservationError::PolicyMismatch) => "a mismatch",
+            Err(PolicyObservationError::Parse(_)) => "unusable",
+        };
+        // Nothing else was out, so `taught` at its start is its route's
+        // policy still.
+        let (named, before) = (answer.header("X-Rate-Limit-Policy"), &sent.taught);
+        let expected = match (named, before) {
+            (Some(new), Some(old)) if new != old => "a mismatch",
+            (Some(_), _) => "taken",
+            (None, None) if self.sc.policyless.contains(&sent.route) => "taken",
+            (None, _) => "unusable",
+        };
+        if said != expected {
+            return self.fail(format!(
+                "headers: the limiter calls #{s}'s on {} {said} ({taken:?}), and they are {expected}: its route was on {before:?} and its answer names {named:?}",
+                sent.endpoint
+            ));
+        }
+        Ok(())
     }
 
     /// The longest one send can hold its lane and its count: its exchange

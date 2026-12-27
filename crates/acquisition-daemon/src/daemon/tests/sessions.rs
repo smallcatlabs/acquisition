@@ -465,16 +465,16 @@ async fn wait_for_refresh_waiters(daemon: &Daemon, waiters: usize) {
     .expect("refresh waiters joined the flight");
 }
 
-/// A refresh needed by an API send completes before that send starts,
-/// and a send held on another lane holds neither (C222, a send's start:
-/// no cap across lanes), each start the spacing after the one before. A
-/// component test: the choke point is called directly for a held send
-/// on a route of the test's own, beside the dispatcher and its job, the
-/// spacing passed by the test's hand. Its daemon journals nothing: that
-/// send is fabricated (no probe precedes it), and the wire contract's
-/// oracles judge the daemon's own sends alone.
+/// One send at a time across the daemon (C222): while a send no job made
+/// is out, its body withheld, neither a job's refresh nor its GET starts,
+/// and once it ends the refresh goes, then the GET, each the spacing after
+/// the one before. A component test: the choke point is called directly
+/// for the held send on a route of the test's own, beside the dispatcher
+/// and its job, the spacing passed by the test's hand. Its daemon journals
+/// nothing: that send is fabricated (no probe precedes it), and the wire
+/// contract's oracles judge the daemon's own sends alone.
 #[tokio::test]
-async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
+async fn c222_a_send_out_holds_a_jobs_refresh_and_its_send() {
     let (hold_arrived_tx, hold_arrived) = oneshot::channel();
     let (release_hold, release_hold_rx) = oneshot::channel();
     let (token_arrived_tx, token_arrived) = oneshot::channel();
@@ -551,7 +551,7 @@ async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
 
     let base = BASE;
     let (daemon, _, _log_path) = session_daemon(BASE, transport, None, false);
-    // C222's lanes are the subject: each route opened, its sends GETs.
+    // Each route opened, its sends GETs.
     daemon.choke.opened("hold-route");
     daemon.choke.opened("character-list");
     let hold = {
@@ -577,6 +577,13 @@ async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
     let clock = daemon.choke.clock();
     let clock = clock.parking().expect("the session daemon's parking clock");
     let mut token_arrived = std::pin::pin!(token_arrived);
+    for _ in 0..64 {
+        clock.pass_spacing();
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(*seen.lock().unwrap(), ["GET /hold"], "one send at a time");
+    release_hold.send(()).unwrap();
+    hold.await.unwrap().unwrap();
     tokio::time::timeout(HANG, async {
         while ended().is_none() {
             clock.pass_spacing();
@@ -584,15 +591,13 @@ async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
         }
     })
     .await
-    .expect("the refresh and the API send start beside the held send");
+    .expect("the refresh and the API send go once the held send ends");
     assert!(
         token_arrived.as_mut().await.is_ok(),
         "the refresh reached the server"
     );
     assert!(matches!(ended(), Some(Outcome::Success { .. })));
     dispatcher.abort();
-    release_hold.send(()).unwrap();
-    hold.await.unwrap().unwrap();
     assert_eq!(
         *seen.lock().unwrap(),
         ["GET /hold", "POST /token", "GET /character"]

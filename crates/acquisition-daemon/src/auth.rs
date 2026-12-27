@@ -1025,16 +1025,6 @@ mod tests {
         };
         let first = arrived_rx.recv().await.unwrap();
         assert!(first.contains("grant_type=authorization_code"));
-        tokio::time::timeout(std::time::Duration::from_secs(1), async {
-            while choke.endpoint_state("oauth-token")
-                != EndpointState::Policy("token-request-limit".into())
-            {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the first response headers discover the token policy");
-
         let refresh = {
             let choke = choke.clone();
             let provider = provider.clone();
@@ -1044,12 +1034,12 @@ mod tests {
             tokio::time::timeout(std::time::Duration::from_millis(50), arrived_rx.recv())
                 .await
                 .is_err(),
-            "token grants overlapped before policy discovery completed"
+            "token grants overlapped before the first had ended"
         );
 
         release_first.send(()).unwrap();
         exchange.await.unwrap().unwrap();
-        // C222: the refresh, on the token's lane, waited for the exchange
+        // C222: the refresh waited for the exchange
         // to end, and waits out the spacing, by the test's hand.
         let clock = choke.clock();
         clock.parking().unwrap().advance(crate::ratelimit::SPACING);

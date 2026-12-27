@@ -98,8 +98,8 @@ requests in a minute, and policy-compliant traffic is inherently slow
 serialization (N18) is what keeps layer 1 invisible. Any design that
 re-parallelizes (the F56 fix) must state its global bound explicitly.
 Cites: N2, N4, N6, N7, N18. The Rust daemon's bound is C222 (a send's
-start): one send in flight per lane and 200 ms between any two
-starts, so every lane together starts at most five a second.
+start): one send in flight across every lane and 200 ms between any
+two starts, so the daemon starts at most five a second.
 
 ---
 
@@ -333,9 +333,8 @@ Direct lesson of N2, implemented as the F5 nested-event-loop block in
 (F56) makes overlap impossible; any re-parallelization must preserve
 this property deliberately (noted in the F56 pause note). The Rust
 daemon replaces the exclusion with C222 (a send's start): a HEAD takes
-the step every send takes, alone on its route's lane and 200 ms from
-any other start, so probes overlap only across lanes and start at most
-five a second, never N2's thousand a minute.
+the step every send takes, with no other request out and 200 ms from
+any other start, so no two probes overlap.
 
 **N19. `Retry-After` alone is probably insufficient — the retried
 request likely needs bucket padding on top.** [TOM — Provisional]

@@ -1949,8 +1949,7 @@ struct HoldRow {
 /// the clock has not moved, the door's transports hold the row's count,
 /// and a `settle` begun before stays pending; each release lets one go,
 /// and only when the last body ends does `settle` resolve, the clock
-/// still where it was, then the sleep's deadline is reached. Two requests
-/// held at once (headers withheld) hold the clock until both end; a
+/// still where it was, then the sleep's deadline is reached. A
 /// release fired before the request's first poll leaks no hold and
 /// nothing waits; a body withheld after its headers holds the clock and
 /// keeps `settle` pending until its release. A dropped send or body is
@@ -1960,18 +1959,6 @@ struct HoldRow {
 #[test]
 fn c160_the_transports_hold_holds_the_clock_through_the_door() {
     let rows = [
-        HoldRow {
-            name: "two requests held at once",
-            shapes: || {
-                let (a, a_rx) = oneshot::channel();
-                let (b, b_rx) = oneshot::channel();
-                (
-                    vec![("/a", Shape::Whole(a_rx)), ("/b", Shape::Whole(b_rx))],
-                    vec![a, b],
-                )
-            },
-            held: 2,
-        },
         HoldRow {
             name: "a release fired before the request's first poll",
             shapes: || {
