@@ -1208,6 +1208,27 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     );
 }
 
+/// `acq leagues --stored` makes the intent file that is missing and opens
+/// none that stands, so a damaged one refuses nothing the facts answer
+/// alone: the list reads as it did, and the file keeps its bytes.
+#[test]
+fn a_damaged_intent_file_refuses_no_stored_league_list() {
+    let s = scratch();
+    let account = profiled(&s.mock);
+    let listed = || {
+        let shown = account.league_list(false).map_err(|e| e.to_string());
+        serde_json::to_value(shown.expect("the stored list")).unwrap()["leagues"].take()
+    };
+    let whole = listed();
+    let intent_file = annotations_path(&s.mock, UUID);
+    assert!(intent_file.exists(), "the missing file is made");
+    let garbage = b"not a database".as_slice();
+    std::fs::write(&intent_file, garbage).unwrap();
+    assert!(account.intent().is_err(), "the file is damaged");
+    assert_eq!(listed(), whole);
+    assert_eq!(std::fs::read(&intent_file).unwrap(), garbage);
+}
+
 // ---- the policy write (C52, C35) ----------------------------------------
 
 #[test]

@@ -929,12 +929,16 @@ impl Account {
     }
 
     /// The stored league list and every league on disk, each beside what
-    /// the store holds of it, no daemon: ten unless `expand`. Both files
-    /// are opened though the facts answer alone: this is the command a
-    /// reader's refusal names to make the account's missing files
-    /// ([`Act::FirstRead`]), and the writing door makes each as it opens.
+    /// the store holds of it, no daemon: ten unless `expand`. The facts
+    /// answer alone, and this is the command a reader's refusal names to
+    /// make the account's missing files ([`Act::FirstRead`]): an intent
+    /// file that is missing is made, and one that stands is not opened, so
+    /// a damaged one refuses nothing here.
     pub fn league_list(&self, expand: bool) -> Result<LeagueListShown, Fault> {
-        LeagueListShown::read(&self.open()?.facts, expand, acquisition_store::now())
+        if let Err(Fault::NotMadeYet { .. }) = self.intent_made() {
+            self.intent()?;
+        }
+        LeagueListShown::read(&self.facts()?, expand, acquisition_store::now())
             .map_err(Fault::Other)
     }
 
