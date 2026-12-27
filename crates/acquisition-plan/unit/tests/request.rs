@@ -11,8 +11,9 @@ fn read(words: Value) -> Result<RefreshRequest, String> {
 /// and its own reading refuses what no request means, in words that name
 /// the field at fault and say what to change: ids beside filter words,
 /// both ages, a word of the other kind, a word of an empty value, a list of
-/// no id, pages with no tabs, and neither facet. A document of one is read by the same
-/// reading, so a plan file is refused as a command is.
+/// no id, pages with no tabs, neither facet, and what is no object or no
+/// value where one stands. A document of one is read by the same reading,
+/// so a plan file is refused as a command is.
 #[test]
 fn c240_a_request_is_read_from_its_words_or_refused_in_its_own() {
     // (the words, the refusal; none where they are a request)
@@ -137,24 +138,38 @@ fn c240_a_request_is_read_from_its_words_or_refused_in_its_own() {
         assert_eq!(document.unwrap(), request);
         assert_eq!(RefreshRequest::read(request.words()).unwrap(), request);
     }
-    // a facet is an object and a word's list holds a value: a list where
-    // the object stands, or a list of none, would say no word, which
-    // chooses every one
-    for words in [
-        json!({ "tabs": [] }),
-        json!({ "tabs": [["t1"]] }),
-        json!({ "characters": "all" }),
+    // a request and its facets are objects, a member given holds a value,
+    // and a word's list one at least: a list where an object stands, a
+    // null, or a list of none would say no word, which chooses every one,
+    // or no age, which fetches however fresh
+    let request = "an object naming `tabs`, `characters` or both";
+    let facet = "an object holding `ids` or filter words, {} for every one";
+    let null = "null is no value: write one, or leave the word out";
+    for (words, says) in [
+        (json!([{}]), request),
+        (json!([]), request),
+        (json!("tabs"), request),
+        (json!(null), request),
+        (json!({ "tabs": [] }), facet),
+        (json!({ "tabs": [["t1"]] }), facet),
+        (json!({ "characters": "all" }), facet),
+        (json!({ "tabs": null, "characters": {} }), null),
+        (json!({ "characters": null, "tabs": {} }), null),
+        (json!({ "tabs": { "ids": null } }), null),
+        (json!({ "tabs": {}, "older_than": null }), null),
+        (json!({ "tabs": {}, "pages": null }), "a boolean"),
+        (json!({ "tabs": {}, "never_fetched": null }), "a boolean"),
+        (
+            json!({ "tabs": { "type": null } }),
+            "a string, or a list of strings",
+        ),
+        (json!({ "tabs": { "type": [] } }), "a list of none"),
     ] {
         let refused = read(words.clone()).expect_err(&words.to_string());
-        assert!(refused.contains("an object"), "{words}: {refused}");
+        assert!(refused.contains(says), "{words}: {refused}");
+        let document = serde_json::from_value::<RefreshRequest>(words.clone());
+        assert_eq!(document.unwrap_err().to_string(), refused, "{words}");
     }
-    let none = read(json!({ "tabs": { "type": [] } })).unwrap_err();
-    assert!(none.contains("a list of none"), "{none}");
-    // a null facet is an absent one
-    assert_eq!(
-        read(json!({ "tabs": null, "characters": {} })),
-        read(json!({ "characters": {} }))
-    );
     // a word no request has is the document's own refusal
     assert!(read(json!({ "tabs": { "level": 90 } })).is_err());
     assert!(read(json!({ "stashes": {} })).is_err());

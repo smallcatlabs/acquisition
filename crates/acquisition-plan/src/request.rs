@@ -17,25 +17,25 @@
 use acquisition_protocol::realm::Family;
 use acquisition_store::age::Age;
 use acquisition_store::filter::{CharacterFilter, TabFilter, Words};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// A request as its words are given, before they are read: every word a
 /// surface can say, those no request means among them, so that the
 /// reading refuses them in its own words and never a parser's.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct RequestWords {
     /// The tabs: absent, none are asked for.
     #[serde(
         default,
-        deserialize_with = "facet",
+        deserialize_with = "given",
         skip_serializing_if = "Option::is_none"
     )]
     pub tabs: Option<FacetWords>,
     /// The characters, the same way.
     #[serde(
         default,
-        deserialize_with = "facet",
+        deserialize_with = "given",
         skip_serializing_if = "Option::is_none"
     )]
     pub characters: Option<FacetWords>,
@@ -44,7 +44,11 @@ pub struct RequestWords {
     pub pages: bool,
     /// An age: what was never fetched, or was fetched longer ago than
     /// this many seconds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub older_than: Option<u32>,
     /// The other age: what was never fetched, alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -55,10 +59,14 @@ pub struct RequestWords {
 /// kinds stand here, a tab's and a character's, and the reading refuses
 /// the other kind's.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct FacetWords {
     /// The things named, each by its GGG id. Absent, the filter chooses.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub ids: Option<Vec<String>>,
     #[serde(default, rename = "type", skip_serializing_if = "Words::is_empty")]
     pub kind: Words,
@@ -78,24 +86,73 @@ pub struct FacetWords {
     pub not_class: Words,
 }
 
-/// A facet from its object alone. Serde reads a struct from a list too,
-/// its fields in order and the missing ones their defaults, so `[]` would
-/// say no word, and choose every one.
-fn facet<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<FacetWords>, D::Error> {
-    struct Object;
-    impl<'de> serde::de::Visitor<'de> for Object {
-        type Value = Option<FacetWords>;
+/// What is read from an object and from nothing else. Serde's derive
+/// reads a struct from a list too, its fields in order and the missing
+/// ones their defaults, so `[{}]` would say every tab and `[]` no word,
+/// which chooses every one.
+trait FromObject: Sized {
+    /// What to write in its place, as a refusal says it.
+    const OBJECT: &'static str;
+    /// The derive's own reading.
+    fn derived<'de, D: Deserializer<'de>>(d: D) -> Result<Self, D::Error>;
+}
+
+fn from_object<'de, T: FromObject, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
+    struct Object<T>(std::marker::PhantomData<T>);
+    impl<'de, T: FromObject> serde::de::Visitor<'de> for Object<T> {
+        type Value = T;
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("an object holding `ids` or filter words, {} for every one")
+            f.write_str(T::OBJECT)
         }
-        fn visit_unit<E>(self) -> Result<Self::Value, E> {
-            Ok(None)
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-            FacetWords::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(Some)
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
+            T::derived(serde::de::value::MapAccessDeserializer::new(map))
         }
     }
-    d.deserialize_any(Object)
+    d.deserialize_any(Object(std::marker::PhantomData))
+}
+
+/// `remote = "Self"` leaves the derive's readings and writings as the
+/// type's own functions, for the traits here to call.
+macro_rules! read_from_an_object {
+    ($words:ty, $object:literal) => {
+        impl FromObject for $words {
+            const OBJECT: &'static str = $object;
+            fn derived<'de, D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                <$words>::deserialize(d)
+            }
+        }
+        impl<'de> Deserialize<'de> for $words {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                from_object(d)
+            }
+        }
+        impl Serialize for $words {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                <$words>::serialize(self, s)
+            }
+        }
+    };
+}
+
+read_from_an_object!(
+    RequestWords,
+    "an object naming `tabs`, `characters` or both, each an object, {} for every one"
+);
+read_from_an_object!(
+    FacetWords,
+    "an object holding `ids` or filter words, {} for every one"
+);
+
+/// A word that is given holds a value. Serde reads a null as the word
+/// left out: no `ids` chooses by a filter of no word, so every one, and no
+/// age fetches however fresh.
+fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    match Option::deserialize(d)? {
+        Some(value) => Ok(Some(value)),
+        None => Err(serde::de::Error::custom(
+            "null is no value: write one, or leave the word out",
+        )),
+    }
 }
 
 /// Which things of a facet a request selects.

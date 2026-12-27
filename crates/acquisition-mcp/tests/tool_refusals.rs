@@ -262,6 +262,12 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
             "`type` chooses tabs",
         ),
         (
+            "refresh_plan",
+            json!({ "request": [{}] }),
+            "arguments",
+            "expected an object naming `tabs`, `characters` or both",
+        ),
+        (
             "characters",
             json!({ "older_than": 60, "never_fetched": true }),
             "refused",
