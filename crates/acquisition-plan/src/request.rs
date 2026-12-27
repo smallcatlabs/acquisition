@@ -279,7 +279,8 @@ impl FacetWords {
 /// whether the pages of the map and unique tabs among them come too, and
 /// the age it fetches by, or none. Made by [`RefreshRequest::read`]
 /// alone, a document's included, and written as the words that read back
-/// to it.
+/// to it. A plan compiled from one carries it as its authority
+/// ([`crate::PlanBasis::request`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RequestWords", into = "RequestWords")]
 pub struct RefreshRequest {

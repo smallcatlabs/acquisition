@@ -310,9 +310,11 @@ fn skip_lines(
 
 fn tab_reasons(plan: &RefreshPlan) -> String {
     let (mut fresh, mut folders, mut awaiting, mut orphaned, mut empty) = (0, 0, 0, 0, 0);
+    let mut fetched = 0;
     for tab in &plan.skipped_tabs {
         match tab.reason {
             SkipReason::Fresh { .. } => fresh += 1,
+            SkipReason::Fetched { .. } => fetched += 1,
             SkipReason::Folder => folders += 1,
             SkipReason::AwaitingListing => awaiting += 1,
             SkipReason::OrphanedParent { .. } => orphaned += 1,
@@ -325,6 +327,7 @@ fn tab_reasons(plan: &RefreshPlan) -> String {
     };
     nonzero([
         (fresh, format!("{fresh} fresh")),
+        (fetched, format!("{fetched} fetched before")),
         (folders, containers),
         (awaiting, format!("{awaiting} awaiting the listing")),
         (orphaned, format!("{orphaned} with an off-record parent")),
@@ -337,9 +340,11 @@ fn tab_reasons(plan: &RefreshPlan) -> String {
 
 fn character_reasons(plan: &RefreshPlan) -> String {
     let (mut fresh, mut awaiting, mut no_league, mut deleted, mut expired) = (0, 0, 0, 0, 0);
+    let mut fetched = 0;
     for c in &plan.skipped_characters {
         match c.reason {
             CharacterSkipReason::Fresh { .. } => fresh += 1,
+            CharacterSkipReason::Fetched { .. } => fetched += 1,
             CharacterSkipReason::AwaitingListing => awaiting += 1,
             CharacterSkipReason::NoLeague => no_league += 1,
             CharacterSkipReason::Deleted => deleted += 1,
@@ -348,6 +353,7 @@ fn character_reasons(plan: &RefreshPlan) -> String {
     }
     nonzero([
         (fresh, format!("{fresh} fresh")),
+        (fetched, format!("{fetched} fetched before")),
         (awaiting, format!("{awaiting} awaiting the listing")),
         (
             no_league,

@@ -33,16 +33,26 @@
 //! # As built
 //!
 //! [`plan_refresh`] compiles a snapshot's sync-policy row ([`SyncPolicy`]),
-//! and [`plan_selection`] an explicit selection (C44), into a
-//! [`RefreshPlan`]: the exact requests, each with its reason, and what was
-//! covered and left out, each with why.
+//! [`plan_selection`] an explicit selection (C44) and [`plan_request`] a
+//! refresh request ([`RefreshRequest`], C240), into a [`RefreshPlan`]: the
+//! exact requests, each with its reason, and what was covered and left
+//! out, each with why. The three are one compile (`Compile`): each says
+//! who is chosen and how what is chosen is judged (`Judge`), and the
+//! verdicts, the order and the cut are the same code.
 //!
 //! - **A plan acts only on facts on record** (C38). A league never listed,
 //!   or a realm for characters, plans the listing alone; a tab, a substash
 //!   or a character the facts do not hold yet waits for the next plan, and
 //!   an id they lack is reported, never made into a request.
 //! - **A count or an experience forces a fetch and never skips one** (C36):
-//!   only the policy's window skips (`Evidence`).
+//!   only a window skips, the policy's or a request's `older_than`
+//!   (`Evidence`). A request for the never fetched alone is the one
+//!   compile a count forces nothing in: what was fetched is left, saying
+//!   so (`Judge`).
+//! - **A request reads no stored policy** (C240): its compile reads the
+//!   snapshot's facts and never its `policy`, so it is given the store's
+//!   facts alone (`Store::refresh_facts`), and its place is resolved over
+//!   what the store holds ([`place::resolve_request`]).
 //! - **The store owns liveness.** The planner reads a character's
 //!   `fetched_at`, its listed entry and its fetched envelope, and restates
 //!   no rule of when a fetch stands.
@@ -77,7 +87,7 @@ pub mod request;
 pub mod shop;
 pub mod site;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::num::NonZeroU64;
 
 use serde::{Deserialize, Serialize};
@@ -86,9 +96,12 @@ use serde_json::{Value, json};
 use acquisition_protocol::job::{JobId, JobInfo, MAX_429_RETRIES};
 use acquisition_protocol::protocol::Quote;
 use acquisition_protocol::realm::{Family, Realm};
-// The window's one boundary is the store's, where a list's age reads it
-// too (C241, a list under a filter is its refresh).
+// An age and the window's one boundary are the store's, where a list's
+// age reads them too (C241, a list under a filter is its refresh).
+use acquisition_store::age::Age;
 pub(crate) use acquisition_store::age::past_window;
+use acquisition_store::coverage::FetchedLocation;
+use acquisition_store::filter::{Standing, TabRows};
 use acquisition_store::{
     AnnotationError, AnnotationRow, Annotations, CharacterSnapshot, Endpoint, IntentValue,
     LeagueListings, ListingBasis, Provenance, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
@@ -101,7 +114,7 @@ pub use request::{Chosen, FacetWords, RefreshRequest, RequestError, RequestWords
 /// Any change of shape or wording in the envelope, the embedded [`Quote`]
 /// and the wire estimate's prerequisites included, bumps it, so another
 /// build's plan is refused by its stamp and not as malformed.
-pub const REFRESH_PLAN_SCHEMA: i64 = 8;
+pub const REFRESH_PLAN_SCHEMA: i64 = 9;
 
 /// The one sync-policy schema this build reads: an older value is refused
 /// with its remedy, never upgraded (C66).
@@ -142,6 +155,10 @@ pub enum PlanError {
     /// The words given are no refresh request (C240): its own reading's
     /// refusal, the same on every surface that takes one.
     Request(RequestError),
+    /// C42 (the request budget): a request's budget that its listings
+    /// alone spend, so no run under it fetches a tab or a character.
+    /// `listings` is how many the plan sends first.
+    BudgetOnListings { budget: u64, listings: u64 },
     /// A serialized plan failed validation: unknown fields, a wrong
     /// operation, a league its envelope does not name, or derived counts
     /// that do not recompute. A plan that will not parse is a plan apply
@@ -197,6 +214,18 @@ impl std::fmt::Display for PlanError {
             }
             PlanError::TabsNotTaken { realm } => f.write_str(&tabs_not_taken(*realm)),
             PlanError::Request(e) => write!(f, "{e}"),
+            PlanError::BudgetOnListings { budget, listings } => {
+                let spent_on = match listings {
+                    1 => "the listing".to_string(),
+                    n => format!("the {n} listings"),
+                };
+                write!(
+                    f,
+                    "a budget of {budget} is spent on {spent_on} this refresh sends first, and \
+                     nothing is fetched: the smallest budget that fetches is {}",
+                    listings.saturating_add(1)
+                )
+            }
             PlanError::MalformedPlan { detail } => {
                 write!(f, "malformed refresh plan: {detail}")
             }
@@ -857,8 +886,12 @@ pub enum FetchReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SkipReason {
-    /// Fetched within the policy's window and nothing proved a change.
+    /// Fetched within the window, the policy's or a request's
+    /// `older_than`, and nothing proved a change.
     Fresh { age_seconds: i64 },
+    /// Fetched once, and the request asks for the never fetched alone
+    /// (C240): left whatever its age and whatever a listing says of it.
+    Fetched { age_seconds: i64 },
     /// Folders hold tabs, never items, and are never fetched — their
     /// children are covered individually.
     Folder,
@@ -894,8 +927,12 @@ pub struct SkippedTab {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CharacterSkipReason {
-    /// Fetched within the policy's window and nothing proved a change.
+    /// Fetched within the window, the policy's or a request's
+    /// `older_than`, and nothing proved a change.
     Fresh { age_seconds: i64 },
+    /// Fetched once, and the request asks for the never fetched alone
+    /// (C240).
+    Fetched { age_seconds: i64 },
     /// The realm's characters were never listed, so the plan is the
     /// listing alone — membership and addresses are unconfirmed.
     AwaitingListing,
@@ -1053,9 +1090,14 @@ pub struct PlanBasis {
     pub policy_revision: Option<i64>,
     /// The explicit selection a selection plan was compiled from: its
     /// authorization, in place of a policy revision (C44); none
-    /// for a policy plan. Exactly one of the two is present.
+    /// for a policy plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<PlanSelection>,
+    /// The refresh request a request's plan was compiled from (C240):
+    /// its authorization, and what each round of a command compiles
+    /// again. Exactly one of the three is present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<RefreshRequest>,
 }
 
 /// An explicit selection, as a person ticks it or names it on a command
@@ -1152,8 +1194,14 @@ pub struct RefreshPlan {
     pub generated_at: i64,
     pub basis: PlanBasis,
     /// The freshness assumption applied: facts younger than this (with no
-    /// count disagreement) were left alone.
+    /// count disagreement) were left alone. A selection's is 0; a
+    /// request's is the span of its `older_than`, and 0 where it gives
+    /// none.
     pub max_age_seconds: u32,
+    /// What a request's plan says of its selection before its actions
+    /// ([`PlanHead`], C240); none on a policy's or a selection's plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<PlanHead>,
     /// The explicit action set, likeliest changed first (C42, `ranked`).
     /// Applying executes exactly this or a strict subset.
     pub actions: Vec<RefreshAction>,
@@ -1163,6 +1211,11 @@ pub struct RefreshPlan {
     /// Tab ids the policy names that the facts on record do not: vanished
     /// tabs (or typos). Reported, never invented into actions.
     pub unknown_tabs: Vec<String>,
+    /// The pages a request's plan left out because the request did not
+    /// ask for pages, per tab ([`PagesLeftOut`], C240); empty, and
+    /// absent, where it left none out and on any other plan.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages_left_out: Vec<PagesLeftOut>,
     /// Covered characters left out, each with why.
     pub skipped_characters: Vec<SkippedCharacter>,
     /// Character ids the policy names that the facts on record do not.
@@ -1180,6 +1233,48 @@ pub struct RefreshPlan {
     /// needs no daemon); [`RefreshPlan::with_quote`] attaches one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote: Option<Quote>,
+}
+
+/// C240: what a request's plan says of its selection, whatever its age
+/// then fetches of it: how many things it selects, how many of those were
+/// never fetched, and the oldest and the newest fetch among the rest,
+/// each with its location, under the names every document says them by
+/// (C162, coverage and age are the store's one derivation). The
+/// selection is every tab, page and character the request selects, a
+/// folder apart, before any is skipped and before the budget. Epochs
+/// alone: the words for them stand beside the envelope, as the plan's
+/// other ages do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanHead {
+    pub selected: u64,
+    pub never_fetched: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_fetch: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_fetch_location: Option<FetchedLocation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest_fetch: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest_fetch_location: Option<FetchedLocation>,
+}
+
+/// C240 (a page of a map or unique tab is fetched only where the request
+/// asks for pages or names it): the pages on record of one selected tab
+/// that a request's plan does not fetch, because the request neither
+/// asked for pages nor named them. A page left out as empty either way
+/// ([`SkipReason::EmptyStub`]) is not counted, so `pages` is the requests
+/// that asking for pages would add for this tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PagesLeftOut {
+    /// The tab's id, and its name as listed.
+    pub parent: String,
+    pub name: String,
+    /// How many of its pages on record are left out.
+    pub pages: u64,
+    /// The items GGG counts in them, by each page's own stub.
+    pub items: i64,
 }
 
 /// What a carried quote must have in common with its envelope, so that it
@@ -1337,7 +1432,8 @@ impl RefreshPlan {
             });
         }
         // C44: a selection plan's authorization is the
-        // selection itself, and no policy revision is checked
+        // selection itself, and a request's its request (C240): no
+        // policy revision is checked, and no policy row read
         let Some(plan_revision) = self.basis.policy_revision else {
             return Ok(());
         };
@@ -1555,9 +1651,13 @@ struct RefreshPlanWire {
     generated_at: i64,
     basis: PlanBasis,
     max_age_seconds: u32,
+    #[serde(default)]
+    head: Option<PlanHead>,
     actions: Vec<RefreshAction>,
     skipped_tabs: Vec<SkippedTab>,
     unknown_tabs: Vec<String>,
+    #[serde(default)]
+    pages_left_out: Vec<PagesLeftOut>,
     skipped_characters: Vec<SkippedCharacter>,
     unknown_characters: Vec<String>,
     logical_requests: u64,
@@ -1583,20 +1683,61 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
                 wire.operation
             ));
         }
-        // C44: a plan is authorized by a policy revision or by
-        // an explicit selection, exactly one
-        match (&wire.basis.policy_revision, &wire.basis.selection) {
-            (Some(_), None) | (None, Some(_)) => {}
-            (Some(_), Some(_)) => {
+        // C44: a plan is authorized by a policy revision, by an explicit
+        // selection or by a request (C240), exactly one
+        let basis = &wire.basis;
+        let authorities = (
+            basis.policy_revision.is_some(),
+            basis.selection.is_some(),
+            basis.request.is_some(),
+        );
+        match authorities {
+            (true, false, false) | (false, true, false) | (false, false, true) => {}
+            (true, true, false) => {
                 return Err(
                     "a plan's basis names a policy revision or a selection, never both".into(),
                 );
             }
-            (None, None) => {
+            (_, _, true) => {
                 return Err(
-                    "a plan's basis names neither a policy revision nor a selection".into(),
+                    "a plan's basis names a request beside a policy revision or a selection: \
+                     it names one of the three"
+                        .into(),
                 );
             }
+            (false, false, false) => {
+                return Err(
+                    "a plan's basis names none of a policy revision, a selection and a request"
+                        .into(),
+                );
+            }
+        }
+        // C240: what a request's plan says of its selection is a
+        // request's plan's alone, and its window is its request's
+        match &basis.request {
+            Some(request) => {
+                if wire.head.is_none() {
+                    return Err("a request's plan carries no `head`".into());
+                }
+                let window = match request.age() {
+                    Some(Age::OlderThan(seconds)) => seconds,
+                    Some(Age::NeverFetched) | None => 0,
+                };
+                if wire.max_age_seconds != window {
+                    return Err(format!(
+                        "max_age_seconds says {}, but the plan's request gives {window}",
+                        wire.max_age_seconds
+                    ));
+                }
+            }
+            None if wire.head.is_some() || !wire.pages_left_out.is_empty() => {
+                return Err(
+                    "`head` and `pages_left_out` are a request's plan's, and this plan's basis \
+                     names no request"
+                        .into(),
+                );
+            }
+            None => {}
         }
         // Every action is on the envelope's realm, and every league-bearing
         // action on its league; a realm-wide action (the character list)
@@ -1667,9 +1808,11 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
             generated_at: wire.generated_at,
             basis: wire.basis,
             max_age_seconds: wire.max_age_seconds,
+            head: wire.head,
             actions: wire.actions,
             skipped_tabs: wire.skipped_tabs,
             unknown_tabs: wire.unknown_tabs,
+            pages_left_out: wire.pages_left_out,
             skipped_characters: wire.skipped_characters,
             unknown_characters: wire.unknown_characters,
             logical_requests: wire.logical_requests,
@@ -1683,7 +1826,7 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
 /// Compile the snapshot's own sync-policy row into a plan, cut to
 /// `budget` where one is given (C42: its first N actions kept, the rest
 /// counted). Plans from stored intent carry its revision; an explicit
-/// selection is [`plan_selection`].
+/// selection is [`plan_selection`], and a request [`plan_request`].
 pub fn plan_refresh(
     provider: &str,
     snapshot: &RefreshSnapshot,
@@ -1692,7 +1835,47 @@ pub fn plan_refresh(
 ) -> Result<RefreshPlan, PlanError> {
     let row = snapshot.policy.as_ref().ok_or(PlanError::NoSyncPolicy)?;
     let policy = SyncPolicy::from_value(&row.value)?;
-    compile(provider, snapshot, &policy, row.revision, now, budget)
+    let realm = realm_of(snapshot)?;
+    let league_policy =
+        policy
+            .league(realm, &snapshot.league)
+            .ok_or_else(|| PlanError::LeagueNotCovered {
+                realm,
+                league: snapshot.league.clone(),
+                covered: policy
+                    .realms
+                    .get(&realm)
+                    .map(|r| r.leagues.keys().cloned().collect())
+                    .unwrap_or_default(),
+            })?;
+    let judge = Judge::Window(i64::from(league_policy.max_age_seconds));
+    let compile = Compile::of(realm, snapshot, judge, now);
+    // Each facet compiles on its own: an absent facet contributes no
+    // listing, no fetches, nothing skipped, nothing unknown; the two are
+    // then put in one order (`ranked`).
+    let named = |selection: &Selection| match selection {
+        Selection::All => Vec::new(),
+        Selection::Ids(ids) => ids.clone(),
+    };
+    let tabs = match &league_policy.tabs {
+        Some(selection) => compile.tabs(|tab| covers_tab(selection, tab), &named(selection)),
+        None => Facet::empty(),
+    };
+    let characters = match &league_policy.characters {
+        Some(selection) => compile.characters(|c| selection.covers_id(&c.id), &named(selection)),
+        None => Facet::empty(),
+    };
+    let mut compiled = Compiled::of(tabs, characters);
+    let (actions, budget) = cut(std::mem::take(&mut compiled.actions), budget);
+    Ok(compile.plan(
+        provider,
+        Authority::Policy(row.revision),
+        league_policy.max_age_seconds,
+        compiled,
+        actions,
+        budget,
+        None,
+    ))
 }
 
 /// C44: a plan compiled from an explicit selection over the
@@ -1714,263 +1897,265 @@ pub fn plan_selection(
     now: i64,
     budget: Option<NonZeroU64>,
 ) -> Result<RefreshPlan, PlanError> {
-    let realm = Realm::parse(&snapshot.realm).ok_or_else(|| PlanError::UnknownRealm {
-        realm: snapshot.realm.clone(),
-    })?;
+    let realm = realm_of(snapshot)?;
+    if selection.tabs.is_some() && !Family::Stashes.accepts(realm) {
+        return Err(PlanError::TabsNotTaken { realm });
+    }
+    let compile = Compile::of(realm, snapshot, Judge::Named, now);
     let tabs = match &selection.tabs {
-        Some(_) if !Family::Stashes.accepts(realm) => {
-            return Err(PlanError::TabsNotTaken { realm });
+        // every tab the listing names, and under deep their pages
+        Some(Selection::All) => compile.tabs(|tab| selection.deep || !compile.is_page(tab), &[]),
+        Some(Selection::Ids(ids)) => {
+            compile.tabs(|tab| compile.names(ids, selection.deep, tab), ids)
         }
-        Some(tabs) => select_tabs(realm, snapshot, tabs, selection.deep),
         None => Facet::empty(),
     };
-    let characters = if selection.characters.is_empty() {
-        Facet::empty()
-    } else {
-        select_characters(realm, snapshot, &selection.characters)
+    let characters = match selection.characters.as_slice() {
+        [] => Facet::empty(),
+        ids => compile.characters(|c| ids.contains(&c.id), ids),
     };
-    let (actions, budget) = cut(
-        ranked(
-            tabs.listing.into_iter().chain(characters.listing),
-            tabs.fetches.into_iter().chain(characters.fetches).collect(),
-        ),
-        budget,
-    );
-    let logical_requests = actions.len() as u64;
-    let wire_sends = wire_estimate(logical_requests);
-    Ok(RefreshPlan {
-        plan_schema: REFRESH_PLAN_SCHEMA,
-        operation: "refresh".into(),
-        provider: provider.into(),
-        account_uuid: snapshot.account_uuid.clone(),
-        account_name: snapshot.account_name.clone(),
-        realm,
-        league: snapshot.league.clone(),
-        generated_at: now,
-        basis: PlanBasis {
-            snapshot_taken_at: snapshot.taken_at,
-            snapshot_response: snapshot.response_watermark,
-            stash_listing: snapshot.stash_listing,
-            character_listing: snapshot.character_listing,
-            policy_revision: None,
-            selection: Some(selection.clone()),
-        },
-        max_age_seconds: 0,
+    let mut compiled = Compiled::of(tabs, characters);
+    let (actions, budget) = cut(std::mem::take(&mut compiled.actions), budget);
+    Ok(compile.plan(
+        provider,
+        Authority::Selection(selection.clone()),
+        0,
+        compiled,
         actions,
-        skipped_tabs: tabs.skipped,
-        unknown_tabs: tabs.unknown,
-        skipped_characters: characters.skipped,
-        unknown_characters: characters.unknown,
-        logical_requests,
-        wire_sends,
         budget,
-        quote: None,
-    })
+        None,
+    ))
 }
 
-/// The tab facet of a selection plan: each tab the selection names, and
-/// under `deep` each page on record of a named map or unique tab; a page
-/// named by its own id is fetched alone.
-fn select_tabs(
-    realm: Realm,
-    snapshot: &RefreshSnapshot,
-    selection: &Selection,
-    deep: bool,
-) -> Facet<SkippedTab> {
-    let mut facet = Facet::empty();
-    // C76: the listing the selection is read from is refreshed on every
-    // run; never listed, the tabs wait for it, and listed, they are fetched
-    // beside it, a tab it newly lists taking the next plan
-    let listing_alone = snapshot.stash_listing.is_none();
-    facet.listing = Some(RefreshAction::ListStashes {
-        realm,
-        league: snapshot.league.clone(),
-        reason: if listing_alone {
-            ListingReason::NeverListed
-        } else {
-            ListingReason::Selected
-        },
-    });
-    let container = |id: &str| {
-        snapshot
-            .tabs
-            .iter()
-            .any(|t| t.id == id && matches!(t.r#type.as_str(), "MapStash" | "UniqueStash"))
-    };
-    for tab in &snapshot.tabs {
-        let page_of = tab.parent.as_deref().filter(|p| container(p));
-        let named = match page_of {
-            // a page is named by its tab, under deep, or by its own id
-            Some(parent) => {
-                deep && selection.covers_id(parent)
-                    || matches!(selection, Selection::Ids(ids) if ids.contains(&tab.id))
-            }
-            None => selection.covers_id(&tab.id),
-        };
-        if !named {
-            continue;
-        }
-        let verdict = if listing_alone {
-            Err(SkipReason::AwaitingListing)
-        } else if acquisition_store::is_folder_type(&tab.r#type) {
-            Err(SkipReason::Folder)
-        } else if is_empty_substash(snapshot, tab) {
-            Err(SkipReason::EmptyStub)
-        } else {
-            // C42: a selection fetches what it names however fresh, and
-            // ranks it by the same reading a policy plan does
-            let rank = Evidence::of_tab(tab).rank();
-            fetch_action(realm, snapshot, tab, FetchReason::Selected).map(|a| (rank, a))
-        };
-        match verdict {
-            Ok(fetch) => facet.fetches.push(fetch),
-            Err(reason) => facet.skipped.push(SkippedTab {
-                id: tab.id.clone(),
-                name: tab.name.clone(),
-                reason,
-            }),
-        }
-    }
-    if let Selection::Ids(ids) = selection {
-        facet.unknown = ids
-            .iter()
-            .filter(|w| !snapshot.tabs.iter().any(|t| &t.id == *w))
-            .cloned()
-            .collect();
-    }
-    facet
-}
-
-/// The character facet of a selection plan: each character named by id.
-fn select_characters(
-    realm: Realm,
-    snapshot: &RefreshSnapshot,
-    ids: &[String],
-) -> Facet<SkippedCharacter> {
-    let mut facet = Facet::empty();
-    // C76, as the tabs' listing: refreshed on every run
-    let listing_alone = snapshot.character_listing.is_none();
-    facet.listing = Some(RefreshAction::ListCharacters {
-        realm,
-        reason: if listing_alone {
-            ListingReason::NeverListed
-        } else {
-            ListingReason::Selected
-        },
-    });
-    for c in &snapshot.characters {
-        if !ids.contains(&c.id) {
-            continue;
-        }
-        let verdict = if listing_alone {
-            Err(CharacterSkipReason::AwaitingListing)
-        } else if c.league.is_none() {
-            Err(CharacterSkipReason::NoLeague)
-        } else if listed_flag(c, "deleted") {
-            Err(CharacterSkipReason::Deleted)
-        } else if listed_flag(c, "expired") {
-            Err(CharacterSkipReason::Expired)
-        } else {
-            Ok((
-                Evidence::of_character(c).rank(),
-                RefreshAction::FetchCharacter {
-                    realm,
-                    league: snapshot.league.clone(),
-                    id: c.id.clone(),
-                    name: c.name.clone(),
-                    reason: FetchReason::Selected,
-                },
-            ))
-        };
-        match verdict {
-            Ok(fetch) => facet.fetches.push(fetch),
-            Err(reason) => facet.skipped.push(SkippedCharacter {
-                id: c.id.clone(),
-                name: c.name.clone(),
-                reason,
-            }),
-        }
-    }
-    facet.unknown = ids
-        .iter()
-        .filter(|w| !snapshot.characters.iter().any(|c| &c.id == *w))
-        .cloned()
-        .collect();
-    facet
-}
-
-fn compile(
+/// C240 — a plan compiled from a refresh request over the store's facts
+/// (`Store::refresh_facts`), with no stored policy read: the snapshot's
+/// `policy` is never looked at. The first plan of a command, and the one
+/// plan of a surface that sends no round of its own (`--plan`, the MCP):
+/// [`plan_request_after`] with nothing sent.
+///
+/// - **Who is chosen.** A facet's ids name its things as an explicit
+///   selection's do: a folder and a page whose parent is off the record
+///   are skipped saying so, and an id the facts lack is unknown. A filter
+///   chooses by the store's one predicate (C241), which chooses neither,
+///   so neither is skipped. A page is fetched where it is named by its
+///   own id, or where the request asks for pages and selects its tab,
+///   never by its tab's selection alone; the pages so left out are said
+///   per tab ([`PagesLeftOut`]).
+/// - **How it is judged.** With no age, as a selection: everything
+///   selected is fetched however fresh, the listing it is read from
+///   first. Under `older_than`, as the policy's window judges, by the
+///   same two functions: what was never fetched, is older, or is disputed
+///   by a newer listing, and a listing never fetched or older. Under
+///   `never_fetched`, the never fetched alone, and a listing only where
+///   none is on record. Each selected thing is judged alone, a page
+///   apart from its tab.
+/// - **What it says.** Its `basis.request`, the one authority it names;
+///   its `head`, over the whole selection ([`PlanHead`]).
+///
+/// `budget` cuts it as it cuts any plan (C42), and one that its listings
+/// alone would spend is refused ([`PlanError::BudgetOnListings`]): every
+/// run of a request sends its listings first, so no run under that budget
+/// would fetch anything.
+pub fn plan_request(
     provider: &str,
     snapshot: &RefreshSnapshot,
-    policy: &SyncPolicy,
-    policy_revision: i64,
+    request: &RefreshRequest,
     now: i64,
     budget: Option<NonZeroU64>,
 ) -> Result<RefreshPlan, PlanError> {
-    let realm = Realm::parse(&snapshot.realm).ok_or_else(|| PlanError::UnknownRealm {
-        realm: snapshot.realm.clone(),
-    })?;
-    let league_policy =
-        policy
-            .league(realm, &snapshot.league)
-            .ok_or_else(|| PlanError::LeagueNotCovered {
-                realm,
-                league: snapshot.league.clone(),
-                covered: policy
-                    .realms
-                    .get(&realm)
-                    .map(|r| r.leagues.keys().cloned().collect())
-                    .unwrap_or_default(),
-            })?;
-    let max_age = i64::from(league_policy.max_age_seconds);
-    // Each facet compiles on its own: an absent facet contributes no
-    // listing, no fetches, nothing skipped, nothing unknown; the two are
-    // then put in one order (`ranked`).
-    let tabs = match &league_policy.tabs {
-        Some(selection) => compile_tabs(realm, snapshot, selection, max_age, now),
+    let nothing_sent = Sent::default();
+    let (After::Next(plan) | After::Spent(plan) | After::Done(plan)) =
+        plan_request_after(provider, snapshot, request, now, &nothing_sent, budget)?;
+    Ok(plan)
+}
+
+/// What a command that applies a request round after round does next
+/// ([`plan_request_after`]). Each carries the request's plan compiled
+/// now, less what the command has sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum After {
+    /// A round to send: requests the command has not sent, cut to what
+    /// its budget has left.
+    Next(RefreshPlan),
+    /// The command's budget is spent and requests are left: the plan
+    /// holds them all, under no budget, to say what is left. Nothing
+    /// sends it.
+    Spent(RefreshPlan),
+    /// Nothing the request selects is unsent: the plan holds no action,
+    /// and what it skipped says why.
+    Done(RefreshPlan),
+}
+
+/// C240 — a request authorizes its rounds: each is the same request
+/// compiled again over the facts as they now stand, less what the command
+/// has sent, which is left out before the cut (C42, a plan is cut where it
+/// is compiled). `budget` is the command's, in logical requests, over all
+/// its rounds: a round is cut to `budget` less the count of `sent`, and
+/// its envelope's budget says that remainder. So no request is sent twice
+/// by one command, and its rounds together send at most `budget`.
+///
+/// With nothing sent this is the command's first plan, and the one place
+/// a budget is refused ([`PlanError::BudgetOnListings`]); a later round
+/// refuses none, since a refusal there would follow a send.
+pub fn plan_request_after(
+    provider: &str,
+    snapshot: &RefreshSnapshot,
+    request: &RefreshRequest,
+    now: i64,
+    sent: &Sent,
+    budget: Option<NonZeroU64>,
+) -> Result<After, PlanError> {
+    let realm = realm_of(snapshot)?;
+    if request.tabs().is_some() && !Family::Stashes.accepts(realm) {
+        return Err(PlanError::TabsNotTaken { realm });
+    }
+    let (judge, max_age_seconds) = match request.age() {
+        None => (Judge::Named, 0),
+        Some(Age::OlderThan(seconds)) => (Judge::Window(i64::from(seconds)), seconds),
+        Some(Age::NeverFetched) => (Judge::NeverFetched, 0),
+    };
+    let compile = Compile::of(realm, snapshot, judge, now);
+    let selected = compile.selected(request);
+    let tabs = match request.tabs() {
+        Some(chosen) => compile.tabs(|tab| selected.holds_tab(tab), chosen.ids()),
         None => Facet::empty(),
     };
-    let characters = match &league_policy.characters {
-        Some(selection) => compile_characters(realm, snapshot, selection, max_age, now),
+    let characters = match request.characters() {
+        Some(chosen) => compile.characters(|c| selected.holds_character(c), chosen.ids()),
         None => Facet::empty(),
     };
-    let (actions, budget) = cut(
-        ranked(
-            tabs.listing.into_iter().chain(characters.listing),
-            tabs.fetches.into_iter().chain(characters.fetches).collect(),
-        ),
-        budget,
-    );
-    let logical_requests = actions.len() as u64;
-    let wire_sends = wire_estimate(logical_requests);
-    Ok(RefreshPlan {
-        plan_schema: REFRESH_PLAN_SCHEMA,
-        operation: "refresh".into(),
-        provider: provider.into(),
-        account_uuid: snapshot.account_uuid.clone(),
-        account_name: snapshot.account_name.clone(),
-        realm,
-        league: snapshot.league.clone(),
-        generated_at: now,
-        basis: PlanBasis {
-            snapshot_taken_at: snapshot.taken_at,
-            snapshot_response: snapshot.response_watermark,
-            stash_listing: snapshot.stash_listing,
-            character_listing: snapshot.character_listing,
-            policy_revision: Some(policy_revision),
-            selection: None,
-        },
-        max_age_seconds: league_policy.max_age_seconds,
-        actions,
-        skipped_tabs: tabs.skipped,
-        unknown_tabs: tabs.unknown,
-        skipped_characters: characters.skipped,
-        unknown_characters: characters.unknown,
-        logical_requests,
-        wire_sends,
-        budget,
-        quote: None,
+    let said = compile.said(&selected);
+    let compiled = Compiled::of(tabs, characters);
+    if let Some(budget) = budget
+        && sent.is_empty()
+        && budget.get() <= compiled.listings
+    {
+        return Err(PlanError::BudgetOnListings {
+            budget: budget.get(),
+            listings: compiled.listings,
+        });
+    }
+    let unsent = |action: &&RefreshAction| !sent.holds(action);
+    let unsent: Vec<RefreshAction> = compiled.actions.iter().filter(unsent).cloned().collect();
+    // what the budget has left for this round; none where there is none
+    let left = budget.map(|budget| budget.get().saturating_sub(sent.count()));
+    let plan = |actions, budget| {
+        let authority = Authority::Request(request.clone());
+        let window = max_age_seconds;
+        compile.plan(
+            provider,
+            authority,
+            window,
+            compiled,
+            actions,
+            budget,
+            Some(said),
+        )
+    };
+    Ok(match left {
+        Some(0) if !unsent.is_empty() => After::Spent(plan(unsent, None)),
+        left => {
+            let goes_on = !unsent.is_empty();
+            let (actions, budget) = cut(unsent, left.and_then(NonZeroU64::new));
+            let plan = plan(actions, budget);
+            if goes_on {
+                After::Next(plan)
+            } else {
+                After::Done(plan)
+            }
+        }
     })
+}
+
+/// The requests a command has sent over its rounds, each once: the one
+/// rule of what a refresh applied to its end sends and what is left. A
+/// request is told by the job it is sent as ([`RefreshAction::job`]), so
+/// the same fetch planned again for another reason is the same request.
+/// A request's compile leaves these out before it cuts
+/// ([`plan_request_after`], C42), and counts them against its budget.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sent(BTreeSet<String>);
+
+impl Sent {
+    fn key(action: &RefreshAction) -> String {
+        let (kind, params) = action.job();
+        format!("{kind} {params}")
+    }
+
+    /// Whether the command has sent this request.
+    pub fn holds(&self, action: &RefreshAction) -> bool {
+        self.0.contains(&Sent::key(action))
+    }
+
+    /// The requests of `plan` the command has not sent, in its order:
+    /// with none, it is at its end.
+    pub fn unsent<'a>(&'a self, plan: &'a RefreshPlan) -> impl Iterator<Item = &'a RefreshAction> {
+        plan.actions.iter().filter(|action| !self.holds(action))
+    }
+
+    /// `actions` are sent: each is held from here on.
+    pub fn add(&mut self, actions: &[RefreshAction]) {
+        self.0.extend(actions.iter().map(Sent::key));
+    }
+
+    /// How many requests the command has sent.
+    pub fn count(&self) -> u64 {
+        self.0.len() as u64
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// The realm a snapshot names, as this build knows it.
+fn realm_of(snapshot: &RefreshSnapshot) -> Result<Realm, PlanError> {
+    Realm::parse(&snapshot.realm).ok_or_else(|| PlanError::UnknownRealm {
+        realm: snapshot.realm.clone(),
+    })
+}
+
+/// What a plan is authorized by: the one member of its basis that is
+/// present (C44, and C240 for a request).
+enum Authority {
+    Policy(i64),
+    Selection(PlanSelection),
+    Request(RefreshRequest),
+}
+
+/// Both facets of a compile in the plan's one order ([`ranked`]), uncut,
+/// with how many of its actions are listings, and what it left out.
+struct Compiled {
+    actions: Vec<RefreshAction>,
+    listings: u64,
+    skipped_tabs: Vec<SkippedTab>,
+    unknown_tabs: Vec<String>,
+    skipped_characters: Vec<SkippedCharacter>,
+    unknown_characters: Vec<String>,
+}
+
+impl Compiled {
+    fn of(tabs: Facet<SkippedTab>, characters: Facet<SkippedCharacter>) -> Compiled {
+        let listings: Vec<RefreshAction> =
+            tabs.listing.into_iter().chain(characters.listing).collect();
+        Compiled {
+            listings: listings.len() as u64,
+            actions: ranked(
+                listings,
+                tabs.fetches.into_iter().chain(characters.fetches).collect(),
+            ),
+            skipped_tabs: tabs.skipped,
+            unknown_tabs: tabs.unknown,
+            skipped_characters: characters.skipped,
+            unknown_characters: characters.unknown,
+        }
+    }
+}
+
+/// What a request's plan says of its selection beside its actions.
+struct Said {
+    head: PlanHead,
+    pages_left_out: Vec<PagesLeftOut>,
 }
 
 /// One facet's compiled output: its listing, its fetches each with its
@@ -2051,9 +2236,10 @@ type Rank = (u8, Option<i64>);
 /// no league stand first). A listing newer than the target's fetch (one as
 /// old, or of the same second, says nothing of it) disagrees with it (a tab's count; a character's experience, else its
 /// league), or it was never fetched, or it was fetched at a time. A
-/// policy plan fetches the first two and judges the third by its window
-/// ([`Evidence::by_window`]); a selection fetches all three, ranked the
-/// same.
+/// window fetches the first two and judges the third
+/// ([`Evidence::by_window`]); what is named fetches all three, ranked the
+/// same; a request for the never fetched takes the second alone
+/// (`Judge`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Evidence {
     Disputed {
@@ -2130,7 +2316,8 @@ impl Evidence {
         }
     }
 
-    /// A policy plan's verdict: the disputed and the never fetched are
+    /// A window's verdict, the policy's or a request's `older_than`: the
+    /// disputed and the never fetched are
     /// fetched, saying so, whatever their age; a fetch at a time is
     /// fetched past the window (`Stale`), and inside it is `Err(age)`.
     /// `fetched_at` is the store's word: `None` covers a location a
@@ -2159,185 +2346,479 @@ fn listing_verdict(basis: Option<&ListingBasis>, max_age: i64, now: i64) -> Opti
     }
 }
 
-fn compile_tabs(
-    realm: Realm,
-    snapshot: &RefreshSnapshot,
-    selection: &Selection,
-    max_age: i64,
-    now: i64,
-) -> Facet<SkippedTab> {
-    let mut facet = Facet::empty();
-    let listing_alone = snapshot.stash_listing.is_none();
-    facet.listing = listing_verdict(snapshot.stash_listing.as_ref(), max_age, now).map(|reason| {
-        RefreshAction::ListStashes {
-            realm,
-            league: snapshot.league.clone(),
-            reason,
-        }
-    });
-    for tab in &snapshot.tabs {
-        if !covers_tab(selection, tab) {
-            continue;
-        }
-        let verdict = if listing_alone {
-            Err(SkipReason::AwaitingListing)
-        } else if acquisition_store::is_folder_type(&tab.r#type) {
-            Err(SkipReason::Folder)
-        } else if is_empty_substash(snapshot, tab) {
-            Err(SkipReason::EmptyStub)
-        } else {
-            let evidence = Evidence::of_tab(tab);
-            let rank = evidence.rank();
-            evidence
-                .by_window(max_age, now)
-                .map_err(|age| SkipReason::Fresh { age_seconds: age })
-                .and_then(|reason| fetch_action(realm, snapshot, tab, reason))
-                .map(|action| (rank, action))
-        };
-        match verdict {
-            Ok(fetch) => facet.fetches.push(fetch),
-            Err(reason) => facet.skipped.push(SkippedTab {
-                id: tab.id.clone(),
-                name: tab.name.clone(),
-                reason,
-            }),
-        }
-    }
-    if let Selection::Ids(ids) = selection {
-        facet.unknown = ids
-            .iter()
-            .filter(|w| !snapshot.tabs.iter().any(|t| &t.id == *w))
-            .cloned()
-            .collect();
-    }
-    facet
+/// How a compile judges what its caller chose: the one place a listing
+/// and a fetch are given their reason, or a chosen thing is left as it
+/// is.
+enum Judge {
+    /// What is asked for by name is fetched however fresh, and the
+    /// listing it is read from on every run (C76): an explicit
+    /// selection, and a request that gives no age.
+    Named,
+    /// A window of seconds, the policy's or a request's `older_than`:
+    /// the disputed, the never fetched and what is past it are fetched,
+    /// and a listing never fetched or past it ([`Evidence::by_window`],
+    /// [`listing_verdict`]).
+    Window(i64),
+    /// A request's `never_fetched` (C240): the never fetched alone, and
+    /// a listing only where none is on record.
+    NeverFetched,
 }
 
-fn compile_characters(
-    realm: Realm,
-    snapshot: &RefreshSnapshot,
-    selection: &Selection,
-    max_age: i64,
-    now: i64,
-) -> Facet<SkippedCharacter> {
-    let mut facet = Facet::empty();
-    let listing_alone = snapshot.character_listing.is_none();
-    facet.listing = listing_verdict(snapshot.character_listing.as_ref(), max_age, now)
-        .map(|reason| RefreshAction::ListCharacters { realm, reason });
-    for c in &snapshot.characters {
-        if !selection.covers_id(&c.id) {
-            continue;
-        }
-        let verdict = if listing_alone {
-            Err(CharacterSkipReason::AwaitingListing)
-        } else if c.league.is_none() {
-            Err(CharacterSkipReason::NoLeague)
-        } else if listed_flag(c, "deleted") {
-            Err(CharacterSkipReason::Deleted)
-        } else if listed_flag(c, "expired") {
-            Err(CharacterSkipReason::Expired)
-        } else {
-            let evidence = Evidence::of_character(c);
-            let rank = evidence.rank();
-            evidence
-                .by_window(max_age, now)
-                .map_err(|age| CharacterSkipReason::Fresh { age_seconds: age })
-                .map(|reason| {
-                    (
-                        rank,
-                        RefreshAction::FetchCharacter {
-                            realm,
-                            league: snapshot.league.clone(),
-                            id: c.id.clone(),
-                            name: c.name.clone(),
-                            reason,
-                        },
-                    )
-                })
-        };
-        match verdict {
-            Ok(fetch) => facet.fetches.push(fetch),
-            Err(reason) => facet.skipped.push(SkippedCharacter {
-                id: c.id.clone(),
-                name: c.name.clone(),
-                reason,
+/// Why a judge fetches nothing of a chosen thing the checks let through,
+/// with the age of its fetch: inside the window, or fetched at all under
+/// a request for the never fetched.
+enum Kept {
+    Fresh(i64),
+    Fetched(i64),
+}
+
+impl Judge {
+    fn listing(&self, basis: Option<&ListingBasis>, now: i64) -> Option<ListingReason> {
+        match self {
+            Judge::Named => Some(match basis {
+                None => ListingReason::NeverListed,
+                Some(_) => ListingReason::Selected,
             }),
+            Judge::Window(max_age) => listing_verdict(basis, *max_age, now),
+            Judge::NeverFetched => basis.is_none().then_some(ListingReason::NeverListed),
         }
     }
-    if let Selection::Ids(ids) = selection {
-        facet.unknown = ids
+
+    fn fetch(&self, evidence: Evidence, now: i64) -> Result<FetchReason, Kept> {
+        match (self, evidence) {
+            (Judge::Named, _) => Ok(FetchReason::Selected),
+            (Judge::Window(max_age), evidence) => {
+                evidence.by_window(*max_age, now).map_err(Kept::Fresh)
+            }
+            (Judge::NeverFetched, Evidence::NeverFetched) => Ok(FetchReason::NeverFetched),
+            (
+                Judge::NeverFetched,
+                Evidence::Disputed { fetched_at, .. } | Evidence::FetchedAt(fetched_at),
+            ) => {
+                // the age alone is read: either side of any window
+                let (Ok(age) | Err(age)) = past_window(fetched_at, 0, now);
+                Err(Kept::Fetched(age))
+            }
+        }
+    }
+}
+
+/// One compile, for a policy, a selection and a request alike (C240): a
+/// snapshot at a time, under one judge. Its caller says who is chosen;
+/// the checks that stand before any reading of freshness, the verdicts,
+/// and the envelope are here once.
+struct Compile<'a> {
+    realm: Realm,
+    snapshot: &'a RefreshSnapshot,
+    /// The snapshot's tabs by id: which row is a page is the store's
+    /// reading (`TabRows::standing`), the one a filter chooses by.
+    rows: TabRows<'a, TabSnapshot>,
+    judge: Judge,
+    now: i64,
+}
+
+impl<'a> Compile<'a> {
+    fn of(realm: Realm, snapshot: &'a RefreshSnapshot, judge: Judge, now: i64) -> Compile<'a> {
+        Compile {
+            realm,
+            snapshot,
+            rows: TabRows::of(&snapshot.tabs),
+            judge,
+            now,
+        }
+    }
+
+    /// Whether `tab` is a page: its parent on record is a map or unique
+    /// tab.
+    fn is_page(&self, tab: &TabSnapshot) -> bool {
+        matches!(self.rows.standing(tab), Standing::Page { .. })
+    }
+
+    /// Whether a list of ids names `tab`: by its own id, or, for a page
+    /// where `pages` are asked for, by its tab's. A page is never named
+    /// by its tab's id alone.
+    fn names(&self, ids: &[String], pages: bool, tab: &TabSnapshot) -> bool {
+        let own = ids.contains(&tab.id);
+        match self.rows.standing(tab) {
+            Standing::Page { parent } => own || pages && ids.contains(&parent.id),
+            Standing::Folder | Standing::Orphan | Standing::Tab { .. } => own,
+        }
+    }
+
+    /// A page whose stub counts 0 items while the store holds none at
+    /// it. Only a page's stub carries the count; a listing entry or a
+    /// folder child never trips this.
+    fn is_empty_page(&self, tab: &TabSnapshot) -> bool {
+        self.is_page(tab)
+            && tab.metadata.get("items").and_then(Value::as_i64) == Some(0)
+            && tab.item_count == 0
+    }
+
+    /// The tab facet: the stash listing as the judge wants it, and of
+    /// each tab `chosen` a fetch or why not. `named` are the ids the
+    /// caller named, reported where the facts lack them.
+    fn tabs(&self, chosen: impl Fn(&TabSnapshot) -> bool, named: &[String]) -> Facet<SkippedTab> {
+        let snapshot = self.snapshot;
+        let mut facet = Facet::empty();
+        let listing_alone = snapshot.stash_listing.is_none();
+        let listing = self
+            .judge
+            .listing(snapshot.stash_listing.as_ref(), self.now);
+        facet.listing = listing.map(|reason| RefreshAction::ListStashes {
+            realm: self.realm,
+            league: snapshot.league.clone(),
+            reason,
+        });
+        for tab in &snapshot.tabs {
+            if !chosen(tab) {
+                continue;
+            }
+            let verdict = if listing_alone {
+                Err(SkipReason::AwaitingListing)
+            } else if acquisition_store::is_folder_type(&tab.r#type) {
+                Err(SkipReason::Folder)
+            } else if self.is_empty_page(tab) {
+                Err(SkipReason::EmptyStub)
+            } else {
+                // C42: whatever the judge, a fetch is ranked by the one
+                // reading of its evidence
+                let evidence = Evidence::of_tab(tab);
+                let rank = evidence.rank();
+                self.judge
+                    .fetch(evidence, self.now)
+                    .map_err(|kept| match kept {
+                        Kept::Fresh(age) => SkipReason::Fresh { age_seconds: age },
+                        Kept::Fetched(age) => SkipReason::Fetched { age_seconds: age },
+                    })
+                    .and_then(|reason| self.fetch_action(tab, reason))
+                    .map(|action| (rank, action))
+            };
+            match verdict {
+                Ok(fetch) => facet.fetches.push(fetch),
+                Err(reason) => facet.skipped.push(SkippedTab {
+                    id: tab.id.clone(),
+                    name: tab.name.clone(),
+                    reason,
+                }),
+            }
+        }
+        facet.unknown = named
+            .iter()
+            .filter(|w| self.rows.row(w).is_none())
+            .cloned()
+            .collect();
+        facet
+    }
+
+    /// The character facet, as [`Compile::tabs`] is the tabs'.
+    fn characters(
+        &self,
+        chosen: impl Fn(&CharacterSnapshot) -> bool,
+        named: &[String],
+    ) -> Facet<SkippedCharacter> {
+        let snapshot = self.snapshot;
+        let mut facet = Facet::empty();
+        let listing_alone = snapshot.character_listing.is_none();
+        let listing = self
+            .judge
+            .listing(snapshot.character_listing.as_ref(), self.now);
+        facet.listing = listing.map(|reason| RefreshAction::ListCharacters {
+            realm: self.realm,
+            reason,
+        });
+        for c in &snapshot.characters {
+            if !chosen(c) {
+                continue;
+            }
+            let verdict = if listing_alone {
+                Err(CharacterSkipReason::AwaitingListing)
+            } else if c.league.is_none() {
+                Err(CharacterSkipReason::NoLeague)
+            } else if listed_flag(c, "deleted") {
+                Err(CharacterSkipReason::Deleted)
+            } else if listed_flag(c, "expired") {
+                Err(CharacterSkipReason::Expired)
+            } else {
+                let evidence = Evidence::of_character(c);
+                let rank = evidence.rank();
+                self.judge
+                    .fetch(evidence, self.now)
+                    .map_err(|kept| match kept {
+                        Kept::Fresh(age) => CharacterSkipReason::Fresh { age_seconds: age },
+                        Kept::Fetched(age) => CharacterSkipReason::Fetched { age_seconds: age },
+                    })
+                    .map(|reason| {
+                        (
+                            rank,
+                            RefreshAction::FetchCharacter {
+                                realm: self.realm,
+                                league: snapshot.league.clone(),
+                                id: c.id.clone(),
+                                name: c.name.clone(),
+                                reason,
+                            },
+                        )
+                    })
+            };
+            match verdict {
+                Ok(fetch) => facet.fetches.push(fetch),
+                Err(reason) => facet.skipped.push(SkippedCharacter {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    reason,
+                }),
+            }
+        }
+        facet.unknown = named
             .iter()
             .filter(|w| !snapshot.characters.iter().any(|c| &c.id == *w))
             .cloned()
             .collect();
+        facet
     }
-    facet
+
+    /// A fetch action for `tab`: under its parent when it is a page, by
+    /// its own id when its parent is anything else on record (a folder
+    /// child — folders group, they don't contain) or absent entirely (a
+    /// top-level tab). `Err` is the one unrenderable case: a recorded
+    /// parent that is no longer on record — the store keeps substash rows
+    /// when a listing retires their parent, so guessing an endpoint here
+    /// would fetch the wrong path.
+    fn fetch_action(
+        &self,
+        tab: &TabSnapshot,
+        reason: FetchReason,
+    ) -> Result<RefreshAction, SkipReason> {
+        let (realm, league) = (self.realm, self.snapshot.league.clone());
+        Ok(match (self.rows.standing(tab), tab.parent.as_deref()) {
+            (Standing::Orphan, Some(parent)) => {
+                return Err(SkipReason::OrphanedParent {
+                    parent: parent.into(),
+                });
+            }
+            (Standing::Page { parent }, _) => RefreshAction::FetchSubstash {
+                realm,
+                league,
+                parent: parent.id.clone(),
+                id: tab.id.clone(),
+                name: tab.name.clone(),
+                tab_type: tab.r#type.clone(),
+                reason,
+            },
+            (Standing::Folder | Standing::Tab { .. } | Standing::Orphan, _) => {
+                RefreshAction::FetchTab {
+                    realm,
+                    league,
+                    id: tab.id.clone(),
+                    name: tab.name.clone(),
+                    tab_type: tab.r#type.clone(),
+                    reason,
+                }
+            }
+        })
+    }
+
+    /// What `request` selects of the snapshot, before any verdict (C240,
+    /// C241): by id as [`Compile::names`] reads a list of ids, or by the
+    /// store's filter, whose pages are selected only where the request
+    /// asks for pages.
+    fn selected(&self, request: &RefreshRequest) -> Selected<'a> {
+        let snapshot = self.snapshot;
+        let tabs: Vec<&TabSnapshot> = match request.tabs() {
+            None => Vec::new(),
+            Some(Chosen::Ids(ids)) => {
+                let named = |tab: &&TabSnapshot| self.names(ids, request.pages(), tab);
+                snapshot.tabs.iter().filter(named).collect()
+            }
+            Some(Chosen::Filter(filter)) => {
+                let chosen = filter.choose(&snapshot.tabs);
+                let pages = chosen.pages.iter().filter(|_| request.pages());
+                let ids: HashSet<&str> = chosen
+                    .tabs
+                    .iter()
+                    .chain(pages)
+                    .map(|t| t.id.as_str())
+                    .collect();
+                let held = |tab: &&TabSnapshot| ids.contains(tab.id.as_str());
+                snapshot.tabs.iter().filter(held).collect()
+            }
+        };
+        let characters: Vec<&CharacterSnapshot> = match request.characters() {
+            None => Vec::new(),
+            Some(Chosen::Ids(ids)) => {
+                let named = |c: &&CharacterSnapshot| ids.contains(&c.id);
+                snapshot.characters.iter().filter(named).collect()
+            }
+            Some(Chosen::Filter(filter)) => filter.choose(&snapshot.characters),
+        };
+        Selected {
+            tab_ids: tabs.iter().map(|t| t.id.as_str()).collect(),
+            character_ids: characters.iter().map(|c| c.id.as_str()).collect(),
+            tabs,
+            characters,
+        }
+    }
+
+    /// What a request's plan says of `selected` beside its actions: the
+    /// pages left out per tab, and the head.
+    fn said(&self, selected: &Selected<'a>) -> Said {
+        let mut pages_left_out: Vec<PagesLeftOut> = Vec::new();
+        for page in &self.snapshot.tabs {
+            let Standing::Page { parent } = self.rows.standing(page) else {
+                continue;
+            };
+            if !selected.holds_tab(parent) || selected.holds_tab(page) || self.is_empty_page(page) {
+                continue;
+            }
+            let counted = page.metadata.get("items").and_then(Value::as_i64);
+            let items = counted.unwrap_or(0).max(0);
+            match pages_left_out.iter_mut().find(|p| p.parent == parent.id) {
+                Some(left) => {
+                    left.pages += 1;
+                    left.items = left.items.saturating_add(items);
+                }
+                None => pages_left_out.push(PagesLeftOut {
+                    parent: parent.id.clone(),
+                    name: parent.name.clone(),
+                    pages: 1,
+                    items,
+                }),
+            }
+        }
+        // C162: the span is the store's derivation, over the selection's
+        // fetched places in the snapshot's order, tabs before characters
+        let tabs = selected.tabs.iter().copied();
+        let tabs = tabs.filter(|t| !acquisition_store::is_folder_type(&t.r#type));
+        let places: Vec<(Option<i64>, Thing<'a>)> = tabs
+            .map(|t| (t.fetched_at, Thing::Tab(t)))
+            .chain(
+                selected
+                    .characters
+                    .iter()
+                    .map(|c| (c.fetched_at, Thing::Character(c))),
+            )
+            .collect();
+        let fetched: Vec<(i64, Thing<'a>)> = places
+            .iter()
+            .filter_map(|(at, place)| Some(((*at)?, *place)))
+            .collect();
+        let span = acquisition_store::coverage::span_of(&fetched, &[], |place| match place {
+            Thing::Tab(tab) => FetchedLocation {
+                kind: "stash".into(),
+                id: tab.id.clone(),
+                name: acquisition_store::coverage::location_name(&tab.name),
+                realm: self.snapshot.realm.clone(),
+                league: Some(self.snapshot.league.clone()),
+            },
+            Thing::Character(c) => FetchedLocation {
+                kind: "character".into(),
+                id: c.id.clone(),
+                name: acquisition_store::coverage::location_name(&c.name),
+                realm: self.snapshot.realm.clone(),
+                league: c.league.clone(),
+            },
+        });
+        Said {
+            head: PlanHead {
+                selected: places.len() as u64,
+                never_fetched: (places.len() - fetched.len()) as u64,
+                oldest_fetch: span.oldest_fetch,
+                oldest_fetch_location: span.oldest_fetch_location,
+                newest_fetch: span.newest_fetch,
+                newest_fetch_location: span.newest_fetch_location,
+            },
+            pages_left_out,
+        }
+    }
+
+    /// The envelope: `actions` are `compiled`'s, cut or not, and `budget`
+    /// what cut them.
+    #[allow(clippy::too_many_arguments)]
+    fn plan(
+        &self,
+        provider: &str,
+        authority: Authority,
+        max_age_seconds: u32,
+        compiled: Compiled,
+        actions: Vec<RefreshAction>,
+        budget: Option<PlanBudget>,
+        said: Option<Said>,
+    ) -> RefreshPlan {
+        let snapshot = self.snapshot;
+        let (policy_revision, selection, request) = match authority {
+            Authority::Policy(revision) => (Some(revision), None, None),
+            Authority::Selection(selection) => (None, Some(selection), None),
+            Authority::Request(request) => (None, None, Some(request)),
+        };
+        let (head, pages_left_out) = match said {
+            Some(said) => (Some(said.head), said.pages_left_out),
+            None => (None, Vec::new()),
+        };
+        let logical_requests = actions.len() as u64;
+        RefreshPlan {
+            plan_schema: REFRESH_PLAN_SCHEMA,
+            operation: "refresh".into(),
+            provider: provider.into(),
+            account_uuid: snapshot.account_uuid.clone(),
+            account_name: snapshot.account_name.clone(),
+            realm: self.realm,
+            league: snapshot.league.clone(),
+            generated_at: self.now,
+            basis: PlanBasis {
+                snapshot_taken_at: snapshot.taken_at,
+                snapshot_response: snapshot.response_watermark,
+                stash_listing: snapshot.stash_listing,
+                character_listing: snapshot.character_listing,
+                policy_revision,
+                selection,
+                request,
+            },
+            max_age_seconds,
+            head,
+            actions,
+            skipped_tabs: compiled.skipped_tabs,
+            unknown_tabs: compiled.unknown_tabs,
+            pages_left_out,
+            skipped_characters: compiled.skipped_characters,
+            unknown_characters: compiled.unknown_characters,
+            logical_requests,
+            wire_sends: wire_estimate(logical_requests),
+            budget,
+            quote: None,
+        }
+    }
+}
+
+/// What a request selects of a snapshot ([`Compile::selected`]), in the
+/// snapshot's order.
+struct Selected<'a> {
+    tabs: Vec<&'a TabSnapshot>,
+    characters: Vec<&'a CharacterSnapshot>,
+    tab_ids: HashSet<&'a str>,
+    character_ids: HashSet<&'a str>,
+}
+
+impl Selected<'_> {
+    fn holds_tab(&self, tab: &TabSnapshot) -> bool {
+        self.tab_ids.contains(tab.id.as_str())
+    }
+
+    fn holds_character(&self, character: &CharacterSnapshot) -> bool {
+        self.character_ids.contains(character.id.as_str())
+    }
+}
+
+/// A selected thing a head is said over.
+#[derive(Clone, Copy)]
+enum Thing<'a> {
+    Tab(&'a TabSnapshot),
+    Character(&'a CharacterSnapshot),
 }
 
 /// A listing-entry flag (`deleted`, `expired`): documented as "always
 /// `true` if present", read as exactly that.
 fn listed_flag(c: &CharacterSnapshot, key: &str) -> bool {
     c.listed.get(key).and_then(Value::as_bool) == Some(true)
-}
-
-/// A substash (its recorded parent is a map/unique tab on record) whose
-/// stub counts 0 items while the store holds none at it. Only substash
-/// stubs carry the count; a listing entry or a folder child never trips
-/// this.
-fn is_empty_substash(snapshot: &RefreshSnapshot, tab: &TabSnapshot) -> bool {
-    let Some(parent) = tab.parent.as_deref() else {
-        return false;
-    };
-    let parent_is_container = snapshot
-        .tabs
-        .iter()
-        .any(|t| t.id == parent && matches!(t.r#type.as_str(), "MapStash" | "UniqueStash"));
-    parent_is_container
-        && tab.metadata.get("items").and_then(Value::as_i64) == Some(0)
-        && tab.item_count == 0
-}
-
-/// A fetch action for `tab`: under its parent when the parent is a
-/// map/unique tab on record (a substash), by its own id when the parent
-/// is anything else on record (a folder child — folders group, they
-/// don't contain) or absent entirely (a top-level tab). `Err` is the one
-/// unrenderable case: a recorded parent that is no longer on record —
-/// the store keeps substash rows when a listing retires their parent, so
-/// guessing an endpoint here would fetch the wrong path.
-fn fetch_action(
-    realm: Realm,
-    snapshot: &RefreshSnapshot,
-    tab: &TabSnapshot,
-    reason: FetchReason,
-) -> Result<RefreshAction, SkipReason> {
-    let parent = match tab.parent.as_deref() {
-        None => None,
-        Some(p) => match snapshot.tabs.iter().find(|t| t.id == p) {
-            None => return Err(SkipReason::OrphanedParent { parent: p.into() }),
-            Some(row) => {
-                matches!(row.r#type.as_str(), "MapStash" | "UniqueStash").then_some(&row.id)
-            }
-        },
-    };
-    Ok(match parent {
-        Some(parent) => RefreshAction::FetchSubstash {
-            realm,
-            league: snapshot.league.clone(),
-            parent: parent.clone(),
-            id: tab.id.clone(),
-            name: tab.name.clone(),
-            tab_type: tab.r#type.clone(),
-            reason,
-        },
-        None => RefreshAction::FetchTab {
-            realm,
-            league: snapshot.league.clone(),
-            id: tab.id.clone(),
-            name: tab.name.clone(),
-            tab_type: tab.r#type.clone(),
-            reason,
-        },
-    })
 }
 
 #[cfg(test)]

@@ -1098,12 +1098,12 @@ fn a_plan_an_earlier_build_saved_is_refused_by_its_schema() {
         refused,
         PlanError::PlanSchemaUnsupported {
             found: 7,
-            supported: 8
+            supported: 9
         }
     );
     assert_eq!(
         refused.to_string(),
-        "refresh plan declares schema 7, not this build's v8"
+        "refresh plan declares schema 7, not this build's v9"
     );
 }
 
@@ -3295,6 +3295,777 @@ fn c42_a_budgets_envelope_refuses_what_its_cut_cannot_be() {
 /// or fetched inside or past the window, under listings older and newer
 /// than the fetch that agree with it and dispute it. Each property below
 /// reads the snapshot by its own rules, never the planner's.
+/// The request `words` say.
+fn request(words: Value) -> RefreshRequest {
+    serde_json::from_value(words).unwrap()
+}
+
+/// The league's facts with no policy row read, as a request's compile
+/// takes them.
+fn facts(s: &Store) -> RefreshSnapshot {
+    let a = Annotations::open_memory_for("u-1").unwrap();
+    s.refresh_facts("pc", "Standard", &a).unwrap()
+}
+
+/// What a plan sends, a word an action, in its order.
+fn sends(plan: &RefreshPlan) -> Vec<String> {
+    let said = |a: &RefreshAction| match a {
+        RefreshAction::ListStashes { .. } => "list stashes".to_string(),
+        RefreshAction::ListCharacters { .. } => "list characters".to_string(),
+        RefreshAction::FetchTab { id, .. } => format!("tab {id}"),
+        RefreshAction::FetchSubstash { parent, id, .. } => format!("page {parent}/{id}"),
+        RefreshAction::FetchCharacter { id, .. } => format!("character {id}"),
+    };
+    plan.actions.iter().map(said).collect()
+}
+
+/// What GGG lists of the league a request's tests read: a folder holding
+/// a plain tab and a map tab, a map tab, a unique tab and two plain tabs.
+fn league_listing() -> Value {
+    json!([
+        { "id": "f", "name": "Old stock", "type": "Folder", "index": 0, "children": [
+            { "id": "fc", "name": "Dump", "type": "PremiumStash", "index": 1 },
+            { "id": "fm", "name": "Spare maps", "type": "MapStash", "index": 2 } ] },
+        { "id": "m1", "name": "Maps", "type": "MapStash", "index": 3 },
+        { "id": "u1", "name": "Uniques", "type": "UniqueStash", "index": 4 },
+        { "id": "t1", "name": "Sale", "type": "PremiumStash", "index": 5 },
+        { "id": "q1", "name": "Quad", "type": "QuadStash", "index": 6 },
+    ])
+}
+
+/// What GGG answers a fetch of that league's tab or page `id` with: the
+/// map tab `m1` names three pages, the second counting no item.
+fn league_tab(id: &str) -> Value {
+    let page = |id: &str, items: i64| {
+        json!({ "id": id, "name": "", "type": "MapStash", "parent": "m1",
+                "metadata": { "items": items } })
+    };
+    let (name, kind) = match id {
+        "m1" => {
+            return json!({ "id": "m1", "name": "Maps", "type": "MapStash", "items": [],
+                           "children": [page("s1", 2), page("s2", 0), page("s3", 5)] });
+        }
+        "s1" | "s3" => {
+            let held = if id == "s1" { 2 } else { 5 };
+            let items: Vec<Value> = (0..held).map(|k| item(&format!("{id}-{k}"))).collect();
+            return json!({ "id": id, "name": "", "type": "MapStash", "parent": "m1",
+                           "items": items });
+        }
+        "fc" => ("Dump", "PremiumStash"),
+        "fm" => ("Spare maps", "MapStash"),
+        "u1" => ("Uniques", "UniqueStash"),
+        "t1" => ("Sale", "PremiumStash"),
+        "q1" => ("Quad", "QuadStash"),
+        other => panic!("no tab {other} in the league"),
+    };
+    json!({ "id": id, "name": name, "type": kind, "items": [] })
+}
+
+/// The realm's two characters, both in the league.
+fn league_characters() -> Value {
+    json!([
+        entry("c1", "Std", "Standard", 5),
+        entry("c2", "Bank", "Standard", 7)
+    ])
+}
+
+/// GGG's answer to one action of a plan over that league, recorded at
+/// `at` through the store's own vocabulary.
+fn answer(s: &mut FactsWriter, action: &RefreshAction, at: i64) {
+    let (kind, params) = action.job();
+    let endpoint = Endpoint::from_job(kind, &params).unwrap();
+    let body = match action {
+        RefreshAction::ListStashes { .. } => json!({ "stashes": league_listing() }),
+        RefreshAction::FetchTab { id, .. } | RefreshAction::FetchSubstash { id, .. } => {
+            json!({ "stash": league_tab(id) })
+        }
+        RefreshAction::ListCharacters { .. } => json!({ "characters": league_characters() }),
+        RefreshAction::FetchCharacter { id, name, .. } => {
+            let experience = if id == "c1" { 5 } else { 7 };
+            json!({ "character": body(id, name, "Standard", experience) })
+        }
+    };
+    s.record(&endpoint, &params, 200, &body, at).unwrap();
+}
+
+/// That league on record: listed at 1000, its map tab fetched at 1100 and
+/// one plain tab at 1200, one character fetched at 1300; and `s0`, the
+/// page of a map tab the listing no longer names.
+fn request_league() -> FactsWriter {
+    let mut s = store();
+    list(
+        &mut s,
+        json!([{ "id": "m0", "name": "Old maps", "type": "MapStash", "index": 0 }]),
+        900,
+    );
+    fetch(
+        &mut s,
+        json!({ "id": "m0", "name": "Old maps", "type": "MapStash", "items": [], "children": [
+                { "id": "s0", "name": "", "type": "MapStash", "parent": "m0",
+                  "metadata": { "items": 4 } } ] }),
+        910,
+    );
+    list(&mut s, league_listing(), 1000);
+    fetch(&mut s, league_tab("m1"), 1100);
+    fetch(&mut s, league_tab("t1"), 1200);
+    list_characters(&mut s, "pc", league_characters(), 1000);
+    fetch_character(&mut s, "pc", body("c1", "Std", "Standard", 5), 1300);
+    s
+}
+
+/// C240 (a refresh fetches what its request selects, and nothing stored
+/// says what to fetch): a request is read against the listing as it
+/// stands at each compile, so "every tab but map and unique tabs" is one
+/// request and a tab listed later is in it. A filter chooses neither a
+/// folder nor a page whose tab is off the record, so a request by filter
+/// skips neither, where a selection's `all` over the same facts reports both;
+/// by id a request keeps those skips, and says an id the facts lack.
+#[test]
+fn c240_a_request_fetches_what_its_filter_chooses_of_the_listing_as_it_stands() {
+    let mut s = request_league();
+    let every_but = request(json!({ "tabs": { "not_type": ["MapStash", "UniqueStash"] } }));
+    let plan = plan_request("mock", &facts(&s), &every_but, 2000, None).unwrap();
+    // the listing it is read from first, then the never fetched
+    assert_eq!(sends(&plan), ["list stashes", "tab fc", "tab q1", "tab t1"]);
+    assert_eq!(
+        plan.actions[0],
+        RefreshAction::ListStashes {
+            realm: Realm::Pc,
+            league: "Standard".into(),
+            reason: ListingReason::Selected,
+        }
+    );
+    for action in &plan.actions[1..] {
+        assert!(
+            matches!(
+                action,
+                RefreshAction::FetchTab {
+                    reason: FetchReason::Selected,
+                    ..
+                }
+            ),
+            "{action:?}"
+        );
+    }
+    assert!(plan.skipped_tabs.is_empty(), "{:?}", plan.skipped_tabs);
+    assert!(plan.unknown_tabs.is_empty());
+    // the request is the plan's one authority, and its window is none
+    assert_eq!(plan.basis.request.as_ref(), Some(&every_but));
+    assert_eq!(
+        (plan.basis.policy_revision, &plan.basis.selection),
+        (None, &None)
+    );
+    assert_eq!(plan.max_age_seconds, 0);
+
+    // a tab listed later is in the same request
+    let mut later = league_listing();
+    let new = json!({ "id": "t9", "name": "New", "type": "CurrencyStash", "index": 7 });
+    later.as_array_mut().unwrap().push(new);
+    list(&mut s, later, 2100);
+    let plan = plan_request("mock", &facts(&s), &every_but, 2200, None).unwrap();
+    assert_eq!(
+        sends(&plan),
+        ["list stashes", "tab fc", "tab q1", "tab t9", "tab t1"]
+    );
+
+    // every tab, by a filter of no word: what a selection's `all` fetches,
+    // and neither of its skips
+    let s = request_league();
+    let every = request(json!({ "tabs": {} }));
+    let plan = plan_request("mock", &facts(&s), &every, 2000, None).unwrap();
+    let all = PlanSelection {
+        tabs: Some(Selection::All),
+        characters: Vec::new(),
+        deep: false,
+    };
+    let by_selection = plan_selection("mock", &snapshot(&s), &all, 2000, None).unwrap();
+    assert_eq!(plan.actions, by_selection.actions);
+    let skipped = |plan: &RefreshPlan| -> Vec<(String, SkipReason)> {
+        let said = |k: &SkippedTab| (k.id.clone(), k.reason.clone());
+        plan.skipped_tabs.iter().map(said).collect()
+    };
+    let folder_and_orphan = vec![
+        ("f".to_string(), SkipReason::Folder),
+        (
+            "s0".to_string(),
+            SkipReason::OrphanedParent {
+                parent: "m0".into(),
+            },
+        ),
+    ];
+    assert_eq!(skipped(&by_selection), folder_and_orphan);
+    assert_eq!(skipped(&plan), []);
+
+    // by id: the folder and the orphan are skipped saying so, a page is
+    // fetched by its own id, and an id the facts lack is unknown
+    let named = request(json!({ "tabs": { "ids": ["f", "s0", "s1", "ghost"] } }));
+    let plan = plan_request("mock", &facts(&s), &named, 2000, None).unwrap();
+    assert_eq!(sends(&plan), ["list stashes", "page m1/s1"]);
+    assert_eq!(skipped(&plan), folder_and_orphan);
+    assert_eq!(plan.unknown_tabs, ["ghost"]);
+}
+
+/// C240 — a page of a map or unique tab is fetched where it is named by
+/// its own id, or where the request asks for pages and selects its tab,
+/// never by its tab's selection alone; the tab is fetched either way. A
+/// plan that leaves pages out says, per tab, how many and the items GGG
+/// counts in them, in its document, a page left out as empty apart; one
+/// that leaves none out says nothing.
+#[test]
+fn c240_a_page_is_fetched_by_its_id_or_under_pages_and_what_is_left_out_is_said() {
+    let s = request_league();
+    let facts = facts(&s);
+    let plan = |words: Value| plan_request("mock", &facts, &request(words), 2000, None).unwrap();
+    let left = |parent: &str, name: &str, pages: u64, items: i64| PagesLeftOut {
+        parent: parent.into(),
+        name: name.into(),
+        pages,
+        items,
+    };
+
+    // its tab selected, and no page: two pages on record left out, the
+    // empty one not counted
+    let maps = plan(json!({ "tabs": { "type": "MapStash" } }));
+    assert_eq!(sends(&maps), ["list stashes", "tab fm", "tab m1"]);
+    assert_eq!(maps.pages_left_out, [left("m1", "Maps", 2, 7)]);
+    let document = serde_json::to_value(&maps).unwrap();
+    assert_eq!(
+        document["pages_left_out"],
+        json!([{ "parent": "m1", "name": "Maps", "pages": 2, "items": 7 }])
+    );
+    assert_eq!(RefreshPlan::from_value(&document).unwrap(), maps);
+
+    // under pages, its pages on record with it: the never fetched first
+    // (C42), the empty one skipped as ever
+    let with_pages = plan(json!({ "tabs": { "type": "MapStash" }, "pages": true }));
+    assert_eq!(
+        sends(&with_pages),
+        [
+            "list stashes",
+            "tab fm",
+            "page m1/s1",
+            "page m1/s3",
+            "tab m1"
+        ]
+    );
+    assert_eq!(
+        with_pages.skipped_tabs,
+        [SkippedTab {
+            id: "s2".into(),
+            name: "".into(),
+            reason: SkipReason::EmptyStub,
+        }]
+    );
+    assert_eq!(with_pages.pages_left_out, []);
+    let document = serde_json::to_value(&with_pages).unwrap();
+    assert!(document.get("pages_left_out").is_none(), "{document}");
+    assert_eq!(RefreshPlan::from_value(&document).unwrap(), with_pages);
+
+    // (the request, what it sends, the pages it leaves out of m1 and
+    // the items in them)
+    for (words, sent, left_out) in [
+        // by id as by filter: the tab's id alone names no page
+        (
+            json!({ "tabs": { "ids": ["m1"] } }),
+            &["list stashes", "tab m1"][..],
+            Some((2, 7)),
+        ),
+        (
+            json!({ "tabs": { "ids": ["m1"] }, "pages": true }),
+            &["list stashes", "page m1/s1", "page m1/s3", "tab m1"],
+            None,
+        ),
+        // a page named beside its tab is not left out, and the other is
+        (
+            json!({ "tabs": { "ids": ["m1", "s3"] } }),
+            &["list stashes", "page m1/s3", "tab m1"],
+            Some((1, 2)),
+        ),
+        // a page named alone is fetched alone: no tab selected leaves none
+        (
+            json!({ "tabs": { "ids": ["s1"] } }),
+            &["list stashes", "page m1/s1"],
+            None,
+        ),
+        // a folder's children by its name, the map tab among them
+        (
+            json!({ "tabs": { "folder": "old stock" }, "pages": true }),
+            &["list stashes", "tab fc", "tab fm"],
+            None,
+        ),
+    ] {
+        let plan = plan(words.clone());
+        assert_eq!(sends(&plan), sent, "{words}");
+        let want: Vec<PagesLeftOut> = left_out
+            .map(|(pages, items)| left("m1", "Maps", pages, items))
+            .into_iter()
+            .collect();
+        assert_eq!(plan.pages_left_out, want, "{words}");
+    }
+}
+
+/// C240 — an age judges each selected thing alone. With none, everything
+/// selected is fetched however fresh. Under `older_than`, what was never
+/// fetched or is older, and a listing never fetched or older, so the same
+/// request compiled again over what it fetched sends nothing. Under
+/// `never_fetched`, the never fetched alone, a page apart from its tab,
+/// and a listing only where none is on record; what was fetched is left
+/// saying so, whatever its age. The plan's head says its selection's
+/// oldest and newest fetch and how many were never fetched, whatever the
+/// age then takes of it (C162, one derivation of an age).
+#[test]
+fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection() {
+    let mut s = request_league();
+    let whole = |age: Value| {
+        let mut words = json!({ "tabs": {}, "characters": {}, "pages": true });
+        for (word, value) in age.as_object().unwrap() {
+            words[word] = value.clone();
+        }
+        request(words)
+    };
+    let location = |kind: &str, id: &str, name: &str| FetchedLocation {
+        kind: kind.into(),
+        id: id.into(),
+        name: Some(name.into()),
+        realm: "pc".into(),
+        league: Some("Standard".into()),
+    };
+    let head = PlanHead {
+        selected: 11,
+        never_fetched: 8,
+        oldest_fetch: Some(1100),
+        oldest_fetch_location: Some(location("stash", "m1", "Maps")),
+        newest_fetch: Some(1300),
+        newest_fetch_location: Some(location("character", "c1", "Std")),
+    };
+    let empty_page = SkippedTab {
+        id: "s2".into(),
+        name: "".into(),
+        reason: SkipReason::EmptyStub,
+    };
+
+    // no age: all of it, however fresh, the listings first
+    let any = plan_request("mock", &facts(&s), &whole(json!({})), 2000, None).unwrap();
+    let all_of_it = [
+        "list stashes",
+        "list characters",
+        "tab fc",
+        "tab fm",
+        "page m1/s1",
+        "page m1/s3",
+        "tab u1",
+        "tab q1",
+        "character c2",
+        "tab m1",
+        "tab t1",
+        "character c1",
+    ];
+    assert_eq!(sends(&any), all_of_it);
+    assert_eq!(any.head.as_ref(), Some(&head));
+    assert_eq!(any.max_age_seconds, 0);
+
+    // the never fetched alone: no listing, both being on record, and
+    // the map tab is not sent again for its pages
+    let never = whole(json!({ "never_fetched": true }));
+    let plan = plan_request("mock", &facts(&s), &never, 2000, None).unwrap();
+    assert_eq!(sends(&plan), all_of_it[2..9]);
+    let fetched = |id: &str, name: &str, age_seconds: i64| SkippedTab {
+        id: id.into(),
+        name: name.into(),
+        reason: SkipReason::Fetched { age_seconds },
+    };
+    assert_eq!(
+        plan.skipped_tabs,
+        [
+            fetched("m1", "Maps", 900),
+            empty_page.clone(),
+            fetched("t1", "Sale", 800)
+        ]
+    );
+    assert_eq!(
+        plan.skipped_characters,
+        [SkippedCharacter {
+            id: "c1".into(),
+            name: "Std".into(),
+            reason: CharacterSkipReason::Fetched { age_seconds: 700 },
+        }]
+    );
+    // the head is the selection's, whatever the age takes of it
+    assert_eq!(plan.head.as_ref(), Some(&head));
+    assert_eq!(plan.max_age_seconds, 0);
+    // where nothing was ever listed, the listings alone
+    let unlisted = plan_request("mock", &facts(&store()), &never, 2000, None).unwrap();
+    assert_eq!(sends(&unlisted), ["list stashes", "list characters"]);
+    for action in &unlisted.actions {
+        assert!(
+            matches!(
+                action,
+                RefreshAction::ListStashes {
+                    reason: ListingReason::NeverListed,
+                    ..
+                } | RefreshAction::ListCharacters {
+                    reason: ListingReason::NeverListed,
+                    ..
+                }
+            ),
+            "{action:?}"
+        );
+    }
+    let nothing = PlanHead {
+        selected: 0,
+        never_fetched: 0,
+        oldest_fetch: None,
+        oldest_fetch_location: None,
+        newest_fetch: None,
+        newest_fetch_location: None,
+    };
+    assert_eq!(unlisted.head, Some(nothing));
+    let document = serde_json::to_value(&unlisted).unwrap();
+    assert_eq!(
+        document["head"],
+        json!({ "selected": 0, "never_fetched": 0 })
+    );
+
+    // older than ten minutes, at 2000: every fetch and both listings are,
+    // so it is all of it, each saying its age
+    let stale = whole(json!({ "older_than": 600 }));
+    let first = plan_request("mock", &facts(&s), &stale, 2000, None).unwrap();
+    assert_eq!(sends(&first), all_of_it);
+    assert_eq!(first.max_age_seconds, 600);
+    assert_eq!(first.head.as_ref(), Some(&head));
+    assert_eq!(
+        first.actions[0],
+        RefreshAction::ListStashes {
+            realm: Realm::Pc,
+            league: "Standard".into(),
+            reason: ListingReason::Stale { age_seconds: 1000 },
+        }
+    );
+    assert!(
+        matches!(
+            &first.actions[9],
+            RefreshAction::FetchTab { id, reason: FetchReason::Stale { age_seconds: 900 }, .. }
+                if id == "m1"
+        ),
+        "{:?}",
+        first.actions[9]
+    );
+    let document = serde_json::to_value(&first).unwrap();
+    assert_eq!(
+        document["head"],
+        json!({
+            "selected": 11, "never_fetched": 8,
+            "oldest_fetch": 1100,
+            "oldest_fetch_location": { "kind": "stash", "id": "m1", "name": "Maps",
+                                       "realm": "pc", "league": "Standard" },
+            "newest_fetch": 1300,
+            "newest_fetch_location": { "kind": "character", "id": "c1", "name": "Std",
+                                       "realm": "pc", "league": "Standard" },
+        })
+    );
+    assert_eq!(RefreshPlan::from_value(&document).unwrap(), first);
+    // run, and compiled again: nothing is sent the second time
+    for action in &first.actions {
+        answer(&mut s, action, 2000);
+    }
+    let second = plan_request("mock", &facts(&s), &stale, 2000, None).unwrap();
+    assert_eq!(sends(&second), [] as [&str; 0]);
+    let fresh = |k: &SkippedTab| k.reason == SkipReason::Fresh { age_seconds: 0 };
+    let (fresh, other): (Vec<_>, Vec<_>) = second.skipped_tabs.iter().partition(|k| fresh(k));
+    assert_eq!((fresh.len(), other), (8, vec![&empty_page]));
+    let head = second.head.as_ref().unwrap();
+    assert_eq!(
+        (
+            head.selected,
+            head.never_fetched,
+            head.oldest_fetch,
+            head.newest_fetch
+        ),
+        (11, 1, Some(2000), Some(2000))
+    );
+    // and past the window again, it is sent again
+    let third = plan_request("mock", &facts(&s), &stale, 2601, None).unwrap();
+    assert_eq!(third.logical_requests, 12);
+}
+
+/// C240 with C42 (a plan is cut where it is compiled): a request
+/// authorizes its rounds, each the same request compiled again less what
+/// the command has sent, under its budget less that count. On a league
+/// never listed, a budget of 3 sends the listing and two tabs over its
+/// rounds and no request twice, then says what is left and sends nothing;
+/// the same command run again sends something new. A budget its listings
+/// alone would spend is refused before anything is sent, saying the
+/// smallest that fetches.
+#[test]
+fn c240_a_budget_bounds_a_requests_rounds_and_one_its_listings_spend_is_refused() {
+    let mut s = store();
+    let plain = request(json!({ "tabs": { "not_type": ["MapStash", "UniqueStash"] } }));
+    let budget = NonZeroU64::new(3);
+    let round = |s: &Store, sent: &Sent| {
+        plan_request_after("mock", &facts(s), &plain, 2000, sent, budget).unwrap()
+    };
+    let cut = |max_requests: u64, left_out: u64| {
+        Some(PlanBudget {
+            max_requests: NonZeroU64::new(max_requests).unwrap(),
+            left_out,
+        })
+    };
+    let mut sent = Sent::default();
+    let mut all: Vec<String> = Vec::new();
+    let mut send = |s: &mut FactsWriter, sent: &mut Sent, plan: &RefreshPlan| {
+        for action in &plan.actions {
+            assert!(!sent.holds(action), "sent twice: {action:?}");
+            answer(s, action, 2000);
+        }
+        sent.add(&plan.actions);
+        all.extend(sends(plan));
+        // each round is a plan of its own, as a document too
+        let document = serde_json::to_value(plan).unwrap();
+        assert_eq!(&RefreshPlan::from_value(&document).unwrap(), plan);
+    };
+
+    // never listed: the listing alone, and nothing known to be left
+    let After::Next(first) = round(&s, &sent) else {
+        panic!("the first round sends");
+    };
+    assert_eq!(sends(&first), ["list stashes"]);
+    assert_eq!(first.budget, cut(3, 0));
+    send(&mut s, &mut sent, &first);
+    // listed: its listing was sent, so the two the budget has left are tabs
+    let After::Next(second) = round(&s, &sent) else {
+        panic!("the second round sends");
+    };
+    assert_eq!(sends(&second), ["tab fc", "tab t1"]);
+    assert_eq!(second.budget, cut(2, 1));
+    send(&mut s, &mut sent, &second);
+    assert_eq!(sent.count(), 3);
+    // spent: what is left, under no budget, and it is not sent
+    let After::Spent(left) = round(&s, &sent) else {
+        panic!("the budget is spent");
+    };
+    assert_eq!(sends(&left), ["tab q1"]);
+    assert_eq!(left.budget, None);
+    assert_eq!(all, ["list stashes", "tab fc", "tab t1"]);
+
+    // the same command again: the tab never fetched goes first (C42), so
+    // it sends something new
+    let After::Next(again) = round(&s, &Sent::default()) else {
+        panic!("a new command sends");
+    };
+    assert_eq!(sends(&again), ["list stashes", "tab q1", "tab fc"]);
+    assert_eq!(again.budget, cut(3, 1));
+    // and with enough, a command ends with nothing unsent
+    let mut sent = Sent::default();
+    let enough = NonZeroU64::new(9);
+    let After::Next(whole) =
+        plan_request_after("mock", &facts(&s), &plain, 2000, &sent, enough).unwrap()
+    else {
+        panic!("a new command sends");
+    };
+    assert_eq!(whole.budget, cut(9, 0));
+    sent.add(&whole.actions);
+    let After::Done(done) =
+        plan_request_after("mock", &facts(&s), &plain, 2000, &sent, enough).unwrap()
+    else {
+        panic!("nothing is unsent");
+    };
+    assert_eq!((sends(&done), done.budget), (Vec::new(), cut(5, 0)));
+
+    // a budget the listings spend is refused, on the first plan alone
+    let never_listed = facts(&store());
+    let refused = |words: Value, budget: u64| {
+        let budget = NonZeroU64::new(budget);
+        plan_request("mock", &never_listed, &request(words), 2000, budget)
+            .map(|plan| sends(&plan))
+            .map_err(|e| e.to_string())
+    };
+    assert_eq!(
+        refused(json!({ "tabs": {} }), 1).unwrap_err(),
+        "a budget of 1 is spent on the listing this refresh sends first, and nothing is \
+         fetched: the smallest budget that fetches is 2"
+    );
+    let both = json!({ "tabs": {}, "characters": {} });
+    assert_eq!(
+        refused(both.clone(), 2).unwrap_err(),
+        "a budget of 2 is spent on the 2 listings this refresh sends first, and nothing is \
+         fetched: the smallest budget that fetches is 3"
+    );
+    assert_eq!(
+        refused(both, 3).unwrap(),
+        ["list stashes", "list characters"]
+    );
+    // a request that sends no listing has none to spend it on
+    let never = request(json!({ "tabs": {}, "never_fetched": true }));
+    let one = NonZeroU64::new(1);
+    let plan = plan_request("mock", &facts(&s), &never, 2000, one).unwrap();
+    assert_eq!(sends(&plan), ["tab fm"]);
+    // and no later round is refused: its budget spent, it says what is left
+    let mut listed = Sent::default();
+    listed.add(&first.actions);
+    let after = plan_request_after("mock", &facts(&s), &plain, 2000, &listed, one).unwrap();
+    assert!(matches!(after, After::Spent(_)), "{after:?}");
+}
+
+/// C240 — a request reads no stored policy: its plan over the facts is
+/// the same whether the policy's row is absent, names another league, or
+/// reads and cannot be compiled, each of which refuses the policy's own
+/// plan; and with a row that cannot be read at all, which fails the
+/// policy's snapshot, the facts are read, planned and spent all the same.
+/// A request for tabs where GGG serves no stash is refused as a
+/// selection's is.
+#[test]
+fn c240_no_stored_policy_changes_a_requests_plan_or_its_spend() {
+    let s = request_league();
+    let every = request(json!({ "tabs": {}, "characters": {} }));
+    let facts = facts(&s);
+    assert_eq!(facts.policy, None);
+    let want = plan_request("mock", &facts, &every, 2000, None).unwrap();
+    assert_eq!(want.logical_requests, 10);
+    let row = |value: Value| AnnotationRow {
+        scope: SYNC_POLICY_SCOPE.into(),
+        key: SYNC_POLICY_KEY.into(),
+        kind: SYNC_POLICY_KIND.into(),
+        value,
+        revision: 1,
+        created_at: 1,
+        created_at_age: None,
+        updated_at: 1,
+        updated_at_age: None,
+        written_via: "test".into(),
+        actor: None,
+    };
+    let hardcore = json!({ "version": 3, "realms": { "pc": { "leagues": {
+        "Hardcore": { "tabs": "all", "max_age_seconds": 60 } } } } });
+    for value in [hardcore.clone(), json!({ "version": 99, "realms": {} })] {
+        // the facts with the row, as the policy's snapshot carries it
+        let with_row = RefreshSnapshot {
+            policy: Some(row(value.clone())),
+            ..facts.clone()
+        };
+        assert!(
+            plan_refresh("mock", &with_row, 2000, None).is_err(),
+            "{value}"
+        );
+        let plan = plan_request("mock", &with_row, &every, 2000, None).unwrap();
+        assert_eq!(plan, want, "{value}");
+    }
+
+    // on disk: a readable row, then one that reads and cannot be
+    // compiled, then one that cannot be read
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().to_path_buf();
+    let mut a = Annotations::open_for(&dir, "u-1").unwrap();
+    store_policy(&mut a, &hardcore);
+    for planted in [None, Some("{\"version\":99,\"realms\":{}}"), Some("{nope")] {
+        if let Some(value) = planted {
+            rusqlite::Connection::open(acquisition_store::annotations_path(&dir, "u-1"))
+                .unwrap()
+                .execute(
+                    "UPDATE annotations SET value = ?1 WHERE kind = ?2",
+                    [value, SYNC_POLICY_KIND],
+                )
+                .unwrap();
+        }
+        let read = s.refresh_snapshot("pc", "Standard", &a);
+        assert_eq!(read.is_err(), planted == Some("{nope"), "{planted:?}");
+        let facts = s.refresh_facts("pc", "Standard", &a).unwrap();
+        assert_eq!(facts.policy, None);
+        let plan = plan_request("mock", &facts, &every, 2000, None).unwrap();
+        assert_eq!(plan.actions, want.actions, "{planted:?}");
+        plan.check_spendable("mock", Some("u-1"), &a).unwrap();
+    }
+
+    // tabs where GGG serves no stash: refused as a selection's are, and
+    // its characters are planned
+    let poe2 = RefreshSnapshot {
+        realm: "poe2".into(),
+        ..facts.clone()
+    };
+    let refused = plan_request("mock", &poe2, &every, 2000, None).unwrap_err();
+    assert_eq!(refused, PlanError::TabsNotTaken { realm: Realm::Poe2 });
+    let characters = request(json!({ "characters": {} }));
+    plan_request("mock", &poe2, &characters, 2000, None).unwrap();
+}
+
+/// C240 — a request's plan names its request as its one authority, and
+/// what it says of its selection is its alone: a document naming a
+/// request beside another authority, a request's with no head or with a
+/// window that is not its request's, another plan's with a head or pages
+/// left out, and one whose request no reading takes, are each refused,
+/// the last in the request's own words.
+#[test]
+fn c240_a_requests_plan_names_its_request_alone_and_what_it_says_is_its_own() {
+    let s = request_league();
+    let stale = request(json!({ "tabs": { "type": "MapStash" }, "older_than": 600 }));
+    let plan = plan_request("mock", &facts(&s), &stale, 2000, None).unwrap();
+    let document = serde_json::to_value(&plan).unwrap();
+    assert_eq!(
+        document["basis"]["request"],
+        json!({ "tabs": { "type": "MapStash" }, "older_than": 600 })
+    );
+    assert_eq!(document["plan_schema"], json!(9));
+    assert_eq!(RefreshPlan::from_value(&document).unwrap(), plan);
+    let refused = |document: &Value| {
+        let PlanError::MalformedPlan { detail } = RefreshPlan::from_value(document).unwrap_err()
+        else {
+            panic!("{document}");
+        };
+        detail
+    };
+    let one_of_three = "a plan's basis names a request beside a policy revision or a \
+                        selection: it names one of the three";
+    let mut beside = document.clone();
+    beside["basis"]["policy_revision"] = json!(1);
+    assert_eq!(refused(&beside), one_of_three);
+    let mut beside = document.clone();
+    beside["basis"]["selection"] = json!({ "tabs": "all" });
+    assert_eq!(refused(&beside), one_of_three);
+    let mut none = document.clone();
+    none["basis"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("request");
+    assert_eq!(
+        refused(&none),
+        "a plan's basis names none of a policy revision, a selection and a request"
+    );
+    let mut headless = document.clone();
+    headless.as_object_mut().unwrap().shift_remove("head");
+    assert_eq!(refused(&headless), "a request's plan carries no `head`");
+    let mut window = document.clone();
+    window["max_age_seconds"] = json!(60);
+    assert_eq!(
+        refused(&window),
+        "max_age_seconds says 60, but the plan's request gives 600"
+    );
+    let mut unread = document.clone();
+    unread["basis"]["request"]["never_fetched"] = json!(true);
+    assert!(
+        refused(&unread).contains("`older_than` and `never_fetched` are both given"),
+        "{}",
+        refused(&unread)
+    );
+
+    // a policy's plan and a selection's say nothing of a selection's head
+    let policy = plan_refresh(
+        "mock",
+        &snapshot_with(&s, &all_policy_value(600)),
+        2000,
+        None,
+    );
+    let policy = serde_json::to_value(policy.unwrap()).unwrap();
+    assert!(policy.get("head").is_none() && policy.get("pages_left_out").is_none());
+    assert!(policy["basis"].get("request").is_none(), "{policy}");
+    let not_its_own = "`head` and `pages_left_out` are a request's plan's, and this plan's \
+                       basis names no request";
+    let mut headed = policy.clone();
+    headed["head"] = document["head"].clone();
+    assert_eq!(refused(&headed), not_its_own);
+    let mut paged = policy;
+    paged["pages_left_out"] = document["pages_left_out"].clone();
+    assert_eq!(refused(&paged), not_its_own);
+}
+
 mod generated {
     use super::*;
     use proptest::prelude::*;
@@ -4207,5 +4978,197 @@ mod generated {
             }
         };
         (class, at, facet, index)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        /// C240, one compile: a request says again what a selection and a
+        /// policy say, and plans the same. By id, with `pages` for
+        /// `deep`, it is the selection's plan; every one under a window,
+        /// with pages, it is the plan of a policy covering all under that
+        /// window. They differ where a filter chooses and `all` covers:
+        /// a folder and a character of no league, which a selection's
+        /// and a policy's plans skip and a filter does not choose. Under
+        /// `never_fetched` it fetches exactly what the checks let
+        /// through and no fetch holds, and a listing where none is on
+        /// record.
+        #[test]
+        fn a_request_plans_what_the_selection_and_the_policy_it_says_again_plan(
+            d in drawn(),
+            deep in any::<bool>(),
+        ) {
+            let s = snapshot(&d);
+            let folder = |id: &str| s.tabs.iter().any(|t| t.id == id && t.r#type == "Folder");
+            let no_league =
+                |id: &str| s.characters.iter().any(|c| c.id == id && c.league.is_none());
+            let facet = |selection: Option<&Selection>| match selection {
+                None => None,
+                Some(Selection::All) => Some(json!({})),
+                Some(Selection::Ids(ids)) => Some(json!({ "ids": ids })),
+            };
+            let asked = |tabs: Option<Value>, characters: Option<Value>, more: Value| {
+                let mut words = more;
+                for (word, facet) in [("tabs", tabs), ("characters", characters)] {
+                    if let Some(facet) = facet {
+                        words[word] = facet;
+                    }
+                }
+                plan_request("mock", &s, &request(words), NOW, None).unwrap()
+            };
+            // what the other plan skips, less what a filter does not choose
+            let kept_tabs = |plan: &RefreshPlan, by_filter: bool| -> Vec<SkippedTab> {
+                let kept = |k: &&SkippedTab| !(by_filter && folder(&k.id));
+                plan.skipped_tabs.iter().filter(kept).cloned().collect()
+            };
+            let kept_characters = |plan: &RefreshPlan, by_filter: bool| -> Vec<SkippedCharacter> {
+                let kept = |k: &&SkippedCharacter| !(by_filter && no_league(&k.id));
+                plan.skipped_characters.iter().filter(kept).cloned().collect()
+            };
+
+            let pick = selection(&d, &s, deep);
+            let selected = plan_selection("mock", &s, &pick, NOW, None).unwrap();
+            let characters = (!pick.characters.is_empty()).then(|| json!({ "ids": pick.characters }));
+            let plan = asked(facet(pick.tabs.as_ref()), characters, json!({ "pages": deep }));
+            let every_tab = matches!(pick.tabs, Some(Selection::All));
+            prop_assert_eq!(&plan.actions, &selected.actions);
+            prop_assert_eq!(&plan.skipped_tabs, &kept_tabs(&selected, every_tab));
+            prop_assert_eq!(&plan.unknown_tabs, &selected.unknown_tabs);
+            prop_assert_eq!(&plan.skipped_characters, &selected.skipped_characters);
+            prop_assert_eq!(&plan.unknown_characters, &selected.unknown_characters);
+            prop_assert_eq!(plan.max_age_seconds, 0);
+
+            let cover = character_selection(&d, &s.characters);
+            if d.tab_mask.is_none() {
+                let policy = plan_refresh("mock", &s, NOW, None).unwrap();
+                let window = json!({ "pages": true, "older_than": WINDOW });
+                let plan = asked(Some(json!({})), facet(cover.as_ref()), window);
+                let every_character = matches!(cover, Some(Selection::All));
+                prop_assert_eq!(&plan.actions, &policy.actions);
+                prop_assert_eq!(&plan.skipped_tabs, &kept_tabs(&policy, true));
+                prop_assert_eq!(&plan.unknown_tabs, &policy.unknown_tabs);
+                prop_assert_eq!(&plan.skipped_characters, &kept_characters(&policy, every_character));
+                prop_assert_eq!(&plan.unknown_characters, &policy.unknown_characters);
+                prop_assert_eq!(plan.max_age_seconds, policy.max_age_seconds);
+            }
+
+            let never = json!({ "pages": true, "never_fetched": true });
+            let plan = asked(Some(json!({})), Some(json!({})), never);
+            let lists = |a: &RefreshAction, stashes: bool| {
+                is_listing(a) && matches!(a, RefreshAction::ListStashes { .. }) == stashes
+            };
+            for (stashes, basis) in [(true, &s.stash_listing), (false, &s.character_listing)] {
+                let listed = plan.actions.iter().any(|a| lists(a, stashes));
+                prop_assert_eq!(listed, basis.is_none(), "{:?}", plan.actions);
+            }
+            for t in s.tabs.iter().filter(|t| t.r#type != "Folder") {
+                let fetched = plan.actions.iter().any(|a| fetched_tab(a) == Some(&t.id));
+                let skips = plan.skipped_tabs.iter().filter(|k| k.id == t.id).count();
+                let want = tab_may_be_fetched(&s, t) && tab_reading(t) == Reading::Never;
+                prop_assert_eq!((fetched, skips), (want, usize::from(!want)), "{:?} {:?}", t, plan);
+            }
+            for c in s.characters.iter().filter(|c| c.league.is_some()) {
+                let fetched = plan.actions.iter().any(|a| fetched_character(a) == Some(&c.id));
+                let skips = plan.skipped_characters.iter().filter(|k| k.id == c.id).count();
+                let want = character_may_be_fetched(&s, c) && character_reading(c) == Reading::Never;
+                prop_assert_eq!((fetched, skips), (want, usize::from(!want)), "{:?} {:?}", c, plan);
+            }
+            // whatever the age, the head is of the whole selection
+            let head = plan.head.as_ref().unwrap();
+            let chosen_tabs = s.tabs.iter().filter(|t| t.r#type != "Folder");
+            let chosen_characters = s.characters.iter().filter(|c| c.league.is_some());
+            let fetches: Vec<Option<i64>> = chosen_tabs
+                .map(|t| t.fetched_at)
+                .chain(chosen_characters.map(|c| c.fetched_at))
+                .collect();
+            prop_assert_eq!(head.selected, fetches.len() as u64);
+            let never_fetched = fetches.iter().filter(|at| at.is_none()).count();
+            prop_assert_eq!(head.never_fetched, never_fetched as u64);
+            prop_assert_eq!(head.oldest_fetch, fetches.iter().flatten().min().copied());
+            prop_assert_eq!(head.newest_fetch, fetches.iter().flatten().max().copied());
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        /// C240 with C42, the rounds of a command: a request compiled
+        /// again each round over what the last round's answers left,
+        /// less what the command has sent, at one clock. Each round is
+        /// the first of what its own snapshot's plan under no budget
+        /// leaves unsent, as many as the budget has left, and says that
+        /// remainder; no request is sent twice; the rounds together send
+        /// no more than the budget; and the command ends with nothing
+        /// unsent, or with its budget spent and what is left said under
+        /// none. A budget is refused exactly where the first plan's
+        /// listings spend it.
+        #[test]
+        fn a_requests_rounds_send_each_request_once_within_its_budget(
+            w in world(),
+            n in 1..9u64,
+            age in prop_oneof![
+                Just(json!({})),
+                Just(json!({ "older_than": WINDOW })),
+                Just(json!({ "never_fetched": true })),
+            ],
+        ) {
+            let mut words = json!({ "tabs": {}, "characters": {}, "pages": true });
+            for (word, value) in age.as_object().unwrap() {
+                words[word] = value.clone();
+            }
+            let asked = request(words);
+            let budget = NonZeroU64::new(n);
+            let mut s = seeded(&w);
+            let mut sent = Sent::default();
+            let mut ended = false;
+            for _round in 0..200 {
+                let snap = super::facts(&s);
+                let uncut = plan_request("mock", &snap, &asked, NOW, None).unwrap();
+                let unsent: Vec<RefreshAction> = sent.unsent(&uncut).cloned().collect();
+                let left = n - sent.count();
+                let after = plan_request_after("mock", &snap, &asked, NOW, &sent, budget);
+                // refused before the first send, where the listings spend it
+                let listings = uncut.actions.iter().filter(|a| is_listing(a)).count() as u64;
+                prop_assert_eq!(after.is_err(), sent.is_empty() && n <= listings, "{:?}", after);
+                match after {
+                    Err(refused) => {
+                        let want = PlanError::BudgetOnListings { budget: n, listings };
+                        prop_assert_eq!(refused, want);
+                        ended = true;
+                        break;
+                    }
+                    Ok(After::Next(plan)) => {
+                        let kept = unsent.len().min(left as usize);
+                        prop_assert!(kept > 0, "{:?}", plan);
+                        prop_assert_eq!(&plan.actions, &unsent[..kept]);
+                        let cut = PlanBudget {
+                            max_requests: NonZeroU64::new(left).unwrap(),
+                            left_out: (unsent.len() - kept) as u64,
+                        };
+                        prop_assert_eq!(plan.budget, Some(cut));
+                        let value = serde_json::to_value(&plan).unwrap();
+                        prop_assert_eq!(&RefreshPlan::from_value(&value).unwrap(), &plan);
+                        for action in &plan.actions {
+                            w.answer(&mut s, action, NOW);
+                        }
+                        sent.add(&plan.actions);
+                    }
+                    Ok(After::Spent(plan)) => {
+                        prop_assert!(left == 0 && !unsent.is_empty(), "{:?}", plan);
+                        prop_assert_eq!(&plan.actions, &unsent);
+                        prop_assert_eq!(plan.budget, None);
+                        ended = true;
+                        break;
+                    }
+                    Ok(After::Done(plan)) => {
+                        prop_assert!(unsent.is_empty() && plan.actions.is_empty(), "{:?}", plan);
+                        ended = true;
+                        break;
+                    }
+                }
+                prop_assert!(sent.count() <= n);
+            }
+            prop_assert!(ended, "the rounds did not end in 200: {:?}", sent);
+        }
     }
 }

@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use acquisition_client::client::{Client, Observed};
 use acquisition_plan::{
-    PlanError, PlanNotes, PlanSelection, RefreshAction, RefreshPlan, Spent, SpentBy, SyncPolicy,
-    apply_params_of, plan_notes, plan_refresh, plan_selection,
+    PlanError, PlanNotes, PlanSelection, RefreshPlan, Spent, SpentBy, SyncPolicy, apply_params_of,
+    plan_notes, plan_refresh, plan_selection,
 };
 use acquisition_protocol::job::{JobInfo, Outcome};
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
@@ -423,26 +423,10 @@ pub struct Submitted {
 /// submitted, over its applies: the one rule of what it sends and what is
 /// left, for the terminal, which waits, and a [`Round`], which is read.
 /// Each is submitted once, so the refresh ends however short the policy's
-/// age is; one another job holds was not submitted here, and is left.
-#[derive(Debug, Default)]
-pub struct Sent(BTreeSet<String>);
-
-impl Sent {
-    fn key(action: &RefreshAction) -> String {
-        let (kind, params) = action.job();
-        format!("{kind} {params}")
-    }
-
-    fn holds(&self, action: &RefreshAction) -> bool {
-        self.0.contains(&Sent::key(action))
-    }
-
-    /// The requests of `plan` this refresh has not submitted: with none,
-    /// it is at its end.
-    pub fn unsent<'a>(&'a self, plan: &'a RefreshPlan) -> impl Iterator<Item = &'a RefreshAction> {
-        plan.actions.iter().filter(|action| !self.holds(action))
-    }
-}
+/// age is; one another job holds was not submitted here, and is left. The
+/// planner holds it, since a request's compile leaves out what was sent
+/// before it cuts (`acquisition_plan::plan_request_after`).
+pub use acquisition_plan::Sent;
 
 /// What an apply did once its job finished: its job's result
 /// (`jobs::result_live`, C165), the store's changes since the submit, and
@@ -937,7 +921,7 @@ impl Opened {
             Some(&plan.account_uuid),
         )
         .await?;
-        sent.0.extend(unspent.iter().map(Sent::key));
+        sent.add(&unspent);
         Ok(Apply::Submitted(Submitted {
             job_id,
             account: plan.account_uuid.clone(),
