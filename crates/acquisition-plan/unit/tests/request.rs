@@ -10,8 +10,8 @@ fn read(words: Value) -> Result<RefreshRequest, String> {
 /// facets, each absent, ids or a filter, with pages and one age or none,
 /// and its own reading refuses what no request means, in words that name
 /// the field at fault and say what to change: ids beside filter words,
-/// both ages, a word of the other kind, a list of no id, pages with no
-/// tabs, and neither facet. A document of one is read by the same
+/// both ages, a word of the other kind, a word of an empty value, a list of
+/// no id, pages with no tabs, and neither facet. A document of one is read by the same
 /// reading, so a plan file is refused as a command is.
 #[test]
 fn c240_a_request_is_read_from_its_words_or_refused_in_its_own() {
@@ -83,6 +83,22 @@ fn c240_a_request_is_read_from_its_words_or_refused_in_its_own() {
             Some(
                 "`type` chooses tabs, and it is given for the request's characters, which are \
                  chosen by `class` and `name`: give it for the tabs, or leave it out",
+            ),
+        ),
+        // text every name contains chooses nothing in particular, alone or
+        // among others, and a `not_` of it would exclude every one
+        (
+            json!({ "tabs": { "name": "" } }),
+            Some(
+                "`name` is given an empty value for the request's tabs: give it text to choose \
+                 the tabs by, or leave it out",
+            ),
+        ),
+        (
+            json!({ "characters": { "class": "Witch", "not_name": ["mule", ""] } }),
+            Some(
+                "`not_name` is given an empty value for the request's characters: give it text \
+                 to choose the characters by, or leave it out",
             ),
         ),
         (

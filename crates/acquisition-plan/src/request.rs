@@ -125,6 +125,12 @@ pub enum RequestError {
         facet: FacetName,
         word: &'static str,
     },
+    /// A filter word given an empty value, which says nothing to choose
+    /// by: text every name contains, or a type or class no thing has.
+    EmptyValue {
+        facet: FacetName,
+        word: &'static str,
+    },
     /// Pages asked for, and no tabs.
     PagesWithoutTabs,
     /// Both ages.
@@ -166,6 +172,12 @@ impl std::fmt::Display for RequestError {
                     facet.said()
                 )
             }
+            RequestError::EmptyValue { facet, word } => write!(
+                f,
+                "`{word}` is given an empty value for the request's {0}: give it text to choose \
+                 the {0} by, or leave it out",
+                facet.said()
+            ),
             RequestError::PagesWithoutTabs => f.write_str(
                 "`pages` asks for the pages of the map and unique tabs a request selects, and \
                  this one selects no tabs: select tabs, or leave `pages` out",
@@ -179,8 +191,9 @@ impl std::error::Error for RequestError {}
 
 impl FacetWords {
     /// The filter words given, in a document's order: each with its name
-    /// there and the one facet it chooses, none for a word of both.
-    fn given(&self) -> Vec<(&'static str, Option<FacetName>)> {
+    /// there, its values and the one facet it chooses, none for a word of
+    /// both.
+    fn given(&self) -> Vec<(&'static str, &Words, Option<FacetName>)> {
         let (tabs, characters) = (Some(FacetName::Tabs), Some(FacetName::Characters));
         let words = [
             ("type", &self.kind, tabs),
@@ -192,26 +205,30 @@ impl FacetWords {
             ("not_folder", &self.not_folder, tabs),
             ("not_class", &self.not_class, characters),
         ];
-        let given = words
-            .into_iter()
-            .filter(|(_, values, _)| !values.is_empty());
-        given.map(|(word, _, facet)| (word, facet)).collect()
+        let given = words.into_iter();
+        given.filter(|(_, values, _)| !values.is_empty()).collect()
     }
 
     /// What these words select of `facet`, `filter` making its filter of
-    /// them: ids, or a filter, never both, and no word of the other
-    /// kind.
+    /// them: ids, or a filter, never both, no word of the other kind and
+    /// none with an empty value.
     fn read<F>(
         &self,
         facet: FacetName,
         filter: impl FnOnce() -> F,
     ) -> Result<Chosen<F>, RequestError> {
         let given = self.given();
-        let other = |(_, of): &&(&str, Option<FacetName>)| of.is_some_and(|of| of != facet);
-        if let Some((word, _)) = given.iter().find(other) {
-            return Err(RequestError::OtherKind { facet, word });
+        for (word, _, of) in &given {
+            if of.is_some_and(|of| of != facet) {
+                return Err(RequestError::OtherKind { facet, word });
+            }
         }
-        let words: Vec<&'static str> = given.into_iter().map(|(word, _)| word).collect();
+        for (word, values, _) in &given {
+            if values.values().iter().any(String::is_empty) {
+                return Err(RequestError::EmptyValue { facet, word });
+            }
+        }
+        let words: Vec<&'static str> = given.into_iter().map(|(word, ..)| word).collect();
         match &self.ids {
             Some(ids) if ids.is_empty() => Err(RequestError::NoIds { facet }),
             Some(ids) if words.is_empty() => Ok(Chosen::Ids(ids.clone())),
@@ -293,7 +310,8 @@ pub struct RefreshRequest {
 impl RefreshRequest {
     /// The request `words` say, or why they say none: neither facet; ids
     /// beside filter words in one facet, or a list of no id; a word of
-    /// the other kind; pages with no tabs; both ages.
+    /// the other kind, or one with an empty value; pages with no tabs;
+    /// both ages.
     pub fn read(words: RequestWords) -> Result<RefreshRequest, RequestError> {
         let age =
             Age::of(words.older_than, words.never_fetched).map_err(|_| RequestError::BothAges)?;

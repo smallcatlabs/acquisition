@@ -3611,8 +3611,9 @@ fn c240_a_page_is_fetched_by_its_id_or_under_pages_and_what_is_left_out_is_said(
 /// `never_fetched`, the never fetched alone, a page apart from its tab,
 /// and a listing only where none is on record; what was fetched is left
 /// saying so, whatever its age. The plan's head says its selection's
-/// oldest and newest fetch and how many were never fetched, whatever the
-/// age then takes of it (C162, one derivation of an age).
+/// oldest and newest fetch and how many were never fetched, a page with
+/// nothing to fetch apart, so none is left once all of it was fetched,
+/// whatever the age then takes of it (C162, one derivation of an age).
 #[test]
 fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection() {
     let mut s = request_league();
@@ -3632,7 +3633,8 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
     };
     let head = PlanHead {
         selected: 11,
-        never_fetched: 8,
+        // s2, the empty page, is selected and is not among them
+        never_fetched: 7,
         oldest_fetch: Some(1100),
         oldest_fetch_location: Some(location("stash", "m1", "Maps")),
         newest_fetch: Some(1300),
@@ -3754,7 +3756,7 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
     assert_eq!(
         document["head"],
         json!({
-            "selected": 11, "never_fetched": 8,
+            "selected": 11, "never_fetched": 7,
             "oldest_fetch": 1100,
             "oldest_fetch_location": { "kind": "stash", "id": "m1", "name": "Maps",
                                        "realm": "pc", "league": "Standard" },
@@ -3781,7 +3783,7 @@ fn c240_an_age_judges_each_selected_thing_alone_and_the_head_says_the_selection(
             head.oldest_fetch,
             head.newest_fetch
         ),
-        (11, 1, Some(2000), Some(2000))
+        (11, 0, Some(2000), Some(2000))
     );
     // and past the window again, it is sent again
     let third = plan_request("mock", &facts(&s), &stale, 2601, None).unwrap();
@@ -4446,14 +4448,17 @@ mod generated {
     /// a covered tab through: its league listed, not a folder, not a
     /// page counting none over nothing held.
     pub(super) fn tab_may_be_fetched(s: &RefreshSnapshot, t: &TabSnapshot) -> bool {
+        s.stash_listing.is_some() && t.r#type != "Folder" && !empty_page(s, t)
+    }
+
+    /// Whether a tab is a page counting none over nothing held.
+    fn empty_page(s: &RefreshSnapshot, t: &TabSnapshot) -> bool {
         let page = t.parent.as_deref().is_some_and(|p| {
             s.tabs
                 .iter()
                 .any(|o| o.id == p && matches!(o.r#type.as_str(), "MapStash" | "UniqueStash"))
         });
-        let empty_page =
-            page && t.metadata.get("items").and_then(Value::as_i64) == Some(0) && t.item_count == 0;
-        s.stash_listing.is_some() && t.r#type != "Folder" && !empty_page
+        page && t.metadata.get("items").and_then(Value::as_i64) == Some(0) && t.item_count == 0
     }
 
     /// The same checks for a covered character: its realm listed, a
@@ -5083,7 +5088,9 @@ mod generated {
                 .collect();
             prop_assert_eq!(head.selected, fetches.len() as u64);
             let never_fetched = fetches.iter().filter(|at| at.is_none()).count();
-            prop_assert_eq!(head.never_fetched, never_fetched as u64);
+            let no_wait = |t: &&TabSnapshot| t.fetched_at.is_none() && empty_page(&s, t);
+            let no_wait = s.tabs.iter().filter(no_wait).count();
+            prop_assert_eq!(head.never_fetched, (never_fetched - no_wait) as u64);
             prop_assert_eq!(head.oldest_fetch, fetches.iter().flatten().min().copied());
             prop_assert_eq!(head.newest_fetch, fetches.iter().flatten().max().copied());
         }

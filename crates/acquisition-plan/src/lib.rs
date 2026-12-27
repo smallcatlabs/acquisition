@@ -1237,7 +1237,8 @@ pub struct RefreshPlan {
 
 /// C240: what a request's plan says of its selection, whatever its age
 /// then fetches of it: how many things it selects, how many of those were
-/// never fetched, and the oldest and the newest fetch among the rest,
+/// never fetched, a page with nothing to fetch apart (it is said among the
+/// skips, [`SkipReason::EmptyStub`], and no refresh ever fetches it), and the oldest and the newest fetch among the rest,
 /// each with its location, under the names every document says them by
 /// (C162, coverage and age are the store's one derivation). The
 /// selection is every tab, page and character the request selects, a
@@ -2698,6 +2699,9 @@ impl<'a> Compile<'a> {
                     .map(|c| (c.fetched_at, Thing::Character(c))),
             )
             .collect();
+        // an empty page waits for no fetch
+        let empty = selected.tabs.iter().copied();
+        let empty = empty.filter(|t| t.fetched_at.is_none() && self.is_empty_page(t));
         let fetched: Vec<(i64, Thing<'a>)> = places
             .iter()
             .filter_map(|(at, place)| Some(((*at)?, *place)))
@@ -2721,7 +2725,7 @@ impl<'a> Compile<'a> {
         Said {
             head: PlanHead {
                 selected: places.len() as u64,
-                never_fetched: (places.len() - fetched.len()) as u64,
+                never_fetched: (places.len() - fetched.len() - empty.count()) as u64,
                 oldest_fetch: span.oldest_fetch,
                 oldest_fetch_location: span.oldest_fetch_location,
                 newest_fetch: span.newest_fetch,
