@@ -575,7 +575,7 @@ refuse_words 'EDGE    crates/acquisition-{daemon,protocol,client}/src    names t
 # verbs' writing door. A plan read back from its JSON is the verbs' one
 # reader's (`refresh::read_plan`), so no door reads one form the others
 # refuse.
-doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|RefreshPlan::from_value|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
+doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|plan_request\(|plan_request_after|plan_selection|RefreshPlan::from_value|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
 refuse_words 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)' \
   "$doors" "$NONE" crates/acquisition-{cli,mcp,desktop,window}/src || edge_bad=1
 # C207, one guard: a frontend serves a page only through the listener's

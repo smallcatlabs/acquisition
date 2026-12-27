@@ -414,6 +414,8 @@ run_case 'the CLI opens an intent file read-only'                refuse "$DR" do
 run_case 'the MCP opens an intent file read-only by its path'    refuse "$DR" door_in acquisition-mcp 'Annotations::open_read_only_at(path)'
 run_case 'the CLI opens the user file read-only'                 refuse "$DR" door_in acquisition-cli 'User::open_read_only_for(dir)'
 run_case 'the MCP compiles a plan'                               refuse "$DR" door_in acquisition-mcp 'plan_refresh(provider, snapshot, now)'
+run_case 'the CLI compiles a request'"'"'s plan'                    refuse "$DR" door_in acquisition-cli 'plan_request(provider, snapshot, request, now)'
+run_case 'the MCP compiles a request'"'"'s next round'              refuse "$DR" door_in acquisition-mcp 'plan_request_after(provider, snapshot, request, sent, now)'
 run_case 'the CLI reads a plan'"'"'s JSON itself'                    refuse "$DR" door_in acquisition-cli 'acquisition_plan::RefreshPlan::from_value(&value)'
 run_case 'the CLI runs the spend gate'                           refuse "$DR" door_in acquisition-cli 'plan.check_spendable(provider, uuid, intent)'
 run_case 'the MCP builds an apply'"'"'s parameters'                refuse "$DR" door_in acquisition-mcp 'apply_params_of(actions, None)'
