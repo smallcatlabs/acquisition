@@ -8352,7 +8352,7 @@ fn a_first_run_offers_the_leagues_of_the_players_characters() {
     assert_eq!(names(&theirs.more), two);
 }
 
-// ---- a refresh request (C240) -------------------------------------------
+// ---- a refresh request (C240) and the lists under its filter (C241) -----
 
 /// One league and another, as a long-lived account has them: tabs in and
 /// out of a folder, a folder holding a map tab, a map tab and a unique tab
@@ -8454,6 +8454,228 @@ fn listed_world(account: &Account) {
             .unwrap();
     }
     holding(account, "pc", "Later");
+}
+
+/// The ids a request's no-budget plan selects of each facet, before its
+/// skips: what it fetches and what it skips, but, under the never fetched,
+/// what is skipped as fetched.
+fn plan_selects(plan: &RefreshPlan) -> (Vec<String>, Vec<String>) {
+    assert_eq!(plan.budget, None);
+    let (mut tabs, mut characters) = (Vec::new(), Vec::new());
+    for action in &plan.actions {
+        match action {
+            RefreshAction::FetchTab { id, .. } | RefreshAction::FetchSubstash { id, .. } => {
+                tabs.push(id.clone());
+            }
+            RefreshAction::FetchCharacter { id, .. } => characters.push(id.clone()),
+            RefreshAction::ListStashes { .. } | RefreshAction::ListCharacters { .. } => {}
+        }
+    }
+    let skips = serde_json::to_value((&plan.skipped_tabs, &plan.skipped_characters)).unwrap();
+    for (skips, ids) in [(&skips[0], &mut tabs), (&skips[1], &mut characters)] {
+        for skip in skips.as_array().unwrap() {
+            if skip["reason"]["kind"] != "fetched" {
+                ids.push(skip["id"].as_str().unwrap().to_string());
+            }
+        }
+    }
+    assert!(plan.unknown_tabs.is_empty() && plan.unknown_characters.is_empty());
+    tabs.sort();
+    characters.sort();
+    (tabs, characters)
+}
+
+/// C241 (a list under a filter is its refresh's dry run): over one store
+/// at one time, the tabs `acq tabs` counts under a filter, their pages
+/// apart and before any display limit, are those a refresh under it
+/// selects before its skips and its budget, and with pages those and their
+/// pages on record; the same for characters. Each row names its place and
+/// the ids both must give, so a row fails where either side misses one or
+/// adds one.
+#[test]
+fn c241_a_list_under_a_filter_is_what_its_refresh_selects() {
+    use acquisition_search::tabs::Tabs;
+    use acquisition_verbs::{Characters, lists};
+    let s = scratch();
+    let account = profiled(&s.mock);
+    listed_world(&account);
+    let opened = account.open().unwrap();
+    let store = &opened.facts;
+    let now = 1_000;
+    // the store holds what the rows are about: the page of the tab never
+    // held is a row of the list, and is chosen by none of them
+    let held = store.tabs("pc", "Standard").unwrap();
+    assert!(held.iter().any(|t| t.id == "o2"), "{held:?}");
+    let snapshot = store
+        .refresh_facts("pc", "Standard", &opened.intent)
+        .unwrap();
+    assert!(snapshot.tabs.iter().any(|t| t.id == "o1"), "{snapshot:?}");
+
+    type Row<'a> = (&'a str, Value, bool, &'a [&'a str], &'a [&'a str]);
+    let maps: &[&str] = &["p1", "p2", "p3"];
+    let tabs: &[Row] = &[
+        (
+            "Standard",
+            json!({ "type": "mapstash" }),
+            false,
+            &["m1"],
+            maps,
+        ),
+        (
+            "Standard",
+            json!({ "type": "UniqueStash" }),
+            false,
+            &["u1"],
+            &["q1"],
+        ),
+        ("Standard", json!({ "type": "Folder" }), false, &[], &[]),
+        // a folder's name is its children's word, and a page's own name is
+        // none of its tab's
+        ("Standard", json!({ "name": "sale" }), false, &["t1"], &[]),
+        (
+            "Standard",
+            json!({ "folder": "SALES" }),
+            false,
+            &["c1", "m1"],
+            maps,
+        ),
+        (
+            "Standard",
+            json!({ "folder": "sales", "not_type": "MapStash" }),
+            false,
+            &["c1"],
+            &[],
+        ),
+        (
+            "Standard",
+            json!({ "not_folder": "sales" }),
+            false,
+            &["t1", "t2", "u1"],
+            &["q1"],
+        ),
+        (
+            "Standard",
+            json!({ "not_type": ["MapStash", "UniqueStash"] }),
+            false,
+            &["c1", "t1", "t2"],
+            &[],
+        ),
+        (
+            "Standard",
+            json!({ "type": ["QuadStash", "MapStash"], "not_name": "dump" }),
+            false,
+            &["m1"],
+            maps,
+        ),
+        ("Standard", json!({ "name": "tier" }), false, &[], &[]),
+        // the never fetched, a page judged apart from its fetched tab
+        (
+            "Standard",
+            json!({ "type": "MapStash" }),
+            true,
+            &[],
+            &["p2", "p3"],
+        ),
+        (
+            "Standard",
+            json!({ "not_type": "UniqueStash" }),
+            true,
+            &["c1", "t2"],
+            &["p2", "p3"],
+        ),
+        (
+            "Later",
+            json!({ "type": "PremiumStash" }),
+            false,
+            &["Later-1", "both"],
+            &[],
+        ),
+        ("Later", json!({ "name": "one" }), true, &["Later-1"], &[]),
+    ];
+    let sorted = |ids: &[&str]| {
+        let mut ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+        ids.sort();
+        ids
+    };
+    for (league, filter, never_fetched, tabs, pages) in tabs {
+        let row = format!("{league} {filter} never fetched {never_fetched}");
+        let read = serde_json::from_value(filter.clone()).unwrap();
+        let select = lists::tabs_asked(read, None, *never_fetched).unwrap();
+        let (listed, _) = Tabs::read(store, "pc", league, &select, None, true, now).unwrap();
+        let mut ids: Vec<String> = listed.rows.iter().map(|t| t.id.clone()).collect();
+        ids.sort();
+        assert_eq!(ids, sorted(tabs), "listed: {row}");
+        assert_eq!(listed.selected, Some(tabs.len()), "{row}");
+        assert_eq!(listed.selected_pages, Some(pages.len()), "{row}");
+        for with_pages in [false, true] {
+            let request = json!({
+                "tabs": filter, "never_fetched": never_fetched, "pages": with_pages,
+            });
+            let asked = requested(&account, Realm::Pc, league, request, None);
+            let plan = opened.compile_requested(&asked, now).unwrap();
+            let expected = match with_pages {
+                true => sorted(&[*tabs, *pages].concat()),
+                false => sorted(tabs),
+            };
+            assert_eq!(plan_selects(&plan), (expected, vec![]), "refreshed: {row}");
+        }
+    }
+
+    type Listed<'a> = (&'a str, Value, bool, &'a [&'a str]);
+    let characters: &[Listed] = &[
+        (
+            "Standard",
+            json!({ "class": "witch" }),
+            false,
+            &["s1", "w1", "w2"],
+        ),
+        (
+            "Standard",
+            json!({ "not_class": "Witch" }),
+            false,
+            &["a1", "n1"],
+        ),
+        (
+            "Standard",
+            json!({ "class": ["Ranger", "Witch"], "not_name": "w1" }),
+            false,
+            &["a1", "s1", "w2"],
+        ),
+        (
+            "Standard",
+            json!({ "name": "EXILE" }),
+            false,
+            &["a1", "n1", "s1", "w1", "w2"],
+        ),
+        (
+            "Standard",
+            json!({ "name": "exile" }),
+            true,
+            &["a1", "n1", "w2"],
+        ),
+        ("Standard", json!({ "name": "x1" }), false, &[]),
+        ("Later", json!({ "class": "Witch" }), false, &["l1"]),
+    ];
+    for (league, filter, never_fetched, ids) in characters {
+        let row = format!("{league} {filter} never fetched {never_fetched}");
+        let read = serde_json::from_value(filter.clone()).unwrap();
+        let select = lists::characters_asked(read, None, *never_fetched).unwrap();
+        let rows = store.characters(Some("pc"), Some(league)).unwrap();
+        let (pc, at) = (Some("pc"), Some(*league));
+        let listed = Characters::of(pc, at, rows, &select, None, true, now);
+        let mut found: Vec<String> = listed.rows.iter().map(|c| c.id.clone()).collect();
+        found.sort();
+        assert_eq!(found, sorted(ids), "listed: {row}");
+        assert_eq!(listed.counts.characters, ids.len(), "{row}");
+        let request = json!({ "characters": filter, "never_fetched": never_fetched });
+        let asked = requested(&account, Realm::Pc, league, request, None);
+        let plan = opened.compile_requested(&asked, now).unwrap();
+        assert_eq!(
+            plan_selects(&plan),
+            (vec![], sorted(ids)),
+            "refreshed: {row}"
+        );
+    }
 }
 
 /// C240: a request that names no place is answered in the only one the
