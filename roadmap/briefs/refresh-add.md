@@ -76,7 +76,9 @@ window work exactly as before.
    `plan_after` compiles the plan's request again, given what the
    command has sent, which it leaves out before it cuts (C42), under
    N less that count. With N spent it compiles once more with no
-   budget, sends nothing, and says what is left. A budget no larger
+   budget, sends nothing, and says what is left. A round that sends
+   nothing ends it, another job's work included: going on would send
+   again what was just fetched. A budget no larger
    than the listings that compile plans is refused, saying the
    smallest that works, on a request alone. So the same command run
    again sends something new, and that command, with its N and the
