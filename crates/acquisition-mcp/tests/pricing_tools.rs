@@ -166,17 +166,17 @@ fn place_said(doc: &Value) -> (&Value, &Value) {
 
 /// C236 (a request's places): over facts that hold one place and a policy
 /// that names another, neither pc Standard, a tool sent no place answers
-/// the policy's, as the same call with that place named whole does.
+/// the one held, as the same call with that place named whole does.
 #[test]
-fn c236_a_tool_sent_no_place_answers_the_one_the_policy_names() {
-    use harness::seeded::{PC, SETTLERS};
+fn c236_a_tool_sent_no_place_answers_the_one_the_store_holds() {
+    use harness::seeded::{HARDCORE, PC};
     let dir = scratch("mcp-split");
     Seeded::split().write(&dir.0.join("store"), harness::now());
     let mut mcp = Mcp::start(&dir.0, &[]);
     for name in ["tabs", "price_status", "shop_render"] {
         let doc = mcp.expect_ok(name, json!({}));
-        assert_eq!(place_said(&doc), (&json!(PC), &json!(SETTLERS)), "{name}");
-        let whole = json!({ "realm": PC, "league": SETTLERS });
+        assert_eq!(place_said(&doc), (&json!(PC), &json!(HARDCORE)), "{name}");
+        let whole = json!({ "realm": PC, "league": HARDCORE });
         assert_eq!(doc, mcp.expect_ok(name, whole), "{name}");
     }
 }
@@ -201,7 +201,7 @@ fn c240_a_plan_asked_nothing_is_the_league_whole() {
     }
 }
 
-/// C235 (the unnamed place): over several places held, or covered, each
+/// C235 (the unnamed place): over several places held, each
 /// tool sent none is refused with the same call in each, and each offer,
 /// sent back as printed, answers there with every other argument kept. A
 /// PoE2 league is no candidate of `tabs`.
@@ -261,8 +261,15 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
     written(base);
     let mut mcp = Mcp::start(base, &[]);
     let cases: &[(&str, Value, &[&str], bool)] = &[
-        // no place named, over the two the policy names: refused alike
-        ("price_status", json!({}), &["price", "status"], false),
+        // no place named, over the one held: read alike; and a realm that
+        // holds nothing, refused alike
+        ("price_status", json!({}), &["price", "status"], true),
+        (
+            "price_status",
+            json!({ "realm": "xbox" }),
+            &["price", "status", "--realm", "xbox"],
+            false,
+        ),
         (
             "price_status",
             json!({ "league": "Standard" }),

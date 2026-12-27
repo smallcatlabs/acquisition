@@ -1,12 +1,12 @@
 == nothing, the tabs
 {
-  "error": "the sync policy names no league for this request and the store holds none: `realm` and `league` name one",
+  "error": "the store holds no tab and no fetched character in any league: `realm` and `league` name one",
   "kind": "refused"
 }
 
 == nothing, the tabs of New
 {
-  "error": "the sync policy names no league for this request and the store holds none: `realm` names one",
+  "error": "the store holds no tab and no fetched character in any league: `realm` names one",
   "kind": "refused"
 }
 
@@ -18,8 +18,7 @@
     {
       "realm": "poe2",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     }
   ],
   "total": 1,
@@ -35,41 +34,38 @@
 
 == nothing, a stash list
 {
-  "error": "the sync policy names no league for this request and the store holds none: `realm` and `league` name one",
+  "error": "the store holds no tab and no fetched character in any league: `realm` and `league` name one",
   "kind": "refused"
 }
 
 == nothing, one of xbox
 {
-  "error": "the sync policy names no league for this request and the store holds none: `league` names one",
+  "error": "the store holds no tab and no fetched character in any league: `league` names one",
   "kind": "refused"
 }
 
 == nothing, one of New
 {
-  "error": "the sync policy names no league for this request and the store holds none: `realm` names one of pc, xbox, sony",
+  "error": "the store holds no tab and no fetched character in any league: `realm` names one of pc, xbox, sony",
   "kind": "refused",
   "places": [
     {
       "realm": "pc",
       "league": "New",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     },
     {
       "realm": "xbox",
       "league": "New",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     },
     {
       "realm": "sony",
       "league": "New",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     }
   ],
   "total": 3,
@@ -92,32 +88,28 @@
 
 == nothing, the characters
 {
-  "error": "the sync policy names no league for this request and the store holds none: `realm` names one of pc, xbox, sony, poe2",
+  "error": "the store holds no tab and no fetched character in any league: `realm` names one of pc, xbox, sony, poe2",
   "kind": "refused",
   "places": [
     {
       "realm": "pc",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     },
     {
       "realm": "xbox",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     },
     {
       "realm": "sony",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     },
     {
       "realm": "poe2",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     }
   ],
   "total": 4,
@@ -151,8 +143,7 @@
       "realm": "poe2",
       "league": "Standard",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     }
   ],
   "total": 1,
@@ -160,7 +151,7 @@
   "offers": [
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"Standard\") }",
-      "says": "the characters of poe2 Standard (1 character)",
+      "says": "the characters of poe2 Standard (1 fetched character)",
       "tool": "characters"
     }
   ]
@@ -168,7 +159,7 @@
 
 == poe2 held, a stash list
 {
-  "error": "the sync policy names no league for this request and the store holds none: `realm` and `league` name one",
+  "error": "the store holds no tab and no fetched character in any league: `realm` and `league` name one",
   "kind": "refused"
 }
 
@@ -181,8 +172,7 @@
       "realm": "poe2",
       "league": "Standard",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     }
   ],
   "total": 1,
@@ -190,7 +180,7 @@
   "offers": [
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"Standard\") }",
-      "says": "the characters of poe2 Standard (1 character)",
+      "says": "the characters of poe2 Standard (1 fetched character)",
       "tool": "characters"
     }
   ]
@@ -205,8 +195,7 @@
       "realm": "poe2",
       "league": "Standard",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     }
   ],
   "total": 1,
@@ -214,7 +203,7 @@
   "offers": [
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"Standard\") }",
-      "says": "the characters of poe2 Standard (1 character)",
+      "says": "the characters of poe2 Standard (1 fetched character)",
       "tool": "characters"
     }
   ]
@@ -229,15 +218,13 @@
       "realm": "pc",
       "league": "Keepers",
       "tabs": 2,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     },
     {
       "realm": "poe2",
       "league": "Standard",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     }
   ],
   "total": 2,
@@ -249,161 +236,27 @@
     },
     {
       "request": "Again { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"Standard\") }",
-      "says": "the same request in poe2 Standard (1 character)"
-    }
-  ]
-}
-
-== the characters of two realms
-{
-  "error": "the store holds pc, poe2: `realm` names one",
-  "kind": "several_places",
-  "places": [
-    {
-      "realm": "pc",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "poe2",
-      "tabs": 0,
-      "characters": 1,
-      "covered": false
-    }
-  ],
-  "total": 2,
-  "left_out": 0,
-  "offers": [
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: None }",
-      "says": "the same request in pc (2 tabs)"
-    },
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Poe2), league: None }",
-      "says": "the same request in poe2 (1 character)"
-    }
-  ]
-}
-
-== a character held nowhere
-{
-  "error": "the store holds pc, poe2: `realm` names one",
-  "kind": "several_places",
-  "places": [
-    {
-      "realm": "pc",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "poe2",
-      "tabs": 0,
-      "characters": 1,
-      "covered": false
-    }
-  ],
-  "total": 2,
-  "left_out": 0,
-  "offers": [
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: None }",
-      "says": "the same request in pc (2 tabs)"
-    },
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Poe2), league: None }",
-      "says": "the same request in poe2 (1 character)"
-    }
-  ]
-}
-
-== a policy of pc, a read of poe2
-{
-  "error": "the sync policy names pc Settlers, none in poe2: `league` names one",
-  "kind": "refused",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 0,
-      "characters": 0,
-      "covered": true
-    }
-  ],
-  "total": 1,
-  "left_out": 0
-}
-
-== a policy of pc, a list of xbox
-{
-  "error": "the sync policy names pc Settlers, none in xbox: `league` names one",
-  "kind": "refused",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 0,
-      "characters": 0,
-      "covered": true
-    }
-  ],
-  "total": 1,
-  "left_out": 0
-}
-
-== a policy of two realms, a read
-{
-  "error": "the sync policy names pc Settlers, poe2 Standard: `realm` and `league` name one",
-  "kind": "several_places",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 0,
-      "characters": 0,
-      "covered": true
-    },
-    {
-      "realm": "poe2",
-      "league": "Standard",
-      "tabs": 0,
-      "characters": 1,
-      "covered": true
-    }
-  ],
-  "total": 2,
-  "left_out": 0,
-  "offers": [
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "the same request in pc Settlers (covered by the sync policy)"
-    },
-    {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"Standard\") }",
-      "says": "the same request in poe2 Standard (1 character, covered by the sync policy)"
+      "says": "the same request in poe2 Standard (1 fetched character)"
     }
   ]
 }
 
 == a read of a league neither has
 {
-  "error": "no realm named in the sync policy has the league New, and several realms are named in the sync policy (pc, poe2): `realm` names one",
+  "error": "no realm held has the league New, and several realms are held (pc, poe2): `realm` names one",
   "kind": "several_places",
   "places": [
     {
       "realm": "pc",
       "league": "New",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     },
     {
       "realm": "poe2",
       "league": "New",
       "tabs": 0,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     }
   ],
   "total": 2,
@@ -420,22 +273,58 @@
   ]
 }
 
-== the characters of a policy's two
+== a read of xbox
 {
-  "error": "the sync policy names pc, poe2: `realm` names one",
+  "error": "the store holds pc Keepers, poe2 Standard, none in xbox: `league` names one",
+  "kind": "refused",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Keepers",
+      "tabs": 2,
+      "characters": 0
+    },
+    {
+      "realm": "poe2",
+      "league": "Standard",
+      "tabs": 0,
+      "characters": 1
+    }
+  ],
+  "total": 2,
+  "left_out": 0
+}
+
+== a stash list of xbox
+{
+  "error": "the store holds pc Keepers, none in xbox: `league` names one",
+  "kind": "refused",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Keepers",
+      "tabs": 2,
+      "characters": 0
+    }
+  ],
+  "total": 1,
+  "left_out": 0
+}
+
+== the characters of two realms
+{
+  "error": "the store holds pc, poe2: `realm` names one",
   "kind": "several_places",
   "places": [
     {
       "realm": "pc",
       "tabs": 2,
-      "characters": 0,
-      "covered": true
+      "characters": 0
     },
     {
       "realm": "poe2",
       "tabs": 0,
-      "characters": 1,
-      "covered": true
+      "characters": 1
     }
   ],
   "total": 2,
@@ -443,11 +332,41 @@
   "offers": [
     {
       "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: None }",
-      "says": "the same request in pc (2 tabs, covered by the sync policy)"
+      "says": "the same request in pc (2 tabs)"
     },
     {
       "request": "Again { account: \"Alice#1234\", realm: Some(Poe2), league: None }",
-      "says": "the same request in poe2 (1 character, covered by the sync policy)"
+      "says": "the same request in poe2 (1 fetched character)"
+    }
+  ]
+}
+
+== a character held nowhere
+{
+  "error": "the store holds pc, poe2: `realm` names one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "tabs": 2,
+      "characters": 0
+    },
+    {
+      "realm": "poe2",
+      "tabs": 0,
+      "characters": 1
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: None }",
+      "says": "the same request in pc (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Poe2), league: None }",
+      "says": "the same request in poe2 (1 fetched character)"
     }
   ]
 }
@@ -461,15 +380,13 @@
       "realm": "pc",
       "league": "Keepers",
       "tabs": 2,
-      "characters": 0,
-      "covered": true
+      "characters": 0
     },
     {
       "realm": "pc",
       "league": "Later",
       "tabs": 2,
-      "characters": 0,
-      "covered": false
+      "characters": 0
     }
   ],
   "total": 2,
@@ -477,7 +394,7 @@
   "offers": [
     {
       "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Keepers\") }",
-      "says": "the same request in pc Keepers (2 tabs, covered by the sync policy)"
+      "says": "the same request in pc Keepers (2 tabs)"
     },
     {
       "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Later\") }",
@@ -495,124 +412,114 @@
       "realm": "poe2",
       "league": "L00",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L01",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L02",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L03",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L04",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L05",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L06",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L07",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L08",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     },
     {
       "realm": "poe2",
       "league": "L09",
       "tabs": 0,
-      "characters": 1,
-      "covered": false
+      "characters": 1
     }
   ],
-  "total": 11,
-  "left_out": 1,
+  "total": 12,
+  "left_out": 2,
   "offers": [
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L00\") }",
-      "says": "the characters of poe2 L00 (1 character)",
+      "says": "the characters of poe2 L00 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L01\") }",
-      "says": "the characters of poe2 L01 (1 character)",
+      "says": "the characters of poe2 L01 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L02\") }",
-      "says": "the characters of poe2 L02 (1 character)",
+      "says": "the characters of poe2 L02 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L03\") }",
-      "says": "the characters of poe2 L03 (1 character)",
+      "says": "the characters of poe2 L03 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L04\") }",
-      "says": "the characters of poe2 L04 (1 character)",
+      "says": "the characters of poe2 L04 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L05\") }",
-      "says": "the characters of poe2 L05 (1 character)",
+      "says": "the characters of poe2 L05 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L06\") }",
-      "says": "the characters of poe2 L06 (1 character)",
+      "says": "the characters of poe2 L06 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L07\") }",
-      "says": "the characters of poe2 L07 (1 character)",
+      "says": "the characters of poe2 L07 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L08\") }",
-      "says": "the characters of poe2 L08 (1 character)",
+      "says": "the characters of poe2 L08 (1 fetched character)",
       "tool": "characters"
     },
     {
       "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L09\") }",
-      "says": "the characters of poe2 L09 (1 character)",
+      "says": "the characters of poe2 L09 (1 fetched character)",
       "tool": "characters"
     },
     {

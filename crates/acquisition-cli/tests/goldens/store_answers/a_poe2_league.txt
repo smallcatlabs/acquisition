@@ -2,26 +2,26 @@
 
 $ acq tabs --realm poe2 --league Standard
 # holds "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters"
-# holds "the characters of poe2 Standard (1 character): acq store characters "
+# holds "the characters of poe2 Standard (1 fetched character): acq store characters "
 --- stderr
 Error: GGG offers no stash tabs for Path of Exile 2, whose items are on its characters
-    the characters of poe2 Standard (1 character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
+    the characters of poe2 Standard (1 fetched character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
 --- exit 1
 
 $ acq tabs --realm poe2
 # holds "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters"
-# holds "the characters of poe2 Standard (1 character): acq store characters "
+# holds "the characters of poe2 Standard (1 fetched character): acq store characters "
 --- stderr
 Error: GGG offers no stash tabs for Path of Exile 2, whose items are on its characters
-    the characters of poe2 Standard (1 character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
+    the characters of poe2 Standard (1 fetched character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
 --- exit 1
 
 $ acq tabs
 # holds "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters"
-# holds "the characters of poe2 Standard (1 character): acq store characters "
+# holds "the characters of poe2 Standard (1 fetched character): acq store characters "
 --- stderr
 Error: GGG offers no stash tabs for Path of Exile 2, whose items are on its characters; the store holds poe2 Standard: `realm` and `league` name another
-    the characters of poe2 Standard (1 character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
+    the characters of poe2 Standard (1 fetched character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
 --- exit 1
 
 $ acq price show item/nope --league Standard

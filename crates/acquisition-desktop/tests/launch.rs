@@ -175,29 +175,23 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
 }
 
 /// C235 (the unnamed place) and C236 (a request's places): `--league`
-/// alone opens the window in the realm the policy names it in, whatever
-/// the facts hold, and with no policy in the one realm that holds it; held
-/// in two, the start is refused with both before anything is printed; and
-/// with no account to look in, the window opens on Sign in at no league.
+/// alone opens the window in the one realm that holds it, whatever a
+/// stored policy names; held in two, the start is refused with both before
+/// anything is printed; and with no account to look in, the window opens
+/// on Sign in at no league.
 #[test]
-fn c235_a_league_named_alone_opens_in_the_realm_the_policy_names_it_in() {
+fn c235_a_league_named_alone_opens_in_the_realm_that_holds_it() {
     use harness::seeded::{HARDCORE, PC, POE2, STANDARD, Seeded};
     let alone = ["--league", STANDARD];
     let at = |desk: &harness::Desktop| desk.url.split_once('#').map(|(_, at)| at.to_string());
-    let held = Seeded::owner().scopes(&[(PC, HARDCORE), (POE2, STANDARD)]);
-    for (tag, world, realm) in [
-        ("realm-named", held.clone(), PC),
-        ("realm-held", held.no_policy(), POE2),
-    ] {
-        let scratch = harness::scratch(tag);
-        world.write(&scratch.0, harness::now());
-        let desk = harness::start(&scratch.0, &alone);
-        let named = harness::start(&scratch.0, &["--realm", realm, "--league", STANDARD]);
-        assert!(at(&desk).is_some(), "{tag}: {}", desk.url);
-        assert_eq!(at(&desk), at(&named), "{tag}");
-        let in_poe2 = desk.url.contains(POE2);
-        assert_eq!(in_poe2, realm == POE2, "{tag}: {}", desk.url);
-    }
+    let held = harness::scratch("realm-held");
+    Seeded::owner()
+        .scopes(&[(PC, HARDCORE), (POE2, STANDARD)])
+        .write(&held.0, harness::now());
+    let desk = harness::start(&held.0, &alone);
+    let named = harness::start(&held.0, &["--realm", POE2, "--league", STANDARD]);
+    assert!(desk.url.contains(POE2), "{}", desk.url);
+    assert_eq!(at(&desk), at(&named));
 
     let two = harness::scratch("realm-two");
     let every = Seeded::owner().no_policy();
@@ -213,7 +207,7 @@ fn c235_a_league_named_alone_opens_in_the_realm_the_policy_names_it_in() {
         (
             nothing,
             "`--realm` beside `--league` names the realm to open it in: \
-             the sync policy names no league for this request and the store holds none: \
+             the store holds no tab and no fetched character in any league: \
              `realm` names one",
         ),
     ] {

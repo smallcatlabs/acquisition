@@ -242,10 +242,10 @@ fn c235_two_leagues_of_one_realm_leave_the_characters_one_realm() {
 }
 
 /// C236 (a request's places): over facts that hold one league and a policy
-/// that names another, a bare stash list is sent in the policy's, as the
+/// that names another, a bare stash list is sent in the one held, as the
 /// same list with that place named whole is.
 #[test]
-fn c236_a_bare_stash_list_is_sent_where_the_policy_names() {
+fn c236_a_bare_stash_list_is_sent_where_the_store_holds() {
     let scratch = harness::scratch("sw");
     let base = scratch.0.clone();
     let _daemon = login_journaled(&base);
@@ -259,7 +259,7 @@ fn c236_a_bare_stash_list_is_sent_where_the_policy_names() {
         json!([doc["realm"], doc["league"], doc["payload"]["stashes"]])
     };
     let bare = listed(&["stashes", "--json"]);
-    assert_eq!((&bare[0], &bare[1]), (&json!("pc"), &json!("Hardcore")));
-    let whole = ["stashes", "--realm", "pc", "--league", "Hardcore", "--json"];
+    assert_eq!((&bare[0], &bare[1]), (&json!("pc"), &json!("Standard")));
+    let whole = ["stashes", "--realm", "pc", "--league", "Standard", "--json"];
     assert_eq!(bare, listed(&whole));
 }

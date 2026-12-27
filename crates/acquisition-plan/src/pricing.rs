@@ -51,7 +51,7 @@ use crate::listing::{
     GameText, ListFilter, ListView, ListingReport, ManualSide, Relation, SetCounts, ShowView,
     resolve,
 };
-use crate::place::{self, Candidates, Found, Place, PlaceNeeded, Places};
+use crate::place::{self, Found, Place, PlaceNeeded, Places};
 use crate::price::{
     BUYOUT_KIND, BUYOUT_VERSION, Buyout, PriceTarget, PriceWrite, PriceWriteError, clear_buyout,
     set_buyout,
@@ -326,15 +326,6 @@ pub(crate) fn held_places(
         .collect())
 }
 
-/// The places a price read that names none is settled over (C236).
-fn candidates(store: &Store, annotations: &Annotations) -> Result<Candidates> {
-    let policy = match stored_policy(annotations)? {
-        StoredPolicy::Set { policy, .. } => Some(policy),
-        StoredPolicy::NotSet | StoredPolicy::Unreadable { .. } => None,
-    };
-    place::candidates(store, policy.as_ref(), Family::Characters)
-}
-
 /// A target address as one word, or the grammar to type — and, for a
 /// bare id as `search` and `show` print one, the two readings it may be,
 /// filled in: an item's and a character's ids are alike, so neither is
@@ -391,7 +382,7 @@ fn placed(
     if let (Some(realm), Some(league)) = (realm, league) {
         return Ok((realm, league.to_string()));
     }
-    let list = candidates(store, annotations)?;
+    let list = place::held(store, Family::Characters)?;
     let held_in = targets
         .iter()
         .map(|t| held_places(store, t, league))
@@ -478,12 +469,12 @@ fn not_on_record(
         }
         Looked::Nowhere { realm, league } => (*realm, None, *league),
     };
-    let list = candidates(store, annotations)?;
+    let list = place::held(store, Family::Characters)?;
     let elsewhere: Vec<Place> = held_places(store, target, named)?
         .into_iter()
         .filter(|p| (Some(p.realm), &p.league) != (realm, &league))
         // as the facts count it
-        .map(|p| list.counted(p))
+        .map(|p| place::counted(&list, p))
         .collect();
     let in_this_realm = elsewhere.iter().all(|p| Some(p.realm) == realm);
     let elsewhere = Places::new(elsewhere);

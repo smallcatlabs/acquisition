@@ -874,7 +874,7 @@ impl Account {
     /// tabs in a realm that has none, which is refused; else the one place of
     /// its candidates (C236, a request's places), or its refusal.
     /// It contacts no daemon, so a frontend calls it before it reaches
-    /// one. A policy this build cannot read is read as covering nothing.
+    /// one.
     pub fn place(
         &self,
         realm: Option<Realm>,
@@ -884,9 +884,8 @@ impl Account {
         if let Some(place) = asks.named_whole(realm, league) {
             return Ok(place);
         }
-        let policy = PolicyRead::of_account(self).policy;
         let facts = self.facts()?;
-        place::resolve(&facts, policy.as_ref(), realm, league, asks, &self.selector)
+        place::resolve(&facts, realm, league, asks, &self.selector)
     }
 
     /// [`Account::place`] for a job on characters, which takes a realm and
@@ -895,9 +894,8 @@ impl Account {
         if let Some(realm) = realm {
             return Ok(realm);
         }
-        let policy = PolicyRead::of_account(self).policy;
         let facts = self.facts()?;
-        place::resolve_realm(&facts, policy.as_ref(), realm, character, &self.selector)
+        place::resolve_realm(&facts, realm, character, &self.selector)
     }
 
     /// The stored sync policy as an answer (C149): the row under
@@ -1316,16 +1314,8 @@ impl Opened {
         realm: Option<Realm>,
         league: Option<&str>,
     ) -> anyhow::Result<(Realm, String)> {
-        let policy = PolicyRead::read(&self.intent)?.policy;
-        let (facts, account) = (&self.facts, self.account.selector());
-        place::resolve(
-            facts,
-            policy.as_ref(),
-            realm,
-            league,
-            &Asks::League,
-            account,
-        )
+        let account = self.account.selector();
+        place::resolve(&self.facts, realm, league, &Asks::League, account)
     }
 }
 

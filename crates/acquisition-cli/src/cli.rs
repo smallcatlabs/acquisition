@@ -77,10 +77,9 @@ pub(crate) enum Cmd {
     /// when its answer reports the rate limit, it teaches the policy and
     /// the account's current counters.
     Characters {
-        /// pc, xbox, sony, or poe2. Without it, the only realm the sync
-        /// policy names, or where it names none, the only one the store
-        /// holds; over several, or none, it is refused with a command for
-        /// each. pc is omitted on the wire; another realm is
+        /// pc, xbox, sony, or poe2. Without it, the only one the store
+        /// holds a tab or a fetched character in; over several, or none, it
+        /// is refused with a command for each. pc is omitted on the wire; another realm is
         /// its own route segment, with its own first HEAD.
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
@@ -174,9 +173,9 @@ pub(crate) enum Cmd {
     /// List stash tabs for a league: a second rate-limit policy, paced in
     /// parallel with the character routes.
     Stashes {
-        /// The league. Without it, the only one the sync policy names, or
-        /// where it names none, the only one the store holds; over several,
-        /// it is refused as `acq tabs` is.
+        /// The league. Without it, the only one the store holds a tab or a
+        /// fetched character in; over several, it is refused as `acq tabs`
+        /// is.
         #[arg(long)]
         league: Option<String>,
         /// pc, xbox, or sony — the stash endpoints are PoE1 only, and
@@ -598,7 +597,7 @@ pub(crate) struct RefreshArgs {
     #[arg(long, value_name = "N")]
     pub max_requests: Option<std::num::NonZeroU64>,
     /// The league. Without it, the only one the store holds a tab or a
-    /// fetched character in, whatever the sync policy names. Over several,
+    /// fetched character in. Over several,
     /// it is refused with a command for each. With a plan file the plan's
     /// own league governs; giving --league too asserts they agree.
     #[arg(long)]
@@ -692,8 +691,7 @@ pub(crate) struct RequestArgs {
     #[arg(long, value_name = "N")]
     pub max_requests: Option<std::num::NonZeroU64>,
     /// The league. Without it, the only one the store holds a tab or a
-    /// fetched character in, whatever the sync policy names; what is named
-    /// by id narrows it. Over several, it is refused with a command for
+    /// fetched character in; what is named by id narrows it. Over several, it is refused with a command for
     /// each.
     #[arg(long)]
     pub league: Option<String>,
@@ -794,10 +792,9 @@ pub(crate) struct TabsArgs {
     /// Only tabs never fetched.
     #[arg(long)]
     pub never_fetched: bool,
-    /// The league. Without it, the only one the sync policy names, or
-    /// where it names none, the only one the store holds; over several,
-    /// it is refused with a command for each, ten at most, then the one
-    /// that lists every league.
+    /// The league. Without it, the only one the store holds a tab or a
+    /// fetched character in; over several, it is refused with a command for
+    /// each, ten at most, then the one that lists every league.
     #[arg(long)]
     pub league: Option<String>,
     /// pc, xbox, or sony — stashes are PoE1 only. Without it, as
@@ -851,9 +848,8 @@ pub(crate) enum PriceCmd {
 /// What `acq price status` was typed with; the default, where bare.
 #[derive(clap::Args, Default)]
 pub(crate) struct PriceStatusArgs {
-    /// The league. Without it, the only one the sync policy names, or
-    /// where it names none, the only one the store holds; over several,
-    /// it is refused as `acq tabs` is.
+    /// The league. Without it, the only one the store holds a tab or a
+    /// fetched character in; over several, it is refused as `acq tabs` is.
     #[arg(long)]
     pub league: Option<String>,
     /// pc, xbox, sony or poe2. Without it, as --league says.
@@ -890,9 +886,8 @@ pub(crate) struct PriceShowArgs {
 #[derive(clap::Args)]
 pub(crate) struct PriceListArgs {
     /// The league. Without it, the one the facts hold the containers
-    /// --in and --covered-by name in, else the only one the sync policy
-    /// names, or where it names none, the only one the store holds;
-    /// over several, it is refused as `acq price show` is.
+    /// --in and --covered-by name in, else the only one the store holds a
+    /// tab or a fetched character in; over several, it is refused as `acq price show` is.
     #[arg(long)]
     pub league: Option<String>,
     /// The realm; a tab or substash address given to --in or
@@ -1063,9 +1058,8 @@ pub(crate) enum ShopCmd {
 /// What `acq shop render` was typed with.
 #[derive(clap::Args)]
 pub(crate) struct ShopRenderArgs {
-    /// The league. Without it, the only one the sync policy names, or
-    /// where it names none, the only one the store holds; over several,
-    /// it is refused as `acq tabs` is.
+    /// The league. Without it, the only one the store holds a tab or a
+    /// fetched character in; over several, it is refused as `acq tabs` is.
     #[arg(long)]
     pub league: Option<String>,
     /// pc, xbox, sony or poe2. Without it, as --league says.

@@ -138,7 +138,7 @@ impl Account {
 }
 
 /// Whether the store of `opened` holds a tab or a fetched character: any
-/// place a refresh request could be answered in ([`Store::places_held`]),
+/// place a request could be answered in ([`Store::places_held`]),
 /// a fetched character of no league among them.
 ///
 /// [`Store::places_held`]: acquisition_store::Store::places_held

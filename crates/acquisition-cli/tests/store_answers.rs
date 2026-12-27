@@ -547,22 +547,22 @@ fn place_said(doc: &Value) -> (String, String) {
 }
 
 /// C236 (a request's places): over facts that hold one place and a policy
-/// that names another, neither pc Standard, a bare verb answers the
-/// policy's, as the same verb with that place named whole does. (A job's
+/// that names another, neither pc Standard, a bare verb answers the one
+/// held, as the same verb with that place named whole does. (A job's
 /// is `characters_wire.rs`'s, which has a daemon.)
 #[test]
-fn c236_a_bare_verb_answers_the_place_the_policy_names() {
-    use harness::seeded::{CAROL, SETTLERS, Seeded};
+fn c236_a_bare_verb_answers_the_place_the_store_holds() {
+    use harness::seeded::{CAROL, HARDCORE, Seeded};
     let scratch = harness::scratch("split-places");
     let base = scratch.0.clone();
     Seeded::split().write(&base, harness::now());
-    let whole = ["--realm", "pc", "--league", SETTLERS];
+    let whole = ["--realm", "pc", "--league", HARDCORE];
     for args in [&["tabs"][..], &["price", "status"], &["shop", "render"]] {
         let answer = |at: &[&str], json: &[&str]| acq(&base, &[args, at, json].concat());
         let bare = answer(&[], &["--json"]);
         assert!(bare.status.success(), "{bare:?}");
         let doc = sole_json(&bare);
-        assert_eq!(place_said(&doc), ("pc".into(), SETTLERS.into()), "{args:?}");
+        assert_eq!(place_said(&doc), ("pc".into(), HARDCORE.into()), "{args:?}");
         assert_eq!(doc, sole_json(&answer(&whole, &["--json"])), "{args:?}");
         let text = |out: std::process::Output| String::from_utf8(out.stdout).unwrap();
         assert_eq!(
@@ -572,9 +572,9 @@ fn c236_a_bare_verb_answers_the_place_the_policy_names() {
         );
     }
     let bare = sole_json(&acq(&base, &["price", "--json"]));
-    assert_eq!(place_said(&bare), ("pc".into(), SETTLERS.into()));
+    assert_eq!(place_said(&bare), ("pc".into(), HARDCORE.into()));
 
-    // nothing held and no policy: a job on characters is refused with the
+    // nothing held: a job on characters is refused with the
     // four realms, by the rule and before a daemon, which it may start
     let scratch = harness::scratch("no-places");
     let base = scratch.0.clone();
@@ -1264,7 +1264,7 @@ fn a_poe2_league_has_no_stash_tabs_and_no_shop() {
     harness::seeded::Seeded::read("poe2").write(&base, harness::now());
     let mut t = harness::Transcript::offline(&base);
     let none = "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters";
-    let characters = "the characters of poe2 Standard (1 character): acq store characters ";
+    let characters = "the characters of poe2 Standard (1 fetched character): acq store characters ";
     for args in [
         &["tabs", "--realm", "poe2", "--league", "Standard"][..],
         &["tabs", "--realm", "poe2"],

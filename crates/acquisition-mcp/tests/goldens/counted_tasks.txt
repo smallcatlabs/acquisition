@@ -4,12 +4,12 @@ task  door  calls  refused  bytes    polled  answer
 0     cli   1      0        14000    no      the first turn
 0     mcp   2      0        47000    no      the first turn
 1     cli   6      2        5400     no      reached over 2 answers
-1     mcp   6      3        7500     no      reached over 2 answers
+1     mcp   6      3        7400     no      reached over 2 answers
 2     cli   4      1        42000    no      reached
 2     mcp   4      1        42000    no      reached
 3     cli   7      3        43000    no      reached
 3     mcp   6      3        37000    no      reached
-4     cli   6      3        5900     no      reached
+4     cli   6      3        6100     no      reached
 4     mcp   5      3        11000    no      reached
 5     cli   6      1        44000    no      reached
 5     mcp   4      1        34000    no      reached
@@ -36,7 +36,7 @@ task  door  calls  refused  bytes    polled  answer
   refused    240  acq store status
              410  acq --account 'Alice#1234' store status
              250  acq --account 'Alice#1234' leagues --stored
-  refused    350  acq --account 'Alice#1234' tabs
+  refused    310  acq --account 'Alice#1234' tabs
              940  acq --account 'Alice#1234' tabs --realm pc --league Standard
 
 ## 1 mcp: What do I hold, and how old is it? wanted: Standard on pc; Hardcore on pc; Standard on poe2; the tab Never never fetched; an age
@@ -44,7 +44,7 @@ task  door  calls  refused  bytes    polled  answer
             1300  store_status {"account":"Alice#1234"}
   refused    190  leagues {"account":"Alice#1234"}
              810  leagues {"account":"Alice#1234","stored":true}
-  refused    770  tabs {"account":"Alice#1234"}
+  refused    690  tabs {"account":"Alice#1234"}
             3500  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
 ## 2 cli: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
@@ -61,7 +61,7 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 3 cli: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    210  acq tabs
-  refused    350  acq --account 'Alice#1234' tabs
+  refused    310  acq --account 'Alice#1234' tabs
              940  acq --account 'Alice#1234' tabs --realm pc --league Standard
            13000  acq search --help
            27000  acq search --describe fields
@@ -70,7 +70,7 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 3 mcp: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    960  tabs {}
-  refused    770  tabs {"account":"Alice#1234"}
+  refused    690  tabs {"account":"Alice#1234"}
             3500  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
            28000  describe {"names":["fields"]}
   refused    760  search {"query":{"text":"tab=Rings"},"scope":{"account":"Alice#1234"}}
@@ -78,17 +78,17 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 4 cli: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
   refused    240  acq price
-  refused    370  acq --account 'Alice#1234' price status
+  refused    470  acq --account 'Alice#1234' price status
             1100  acq --account 'Alice#1234' price status --realm pc --league Standard
             3400  acq price --help
-  refused    370  acq --account 'Alice#1234' price list
+  refused    460  acq --account 'Alice#1234' price list
              580  acq --account 'Alice#1234' price list --realm pc --league Standard
 
 ## 4 mcp: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
   refused    960  price_status {}
-  refused    770  price_status {"account":"Alice#1234"}
+  refused    930  price_status {"account":"Alice#1234"}
             2700  price_status {"account":"Alice#1234","realm":"pc","league":"Standard"}
-  refused    770  price_list {"account":"Alice#1234"}
+  refused    930  price_list {"account":"Alice#1234"}
             5400  price_list {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
 ## 5 cli: Show me my Kaom's Heart whole wanted: Kaom's Heart, +500 to maximum Life; Kaom's Heart, its sockets R-R-G B

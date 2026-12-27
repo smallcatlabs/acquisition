@@ -935,14 +935,14 @@ pub struct LeagueHeld {
     pub characters: i64,
 }
 
-/// One place a refresh request can be answered in where it names none
-/// (C240, its place is the store's holdings): a league of a realm the
+/// One place a request can be answered in where it names none (C236, a
+/// request's places): a league of a realm the
 /// store holds a live tab in, listed or fetched, or a character that was
 /// fetched; `league` `None` for the realm's fetched characters the
 /// listing gave no league ([`Store::places_held`]). A character GGG
 /// lists in a league and no fetch has filled holds nothing, so the
 /// leagues an old account's characters stand in are not places of its
-/// refresh. Neutral (C39): no policy in it.
+/// requests. Neutral (C39): no policy in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaceHeld {
     pub league: Option<String>,
@@ -2422,8 +2422,8 @@ impl Store {
         leagues_held_in(&self.conn, realm)
     }
 
-    /// The places of `realm` a refresh request can be answered in
-    /// ([`PlaceHeld`], C240): one row per league with a live tab or a
+    /// The places of `realm` a request can be answered in ([`PlaceHeld`],
+    /// C236): one row per league with a live tab or a
     /// fetched character, in [`Store::leagues_held`]'s order, which stays
     /// the wider inventory the lists read.
     pub fn places_held(&self, realm: &str) -> Result<Vec<PlaceHeld>> {

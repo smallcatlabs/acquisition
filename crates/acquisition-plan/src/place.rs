@@ -4,10 +4,11 @@
 //! C235, the unnamed place: a place is a realm and a league together.
 //! What is named is read as named; what is unnamed is the only one of the
 //! request's candidates, else the request is refused with them (`find`).
-//! C236, a request's places: the `candidates` are the places the sync
-//! policy names, and the store's where it names none, whatever the verb.
-//! An offer names a place that was read, or none; what no offer can fill,
-//! the refusal's words ask for.
+//! C236, a request's places: the candidates are the places the store
+//! holds a live tab, listed or fetched, or a fetched character in
+//! (`Store::places_held`), whatever the verb: a read, a job sent by hand
+//! and a refresh (`held`). An offer names a place that was read, or
+//! none; what no offer can fill, the refusal's words ask for.
 //!
 //! - A league named alone is read in the one candidate that has it; where
 //!   none does, in their only realm, or refused with each realm.
@@ -24,13 +25,9 @@
 //!
 //! A character the listing gave no league is in no place of its own
 //! (C61) and holds its realm; named, it is held in each league its realm
-//! holds, since each league's report carries it.
-//!
-//! C240 (a refresh request's place is the store's holdings): a refresh
-//! request is the one exception to C236. Its candidates are the places
-//! the store holds a live tab or a fetched character in, whatever a stored
-//! policy names, and no policy is read to find them
-//! ([`resolve_request`]). Its refusal speaks of the store alone.
+//! holds, since each league's report carries it. A character listed and
+//! never fetched makes its league no candidate, and is a target all the
+//! same.
 
 use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::{Selector, Store};
@@ -40,10 +37,10 @@ use serde_json::{Value, json};
 
 use crate::price::PriceTarget;
 use crate::pricing::{Refused, RefusedKind, held_places};
-use crate::{Chosen, RefreshRequest, SyncPolicy};
+use crate::{Chosen, RefreshRequest};
 
-/// One place, with what holds it: its live tabs and characters on disk,
-/// and whether the sync policy covers it (C36).
+/// One place, with what holds it: its live tabs on disk, and its live
+/// characters whose fetch stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Place {
     pub realm: Realm,
@@ -53,7 +50,6 @@ pub struct Place {
     pub league: Option<String>,
     pub tabs: i64,
     pub characters: i64,
-    pub covered: bool,
 }
 
 impl Place {
@@ -64,7 +60,6 @@ impl Place {
             league: league.map(str::to_string),
             tabs: 0,
             characters: 0,
-            covered: false,
         }
     }
 
@@ -80,8 +75,8 @@ impl Place {
         }
     }
 
-    /// What holds it, in words: `3 tabs, 1 character, covered by the sync
-    /// policy`; empty where nothing does.
+    /// What holds it, in words: `3 tabs, 1 fetched character`; empty where
+    /// nothing does.
     pub fn holds(&self) -> String {
         let count = |n: i64, one: &str| match n {
             0 => None,
@@ -90,9 +85,7 @@ impl Place {
         };
         [
             count(self.tabs, "tab"),
-            count(self.characters, "character"),
-            self.covered
-                .then(|| "covered by the sync policy".to_string()),
+            count(self.characters, "fetched character"),
         ]
         .into_iter()
         .flatten()
@@ -113,62 +106,42 @@ fn distinct(places: impl IntoIterator<Item = Place>) -> Vec<Place> {
     out
 }
 
-/// The places a request can be answered in where it names none (C236),
-/// each in a realm its endpoints take.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Candidates {
-    pub(crate) places: Vec<Place>,
-    /// Whether they are the policy's; else the facts'.
-    pub(crate) from_policy: bool,
-    /// The facts' places and the policy's, either way.
-    pub(crate) known: Vec<Place>,
-}
-
-impl Candidates {
-    /// `place`, or a whole realm, with what the facts hold there and
-    /// whether the policy covers it.
-    pub(crate) fn counted(&self, place: Place) -> Place {
-        let there = |p: &&Place| {
-            p.realm == place.realm && (place.league.is_none() || p.league == place.league)
-        };
-        let known = self.known.iter().filter(there);
-        known.fold(Place::at(place.realm, place.league.as_deref()), |sum, p| {
-            Place {
-                tabs: sum.tabs + p.tabs,
-                characters: sum.characters + p.characters,
-                covered: sum.covered || p.covered,
-                ..sum
-            }
-        })
+/// The one list every request is settled over (C236): the places the store
+/// holds a live tab or a fetched character in, of the realms `takes`
+/// picks, in realm and league order.
+fn held_in(store: &Store, takes: impl Fn(Realm) -> bool) -> Result<Vec<Place>> {
+    let mut held = Vec::new();
+    for realm in Realm::ALL.into_iter().filter(|r| takes(*r)) {
+        let places = store
+            .places_held(realm.as_str())
+            .context("reading the places the facts hold")?;
+        held.extend(places.into_iter().map(|row| Place {
+            realm,
+            league: row.league,
+            tabs: row.tabs,
+            characters: row.fetched_characters,
+        }));
     }
+    Ok(held)
 }
 
-/// The one list every request is settled over: the places `policy` names
-/// in a realm `family` takes, else those the facts hold in one. `policy`
-/// is none where none is stored or this build cannot read it.
-pub(crate) fn candidates(
-    store: &Store,
-    policy: Option<&SyncPolicy>,
-    family: Family,
-) -> Result<Candidates> {
-    candidates_in(store, policy, |realm| family.accepts(realm))
+/// [`held_in`] over the realms `family`'s endpoints take: a request's
+/// candidates.
+pub(crate) fn held(store: &Store, family: Family) -> Result<Vec<Place>> {
+    held_in(store, |realm| family.accepts(realm))
 }
 
-/// [`candidates`] over the realms `takes` picks.
-fn candidates_in(
-    store: &Store,
-    policy: Option<&SyncPolicy>,
-    takes: impl Fn(Realm) -> bool,
-) -> Result<Candidates> {
-    let (mut named, mut held) = (of_policy(policy), of_facts(store)?);
-    for places in [&mut named, &mut held] {
-        places.retain(|p| takes(p.realm));
-    }
-    let from_policy = !named.is_empty();
-    Ok(Candidates {
-        known: [held.as_slice(), &named].concat(),
-        places: if from_policy { named } else { held },
-        from_policy,
+/// `place`, or a whole realm, with what `list` holds there.
+pub(crate) fn counted(list: &[Place], place: Place) -> Place {
+    let there = list
+        .iter()
+        .filter(|p| p.realm == place.realm && (place.league.is_none() || p.league == place.league));
+    there.fold(Place::at(place.realm, place.league.as_deref()), |sum, p| {
+        Place {
+            tabs: sum.tabs + p.tabs,
+            characters: sum.characters + p.characters,
+            ..sum
+        }
     })
 }
 
@@ -197,7 +170,7 @@ pub(crate) fn find(
     realm: Option<Realm>,
     league: Option<&str>,
     takes_a_league: bool,
-    list: &Candidates,
+    list: &[Place],
     targets: &[Vec<Place>],
 ) -> Found {
     if let (Some(realm), true) = (realm, league.is_some() || !takes_a_league) {
@@ -207,9 +180,9 @@ pub(crate) fn find(
         realm.is_none_or(|r| r == p.realm) && league.is_none_or(|l| p.league.as_deref() == Some(l))
     };
     // in none of them, the league stands as named and its realm is resolved
-    let lacking = |places: &[Place]| league.is_some() && !places.iter().any(|p| agrees(&p));
+    let unheld = league.is_some() && !list.iter().any(|p| agrees(&p));
     // the places of a list that agree, as the request could name them
-    let fitting = |places: &[Place], unheld: bool| -> Vec<Place> {
+    let fitting = |places: &[Place]| -> Vec<Place> {
         match (takes_a_league, unheld) {
             (false, _) => distinct(places.iter().map(|p| Place::at(p.realm, None))),
             (true, true) => distinct(places.iter().map(|p| Place::at(p.realm, league))),
@@ -222,11 +195,7 @@ pub(crate) fn find(
             ),
         }
     };
-    let unheld = lacking(&list.known);
-    let mut known = targets
-        .iter()
-        .filter(|t| !t.is_empty())
-        .map(|t| fitting(t, unheld));
+    let mut known = targets.iter().filter(|t| !t.is_empty()).map(|t| fitting(t));
     let together = known.next().map(|first| {
         known.fold(first, |left, next| {
             left.into_iter()
@@ -234,12 +203,9 @@ pub(crate) fn find(
                 .collect()
         })
     });
-    let (places, narrowed, unheld) = match together {
-        Some(places) if !places.is_empty() => (places, true, unheld),
-        _ => {
-            let unheld = lacking(&list.places);
-            (fitting(&list.places, unheld), false, unheld)
-        }
+    let (places, narrowed) = match together {
+        Some(places) if !places.is_empty() => (places, true),
+        _ => (fitting(list), false),
     };
     match places.as_slice() {
         [] => Found::Nothing,
@@ -250,39 +216,6 @@ pub(crate) fn find(
             unheld,
         },
     }
-}
-
-/// Every place the facts hold a live tab or character in, in realm and
-/// league order.
-fn of_facts(store: &Store) -> Result<Vec<Place>> {
-    let mut places = Vec::new();
-    for realm in Realm::ALL {
-        let held = store
-            .leagues_held(realm.as_str())
-            .context("reading the leagues the facts hold")?;
-        places.extend(held.into_iter().map(|row| Place {
-            realm,
-            league: row.league,
-            tabs: row.tabs,
-            characters: row.characters,
-            covered: false,
-        }));
-    }
-    Ok(places)
-}
-
-/// The places `policy` covers, in realm and league order.
-fn of_policy(policy: Option<&SyncPolicy>) -> Vec<Place> {
-    policy
-        .iter()
-        .flat_map(|p| &p.realms)
-        .flat_map(|(realm, held)| {
-            held.leagues.keys().map(|league| Place {
-                covered: true,
-                ..Place::at(*realm, Some(league))
-            })
-        })
-        .collect()
 }
 
 /// What a request that needs one place, a realm and a league together,
@@ -369,11 +302,31 @@ fn targets_of(
     Ok(targets)
 }
 
+/// What settling a request over its candidates found, beside them: the
+/// realm and the league as named, the places the facts hold each thing it
+/// names in. A realm `family`'s endpoints refuse is refused in their one
+/// sentence.
+fn settled(
+    store: &Store,
+    family: Family,
+    realm: Option<Realm>,
+    league: Option<&str>,
+    targets: &[Vec<Place>],
+) -> Result<(Vec<Place>, Found)> {
+    if let Some(realm) = realm {
+        family
+            .realm_of(&json!({ "realm": realm }))
+            .map_err(anyhow::Error::msg)?;
+    }
+    let list = held(store, family)?;
+    let found = find(realm, league, true, &list, targets);
+    Ok((list, found))
+}
+
 /// The place `asks` is answered in, `realm` and `league` as named, over
 /// the request's candidates; else its refusal.
 pub fn resolve(
     store: &Store,
-    policy: Option<&SyncPolicy>,
     realm: Option<Realm>,
     league: Option<&str>,
     asks: &Asks<'_>,
@@ -381,30 +334,24 @@ pub fn resolve(
 ) -> Result<(Realm, String)> {
     let family = asks.family();
     // the places in the realms its endpoints refuse
-    let refused = || candidates_in(store, policy, |r| !family.accepts(r));
+    let refused = || held_in(store, |r| !family.accepts(r));
     if asks.has_no_tabs(realm) {
         return Err(no_tabs(realm, league, &refused()?, account));
     }
     if let Some(place) = asks.named_whole(realm, league) {
         return Ok(place);
     }
-    if let Some(realm) = realm {
-        // a realm the endpoints refuse, in their one sentence
-        family
-            .realm_of(&json!({ "realm": realm }))
-            .map_err(anyhow::Error::msg)?;
-    }
-    let list = candidates(store, policy, family)?;
-    let by_hand = matches!(asks, Asks::Stashes | Asks::Stash(_));
-    match find(realm, league, true, &list, &asks.targets(store, league)?) {
-        Found::One(place) => Ok((place.realm, place.league.unwrap_or_default())),
-        found => {
+    let targets = asks.targets(store, league)?;
+    match settled(store, family, realm, league, &targets)? {
+        (_, Found::One(place)) => Ok((place.realm, place.league.unwrap_or_default())),
+        (list, found) => {
             if matches!(asks, Asks::Tabs) && realm.is_none() && found == Found::Nothing {
                 let refused = refused()?;
-                if !refused.places.is_empty() {
+                if !refused.is_empty() {
                     return Err(no_tabs(realm, league, &refused, account));
                 }
             }
+            let by_hand = matches!(asks, Asks::Stashes | Asks::Stash(_));
             let taken = by_hand.then_some(family);
             Err(unnamed(realm, league, true, &list, found, taken, account))
         }
@@ -412,16 +359,9 @@ pub fn resolve(
 }
 
 /// C240 — the place a refresh request is answered in, `realm` and
-/// `league` as named: what is unnamed is the only place the store holds a
-/// live tab, listed or fetched, or a fetched character in
-/// (`Store::places_held`), in a realm the request's endpoints take. No
-/// stored policy is read, so one that names another league, or that
-/// cannot be read, changes nothing here. The things the request names by
-/// id narrow the places as any request's targets do (`find`), to those
-/// the facts hold them in, held by that derivation or not: a character
-/// listed and never fetched is refreshed by its id, or in its place
-/// named whole. Else the request's refusal, which speaks of the store
-/// alone.
+/// `league` as named, settled as every request's is: the things it names
+/// by id are its targets, so a character listed and never fetched is
+/// refreshed by its id, or in its place named whole.
 pub fn resolve_request(
     store: &Store,
     realm: Option<Realm>,
@@ -433,37 +373,13 @@ pub fn resolve_request(
         return Ok((realm, league.to_string()));
     }
     let family = request.family();
-    if let Some(realm) = realm {
-        // a realm the endpoints refuse, in their one sentence
-        family
-            .realm_of(&json!({ "realm": realm }))
-            .map_err(anyhow::Error::msg)?;
-    }
-    let mut held = Vec::new();
-    for realm in Realm::ALL.into_iter().filter(|r| family.accepts(*r)) {
-        let places = store
-            .places_held(realm.as_str())
-            .context("reading the places the facts hold")?;
-        held.extend(places.into_iter().map(|row| Place {
-            realm,
-            league: row.league,
-            tabs: row.tabs,
-            characters: row.fetched_characters,
-            covered: false,
-        }));
-    }
-    let list = Candidates {
-        known: held.clone(),
-        places: held,
-        from_policy: false,
-    };
     let ids = |chosen: Option<&[String]>| chosen.unwrap_or_default().to_vec();
     let tabs = ids(request.tabs().map(Chosen::ids));
     let characters = ids(request.characters().map(Chosen::ids));
     let targets = targets_of(store, family, &tabs, &characters, league)?;
-    match find(realm, league, true, &list, &targets) {
-        Found::One(place) => Ok((place.realm, place.league.unwrap_or_default())),
-        found => Err(refuse_unnamed(
+    match settled(store, family, realm, league, &targets)? {
+        (_, Found::One(place)) => Ok((place.realm, place.league.unwrap_or_default())),
+        (list, found) => Err(unnamed(
             realm,
             league,
             true,
@@ -471,7 +387,6 @@ pub fn resolve_request(
             found,
             Some(family),
             account,
-            "the store holds no tab and no fetched character in any league",
         )),
     }
 }
@@ -481,7 +396,6 @@ pub fn resolve_request(
 /// narrowing them to those the facts list one of that name in.
 pub fn resolve_realm(
     store: &Store,
-    policy: Option<&SyncPolicy>,
     realm: Option<Realm>,
     character: Option<&str>,
     account: &Selector,
@@ -490,7 +404,7 @@ pub fn resolve_realm(
         return Ok(realm);
     }
     let family = Family::Characters;
-    let list = candidates(store, policy, family)?;
+    let list = held(store, family)?;
     let listed = match character {
         None => Vec::new(),
         Some(name) => store
@@ -625,49 +539,18 @@ pub(crate) fn unnamed(
     realm: Option<Realm>,
     league: Option<&str>,
     takes_a_league: bool,
-    list: &Candidates,
+    list: &[Place],
     found: Found,
     taken: Option<Family>,
     account: &Selector,
 ) -> anyhow::Error {
-    let none = "the sync policy names no league for this request and the store holds none";
-    refuse_unnamed(
-        realm,
-        league,
-        takes_a_league,
-        list,
-        found,
-        taken,
-        account,
-        none,
-    )
-}
-
-/// [`unnamed`], `none` being what it says where there is no candidate:
-/// of the policy and the store for a request settled over both (C236),
-/// of the store alone for a refresh request (C240).
-#[allow(clippy::too_many_arguments)]
-fn refuse_unnamed(
-    realm: Option<Realm>,
-    league: Option<&str>,
-    takes_a_league: bool,
-    list: &Candidates,
-    found: Found,
-    taken: Option<Family>,
-    account: &Selector,
-    none: &str,
-) -> anyhow::Error {
+    let none = "the store holds no tab and no fetched character in any league";
     let lacks_a_league = takes_a_league && league.is_none();
-    let (listed, places, narrowed, unheld) = match found {
-        Found::Several {
-            places,
-            narrowed,
-            unheld,
-        } => (Listed::Fit, places, narrowed, unheld),
+    let (listed, places, unheld) = match found {
+        Found::Several { places, unheld, .. } => (Listed::Fit, places, unheld),
         Found::One(_) | Found::Nothing => {
-            let with_a_league = list.places.iter().filter(|p| p.league.is_some());
-            let all = with_a_league.cloned().collect();
-            (Listed::Unfit, all, false, false)
+            let with_a_league = list.iter().filter(|p| p.league.is_some());
+            (Listed::Unfit, with_a_league.cloned().collect(), false)
         }
     };
     let (listed, places) = match taken {
@@ -693,22 +576,13 @@ fn refuse_unnamed(
         .filter(|r| places.iter().all(|p| p.realm != *r))
         .map(|r| format!(", none in {r}"))
         .unwrap_or_default();
-    let places = Places(places.into_iter().map(|p| list.counted(p)).collect());
-    let from_policy = list.from_policy && !narrowed;
+    let places = Places(places.into_iter().map(|p| counted(list, p)).collect());
     let message = match (listed, league) {
         (Listed::Taken, _) => format!("{none}: {names} of {realms}"),
         _ if places.is_empty() => format!("{none}: {names}"),
-        (Listed::Fit, Some(league)) if unheld => {
-            let held = match from_policy {
-                true => "named in the sync policy",
-                false => "held",
-            };
-            format!(
-                "no realm {held} has the league {league}, and several realms are {held} \
-                 ({realms}): {names}"
-            )
-        }
-        _ if from_policy => format!("the sync policy names {}{none_in}: {names}", places.said()),
+        (Listed::Fit, Some(league)) if unheld => format!(
+            "no realm held has the league {league}, and several realms are held ({realms}): {names}"
+        ),
         _ => format!("the store holds {}{none_in}: {names}", places.said()),
     };
     PlaceNeeded {
@@ -728,7 +602,7 @@ fn refuse_unnamed(
 fn no_tabs(
     realm: Option<Realm>,
     league: Option<&str>,
-    list: &Candidates,
+    list: &[Place],
     account: &Selector,
 ) -> anyhow::Error {
     let places = match find(realm, league, true, list, &[]) {
@@ -739,7 +613,7 @@ fn no_tabs(
         Found::Nothing => {
             let realms: Vec<Realm> = match realm {
                 Some(realm) => vec![realm],
-                None => list.places.iter().map(|p| p.realm).collect(),
+                None => list.iter().map(|p| p.realm).collect(),
             };
             distinct(realms.into_iter().map(|r| Place::at(r, None)))
         }
@@ -747,12 +621,8 @@ fn no_tabs(
     let settled = match realm {
         Some(_) => String::new(),
         None => format!(
-            "; {} {}: {} another",
-            match list.from_policy {
-                true => "the sync policy names",
-                false => "the store holds",
-            },
-            Places(list.places.clone()).said(),
+            "; the store holds {}: {} another",
+            Places(list.to_vec()).said(),
             match league {
                 Some(_) => "`realm` names",
                 None => "`realm` and `league` name",
@@ -762,7 +632,7 @@ fn no_tabs(
     PlaceNeeded {
         account: account.clone(),
         listed: Listed::Tabless,
-        places: Places(places.into_iter().map(|p| list.counted(p)).collect()),
+        places: Places(places.into_iter().map(|p| counted(list, p)).collect()),
     }
     .refused(format!(
         "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters{settled}"

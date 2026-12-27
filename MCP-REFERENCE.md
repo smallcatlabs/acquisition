@@ -117,7 +117,7 @@ The items of one league that are priced, each with both sides of its listing (no
 - `expand` (boolean | null) — List every item of the selection.
 - `game_text` (string | null) — Only the members of a count of price_status: residue, price text the trade site cannot see; invalid_note and invalid_tab_name, a note or an item's tab name that starts like a price and does not read as one; skip, a ~skip statement in a public tab.
 - `in` (string | null) — Only items physically in this container: a tab, substash or character address.
-- `league` (string | null) — The league. Omitted, the one the facts hold the containers `in` and `covered_by` name in, else the only one the sync policy names, or where it names none, the only one held; over several, refused as price_show is.
+- `league` (string | null) — The league. Omitted, the one the facts hold the containers `in` and `covered_by` name in, else the only one the store holds a tab or a fetched character in; over several, refused as price_show is.
 - `limit` (integer | null) — List this many items in place of ten, the first in listing order; `total` says how many the selection holds.
 - `realm` (string | null) — pc, xbox, sony or poe2, omitted as `league`; a tab or substash address in `in` or `covered_by` carries its own.
 - `relation` (string | null) — Only items in this relation: none, manual_only, game_only, agree or conflict.
@@ -150,7 +150,7 @@ The listing state of one league, counted (no daemon): what every item, tab and c
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every row of `rows.unmatched`, `rows.unreadable` and `rows.other_league`, past the first ten.
-- `league` (string | null) — The league; omitted, the only one the sync policy names, or where it names none, the only one held.
+- `league` (string | null) — The league; omitted, the only one the store holds a tab or a fetched character in.
 - `realm` (string | null) — pc, xbox, sony or poe2; omitted, as `league`.
 
 ### `reference_currency`
@@ -164,7 +164,7 @@ The currency table this build ships (no store, no daemon): every row — `tag`, 
 Compile a refresh plan for one realm and league, sending nothing: the league whole, or what `request` chooses. With no age it holds everything chosen, however fresh, so a loop of plan and apply ends only under an `older_than`. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). `notes` names a league the fetched list lacks or one with no character listed. Review it, then hand `plan` to apply_plan. Its ages: `describe` ["ages"].
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `league` (string | null) — The league; omitted, the only one held, whatever the sync policy names.
+- `league` (string | null) — The league; omitted, the only one the store holds a tab or a fetched character in.
 - `max_requests` (integer | null) — A budget of requests, one or more, on this one plan: it keeps its first this many actions, likeliest changed first, and `budget.left_out` counts the rest. Given where the plan is compiled; apply_plan applies it as cut.
 - `realm` (string | null) — pc, xbox, sony or poe2 (characters only); omitted, as `league`.
 - `request` (object) — What to fetch: filter words or ids, and an age, e.g. {"tabs": {"not_type": ["MapStash", "UniqueStash"]}, "older_than": 3600}, the age in seconds. Omitted, or naming neither `tabs` nor `characters`, the league whole, map and unique tabs' pages left out. `describe` ["refresh request"] says every word.
@@ -226,7 +226,7 @@ The forum shop pages for one league, for a person to paste by hand; this server 
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every entry of `posted`, `left_out` and `freshness`'s lists, past the first ten, the items nothing applies to included in `left_out` (a league holds thousands); they are counted either way.
-- `league` (string | null) — The league; omitted, the only one the sync policy names, or where it names none, the only one held.
+- `league` (string | null) — The league; omitted, the only one the store holds a tab or a fetched character in.
 - `page` (integer | null) — One page, by its number from 1: that page's fields, and beside them every key of the whole render but `pages`.
 - `realm` (string | null) — pc, xbox, sony or poe2; omitted, as `league`.
 - `size` (integer | null) — Characters per page, the template included: the forum's hard limit when omitted.
@@ -278,7 +278,7 @@ The stash tabs of a league, counted first, from the store (no daemon), then list
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every tab of the league, or of the selection.
 - `folder` (string | array | null) — Only tabs in a folder whose name contains this.
-- `league` (string | null) — The league; omitted, the only one the sync policy names, or where it names none, the only one held.
+- `league` (string | null) — The league; omitted, the only one the store holds a tab or a fetched character in.
 - `limit` (integer | null) — List this many tabs in place of ten: the most items first where some are left out, else in the listing's order.
 - `name` (string | array | null) — Only tabs whose name contains this.
 - `never_fetched` (boolean | null) — Only tabs never fetched.

@@ -1928,7 +1928,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         assert_eq!(shown["listing"]["subject"]["target"]["id"], "ix", "{shown}");
     }
 
-    // no place named, over the two the policy names: the list again in each, as her and
+    // no place named, over the two held: the list again in each, as her and
     // under its own filters
     let doc = refused(
         &[
@@ -1956,7 +1956,10 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     };
     let offers = doc["offers"].as_array().unwrap();
     assert_eq!(offers.len(), 2, "{doc}");
-    for (offer, (realm, league)) in offers.iter().zip([("pc", "Settlers"), ("pc", "Standard")]) {
+    for (offer, (realm, league)) in offers
+        .iter()
+        .zip([("pc", "Standard"), ("xbox", "Allflame")])
+    {
         let view = run_offered(&base, &harness::offered_line(offer));
         assert_eq!(
             listed(&view),
