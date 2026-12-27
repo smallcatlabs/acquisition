@@ -287,6 +287,36 @@ pub struct List {
     pub reveal: Option<usize>,
 }
 
+/// What a place's own control fetches, the word a page sends back with
+/// the place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fetch {
+    /// A tab, or one page of a map or unique tab, alone.
+    Tab,
+    /// A map or unique tab with its pages.
+    Pages,
+    Character,
+}
+
+/// A place's own control: what it fetches, and what its button says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Fetches {
+    pub fetch: Fetch,
+    pub label: &'static str,
+}
+
+impl From<Fetch> for Fetches {
+    fn from(fetch: Fetch) -> Fetches {
+        let label = match fetch {
+            Fetch::Tab | Fetch::Character => "Refresh",
+            // its click offers first, the count said
+            Fetch::Pages => "Refresh with pages…",
+        };
+        Fetches { fetch, label }
+    }
+}
+
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -303,6 +333,10 @@ pub enum Row {
         #[serde(skip_serializing_if = "Option::is_none")]
         open: Option<bool>,
         never_fetched: bool,
+        /// The button that fetches this place alone; absent on a folder and
+        /// on the head of every item.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        control: Option<Fetches>,
     },
     Item {
         row: usize,

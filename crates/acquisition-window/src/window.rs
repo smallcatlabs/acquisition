@@ -396,6 +396,7 @@ impl Listed<'_> {
                     count: head.count,
                     open: head.open,
                     never_fetched: head.never_fetched,
+                    control: head.fetch.map(Into::into),
                 }),
                 Stretch::Items { of, nth, count } => {
                     let found = outline::rows(self.under(), of, nth, count)?;

@@ -21,8 +21,10 @@ use acquisition_search::answer::{
 use acquisition_search::corpus::{Basis, Corpus};
 use acquisition_search::places::{HeldPlaces, Kind, Place, Reading, Row as PlaceRow};
 use acquisition_store::coverage::location_name;
+use acquisition_store::filter::holds_pages;
 
 use crate::columns::Values;
+use crate::document::Fetch;
 use crate::form::Meant;
 use crate::kept::Source;
 use crate::state::{By, League, Order, Search};
@@ -128,6 +130,8 @@ pub struct Spot {
     pub all: usize,
     /// Listed, and no fetch has filled it.
     pub never_fetched: bool,
+    /// What its own control fetches; none for a folder, never fetched.
+    pub fetch: Option<Fetch>,
     /// The places it holds, in the store's order: a folder's tabs, a
     /// tab's pages.
     pub holds: Vec<Spot>,
@@ -162,6 +166,7 @@ impl Spot {
             own,
             all: own + holds.iter().map(|spot| spot.all).sum::<usize>(),
             never_fetched: place.never_fetched(),
+            fetch: fetch(place),
             holds,
         })
     }
@@ -196,6 +201,17 @@ fn scope_place(place: &Place) -> Option<ScopePlace> {
             league: None,
         },
     })
+}
+
+/// What `place`'s own control fetches. A page is judged before its type,
+/// which is the one its tab carries, so it is fetched alone.
+fn fetch(place: &Place) -> Option<Fetch> {
+    match (place.place, &place.row) {
+        (Kind::Folder, _) => None,
+        (Kind::Character, _) => Some(Fetch::Character),
+        (Kind::Tab, PlaceRow::Tab(tab)) if holds_pages(&tab.r#type) => Some(Fetch::Pages),
+        (Kind::Page | Kind::Tab, _) => Some(Fetch::Tab),
+    }
 }
 
 /// Whether a fetch has filled `place` or one it holds.
@@ -293,6 +309,8 @@ pub struct Head {
     /// Whether it stands open; none where it cannot be closed.
     pub open: Option<bool>,
     pub never_fetched: bool,
+    /// What its own control fetches; none where it has none.
+    pub fetch: Option<Fetch>,
 }
 
 /// The items of one stretch: as many rows as its count.
@@ -378,6 +396,7 @@ impl Outline {
                     count: spot.all,
                     open: Some(open),
                     never_fetched: spot.never_fetched,
+                    fetch: spot.fetch,
                 }));
                 if !open {
                     continue;
@@ -411,6 +430,7 @@ impl Outline {
                     count: counted.items,
                     open: None,
                     never_fetched: false,
+                    fetch: None,
                 }));
                 if counted.items > 0 {
                     segments.push(Segment::Items(Items {
@@ -616,6 +636,7 @@ mod tests {
             own,
             all: own + holds.iter().map(|s| s.all).sum::<usize>(),
             never_fetched: false,
+            fetch: None,
             holds,
         }
     }

@@ -66,6 +66,6 @@ pub mod state;
 pub mod stats;
 pub mod window;
 
-pub use document::Document;
+pub use document::{Document, Fetch};
 pub use state::{Act, Ask, At, By, League, Move, SearchAct, SearchKey, State, Wanted};
 pub use window::Window;

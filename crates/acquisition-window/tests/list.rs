@@ -209,6 +209,44 @@ fn the_items_under_each_place_are_its_own_scoped_answer_parted_by_where_each_lie
     );
 }
 
+/// A head's own control: what it fetches and what its button says. A
+/// page carries its tab's type and is fetched alone, where its tab brings
+/// its pages; a never fetched tab has the control of a fetched one; a
+/// folder and the one head of a list by item have none.
+#[test]
+fn each_head_carries_the_control_that_fetches_its_place() {
+    use acquisition_window::Fetch;
+    let mut world = world();
+    let controls = |document: &Document| -> Vec<(String, Option<(Fetch, &'static str)>)> {
+        drawn(document)
+            .list
+            .drawn
+            .iter()
+            .filter_map(|row| match row {
+                Row::Head { place, control, .. } => {
+                    Some((place.clone(), control.map(|c| (c.fetch, c.label))))
+                }
+                Row::Item { .. } => None,
+            })
+            .collect()
+    };
+    let one = Some((Fetch::Tab, "Refresh"));
+    let want = [
+        ("f1", None),
+        ("c1", one),
+        ("m1", Some((Fetch::Pages, "Refresh with pages…"))),
+        ("s1", one),
+        ("t1", one),
+        ("t2", one),
+        ("t3", one),
+        ("ch1", Some((Fetch::Character, "Refresh"))),
+    ]
+    .map(|(place, control)| (place.to_string(), control));
+    assert_eq!(controls(&all_open(&mut world, &acts("tab", "", &[]))), want);
+    let by_item = all_open(&mut world, &acts("item", "", &[]));
+    assert_eq!(controls(&by_item), [(String::new(), None)]);
+}
+
 #[test]
 fn by_item_the_rows_are_the_leagues_answer_in_its_order_under_one_head() {
     let mut world = world();
