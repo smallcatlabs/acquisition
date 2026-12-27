@@ -8747,6 +8747,10 @@ fn c240_a_request_takes_the_stores_place_and_reads_no_policy() {
             "{stored:?}"
         );
         assert_eq!(plan.basis.policy_revision, None, "{stored:?}");
+        // the policy's next plan never follows a request's
+        let sent = acquisition_verbs::refresh::Sent::default();
+        let next = opened.plan_after(&plan, &sent).unwrap_err().to_string();
+        assert!(next.contains("the sync policy did not make"), "{next}");
     }
 }
 

@@ -1090,14 +1090,20 @@ impl Opened {
     }
 
     /// The plan after `landed`, an apply of the stored policy's refresh to
-    /// its end (a request's is [`Opened::round_requested`]) that
-    /// succeeded: its league's, compiled now; none where it holds no
-    /// request `sent` does not, the refresh's end.
+    /// its end that succeeded: its league's, compiled now; none where it
+    /// holds no request `sent` does not, the refresh's end. A plan the
+    /// policy did not authorize is refused, since the policy's plan is not
+    /// what follows it: a request's next round is
+    /// [`Opened::round_requested`].
     pub fn plan_after(
         &self,
         landed: &RefreshPlan,
         sent: &Sent,
     ) -> Result<Option<RefreshPlan>, Fault> {
+        if landed.basis.policy_revision.is_none() {
+            let what = "a plan the sync policy did not make has no next plan of the policy's";
+            return Err(Fault::Other(anyhow::anyhow!(what)));
+        }
         let now = acquisition_store::now();
         let plan = self.compile(landed.realm, &landed.league, now, None)?;
         let goes_on = sent.unsent(&plan).next().is_some();
