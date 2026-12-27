@@ -335,7 +335,7 @@ pub(crate) struct SetPolicyParams {
 pub(crate) struct PlanParams {
     /// The league; omitted, the only one the sync policy names. A
     /// `selection` takes its own first, and where the policy names none,
-    /// the only one held.
+    /// the only one held; a `request`, the only one held.
     pub(crate) league: Option<String>,
     /// pc, xbox, sony or poe2 (characters only); omitted, as `league`.
     pub(crate) realm: Option<String>,
@@ -346,10 +346,16 @@ pub(crate) struct PlanParams {
     /// them.
     #[schemars(with = "Option<Value>")]
     pub(crate) selection: Option<acquisition_plan::PlanSelection>,
-    /// A budget of requests, one or more: the plan keeps its first this
-    /// many actions, likeliest changed first, and `budget.left_out` counts
-    /// the rest. Given where the plan is compiled; apply_plan applies it
-    /// as cut.
+    /// What to fetch, chosen by filter words or ids and by age in place of
+    /// the stored policy, never beside `selection`: e.g. {"tabs":
+    /// {"not_type": ["MapStash", "UniqueStash"]}, "older_than": 3600}, the
+    /// age in seconds. `describe` ["refresh request"] says every word.
+    #[schemars(with = "Option<Value>")]
+    pub(crate) request: Option<acquisition_plan::RequestWords>,
+    /// A budget of requests, one or more, on this one plan: it keeps its
+    /// first this many actions, likeliest changed first, and
+    /// `budget.left_out` counts the rest. Given where the plan is
+    /// compiled; apply_plan applies it as cut.
     pub(crate) max_requests: Option<std::num::NonZeroU64>,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,

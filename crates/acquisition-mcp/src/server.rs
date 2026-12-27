@@ -208,7 +208,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 6 KB, daemon 7 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
+        description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 8 KB, daemon 7 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
     )]
     fn describe(&self, Parameters(p): Parameters<Args<DescribeParams>>) -> Told {
         answer(|| {
@@ -441,27 +441,44 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Compile a refresh plan for one realm and league, sending nothing: from the stored sync policy, or from an explicit `selection`, which needs none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` [\"ages\"]."
+        description = "Compile a refresh plan for one realm and league, sending nothing: from the stored sync policy, or from a `request` or a `selection`, which need none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` [\"ages\"]."
     )]
     async fn refresh_plan(&self, Parameters(p): Parameters<Args<PlanParams>>) -> Told {
         settled(
             async {
                 let p = p.parse()?;
                 let realm = realm_param(p.realm.as_deref())?;
-                let mut opened = self.account(p.account.as_deref())?.open()?;
+                let league = p.league.as_deref();
+                if p.request.is_some() && p.selection.is_some() {
+                    return Err(Arguments(
+                        "`request` and `selection` each say what to fetch, and a plan is compiled \
+                         from one of them: give one and leave the other out"
+                            .into(),
+                    )
+                    .into());
+                }
+                let account = self.account(p.account.as_deref())?;
                 let max_requests = p.max_requests;
-                let asks = match &p.selection {
-                    Some(selection) => Asks::Selection(selection),
-                    None => Asks::Policy,
-                };
-                let (realm, league) = opened.account.place(realm, p.league.as_deref(), &asks)?;
-                let planned = match &p.selection {
-                    Some(selection) => {
-                        opened
-                            .plan_selection(realm, &league, selection, max_requests)
-                            .await?
-                    }
-                    None => opened.plan(realm, &league, max_requests).await?,
+                let (planned, opened) = if let Some(words) = p.request {
+                    let asked = account.requested(realm, league, words, max_requests)?;
+                    let mut opened = account.open()?;
+                    (opened.plan_requested(&asked).await?, opened)
+                } else {
+                    let mut opened = account.open()?;
+                    let asks = match &p.selection {
+                        Some(selection) => Asks::Selection(selection),
+                        None => Asks::Policy,
+                    };
+                    let (realm, league) = opened.account.place(realm, league, &asks)?;
+                    let planned = match &p.selection {
+                        Some(selection) => {
+                            opened
+                                .plan_selection(realm, &league, selection, max_requests)
+                                .await?
+                        }
+                        None => opened.plan(realm, &league, max_requests).await?,
+                    };
+                    (planned, opened)
                 };
                 let ways = onward::planned(
                     &planned.plan,
@@ -476,7 +493,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. Refused offline if the stored policy revision moved since the plan (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false` with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` [\"ages\"]."
+        description = "Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. A policy's plan is refused offline if the policy's revision moved since (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false` with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` [\"ages\"]."
     )]
     async fn apply_plan(&self, Parameters(p): Parameters<Args<ApplyParams>>) -> Told {
         settled(

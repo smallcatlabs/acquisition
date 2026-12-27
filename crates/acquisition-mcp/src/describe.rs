@@ -42,15 +42,17 @@ const DAEMON: [(&str, &str); 8] = [
     ),
 ];
 
-/// What `store_status`, `tabs`, `characters` and `item_events` count, and
-/// what an age's words beside a time say on every tool that carries them,
+/// What `store_status`, `tabs`, `characters` and `item_events` count, the
+/// words `refresh_plan` chooses by (C240;
+/// the shape of refresh_plan's `request` is here and not in its
+/// parameter, which every session pays for), and what an age's words beside a time say on every tool that carries them,
 /// read once by name (`describe` with names `["store"]`, or `["ages"]`
 /// alone, the store's own words): C146 — on the
 /// MCP a count's gloss stands in the `describe` entry the tool's
 /// description names. The words are the ones those descriptions carried,
 /// whole, and the CLI footers' (C149: the counts a text prints stand in
 /// its JSON under one set of words).
-const STORE: [(&str, &str); 7] = [
+const STORE: [(&str, &str); 8] = [
     (
         "store counts",
         "store_status: the store file's path, size and row counts. `leagues` counts every league id seen across every league fetch, a union that never retires one, and `league_list` says whether a list was ever fetched (a `leagues` job fetches it); `league_list_latest` is the latest fetch alone: its `count`, `fetched_at` and that age in words, null and `never` before one; characters and tabs carry their league names whether or not it was. `refused_bodies` counts bodies the store would not take, which `store_refused` lists, `refused_latest_at` when the newest was fetched and `refused_latest_at_age` that age in words. `facts` says how old the facts are over every realm and league the store holds, in the keys a search's `scope` names them by: `fetched` and `never_fetched` locations (by type and league), `folders`, the `oldest_fetch` and `newest_fetch` with their `_age` and `_location`, and `list_seen`, when the oldest location list was seen. `withheld_responses` counts fetches of tabs or characters the latest list no longer named and `withheld_items` the items they carried: kept as evidence, in no search or count, nothing to do unless a list names the place again. `unlifted_items` counts item-shaped objects in characters' data under a key this build does not read as items, so no search counts them: GGG added a kind of item list, which a newer build reads. `next_fetch_items` counts item-shaped objects in characters' data stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch. `granted_skills` counts the skill entries PoE2 characters' items grant — GGG shows a granted skill once in each place it appears, the item's sockets and the character's skills, so one skill can be two entries — kept with their characters and not counted as items, having no id of their own",
@@ -62,6 +64,10 @@ const STORE: [(&str, &str); 7] = [
     (
         "character counts",
         "characters, counted first over every character the selection holds (`realm` and `league` as asked, absent when not): `characters` how many; `fetched` those a full fetch (equipment and inventory) has filled; `empty_bodies` the fetched whose last full fetch carried no items (`fetched_items` 0); `never_fetched` those listed and never fetched, whose items no answer knows; `items` the live items held at every one. Then `rows`, the characters listed — ten in the store's order (by realm, league, then level, highest first), `limit` more or fewer, `expand` every one — and `left_out`, the characters not listed. On a row, `item_count` is the live items the store holds at the character now and `fetched_items` what the last full fetch's body carried (equipment and inventory, socketed gems not counted), null until one",
+    ),
+    (
+        "refresh request",
+        "refresh_plan's `request`: {\"tabs\": {…}, \"characters\": {…}, \"pages\": true, \"older_than\": seconds}: one facet or both, `pages` where wanted, and at most one age, `older_than` or `never_fetched`: true. A facet is {\"ids\": [ids]}, or filter words, {} for every one: a tab's `type`, `name` and `folder`, a character's `class` and `name`, each with its `not_` form, each a string or a list of alternatives. `type` and `class` match whole, `name` and `folder` where the text is contained, in any case; different words all hold, and a `not_` word excludes last. A folder is chosen by no word. A page of a map or unique tab is fetched by its own id, or under `pages` with its tab; the plan's `pages_left_out` counts, per tab, those it leaves out and the items GGG counts in them. With no age each thing selected is fetched however fresh, its listing first; `older_than` fetches what was never fetched, is older or a newer listing disputes, and a listing that is older; `never_fetched` the never fetched alone. The plan's `head` counts what is selected and how many of it were never fetched, with its oldest and newest fetch. No stored policy is read: with no `league`, the only one held. `max_requests` bounds the one plan and is refused where the listings alone would spend it. apply_plan is one round: on a league never listed the first plan is the listing alone, and the same request planned again, under an age so that nothing fresh is sent twice, fetches what it revealed",
     ),
     (
         "event counts",

@@ -288,6 +288,67 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     let msg = mcp.expect_err("refresh_plan", json!({ "selection": { "tabs": "some" } }));
     assert!(msg.contains("all"), "{msg}");
 
+    // C240 (a refresh fetches what its request selects): `request` plans
+    // what `acq refresh tabs` plans under the same words, its age in
+    // seconds: the planner's one document, the quote apart, which each
+    // asked of the daemon for itself.
+    let request = json!({ "tabs": { "not_type": "UniqueStash" },
+                          "older_than": 3600 });
+    let asked = json!({ "realm": "pc", "league": "Standard", "request": request,
+                        "max_requests": 1 });
+    let of_request = mcp.expect_ok("refresh_plan", asked);
+    let printed = harness::sole_json(&harness::acq(
+        &base,
+        &[
+            "refresh",
+            "tabs",
+            "--not-type",
+            "UniqueStash",
+            "--older-than",
+            "1h",
+            "--max-requests",
+            "1",
+            "--realm",
+            "pc",
+            "--league",
+            "Standard",
+            "--plan",
+            "--json",
+        ],
+    ));
+    let unquoted = |document: &Value| {
+        let mut plan = document["plan"].clone();
+        plan.as_object_mut().unwrap().shift_remove("quote");
+        plan
+    };
+    assert_eq!(unquoted(&of_request), unquoted(&printed));
+    let chosen = validated_plan(&of_request);
+    assert_eq!(
+        of_request["plan"]["basis"]["request"], request,
+        "{of_request}"
+    );
+    assert_eq!(chosen.basis.policy_revision, None);
+    let fetched = |plan: &RefreshPlan| match &plan.actions[..] {
+        [RefreshAction::FetchTab { id, .. }] => id.clone(),
+        actions => panic!("one tab under the budget: {actions:?}"),
+    };
+    let first = fetched(&chosen);
+    // apply_plan is one round of it, and what its budget left out is
+    // offered as the same request, which goes back as printed and plans
+    // the next.
+    let applied = mcp.expect_ok("apply_plan", json!({ "plan": of_request }));
+    assert_eq!(applied["requests"], json!(1), "{applied}");
+    let outcome = harness::finish_job(&mut mcp, &applied["job_id"]);
+    assert_eq!(outcome["outcome"], json!("success"), "{outcome}");
+    let again = applied["offers"]
+        .as_array()
+        .and_then(|offers| offers.iter().find(|o| o["tool"] == "refresh_plan"))
+        .unwrap_or_else(|| panic!("the request again: {applied}"));
+    assert_eq!(again["request"]["request"], request, "{applied}");
+    assert_eq!(again["request"]["max_requests"], json!(1), "{applied}");
+    let next = mcp.expect_ok("refresh_plan", again["request"].clone());
+    assert_ne!(fetched(&validated_plan(&next)), first, "{next}");
+
     // Everything below is claimed to happen with no daemon contact, so
     // prove it with no daemon: stop it and wait for the socket to die.
     rt.block_on(async {

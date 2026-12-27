@@ -383,9 +383,12 @@ pub fn remedy_rows() -> Vec<Fault> {
     use acquisition_client::client::{
         ConnectError, DaemonError, DaemonId, NotSpawned, Reported, Unresponsive,
     };
-    use acquisition_plan::{PutPolicyError, RequestError, SpendError};
+    use acquisition_plan::{
+        FacetWords, PutPolicyError, RefreshRequest, RequestError, RequestWords, SpendError,
+    };
     use acquisition_protocol::protocol::ErrorKind;
     use acquisition_protocol::realm::Realm;
+    use acquisition_store::filter::Words;
     let account = "Alice#1234".to_string();
     // a fixture's rows, with no index behind them: each by its name typed
     let selector = Selector::typed(&account);
@@ -425,7 +428,33 @@ pub fn remedy_rows() -> Vec<Fault> {
         )),
         next: "a person stops it from a terminal: `acq daemon stop`".into(),
     };
-    vec![
+    // a refresh request's plan file, compiled again by its command
+    let request = RefreshRequest::read(RequestWords {
+        tabs: Some(FacetWords {
+            not_type: Words::new(["MapStash", "UniqueStash"]),
+            name: Words::new(["a, b"]),
+            ..FacetWords::default()
+        }),
+        older_than: Some(5_400),
+        ..RequestWords::default()
+    });
+    let unread_request = request.map(|request| Fault::UnreadPlan {
+        error: PlanError::PlanSchemaUnsupported {
+            found: 1,
+            supported: acquisition_plan::REFRESH_PLAN_SCHEMA,
+        },
+        again: Box::new(Way::Refresh {
+            account: selector.clone(),
+            asked: Box::new(crate::refresh::Requested {
+                request,
+                realm: Realm::Pc,
+                league: "Standard".into(),
+                max_requests: std::num::NonZeroU64::new(5),
+            }),
+            plan: true,
+        }),
+    });
+    let mut faults = vec![
         Fault::Environment("ACQ_PROVIDER names no provider".into()),
         Fault::NoAccounts {
             dir: "/w".into(),
@@ -542,7 +571,9 @@ pub fn remedy_rows() -> Vec<Fault> {
         }),
         Fault::Transport(anyhow::anyhow!("the connection closed")),
         Fault::Other(anyhow::anyhow!("anything")),
-    ]
+    ];
+    faults.extend(unread_request);
+    faults
 }
 
 #[cfg(test)]

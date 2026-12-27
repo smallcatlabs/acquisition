@@ -86,6 +86,15 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
             with("Standard", json!({ "max_requests": 1 })),
             &[],
         ),
+        // a request's plan: the plan is this answer, so no second is offered
+        (
+            "refresh_plan",
+            with(
+                "Standard",
+                json!({ "request": { "tabs": {} }, "max_requests": 2 }),
+            ),
+            &[],
+        ),
         ("saved_searches", json!({}), &[]),
         ("list_jobs", json!({}), &[]),
         ("daemon_status", json!({}), &[]),

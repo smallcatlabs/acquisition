@@ -370,7 +370,7 @@ fn describe_is_the_clis_and_reads_no_store() {
     assert!(said.starts_with(&own), "{said}");
     assert!(
         said.ends_with(
-            ", wedged, store counts, tab counts, character counts, event counts, leagues held, league list, ages"
+            ", wedged, store counts, tab counts, character counts, refresh request, event counts, leagues held, league list, ages"
         ),
         "{said}"
     );
@@ -673,7 +673,7 @@ fn describe_is_as_large_as_its_text_says() {
         (Some("categories"), "categories 12 KB"),
         (Some("pricing"), "pricing 9 KB"),
         (Some("answer"), "answer 11 KB"),
-        (Some("store"), "store 6 KB"),
+        (Some("store"), "store 8 KB"),
         (Some("daemon"), "daemon 7 KB"),
     ];
     let mut off = Vec::new();

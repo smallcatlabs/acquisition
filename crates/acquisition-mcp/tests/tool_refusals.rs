@@ -232,6 +232,41 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
         "{doc}"
     );
 
+    // What a refresh request refuses is the planner's, in a document's
+    // words; that it never stands beside a
+    // selection is this tool's.
+    let named = json!({ "tabs": { "ids": ["t1"], "not_type": "MapStash" } });
+    for (tool, args, kind, said) in [
+        (
+            "refresh_plan",
+            json!({ "request": { "tabs": {} }, "selection": { "tabs": "all" } }),
+            "arguments",
+            "`request` and `selection` each say what to fetch",
+        ),
+        (
+            "refresh_plan",
+            json!({ "request": named }),
+            "refused",
+            "chooses tabs by `not_type`",
+        ),
+        (
+            "refresh_plan",
+            json!({ "request": { "tabs": {}, "older_than": 60, "never_fetched": true } }),
+            "refused",
+            "`older_than` and `never_fetched` are both given",
+        ),
+        (
+            "refresh_plan",
+            json!({ "request": { "characters": { "type": "MapStash" } } }),
+            "refused",
+            "`type` chooses tabs",
+        ),
+    ] {
+        let doc = refusal(&mut mcp, tool, args.clone(), kind);
+        let error = doc["error"].as_str().unwrap();
+        assert!(error.contains(said), "{tool} {args}: {error}");
+    }
+
     // A parameter the tool cannot read.
     refusal(&mut mcp, "tabs", json!({ "realm": "pcx" }), "arguments");
     refusal(
