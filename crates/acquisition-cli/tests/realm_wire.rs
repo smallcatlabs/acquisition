@@ -16,7 +16,7 @@
 //! - a realm the stash family does not take (poe2) is refused at admission,
 //!   with nothing journaled;
 //! - a PoE2 league is known from the characters listed: named after
-//!   the stored list and not in GGG's answer, noted on no policy or plan, where a
+//!   the stored list and not in GGG's answer, noted on no plan, where a
 //!   misspelled one is; and a league list job for poe2 is refused, with
 //!   nothing journaled.
 
@@ -203,17 +203,8 @@ fn a_poe2_league_is_known_from_the_characters_listed() {
     let scratch = harness::scratch("rw-poe2");
     let base = scratch.0.clone();
     let _daemon = login_journaled(&base);
-    let policy = |league: &str| {
-        format!(
-            r#"{{"version":3,"realms":{{"poe2":{{"leagues":{{"{league}":{{"characters":"all","max_age_seconds":3600}}}}}}}}}}"#
-        )
-    };
     let on_disk = "known from what is on disk: Standard (poe2, ";
     let mut t = Transcript::new(&base);
-    t.run(
-        &["policy", "set", &policy("Standard")],
-        &["note: the poe2 character list was never fetched, so poe2/Standard is not read against it (`acq characters --account ExileTester --realm poe2` fetches it)"],
-    );
     payload(&base, &["characters", "--realm", "poe2", "--json"]);
     t.run(
         &["leagues", "--stored"],
@@ -230,8 +221,6 @@ fn a_poe2_league_is_known_from_the_characters_listed() {
             on_disk,
         ],
     );
-    let right = t.run(&["policy", "set", &policy("Standard")], &["revision 2"]);
-    assert!(!harness::text(&right).contains("note:"), "{right:?}");
     let right = t.run(
         &[
             "refresh", "--plan", "--realm", "poe2", "--league", "Standard",
@@ -240,7 +229,6 @@ fn a_poe2_league_is_known_from_the_characters_listed() {
     );
     assert!(!harness::text(&right).contains("note:"), "{right:?}");
     let noted = "note: poe2/Standrad is not among the leagues of the characters fetched ";
-    t.run(&["policy", "set", &policy("Standrad")], &[noted]);
     t.run(
         &[
             "refresh", "--plan", "--realm", "poe2", "--league", "Standrad",

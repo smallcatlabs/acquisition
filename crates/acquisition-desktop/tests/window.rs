@@ -3117,7 +3117,7 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     // the setup's sends: the login's three and a listing of each league
     let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "5")]);
     harness::login(&harness::acq_exe(), &base, Some("alice"), &[]);
-    harness::acq(&base, &["policy", "--account", "alice"]);
+    harness::acq(&base, &["leagues", "--stored", "--account", "alice"]);
     harness::acq(
         &base,
         &[

@@ -1,7 +1,6 @@
 //! What the store holds beyond the league an answer took, as text: the
 //! `leagues:` line `price status`, `shop render` and `tabs` print beside
-//! the league they read, the `held:` line of `policy show`, and
-//! `acq leagues --stored`, the stored league list with no daemon.
+//! the league they read, and `acq leagues --stored`, the stored league list with no daemon.
 //! Each line is a function of the verbs' document it renders
 //! ([`LeaguesHeld`], [`LeagueListShown`]), whose `--json` is that
 //! document (C53); the ten the document lists are named and the rest
@@ -42,7 +41,7 @@ fn holding(tabs: i64, characters: i64) -> Vec<String> {
 /// The `leagues:` line: the league the answer read, then every other
 /// league the realm holds on disk with its counts.
 pub(crate) fn held_line(h: &LeaguesHeld, every: Option<&str>) -> String {
-    let read = h.league.as_deref().unwrap_or("");
+    let read = h.league.as_str();
     let others: Vec<String> = h
         .leagues
         .iter()
@@ -63,31 +62,6 @@ pub(crate) fn held_line(h: &LeaguesHeld, every: Option<&str>) -> String {
         others.join(", "),
         more(h.left_out, every)
     )
-}
-
-/// `policy show`'s `held:` line: each realm the store holds, and its
-/// leagues.
-pub(crate) fn policy_held_line(held: &[LeaguesHeld], every: Option<&str>) -> String {
-    if held.is_empty() {
-        return "held: no tabs or characters on disk in any realm\n".into();
-    }
-    let realms: Vec<String> = held
-        .iter()
-        .map(|h| {
-            let leagues: Vec<&str> = h
-                .leagues
-                .iter()
-                .map(|l| l.league.as_deref().unwrap_or("characters with no league"))
-                .collect();
-            format!(
-                "{} {}{}",
-                h.realm.as_str(),
-                leagues.join(", "),
-                more(h.left_out, every)
-            )
-        })
-        .collect();
-    format!("held: {}\n", realms.join("; "))
 }
 
 /// `acq leagues --stored`'s text: the list's line, then the line of the

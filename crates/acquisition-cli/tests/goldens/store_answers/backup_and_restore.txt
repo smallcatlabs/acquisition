@@ -4,12 +4,12 @@ $ acq --account 'Alice#1234' store backup backup
 # holds "backed up Alice#1234 to backup: "
 # holds "its facts ("
 # holds "item events"
-# holds "and its sync policy"
+# holds "and an old sync policy, which nothing reads"
 # holds "the world's saved searches (1)"
 # holds "a backup holds no login and no job queue"
 # holds "it puts back what a store lacks: acq store restore --account 'Alice#1234' backup"
 --- stdout
-backed up Alice#1234 to backup: its facts (13 items on record, 1 since removed, 15 item events), its intent (3 prices and its sync policy, 4 rows in all) and the world's saved searches (1)
+backed up Alice#1234 to backup: its facts (13 items on record, 1 since removed, 15 item events), its intent (3 prices and an old sync policy, which nothing reads, 4 rows in all) and the world's saved searches (1)
 a backup holds no login and no job queue
 it puts back what a store lacks: acq store restore --account 'Alice#1234' backup
 
@@ -42,9 +42,9 @@ Error: interrupted holds no manifest, so it is no backup: a backup interrupted b
 --- exit 1
 
 $ acq --account 'Alice#1234' store backup spoiled
-# holds "3 prices and its sync policy, 4 rows in all, 1 of them unreadable by this build"
+# holds "3 prices and an old sync policy, which nothing reads, 4 rows in all, 1 of them unreadable by this build"
 --- stdout
-backed up Alice#1234 to spoiled: its facts (13 items on record, 1 since removed, 15 item events) and its intent (3 prices and its sync policy, 4 rows in all, 1 of them unreadable by this build)
+backed up Alice#1234 to spoiled: its facts (13 items on record, 1 since removed, 15 item events) and its intent (3 prices and an old sync policy, which nothing reads, 4 rows in all, 1 of them unreadable by this build)
 the store held none of the world's saved searches, so the backup holds none
 a backup holds no login and no job queue
 it puts back what a store lacks: acq store restore --account 'Alice#1234' spoiled

@@ -87,7 +87,7 @@ pub(crate) async fn forget(cx: &Ctx, json: bool) -> Result<()> {
     };
     println!(
         "forgot {} ({}): no longer listed on this computer, and nothing it held was deleted\n  \
-         its items and their history: {}\n  its prices and sync policy: {}\n\
+         its items and their history: {}\n  its prices: {}\n\
          it is listed again, over these files, when it signs in again",
         forgotten.forgot.username,
         keyring_said(forgotten.keyring),

@@ -1,6 +1,6 @@
 //! A backup a person makes and puts back (C35, backup is a store-managed
 //! snapshot; C201, the history in an account's facts is state the tool
-//! keeps): an account's facts, its intent (prices and the sync policy)
+//! keeps): an account's facts, its intent (its prices)
 //! and the world's saved searches (C167), each a checked copy of its file
 //! (`acquisition_store::backup`), written where nothing stands. Backup and
 //! restore are that one copy pointed two ways; neither overwrites, and no
@@ -112,8 +112,8 @@ pub struct FactsHeld {
 }
 
 /// The intent file a backup holds: its name in the directory, the prices,
-/// whether a sync policy is among them, and every live row, those two
-/// kinds among them. A row this build cannot read is in the file, so it
+/// whether an old sync policy, which nothing reads, is among them, and
+/// every live row, those two kinds among them. A row this build cannot read is in the file, so it
 /// is in each count (C146, a count says what it counts) and counted again
 /// apart, under `unreadable` (C151): never read as absence.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

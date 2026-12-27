@@ -1,5 +1,5 @@
 //! One receipt shape for every write (C78, a single write returns the
-//! prior so a hand can undo it): a price's, the sync policy's and a saved
+//! prior so a hand can undo it): a price's and a saved
 //! search's set and clear answer one document on every surface, made here
 //! so no frontend shapes a receipt alone:
 //!
@@ -15,9 +15,8 @@
 //!   ([`price_clear_offer`]);
 //! - `offers`, what a reader does next with what was written
 //!   ([`crate::onward`]);
-//! - the write's own facts: `in_facts` on a price set; `said` and
-//!   `league_notes` (C126) on a policy write; and on a price write over a
-//!   container's row, `items_here_counts` and `items_covered_below_counts`
+//! - the write's own facts: `in_facts` on a price set, and on
+//!   a price write over a container's row, `items_here_counts` and `items_covered_below_counts`
 //!   as `price show` counts them, or `counts_unavailable`, the write
 //!   standing whole all the same.
 
@@ -27,7 +26,6 @@ use acquisition_store::Selector;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::frontend::{PolicyCleared, PolicyWritten, writable};
 use crate::onward::{self, Offers};
 use crate::refusal::{Surface, Way, offer};
 use crate::saved::SavedWritten;
@@ -165,73 +163,6 @@ pub fn price_set_way(
         currency: price.map(|p| p.currency.clone()),
         if_revision,
     }
-}
-
-/// The sync policy's write's receipt: [`PolicyWritten`], then its `undo`
-/// or `no_undo`.
-pub fn policy<'a>(written: &'a PolicyWritten, surface: &dyn Surface) -> Receipt<'a, PolicyWritten> {
-    let mut shaped = shaped(written, policy_undo(written), surface);
-    shaped.offers = Offers::of(onward::policy_written(written), surface);
-    shaped
-}
-
-/// What puts a policy write's prior back: after a create, the clear at
-/// the revision written; after a replace, the prior's value written whole
-/// over the revision this write left, so it undoes this write and not a
-/// later one; or why nothing does: a prior this build cannot read is no
-/// value its door would write.
-pub fn policy_undo(written: &PolicyWritten) -> Result<(Way, String), String> {
-    let account = written.target.selector.clone();
-    let Some(prior) = &written.prior else {
-        return Ok((
-            Way::PolicyClear {
-                account,
-                if_revision: written.row.revision,
-            },
-            "undoes it".to_string(),
-        ));
-    };
-    if !writable(&prior.value) {
-        return Err("the prior policy cannot be put back: this build cannot read it".to_string());
-    }
-    Ok((
-        Way::PolicySet {
-            account,
-            value: prior.value.clone(),
-            if_revision: written.row.revision,
-            replace: true,
-        },
-        "puts the prior policy back, whole".to_string(),
-    ))
-}
-
-/// The sync policy's clear's receipt: [`PolicyCleared`], then its `undo`
-/// or `no_undo` ([`policy_cleared_undo`]).
-pub fn policy_cleared<'a>(
-    cleared: &'a PolicyCleared,
-    surface: &dyn Surface,
-) -> Receipt<'a, PolicyCleared> {
-    shaped(cleared, policy_cleared_undo(cleared), surface)
-}
-
-/// What puts a cleared policy back: its value written whole again as a
-/// create; or, where this build cannot read it, why nothing does. The
-/// CLI's text receipt prints the same line.
-pub fn policy_cleared_undo(cleared: &PolicyCleared) -> Result<(Way, String), String> {
-    let Some(prior) = cleared.prior.as_ref().filter(|row| writable(&row.value)) else {
-        return Err("the cleared policy cannot be put back: this build cannot read it".to_string());
-    };
-    Ok((
-        Way::PolicySet {
-            account: cleared.target.selector.clone(),
-            value: prior.value.clone(),
-            if_revision: 0,
-            replace: true,
-        },
-        "puts it back (a create, which lands only where no policy stands; the row's count \
-         continues past the clear)"
-            .to_string(),
-    ))
 }
 
 /// A saved search's write's receipt (C167; [`crate::saved`]): the

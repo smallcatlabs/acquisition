@@ -23,7 +23,7 @@
 //! | `stash <realm>/<league>/<id>[/<sub>] <tab>` | a tab or its page fetched, an element an item |
 //! | `characters <realm>` | the list, an element a character |
 //! | `character <realm>/<name> <character>` | one fetched, an element an item it wears |
-//! | `price <scope>/<key> <json>`, `policy <json>`, `saved <id> <json>` | the owner's own |
+//! | `price <scope>/<key> <json>`, `policy <json>`, `saved <id> <json>` | the owner's own; the policy an old sync policy, which nothing reads |
 //! | `shape <name> <json>` | a shorthand: `$1`, `$2` … are the words after its name |
 //! | `use <world>` | that world file's lines, here |
 //!
@@ -42,11 +42,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use acquisition_plan::price::{Buyout, PriceTarget, set_buyout};
-use acquisition_plan::{PolicyWrite, put_sync_policy};
 use acquisition_store::index::account_path;
 use acquisition_store::{
     Annotations, Endpoint, FactsWriter, Index, IntentValue, Provenance, SAVED_SEARCH_SCOPE,
-    SavedSearch, User,
+    SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, SavedSearch, User,
 };
 use serde_json::{Value, json};
 
@@ -291,8 +290,24 @@ impl Account {
             set_buyout(intent, target, price, None, &via).unwrap();
         }
         if let Some(policy) = &self.policy {
-            put_sync_policy(intent, policy, None, PolicyWrite::Replace, &via).unwrap();
+            intent
+                .put::<OldPolicy>(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, policy, None, &via)
+                .unwrap();
         }
+    }
+}
+
+/// A sync policy as an earlier build stored one: a row no build reads now,
+/// which an account's file may still hold.
+#[derive(serde::Serialize)]
+#[serde(transparent)]
+struct OldPolicy(Value);
+
+impl IntentValue for OldPolicy {
+    const KIND: &'static str = SYNC_POLICY_KIND;
+    const VERSION: i64 = 3;
+    fn parse(value: &Value) -> Result<Self, String> {
+        Ok(OldPolicy(value.clone()))
     }
 }
 

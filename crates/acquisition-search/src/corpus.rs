@@ -196,8 +196,8 @@ pub struct Basis {
     /// The property table's version (C114, C106; `properties.rs`).
     pub properties: u32,
     /// The intent file's revision the prices were read at (C98, C81): the
-    /// account's hand-written prices and sync policy, which every write to
-    /// either moves; the text says it in those words (C146).
+    /// account's hand-written prices, which every write to one
+    /// moves; the text says it in those words (C146).
     pub intent: i64,
     /// The currency table's version (C68).
     pub currency: u32,
@@ -237,8 +237,8 @@ impl Basis {
     /// them: the one list the basis line and [`Basis::against`] read, so
     /// a part added to the struct is said by both or by neither, and a
     /// test holds it to the struct's own serialization (#376). The intent
-    /// file's revision is said as what it holds, the hand-written prices
-    /// and the sync policy (C146, a count says what it counts), where
+    /// file's revision is said as what it holds, the hand-written
+    /// prices (C146, a count says what it counts), where
     /// `intent 33` reads as a count nobody can name.
     pub(crate) fn parts(&self) -> [BasisPart; 16] {
         let part = |key, name, value: String, in_line| BasisPart {
@@ -265,12 +265,7 @@ impl Basis {
                 self.snapshot.facts_version.to_string(),
                 true,
             ),
-            part(
-                "intent",
-                "prices and policy revision",
-                self.intent.to_string(),
-                true,
-            ),
+            part("intent", "prices revision", self.intent.to_string(), true),
             part("derivation", "derivation", n(self.derivation), true),
             part("classes", "classes v", n(self.classes), true),
             part("categories", "categories v", n(self.categories), true),
@@ -2896,7 +2891,7 @@ pub fn moved() -> SearchError {
     SearchError::scope(
         "basis_moved",
         format!(
-            "the facts or your prices and policy changed {REREADS} times while a corpus was being read: a refresh or a price write is under way — ask again"
+            "the facts or your prices changed {REREADS} times while a corpus was being read: a refresh or a price write is under way — ask again"
         ),
     )
 }

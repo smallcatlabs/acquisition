@@ -1503,8 +1503,7 @@ fn the_status_counts_entry_reads_alone() {
 
 /// C149, the MCP's pin: every answer listed here is one object
 /// carrying the counts its text prints — `characters`, `item_events` and
-/// its summary, `accounts`, `sync_policy` with no policy, and `list_jobs`
-/// with no daemon — and the server's one door for answers refuses any
+/// its summary, `accounts`, and `list_jobs` with no daemon — and the server's one door for answers refuses any
 /// other shape (`told_as`), so no tool answers a bare array.
 #[test]
 fn c149_every_answer_the_step_wrapped_is_one_object() {
@@ -1534,16 +1533,6 @@ fn c149_every_answer_the_step_wrapped_is_one_object() {
     assert!(summary["by_kind"]["added"].is_number(), "{summary}");
     let accounts = answer("accounts", json!({}));
     assert_eq!(accounts["total"], 1, "{accounts}");
-    assert_eq!(
-        answer("sync_policy", json!({})),
-        json!({
-            "policy": null,
-            "leagues_held": [{
-                "realm": "pc", "leagues_total": 1, "left_out": 0,
-                "leagues": [{ "league": "Standard", "tabs": 7, "characters": 1 }],
-            }],
-        })
-    );
     let jobs = answer("list_jobs", json!({}));
     assert_eq!(jobs["running"], false, "{jobs}");
 }
@@ -1552,7 +1541,7 @@ fn c149_every_answer_the_step_wrapped_is_one_object() {
 /// stored league list with no daemon, `stored: true` required, the same
 /// document `acq leagues --stored --json` prints; never fetched says so;
 /// a list of twelve is ten with the rest counted and `expand` all, as is
-/// `leagues_held` on price_status, shop_render, tabs and sync_policy over
+/// `leagues_held` on price_status, shop_render and tabs over
 /// twelve leagues on disk; with a second account known, naming none is
 /// the standard ambiguity refusal and naming one answers.
 #[test]
@@ -1636,15 +1625,10 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
     assert_eq!(all["leagues"].as_array().unwrap().len(), 12, "{all}");
 
     let standard = json!({ "realm": "pc", "league": "Standard" });
-    for (tool, args, at) in [
-        ("price_status", &standard, "/leagues_held"),
-        ("shop_render", &standard, "/leagues_held"),
-        ("tabs", &standard, "/leagues_held"),
-        ("sync_policy", &json!({}), "/leagues_held/0"),
-    ] {
-        let (doc, refused) = seat.call(tool, args);
+    for tool in ["price_status", "shop_render", "tabs"] {
+        let (doc, refused) = seat.call(tool, &standard);
         assert!(!refused, "{tool}: {doc}");
-        let held = doc.pointer(at).unwrap();
+        let held = &doc["leagues_held"];
         assert_eq!(
             (
                 held["leagues"].as_array().unwrap().len(),
@@ -1654,10 +1638,10 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
             (10, &json!(12), &json!(2)),
             "{tool}: {held}"
         );
-        let mut args = args.clone();
+        let mut args = standard.clone();
         args["expand"] = json!(true);
         let (doc, _) = seat.call(tool, &args);
-        let held = doc.pointer(at).unwrap();
+        let held = &doc["leagues_held"];
         assert_eq!(held["leagues"].as_array().unwrap().len(), 12, "{tool}");
     }
 

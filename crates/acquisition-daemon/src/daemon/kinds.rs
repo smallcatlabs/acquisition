@@ -949,7 +949,7 @@ pub(super) fn admit_work_count(
         ErrorKind::Refused,
         format!(
             "{what} of {count} {unit} exceeds the bound of {APPLY_MAX_ACTIONS} {unit} — \
-nothing was {nothing}; a sync policy that covers fewer tabs or characters plans fewer actions"
+nothing was {nothing}; a request that selects fewer tabs or characters plans fewer actions"
         ),
     ))
 }

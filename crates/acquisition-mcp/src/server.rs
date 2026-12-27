@@ -2,7 +2,6 @@
 //! shows and `MCP-REFERENCE.md` is generated from, and the handler that
 //! serves each call and gives the `initialize` instructions.
 
-use acquisition_plan::PolicyWrite;
 use acquisition_plan::pricing::Expect;
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
@@ -25,7 +24,7 @@ use serde_json::{Value, json};
 
 use crate::describe::{Described, OWN_LISTED, OWN_SECTIONS, own_sections};
 use crate::params::*;
-use crate::told::{CALLED, Called, Spoken, Told, answer, failed, settled, told, unread};
+use crate::told::{CALLED, Called, Spoken, Told, answer, settled, unread};
 
 /// The server: one frontend for its lifetime (C46), an agent's door
 /// (C13), the account resolved per call.
@@ -290,7 +289,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "One item as the search derives it, live or removed (no daemon): its place, its fields, class, category and price, and every line with its kind, template and numbers. A line's `value` and each `number_fields` key are values to sort by. `against` adds why the item does or does not match a query, each node's outcome (`describe` with names [\"against\"]); `body` adds the stored body, verbatim. `basis` is what the answer was read at, its `intent` the revision of your prices and sync policy (`describe` with names [\"answer\"]). Each age is in words beside its time (`describe` with names [\"ages\"])."
+        description = "One item as the search derives it, live or removed (no daemon): its place, its fields, class, category and price, and every line with its kind, template and numbers. A line's `value` and each `number_fields` key are values to sort by. `against` adds why the item does or does not match a query, each node's outcome (`describe` with names [\"against\"]); `body` adds the stored body, verbatim. `basis` is what the answer was read at, its `intent` the revision of your prices (`describe` with names [\"answer\"]). Each age is in words beside its time (`describe` with names [\"ages\"])."
     )]
     fn show(&self, Parameters(p): Parameters<Args<ShowParams>>) -> Told {
         answer(|| {
@@ -380,20 +379,7 @@ impl AcqMcp {
         })
     }
 
-    // ---- the sync policy, and a refresh: plan → apply ----
-
-    #[tool(
-        description = "The account's sync policy (declared coverage and freshness) with its revision (no daemon); no refresh reads it. `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk, ten a realm, `expand` all (`describe` [\"store\"]). Each age is in words beside its time (`describe` with names [\"ages\"])."
-    )]
-    fn sync_policy(&self, Parameters(p): Parameters<Args<PolicyShowParams>>) -> Told {
-        answer(|| {
-            let p = p.parse()?;
-            let account = self.account(p.account.as_deref())?;
-            let shown = account.policy_shown(p.expand.unwrap_or(false))?;
-            let ways = onward::policy_shown(&shown, account.selector());
-            Ok(Offered::with(shown, ways, &Spoken))
-        })
-    }
+    // ---- the leagues, and a refresh: plan → apply ----
 
     #[tool(
         description = "The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then every other league on disk, in any realm (an ended one, `poe2`'s), with `known_from` `disk`. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names [\"store\"] says what each count counts."
@@ -412,47 +398,6 @@ impl AcqMcp {
             let ways = onward::league_list_shown(&shown, account.selector());
             Ok(Offered::with(shown, ways, &Spoken))
         })
-    }
-
-    #[tool(
-        description = "Write the account's sync policy, compare-and-swap on `if_revision`. Local: it sends nothing. Each realm the value names replaces that realm alone, the others stay; `replace: true` writes the whole policy. Returns the stored row with the receipt — `said`, the policy in words to show, `target`, `written`, `prior`, `undo` (a request that puts `prior` back) or `no_undo` (why none) — and `league_notes` for a league no listing names, with the `list_fetched_at` of the list it was read against (null if never; its fetch is in `offers`) and its age (`describe` [\"ages\"]). Nothing refuses on a note."
-    )]
-    fn set_sync_policy(&self, Parameters(p): Parameters<Args<SetPolicyParams>>) -> Told {
-        let written = (|| -> Result<_> {
-            let p = p.parse()?;
-            let write = if p.replace.unwrap_or(false) {
-                PolicyWrite::Replace
-            } else {
-                PolicyWrite::Merge
-            };
-            // C52: naming no revision creates, never replaces.
-            let written = self.account(p.account.as_deref())?.set_policy(
-                &p.value,
-                Expect::or(p.if_revision, Expect::Create),
-                write,
-            )?;
-            Ok(written)
-        })();
-        match written {
-            Ok(w) => told(&receipt::policy(&w, &Spoken)),
-            Err(e) => failed(e),
-        }
-    }
-
-    #[tool(
-        description = "Clear the account's sync policy at the revision named, as if none was ever written; local, it sends nothing. Returns the receipt — `target`, `written` null, `prior`, the row cleared, `revision`, the one the clear left, and `undo`, the set_sync_policy that puts it back, sent as printed (or `no_undo`, why none). A revision that moved is refused as conflict, offering the same clear at the one that stands."
-    )]
-    fn policy_clear(&self, Parameters(p): Parameters<Args<PolicyClearParams>>) -> Told {
-        let cleared = (|| -> Result<_> {
-            let p = p.parse()?;
-            // a clear is no create: the revision named, exactly
-            self.account(p.account.as_deref())?
-                .clear_policy(Expect::Exactly(p.if_revision))
-        })();
-        match cleared {
-            Ok(c) => told(&receipt::policy_cleared(&c, &Spoken)),
-            Err(e) => failed(e),
-        }
     }
 
     #[tool(
@@ -903,8 +848,8 @@ impl ServerHandler for AcqMcp {
         info.capabilities = ServerCapabilities::builder().enable_tools().build();
         info.instructions = Some(format!(
             "Acquisition (provider: {}).\n\
-             - price_set, price_clear, set_sync_policy, policy_clear, saved_search_set and \
-             saved_search_clear write locally and send nothing.\n\
+             - price_set, price_clear, saved_search_set and saved_search_clear write locally \
+             and send nothing.\n\
              - submit_job, apply_plan and cancel_job talk to the daemon; the first two start \
              one if none runs.\n\
              - list_jobs, job_status, job_result and daemon_status observe, and with no daemon \

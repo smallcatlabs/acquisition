@@ -428,7 +428,7 @@ fn accounts_forget_says_who_was_forgotten_and_which_files_stand() {
         &[
             "forgot Alice#1234 (keyring off, nothing cleared): no longer listed on this computer, and nothing it held was deleted\n",
             "\n  its items and their history: ",
-            "  its prices and sync policy: none in this store\n",
+            "  its prices: none in this store\n",
             "it is listed again, over these files, when it signs in again\n",
         ],
     );
@@ -478,9 +478,9 @@ fn two_runs_in_one_test_say_one_age_and_their_documents_are_equal_whole() {
 
 /// C149, the CLI's pin: each `--json` answer listed here is one object, never a
 /// bare array or a bare null, read in a world where each would have been one —
-/// the store's lists empty, no policy, the job list live: `store characters`,
+/// the store's lists empty, the job list live: `store characters`,
 /// `store events` and its `--summary`, `jobs` (and `--all`), `accounts`,
-/// `policy show` and `store refused`, each with the counts its text prints.
+/// `store refused`, each with the counts its text prints.
 #[test]
 fn c149_every_json_answer_the_step_wrapped_is_one_object() {
     let scratch = harness::scratch("store-c149");
@@ -523,10 +523,6 @@ fn c149_every_json_answer_the_step_wrapped_is_one_object() {
     }
     let accounts = answer(&["accounts"]);
     assert_eq!(accounts["total"], 1, "{accounts}");
-    assert_eq!(
-        answer(&["policy", "show"]),
-        json!({ "policy": null, "leagues_held": [] })
-    );
     let refused = answer(&["store", "refused"]);
     assert_eq!(
         refused,
@@ -546,16 +542,15 @@ fn place_said(doc: &Value) -> (String, String) {
     (word("realm"), word("league"))
 }
 
-/// C236 (a request's places): over facts that hold one place and a policy
-/// that names another, neither pc Standard, a bare verb answers the one
-/// held, as the same verb with that place named whole does. (A job's
+/// C236 (a request's places): over facts that hold one place, not pc
+/// Standard, a bare verb answers the one held, as the same verb with that place named whole does. (A job's
 /// is `characters_wire.rs`'s, which has a daemon.)
 #[test]
 fn c236_a_bare_verb_answers_the_place_the_store_holds() {
     use harness::seeded::{CAROL, HARDCORE, Seeded};
     let scratch = harness::scratch("split-places");
     let base = scratch.0.clone();
-    Seeded::split().write(&base, harness::now());
+    Seeded::hardcore().write(&base, harness::now());
     let whole = ["--realm", "pc", "--league", HARDCORE];
     for args in [&["tabs"][..], &["price", "status"], &["shop", "render"]] {
         let answer = |at: &[&str], json: &[&str]| acq(&base, &[args, at, json].concat());
@@ -614,7 +609,7 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
             r#"price item/i-nowhere-{n} {{"version":1,"type":"skip"}}"#
         ));
     }
-    owner.no_policy().write(&base, harness::now());
+    owner.write(&base, harness::now());
     // what an offer that dropped one of the request's flags would not
     // answer: pc Standard holds other types, and four tabs of this one
     type Kept = fn(&Value) -> bool;
@@ -667,8 +662,8 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
 /// through every leaf that answers from the store, with no daemon: each
 /// is given its account, realm and league by name, exits 0, and answers
 /// what the world holds — the three accounts, the realms and leagues, the
-/// never-fetched tab, both prices, the saved search and the policy's
-/// league held nowhere; the hostile tab name and note come back as
+/// never-fetched tab, both prices, the saved search and the league held
+/// nowhere; the hostile tab name and note come back as
 /// written. A leaf that needs a daemon (a fetch, `auth check`, `dash`),
 /// writes (a set, a clear, `store rebuild`) or reads nothing
 /// the world wrote (`version`, `reference currency`, `jobs` and
@@ -679,7 +674,7 @@ fn every_read_leaf_answers_over_the_seeded_world_with_no_daemon() {
     use harness::seeded::{
         ALICE, BOB, CAROL, HARDCORE, HOSTILE_ITEM, HOSTILE_NOTE, HOSTILE_TAB_NAME,
         NEVER_FETCHED_NAME, NEVER_FETCHED_TAB, POE2, PRICED_ITEM, PRICED_TAB, SAVED_ID, SAVED_NAME,
-        SAVED_TEXT, SETTLERS, STANDARD, Seeded,
+        SAVED_TEXT, STANDARD, Seeded,
     };
     let scratch = harness::scratch("seeded-reads");
     let base = scratch.0.clone();
@@ -780,7 +775,6 @@ fn every_read_leaf_answers_over_the_seeded_world_with_no_daemon() {
             .concat(),
             vec!["every tab; every character"],
         ),
-        (as_(ALICE, &["policy", "show"]), vec![SETTLERS]),
         (
             [
                 as_(ALICE, &["price", "status"]),
@@ -862,6 +856,101 @@ fn move_aside(path: &Path, aside: &Path) {
     }
 }
 
+/// C240: an old sync policy, a readable one, a newer build's or one that
+/// is no JSON, changes no answer. A world holding it answers each bare
+/// read, a refresh's plan, its prices and a price written as the same
+/// world with none does, and a backup and its restore, the counts of the
+/// intent file's rows aside; and the row, in the file and in the one put
+/// back, is as it was, byte for byte.
+#[test]
+fn c240_an_old_sync_policy_changes_no_answer_and_stays_as_it_was() {
+    use harness::seeded::{ALICE_UUID, Seeded};
+    type Row = (String, i64, i64, String);
+    let row = |dir: &Path| -> Option<Row> {
+        rusqlite::Connection::open(acquisition_store::annotations_path(dir, ALICE_UUID))
+            .unwrap()
+            .query_row(
+                "SELECT value, revision, updated_at, written_via FROM annotations \
+                 WHERE kind = 'sync-policy'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .ok()
+    };
+    // every answer over a world, the backup's removed and put back
+    let answers = |base: &Path, mock: &Path| -> Vec<(String, Value)> {
+        let mut said = Vec::new();
+        let mut ask = |args: &[&str]| {
+            let out = harness::offline_command(base, &[args, &["--json"]].concat())
+                .current_dir(base)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {out:?}");
+            let root = json!(base.display().to_string()).to_string();
+            let doc = sole_json(&out).to_string();
+            let doc = doc.replace(root.trim_matches('"'), "<base>");
+            said.push((args.join(" "), serde_json::from_str(&doc).unwrap()));
+        };
+        ask(&["tabs"]);
+        ask(&["store", "characters"]);
+        ask(&["leagues", "--stored"]);
+        ask(&["refresh", "--plan"]);
+        ask(&["refresh", "tabs", "--older-than", "1h", "--plan"]);
+        ask(&["price", "status", "--expand"]);
+        ask(&["price", "list", "--expand"]);
+        ask(&["shop", "render"]);
+        ask(&["price", "set", "item/i-map", "exact", "2", "divine"]);
+        ask(&["store", "backup", "backup"]);
+        let intent = acquisition_store::annotations_path(mock, ALICE_UUID);
+        move_aside(&intent, &base.join("aside"));
+        ask(&["store", "restore", "backup"]);
+        ask(&["price", "list", "--expand"]);
+        said
+    };
+    let without = harness::scratch("old-policy-none");
+    let mock = Seeded::home().no_policy().write(&without.0, harness::now());
+    assert_eq!(row(&mock), None);
+    let expected = answers(&without.0, &mock);
+    for (n, value) in [None, Some("{\"version\":99}"), Some("{nope")]
+        .into_iter()
+        .enumerate()
+    {
+        let with = harness::scratch(&format!("old-policy-{n}"));
+        let mock = Seeded::home().write(&with.0, harness::now());
+        if let Some(value) = value {
+            rusqlite::Connection::open(acquisition_store::annotations_path(&mock, ALICE_UUID))
+                .unwrap()
+                .execute(
+                    "UPDATE annotations SET value = ?1 WHERE kind = 'sync-policy'",
+                    [value],
+                )
+                .unwrap();
+        }
+        let before = row(&mock);
+        assert!(before.is_some(), "the world holds an old policy");
+        let said = answers(&with.0, &mock);
+        for ((asked, said), (_, expected)) in said.iter().zip(&expected) {
+            let mut said = said.clone();
+            if let Some(kept) = said.pointer_mut("/manifest/intent") {
+                let none = &expected["manifest"]["intent"];
+                let rows = none["rows"].as_i64().unwrap();
+                assert_eq!(
+                    json!([kept["policy"], kept["rows"], kept["unreadable"]]),
+                    json!([true, rows + 1, i64::from(value == Some("{nope"))]),
+                    "{value:?}"
+                );
+                for count in ["policy", "rows", "unreadable"] {
+                    kept[count] = none[count].clone();
+                }
+            }
+            assert_eq!(&said, expected, "`acq {asked}` over {value:?}");
+        }
+        for kept in [&mock, &with.0.join("aside")] {
+            assert_eq!(row(kept), before, "{value:?}: {}", kept.display());
+        }
+    }
+}
+
 /// C201 — the backup and restore texts, read from their documents (C53):
 /// a backup says what it kept, counted, what no backup holds and the
 /// command that puts it back, which runs as printed; a restore says what
@@ -885,7 +974,7 @@ fn backup_and_restore_say_what_they_kept_put_back_and_left_standing() {
             "backed up Alice#1234 to backup: ",
             "its facts (",
             "item events",
-            "and its sync policy",
+            "and an old sync policy, which nothing reads",
             "the world's saved searches (1)",
             "a backup holds no login and no job queue",
             "it puts back what a store lacks: acq store restore --account 'Alice#1234' backup",
@@ -937,7 +1026,7 @@ fn backup_and_restore_say_what_they_kept_put_back_and_left_standing() {
         .unwrap();
     t.run(
         &["--account", ALICE, "store", "backup", "spoiled"],
-        &["3 prices and its sync policy, 4 rows in all, 1 of them unreadable by this build"],
+        &["3 prices and an old sync policy, which nothing reads, 4 rows in all, 1 of them unreadable by this build"],
     );
     // a facts file a development build wrote, below the released format:
     // no backup is made of it, and the refusal says what a move costs and

@@ -1,7 +1,7 @@
 //! Write the seeded world (`acquisition-client/tests/harness/seeded.rs`)
 //! under a store directory and print the provider directory it wrote:
-//! three accounts, two realms, three leagues, prices, a sync policy and a
-//! saved search, recorded through the store's own ingest, so a seat, a
+//! three accounts, two realms, three leagues, prices, a saved search and an
+//! old sync policy, recorded through the store's own ingest, so a seat, a
 //! builder checking a change or a counted task reads one world with no
 //! daemon and no login. For reads: run `acq` over it with
 //! `ACQ_PROVIDER=mock`, `ACQ_STORE_DIR=<dir>` and `ACQ_NO_SPAWN=1` (the

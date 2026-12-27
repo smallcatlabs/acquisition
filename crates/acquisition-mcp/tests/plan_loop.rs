@@ -5,10 +5,8 @@
 //! socket, C82; login is driven over the protocol the way `acq auth`
 //! drives it), the tool
 //! surface must carry the whole loop — compile the plan, spend it,
-//! replan — and every gate must fire through it: the create-only CAS on a
-//! blind policy write (C52), the per-realm merge of a policy write (C36),
-//! and a budget given where the plan is compiled and applied as cut
-//! (C42). The offline claims are proven offline (C41 — reads and plans
+//! replan — and a budget must hold through it, given where the
+//! plan is compiled and applied as cut (C42). The offline claims are proven offline (C41 — reads and plans
 //! never initiate traffic): the daemon is stopped before the empty-plan
 //! assertions, and the socket is checked afterwards so a regression that
 //! contacted (or spawned) a daemon cannot pass.
@@ -25,8 +23,6 @@ use acquisition_client::client::{Client, ConnectOptions};
 use acquisition_plan::{RefreshAction, RefreshPlan};
 use harness::Mcp;
 use serde_json::{Value, json};
-
-const POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
 
 /// Every tab of the mock's league, by an age, in its place.
 fn every_tab() -> Value {
@@ -61,38 +57,6 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     });
 
     let mut mcp = Mcp::start(&base, &[]);
-
-    // Intent: no policy yet; the first write creates revision 1; a second
-    // blind write is refused naming the revision to review — an agent
-    // never replaces intent it has not read. With the reviewed revision
-    // named, the CAS admits the replacement.
-    let shown = mcp.expect_ok("sync_policy", json!({}));
-    assert_eq!(shown["policy"], Value::Null, "{shown}");
-    let policy: Value = serde_json::from_str(POLICY).unwrap();
-    let row = mcp.expect_ok("set_sync_policy", json!({ "value": policy }));
-    assert_eq!(row["revision"], json!(1), "{row}");
-    // C65: the row names the channel that wrote it.
-    assert_eq!(row["written_via"], json!("mcp"), "{row}");
-    let msg = mcp.expect_err("set_sync_policy", json!({ "value": policy }));
-    assert!(msg.contains("revision 1"), "{msg}");
-    // the create-only refusal, an omitted revision or 0 alike: the
-    // conflict's fields, the row that stands; its words are the CLI's
-    // golden (seat_faults/a_policy_write_refused_for_its_revision)
-    for create in [
-        json!({ "value": policy }),
-        json!({ "value": policy, "if_revision": 0 }),
-    ] {
-        let refused = harness::document(&mcp.result("set_sync_policy", create));
-        assert_eq!(
-            (
-                &refused["kind"],
-                &refused["revision"],
-                &refused["current"]["revision"]
-            ),
-            (&json!("conflict"), &json!(1), &json!(1)),
-            "{refused}"
-        );
-    }
 
     // Derivation: the never-listed league plans the listing alone, and the
     // returned envelope is the planner's own validated plan — carrying the
@@ -322,7 +286,6 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
         of_request["plan"]["basis"]["request"], request,
         "{of_request}"
     );
-    assert_eq!(chosen.basis.policy_revision, None);
     let fetched = |plan: &RefreshPlan| match &plan.actions[..] {
         [RefreshAction::FetchTab { id, .. }] => id.clone(),
         actions => panic!("one tab under the budget: {actions:?}"),
@@ -380,42 +343,6 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     assert_eq!(applied["applied"], json!(false), "{applied}");
     assert_eq!(applied["requests"], json!(0), "{applied}");
     assert!(applied["skipped"].is_object(), "{applied}");
-
-    // C36 (the sync policy; retired, its rule and reason at
-    // `acquisition-plan/unit/tests/lib.rs`): a poe2 policy written alone
-    // leaves the pc one standing; a realm named with no leagues is removed;
-    // `replace` writes the whole — and every write over a live policy still
-    // names its revision (C52), `replace` or not, so nothing lands blind.
-    let poe2 = json!({ "version": 3, "realms": { "poe2": { "leagues": { "Standard":
-        { "characters": "all", "max_age_seconds": 600 } } } } });
-    for blind in [
-        json!({ "value": poe2 }),
-        json!({ "value": poe2, "replace": true }),
-    ] {
-        let msg = mcp.expect_err("set_sync_policy", blind);
-        assert!(msg.contains("revision 1"), "{msg}");
-    }
-    let row = mcp.expect_ok(
-        "set_sync_policy",
-        json!({ "value": poe2, "if_revision": 1 }),
-    );
-    assert_eq!(row["revision"], json!(2), "{row}");
-    let pc = &row["value"]["realms"]["pc"]["leagues"]["Standard"];
-    assert_eq!(pc["tabs"], json!("all"), "{row}");
-    assert!(row["value"]["realms"]["poe2"].is_object(), "{row}");
-    let row = mcp.expect_ok(
-        "set_sync_policy",
-        json!({ "value": { "version": 3, "realms": { "poe2": { "leagues": {} } } },
-                "if_revision": 2 }),
-    );
-    assert_eq!(row["revision"], json!(3), "{row}");
-    assert!(row["value"]["realms"].get("poe2").is_none(), "{row}");
-    assert!(row["value"]["realms"]["pc"].is_object(), "{row}");
-    let row = mcp.expect_ok(
-        "set_sync_policy",
-        json!({ "value": poe2, "if_revision": 3, "replace": true }),
-    );
-    assert_eq!(row["value"], poe2, "{row}");
 
     // Neither offline path may have contacted a daemon — which in mock
     // mode would have lazy-spawned one. The socket must still be dead.

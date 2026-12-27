@@ -86,8 +86,8 @@ pub(crate) enum Cmd {
     },
     /// Fetch one character with its equipment and inventory.
     Character {
-        /// The character's name, as `acq characters` lists it. The sync
-        /// policy and `acq price` name a character by its id instead
+        /// The character's name, as `acq characters` lists it.
+        /// `acq price` names a character by its id instead
         /// (`acq store characters`).
         name: String,
         /// pc, xbox, sony, or poe2; pc is omitted on the wire. Without it,
@@ -221,7 +221,7 @@ pub(crate) enum Cmd {
     /// not succeed. With --json it prints one document at the end:
     /// `rounds`, each apply's own, and `total`, how many; where a fault
     /// ended it after a round had run, the failure's `error` and `kind`
-    /// stand beside them. No sync policy is read.
+    /// stand beside them.
     // a flag before the subcommand would be parsed and dropped, a budget
     // with it, so clap refuses one
     #[command(
@@ -244,13 +244,6 @@ summary."
         cmd: Option<RefreshCmd>,
         #[command(flatten)]
         whole: RefreshArgs,
-    },
-    /// The per-account sync policy: the coverage and freshness declared
-    /// for each league. No refresh reads it: `acq shop render` tells its
-    /// page's stale items by it.
-    Policy {
-        #[command(subcommand)]
-        cmd: Option<PolicyCmd>,
     },
     /// Submit any job kind by hand.
     Submit {
@@ -462,7 +455,7 @@ summary."
 }
 
 /// The two refreshes of a part: what each selects is told by what the
-/// listing carries and by age, and no sync policy is read.
+/// listing carries and by age.
 #[derive(Subcommand)]
 pub(crate) enum RefreshCmd {
     /// Fetch the tabs chosen: those named by ID, or those the filter
@@ -1154,7 +1147,7 @@ pub(crate) enum StoreCmd {
     /// The backup is made with or without a daemon: its facts whole, with
     /// their history (when each item was
     /// first seen, its events, the items since removed), which no refresh
-    /// fetches again; its intent (prices and the sync policy); and the
+    /// fetches again; its prices; and the
     /// world's saved searches. Each is a checked copy of its file, and a
     /// manifest counting what each holds is written last: a directory
     /// with no manifest is no backup. A directory that exists is refused.
@@ -1233,92 +1226,6 @@ pub(crate) struct EventsArgs {
     pub summary: bool,
 }
 
-#[derive(Subcommand)]
-pub(crate) enum PolicyCmd {
-    /// Print the policy in words with its revision (the default): each
-    /// league it names, which tabs and characters, and the age past which
-    /// they are stale. Then its stored value, and each realm's
-    /// leagues on disk, ten a realm.
-    Show {
-        /// List every league, tab and character named and every league on
-        /// disk, not ten.
-        #[arg(long)]
-        expand: bool,
-    },
-    /// Write the policy: inline JSON, `-` to read stdin, or `@<path>` to
-    /// read a file. Validated before it is stored — a typo'd field or an
-    /// unknown version is refused, never half-honored. Each realm the
-    /// value names replaces that realm's policy, every league of it; a
-    /// realm it does not name stays as stored, and a realm named with no
-    /// leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds
-    /// a league, all of it; to add part of one, read the policy with `acq
-    /// policy show` and write its realm back with the league added.
-    /// `--replace` writes the whole policy instead. Prints the policy now
-    /// stored in words.
-    #[command(after_long_help = "\
-The policy, version 3:
-  {\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":3600}}}}}
-  realms            pc, xbox, sony or poe2, each with its leagues by name
-  tabs              \"all\", or a list of tab ids (`acq stashes` or `acq tabs` print them); an id covers
-                    the tab, a folder's children and a map or unique tab's substashes; not under poe2
-  characters        \"all\", or a list of character ids (`acq store characters`)
-  max_age_seconds   required: how old what is covered may be before `acq shop render` calls it stale
-A league entry names tabs, characters or both. A policy fetches nothing and no refresh reads it: \
-`acq refresh --league <league>` fetches a league.")]
-    Set(PolicySetArgs),
-    /// Add one league to the policy, all of it: every tab (poe2 has none)
-    /// and every character, those that come later included, at an age of a
-    /// day. The other leagues stay as they are. A league
-    /// the policy names already stays as it is too, even where it keeps
-    /// less: nothing is written, and the answer says so. Prints the policy
-    /// now stored in words. It fetches nothing: `acq refresh --realm
-    /// <realm> --league <league>` does.
-    Keep(PolicyKeepArgs),
-    /// Remove the policy: the account is then as one that never wrote
-    /// one. Prints what it removed and the command that puts it back. A
-    /// clear takes a revision too, so the next write's revision continues
-    /// from it.
-    Clear {
-        /// Only clear exactly this revision; see `set`.
-        #[arg(long)]
-        if_revision: Option<i64>,
-    },
-}
-
-/// What `acq policy set` was typed with.
-#[derive(clap::Args)]
-pub(crate) struct PolicySetArgs {
-    /// The policy as JSON, `-` for stdin, or `@<path>` for a file.
-    pub value: String,
-    /// Only write if the stored policy is at exactly this revision
-    /// (what `acq policy show` printed when you reviewed it); refused
-    /// with the current revision otherwise. 0 writes only where no
-    /// policy is stored yet, and is refused with the stored revision
-    /// where one is. Without it the write replaces whatever revision is
-    /// currently stored — though a write racing in between still
-    /// conflicts rather than being clobbered.
-    #[arg(long)]
-    pub if_revision: Option<i64>,
-    /// Replace the whole policy: every realm the value does not name
-    /// is removed.
-    #[arg(long)]
-    pub replace: bool,
-}
-
-/// What `acq policy keep` was typed with.
-#[derive(clap::Args)]
-pub(crate) struct PolicyKeepArgs {
-    /// pc, xbox, sony, or poe2.
-    #[arg(long, value_parser = acquisition_verbs::realm)]
-    pub realm: Realm,
-    /// The league, by its name.
-    #[arg(long)]
-    pub league: String,
-    /// Only write over exactly this revision; see `set`.
-    #[arg(long)]
-    pub if_revision: Option<i64>,
-}
-
 /// `acq submit`'s kind: the protocol's list, the words the daemon's
 /// refusal of an unknown kind prints (C127), and what `apply` takes.
 fn submit_kind_help() -> String {
@@ -1368,9 +1275,9 @@ pub(crate) enum AccountsCmd {
     /// auth logout` does, its keyring entry cleared, and it leaves the
     /// list, so a verb or a window that names no account no longer has to
     /// choose it. `--account` names it; with none, the sole account known.
-    /// No file of the account is deleted: its items and their history, its
-    /// prices and its sync policy stay in the files the answer names, and
-    /// it is listed again, over these files, when it signs in again. A
+    /// No file of the account is deleted: its items, their history and its
+    /// prices stay in the files the answer names, and it is listed again,
+    /// over these files, when it signs in again. A
     /// keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so;
     /// the account still leaves the list. A clear the keyring refuses is a
     /// failure that leaves the account logged out and listed, and prints
@@ -1380,7 +1287,7 @@ pub(crate) enum AccountsCmd {
     /// `--json`: `forgot` (`username`, `uuid`); `keyring` — `cleared`, or
     /// `off`, the keyring turned off and nothing cleared; and `kept`, the
     /// path of each file that stands: `facts`, the items and their
-    /// history, and `intent`, the prices and the sync policy, null for one
+    /// history, and `intent`, the prices, null for one
     /// the store does not have. On a failure, the error document.
     Forget,
 }
@@ -1523,7 +1430,6 @@ mod tests {
             let read = (whole.plan.as_deref(), whole.apply.as_deref());
             assert_eq!(read, (plan, apply), "{good:?}");
         }
-        assert!(Cli::try_parse_from(["acq", "policy", "set", "{}", "--if-revision", "4"]).is_ok());
     }
 
     /// A refresh request's command takes its own words alone, and a flag

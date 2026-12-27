@@ -1414,7 +1414,7 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
             "{text}"
         );
         let remedy = if stamp < SCHEMA_FLOOR {
-            "a development build wrote it; delete it and set the policy again"
+            "a development build wrote it; delete it and set your prices again"
         } else if stamp < SCHEMA_VERSION {
             "open it with `acq` once to migrate, or use the build that wrote it"
         } else {
@@ -1436,7 +1436,7 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
             );
             let writing = writing.map(|e| e.to_string()).unwrap_or_default();
             assert!(
-                writing.contains("delete it and set the policy again"),
+                writing.contains("delete it and set your prices again"),
                 "{writing}"
             );
         }

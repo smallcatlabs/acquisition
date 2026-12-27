@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use harness::seeded::{ALICE, EARLY, ELSEWHERE_WHOLE, MAGE_WHOLE, Seeded, assert_fetches_whole};
+use harness::seeded::{ALICE, EARLY, HOME_WHOLE, MAGE_WHOLE, Seeded, assert_fetches_whole};
 use harness::{Transcript, acq, golden, login_as_mock, offline_acq, scratch, sole_json};
 use serde_json::{Value, json};
 
@@ -41,7 +41,7 @@ fn at_one_time(world: &Path) -> Transcript {
 #[test]
 fn a_list_says_what_its_words_choose() {
     let world = scratch("request-list");
-    Seeded::home().no_policy().write(&world.0, EARLY);
+    Seeded::home().write(&world.0, EARLY);
     let mut t = at_one_time(&world.0);
     t.run(
         &["tabs", "--type", "mapstash", "--type", "PremiumStash"],
@@ -69,14 +69,13 @@ fn a_list_says_what_its_words_choose() {
 /// C240 (a refresh fetches what its request selects): the bare `acq
 /// refresh` is the league whole, what the MCP's `refresh_plan` with no
 /// `request` plans over the same world: every tab but a folder, its pages
-/// apart, and every character, in the league held and not the one a policy
-/// names; and the characters alone where the league has no stash. Over two
+/// apart, and every character; and the characters alone where the league has no stash. Over two
 /// leagues held it is refused with a command for each.
 #[test]
 fn c240_a_bare_refresh_is_the_league_whole() {
     let plan = ["refresh", "--plan", "--json"];
     for (name, seeded, whole) in [
-        ("whole", Seeded::elsewhere(), ELSEWHERE_WHOLE),
+        ("whole", Seeded::home(), HOME_WHOLE),
         ("whole-poe2", Seeded::mage(), MAGE_WHOLE),
     ] {
         let world = scratch(name);

@@ -395,8 +395,8 @@ fn a_window_never_clicked_reaches_no_daemon() {
     let base = scratch.0.clone();
     let daemon = harness::daemon(&base, &[]);
     harness::login(&harness::acq_exe(), &base, Some("alice"), &[]);
-    // a terminal's first `acq policy` makes the account's files
-    harness::acq(&base, &["policy"]);
+    // a terminal's first `acq leagues --stored` makes the account's files
+    harness::acq(&base, &["leagues", "--stored"]);
     stop_daemon(&base);
     drop(daemon);
     let desk = harness::start_with(harness::exe(), &base, &[]);
@@ -508,7 +508,7 @@ fn every_click_shows_a_refresh_started_elsewhere_whatever_it_is_refused_for() {
     // session for her, fails it unsent
     let first = harness::daemon(&base, &[("ACQ_MAX_SENDS", "3")]);
     harness::login(&harness::acq_exe(), &base, Some("erin"), &[]);
-    harness::acq(&base, &["policy", "--account", "erin"]);
+    harness::acq(&base, &["leagues", "--stored", "--account", "erin"]);
     let erins = harness::elsewhere(&base, "erin");
     stop_daemon(&base);
     drop(first);

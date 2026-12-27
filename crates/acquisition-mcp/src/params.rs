@@ -274,15 +274,6 @@ pub(crate) struct RefusedParams {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PolicyShowParams {
-    /// List every league and name in `said` and `leagues_held`, not ten.
-    pub(crate) expand: Option<bool>,
-    #[schemars(description = ACCOUNT)]
-    pub(crate) account: Option<String>,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct LeaguesParams {
     /// Must be true: this tool reads the league list last fetched, with no
     /// daemon. A `leagues` job (submit_job) fetches it anew.
@@ -360,26 +351,6 @@ pub(crate) struct NoParams {}
 pub(crate) struct JobParams {
     /// The job id, as returned by submit_job.
     pub(crate) id: u64,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SetPolicyParams {
-    /// The policy, e.g.
-    /// {"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}:
-    /// per league `tabs` and/or `characters`, "all" or an id list; a realm
-    /// named with no leagues is removed. Validated strictly, landing whole
-    /// or not at all.
-    pub(crate) value: Value,
-    /// The revision this write replaces, from sync_policy: required when a
-    /// policy exists, `replace` or not; omitted, or 0, only to create the
-    /// first.
-    pub(crate) if_revision: Option<i64>,
-    /// true writes the whole policy: every realm `value` does not name is
-    /// removed. Default false: the realms `value` names, the rest kept.
-    pub(crate) replace: Option<bool>,
-    #[schemars(description = ACCOUNT)]
-    pub(crate) account: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -614,16 +585,6 @@ pub(crate) struct SavedSearchSetParams {
 /// as an object, as `search`'s `query.trade` takes it.
 fn string_or_object(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({ "type": ["string", "object", "null"] })
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PolicyClearParams {
-    /// The revision it clears: the policy's `revision` (sync_policy reads
-    /// it), or the one a refusal names.
-    pub(crate) if_revision: i64,
-    #[schemars(description = ACCOUNT)]
-    pub(crate) account: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

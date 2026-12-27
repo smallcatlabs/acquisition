@@ -241,8 +241,8 @@ fn c235_two_leagues_of_one_realm_leave_the_characters_one_realm() {
     );
 }
 
-/// C236 (a request's places): over facts that hold one league and a policy
-/// that names another, a bare stash list is sent in the one held, as the
+/// C236 (a request's places): over facts that hold one league, a bare
+/// stash list is sent in the one held, as the
 /// same list with that place named whole is.
 #[test]
 fn c236_a_bare_stash_list_is_sent_where_the_store_holds() {
@@ -251,8 +251,6 @@ fn c236_a_bare_stash_list_is_sent_where_the_store_holds() {
     let _daemon = login_journaled(&base);
     let held = ["stashes", "--realm", "pc", "--league", "Standard"];
     assert!(acq(&base, &held).status.success());
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    assert!(acq(&base, &["policy", "set", policy]).status.success());
     let listed = |args: &[&str]| {
         let doc = sole_json(&acq(&base, args));
         assert_eq!(doc["outcome"], "success", "{doc}");

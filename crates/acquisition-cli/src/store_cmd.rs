@@ -175,7 +175,7 @@ pub(crate) fn widest(least: usize, cells: impl IntoIterator<Item = impl AsRef<st
         .fold(least, usize::max)
 }
 
-/// C53: readable stash fields lead; the exact policy handle is the final
+/// C53: readable stash fields lead; the exact id is the final
 /// column, matching the character table and never clipped.
 fn render_tabs_table(tabs: &[acquisition_store::TabRow], now: i64) -> String {
     let names: Vec<String> = tabs
@@ -355,7 +355,7 @@ fn remove_only_said(rows: &[acquisition_store::TabRow]) -> &'static str {
 /// tool, one document for both (C149): the counts over every character
 /// the selection holds, then ten of them, `--limit` more or fewer,
 /// `--expand` every one (C53). The readable columns first; the full id
-/// last (policy ids match exactly, C55, so it is never cut).
+/// last (an id matches exactly, C55, so it is never cut).
 pub fn characters(cx: &Ctx, args: CharactersArgs, json: bool) -> Result<()> {
     let select =
         lists::characters_asked(args.filter.filter(), args.older_than, args.never_fetched)?;
@@ -1012,9 +1012,9 @@ fn held_words(manifest: &acquisition_verbs::backup::Manifest, held: Held) -> Str
                 "its intent ({}{}, {} in all{})",
                 plural(i.prices, "price", "prices"),
                 if i.policy {
-                    " and its sync policy"
+                    " and an old sync policy, which nothing reads"
                 } else {
-                    ", no sync policy"
+                    ""
                 },
                 plural(i.rows, "row", "rows"),
                 unreadable_words(i.unreadable)

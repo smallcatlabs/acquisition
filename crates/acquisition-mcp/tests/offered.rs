@@ -62,7 +62,6 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
             &["characters"],
         ),
         ("accounts", json!({}), &[]),
-        ("sync_policy", json!({}), &[]),
         (
             "price_status",
             place("Standard"),
@@ -115,11 +114,6 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
             "price_clear",
             json!({ "target": "item/i-plain", "if_revision": 1 }),
             &["price_set"],
-        ),
-        (
-            "set_sync_policy",
-            json!({ "value": { "version": 3, "realms": { "pc": { "leagues": { "Hardcore": { "tabs": "all", "max_age_seconds": 3600 } } } } }, "if_revision": 1, "replace": true }),
-            &["set_sync_policy"],
         ),
         (
             "saved_search_set",

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use acquisition_plan::price::Buyout;
 use acquisition_store::index::account_path;
-use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, Provenance};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Provenance};
 use harness::seeded::{ALICE, ALICE_UUID, Seeded};
 use harness::{Mcp, acq, assert_spoken_as, no_daemon_appeared, scratch};
 use serde_json::{Value, json};
@@ -28,8 +28,7 @@ const UUID: &str = ALICE_UUID;
 /// it read: a folder holding a public priced tab with two items (one
 /// noted, one with a row), a map tab with a substash holding one item, a
 /// character wearing one, the search's tabs; a row on the folder and one
-/// naming nothing here; and a sync policy, so the render reports its
-/// coverage.
+/// naming nothing here.
 fn written(base: &Path) -> PathBuf {
     Seeded::home().write(&base.join("store"), harness::now())
 }
@@ -161,14 +160,13 @@ fn place_said(doc: &Value) -> (&Value, &Value) {
     (&at["realm"], &at["league"])
 }
 
-/// C236 (a request's places): over facts that hold one place and a policy
-/// that names another, neither pc Standard, a tool sent no place answers
-/// the one held, as the same call with that place named whole does.
+/// C236 (a request's places): over facts that hold one place, not pc
+/// Standard, a tool sent no place answers the one held, as the same call with that place named whole does.
 #[test]
 fn c236_a_tool_sent_no_place_answers_the_one_the_store_holds() {
     use harness::seeded::{HARDCORE, PC};
     let dir = scratch("mcp-split");
-    Seeded::split().write(&dir.0.join("store"), harness::now());
+    Seeded::hardcore().write(&dir.0.join("store"), harness::now());
     let mut mcp = Mcp::start(&dir.0, &[]);
     for name in ["tabs", "price_status", "shop_render"] {
         let doc = mcp.expect_ok(name, json!({}));
@@ -181,14 +179,13 @@ fn c236_a_tool_sent_no_place_answers_the_one_the_store_holds() {
 /// C240 (a refresh fetches what its request selects): `refresh_plan` with
 /// no `request` is the league whole, what the bare `acq refresh` fetches
 /// over the same world: every tab but a
-/// folder, its pages apart, and every character, in the league held and not
-/// the one a policy names; and the characters alone where the league has no
-/// stash.
+/// folder, its pages apart, and every character; and the characters
+/// alone where the league has no stash.
 #[test]
 fn c240_a_plan_asked_nothing_is_the_league_whole() {
-    use harness::seeded::{ELSEWHERE_WHOLE, MAGE_WHOLE, assert_fetches_whole};
+    use harness::seeded::{HOME_WHOLE, MAGE_WHOLE, assert_fetches_whole};
     for (name, world, whole) in [
-        ("mcp-whole", Seeded::elsewhere(), ELSEWHERE_WHOLE),
+        ("mcp-whole", Seeded::home(), HOME_WHOLE),
         ("mcp-whole-poe2", Seeded::mage(), MAGE_WHOLE),
     ] {
         let dir = scratch(name);
@@ -205,9 +202,7 @@ fn c240_a_plan_asked_nothing_is_the_league_whole() {
 #[test]
 fn c235_each_place_a_tool_is_offered_answers_there_as_it_was_called() {
     let dir = scratch("mcp-offered-places");
-    Seeded::owner()
-        .no_policy()
-        .write(&dir.0.join("store"), harness::now());
+    Seeded::owner().write(&dir.0.join("store"), harness::now());
     let mut mcp = Mcp::start(&dir.0, &[]);
     type Kept = fn(&Value) -> bool;
     let cases: [(&str, Value, usize, Kept); 4] = [
@@ -1529,96 +1524,9 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
     assert!(no_daemon_appeared(&dir.0));
 }
 
-/// The receipt shape: `set_sync_policy` answers the shape every write
-/// answers, its `undo` a request to the same tool — the prior written
-/// back whole (`replace`) over the revision this write left — which, sent
-/// back as printed, lands; a first policy's is `policy_clear` at the
-/// revision it wrote, and a clear's undo, `set_sync_policy` as a create,
-/// sent back as printed, puts the policy back.
-#[test]
-fn a_policy_receipts_undo_sent_back_as_printed_puts_the_prior_back() {
-    let dir = scratch("mcp-policy-undo");
-    let mock = dir.0.join("store").join("mock");
-    std::fs::create_dir_all(&mock).unwrap();
-    Index::load(&mock)
-        .unwrap()
-        .record_login(USER, UUID, false, harness::now())
-        .unwrap();
-    let mut mcp = Mcp::start(&dir.0, &[]);
-    let pc = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-        { "tabs": "all", "max_age_seconds": 3600 } } } } });
-    let poe2 = json!({ "version": 3, "realms": { "poe2": { "leagues": { "Standard":
-        { "characters": "all", "max_age_seconds": 600 } } } } });
-    let (ok, first) = tool(&mut mcp, "set_sync_policy", json!({ "value": pc }));
-    assert!(ok, "{first}");
-    assert_eq!(
-        (&first["prior"], &first["revision"]),
-        (&Value::Null, &json!(1))
-    );
-    assert_eq!(
-        first["target"],
-        json!({ "account": USER, "realms": ["pc"] })
-    );
-    assert_eq!(
-        first["undo"],
-        json!({ "request": { "if_revision": 1, "account": USER }, "says": "undoes it",
-                "tool": "policy_clear" }),
-        "{first}"
-    );
-    let (ok, merged) = tool(
-        &mut mcp,
-        "set_sync_policy",
-        json!({ "value": poe2, "if_revision": 1 }),
-    );
-    assert!(ok, "{merged}");
-    assert_eq!(merged["prior"]["value"], pc);
-    // the policy in words, the same lines on the receipt, the read and
-    // the CLI's; their wording is the verbs' golden
-    let said = &merged["said"];
-    assert_eq!(said.as_array().map(Vec::len), Some(2), "{merged}");
-    let (_, shown) = tool(&mut mcp, "sync_policy", json!({}));
-    let out = harness::acq_with(&dir.0, &["policy", "show", "--json"], &[]);
-    let by_cli: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!((&shown["said"], &by_cli["said"]), (said, said));
-    assert_eq!(
-        merged["undo"],
-        json!({
-            "request": { "value": pc, "if_revision": 2, "replace": true, "account": USER },
-            "says": "puts the prior policy back, whole",
-        }),
-        "the same tool, so no `tool`"
-    );
-    let (ok, back) = tool(
-        &mut mcp,
-        "set_sync_policy",
-        merged["undo"]["request"].clone(),
-    );
-    assert!(ok, "{back}");
-    assert_eq!((&back["revision"], &back["value"]), (&json!(3), &pc));
-    assert_eq!(back["prior"].clone(), merged["written"].clone());
-    let (ok, cleared) = tool(&mut mcp, "policy_clear", json!({ "if_revision": 3 }));
-    assert!(ok, "{cleared}");
-    assert_eq!(
-        (
-            &cleared["written"],
-            &cleared["revision"],
-            &cleared["undo"]["tool"]
-        ),
-        (&Value::Null, &json!(4), &json!("set_sync_policy")),
-        "{cleared}"
-    );
-    let (ok, again) = tool(
-        &mut mcp,
-        "set_sync_policy",
-        cleared["undo"]["request"].clone(),
-    );
-    assert!(ok, "{again}");
-    assert_eq!((&again["revision"], &again["value"]), (&json!(5), &pc));
-}
-
-/// A price write and a policy write over an annotation file another
-/// process holds past the wait (`ACQ_ANNOTATION_WAIT=0`) are refused, kind
-/// `store`, in the same sentence `acq` prints for each, held by its
+/// A price write over an annotation file another process holds past the
+/// wait (`ACQ_ANNOTATION_WAIT=0`) is refused, kind `store`, in the same
+/// sentence `acq` prints, held by its
 /// golden (`acquisition-cli/tests/goldens/price_json/a_busy_intent_file.txt`):
 /// no store name, nothing written, run it again.
 #[test]
@@ -1631,33 +1539,27 @@ fn a_busy_intent_file_is_refused_in_the_clis_sentence() {
         rusqlite::Connection::open(acquisition_store::annotations_path(&mock, UUID)).unwrap();
     holder.execute_batch("BEGIN IMMEDIATE").unwrap();
     let mut mcp = Mcp::start(base, &[("ACQ_ANNOTATION_WAIT", "0")]);
-    let policy = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-        { "tabs": "all", "max_age_seconds": 3600 } } } } });
-    let policy_text = policy.to_string();
-    for (name, args, cli_args) in [
-        (
-            "price_set",
-            json!({ "target": "item/i-map", "type": "exact", "amount": "2", "currency": "divine" }),
-            vec!["price", "set", "item/i-map", "exact", "2", "divine"],
-        ),
-        (
-            "set_sync_policy",
-            json!({ "value": policy }),
-            vec!["policy", "set", policy_text.as_str()],
-        ),
-    ] {
-        let (ok, doc) = tool(&mut mcp, name, args);
-        assert!(!ok, "{name} landed: {doc}");
-        assert_eq!(doc["kind"], "store", "{doc}");
-        let said = doc["error"].as_str().unwrap_or_default();
-        assert!(!said.contains("annotation"), "{said}");
-        let out = harness::acq_with(
-            base,
-            &[cli_args.as_slice(), &["--json"]].concat(),
-            &[("ACQ_ANNOTATION_WAIT", "0")],
-        );
-        let by_cli: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(doc["error"], by_cli["error"], "{name}: {doc}\n{by_cli}");
-    }
+    let write =
+        json!({ "target": "item/i-map", "type": "exact", "amount": "2", "currency": "divine" });
+    let (ok, doc) = tool(&mut mcp, "price_set", write);
+    assert!(!ok, "landed: {doc}");
+    assert_eq!(doc["kind"], "store", "{doc}");
+    let said = doc["error"].as_str().unwrap_or_default();
+    assert!(!said.contains("annotation"), "{said}");
+    let out = harness::acq_with(
+        base,
+        &[
+            "price",
+            "set",
+            "item/i-map",
+            "exact",
+            "2",
+            "divine",
+            "--json",
+        ],
+        &[("ACQ_ANNOTATION_WAIT", "0")],
+    );
+    let by_cli: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["error"], by_cli["error"], "{doc}\n{by_cli}");
     holder.execute_batch("ROLLBACK").unwrap();
 }

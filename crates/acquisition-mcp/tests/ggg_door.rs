@@ -23,8 +23,8 @@ const UUID: &str = "00000000-0000-4000-8000-00000000c013";
 
 /// What a login leaves on disk for provider `ggg`, with no login and no
 /// daemon: the index entry and the facts file's account identity (the
-/// one profile response a login lands). Nothing is listed, so a policy
-/// over the league plans the stash listing — one request owed.
+/// one profile response a login lands). Nothing is listed, so a refresh
+/// of the league plans the stash listing — one request owed.
 fn seed_ggg_account(base: &Path) {
     let dir = base.join("store").join("ggg");
     std::fs::create_dir_all(&dir).unwrap();

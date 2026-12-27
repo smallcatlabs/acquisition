@@ -9,13 +9,6 @@
 //! diff. Standard library only: the two adapters link different crates.
 #![allow(dead_code)] // each door reads the values it asserts
 
-/// The sync policy the journey writes: every pc Standard tab and
-/// character, an hour's freshness.
-pub const POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-
-/// The policy's revision once written: the account's first.
-pub const POLICY_REVISION: u64 = 1;
-
 /// The mock account's name, as the login takes it.
 pub const ACCOUNT: &str = "ExileTester";
 
@@ -87,11 +80,6 @@ pub const GETS: [(&str, Option<&str>, usize); 5] = [
 pub const LEAGUE: &str = "Rehearsal";
 pub const LEAGUES_LISTED: u64 = 3;
 
-/// The pc realm written back whole: Standard kept, the new league added
-/// (a policy naming only the new league would drop Standard).
-pub const NEW_LEAGUE_POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-pub const NEW_LEAGUE_POLICY_REVISION: u64 = 2;
-
 /// The requests each plan over the new league names until it is empty:
 /// its stash listing (the realm's character listing is fresh from
 /// Standard's sync, and lists no character in the league), then its
@@ -105,9 +93,8 @@ pub const NEW_LEAGUE_PLAN_REQUESTS: [u64; 2] = [1, 7];
 pub const NEW_LEAGUE_TABS_LISTED: u64 = 8;
 pub const NEW_LEAGUE_TABS_FETCHED: u64 = 7;
 
-/// A league no list holds, written into the realm beside the two.
+/// A league no list holds.
 pub const TYPO: &str = "Typo";
-pub const TYPO_POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600},"Typo":{"tabs":"all","max_age_seconds":3600}}}}}"#;
 
 /// The rehearsal's GETs per route and league: Standard's sync as the
 /// journey's, then the league list, the new league's listing and its

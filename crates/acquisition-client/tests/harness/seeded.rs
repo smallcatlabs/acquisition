@@ -29,7 +29,7 @@ pub use world::Response;
 /// The table: a world read from its file, and the variations below.
 pub type Seeded = world::World;
 
-/// The owner: two realms, three leagues, prices and a sync policy.
+/// The owner: two realms, three leagues, prices and an old sync policy.
 pub const ALICE: &str = "Alice#1234";
 pub const ALICE_UUID: &str = "u-alice";
 /// The second account, with a handful of items.
@@ -42,8 +42,7 @@ pub const PC: &str = "pc";
 pub const POE2: &str = "poe2";
 pub const STANDARD: &str = "Standard";
 pub const HARDCORE: &str = "Hardcore";
-/// Listed by the account's league list and named by the policy, with
-/// nothing on disk.
+/// Listed by the account's league list, with nothing on disk.
 pub const SETTLERS: &str = "Settlers";
 
 /// Alice's pc Standard tab listed and never fetched.
@@ -93,9 +92,9 @@ pub const SAVED_NAME: &str = "Life rings";
 pub const SAVED_TEXT: &str = "line(template:life arg1>=90)";
 
 /// What a refresh of the league whole fetches, tabs then characters, by
-/// every door that asks one: of [`Seeded::elsewhere`], its map tab's page
+/// every door that asks one: of [`Seeded::home`], its map tab's page
 /// left out and its folder no tab, and of [`Seeded::mage`].
-pub const ELSEWHERE_WHOLE: (&[&str], &[&str]) = (&["c1", "m1", "t1", "t2", "t3"], &["ch1"]);
+pub const HOME_WHOLE: (&[&str], &[&str]) = (&["c1", "m1", "t1", "t2", "t3"], &["ch1"]);
 pub const MAGE_WHOLE: (&[&str], &[&str]) = (&[], &["mage"]);
 
 /// The tabs and the characters a plan document fetches, each in order, held
@@ -162,7 +161,8 @@ impl Seeded {
     ///
     /// The character Exile (pc Standard) wears `i-worn`. The prices: `i-plain`
     /// at 3 chaos, the folder `pc/f1` skipped, and `i-elsewhere`, held
-    /// nowhere, skipped. The policy syncs pc Standard and Settlers.
+    /// nowhere, skipped. An old sync policy, which nothing reads, names pc
+    /// Standard and Settlers.
     /// Bob holds one pc Standard tab of three items; Carol only logged in.
     pub fn owner() -> Seeded {
         Seeded::read("seeded")
@@ -174,24 +174,10 @@ impl Seeded {
         Seeded::owner().alone(ALICE).scopes(&[(PC, STANDARD)])
     }
 
-    /// Alice alone where the two places a bare request could mean are
-    /// apart, neither of them pc Standard: her facts hold pc Hardcore and
-    /// nothing else, and her policy names pc Settlers alone.
-    pub fn split() -> Seeded {
-        let mut split = Seeded::owner().alone(ALICE).scopes(&[(PC, HARDCORE)]);
-        for a in &mut split.accounts {
-            a.policy = Some(json!({ "version": 3, "realms": { PC: { "leagues": {
-                SETTLERS: { "tabs": "all", "max_age_seconds": 86400 } } } } }));
-        }
-        split
-    }
-
-    /// [`Seeded::home`] under a policy that names another league alone, which
-    /// a refresh of her league whole never reads.
-    pub fn elsewhere() -> Seeded {
-        let mut elsewhere = Seeded::home();
-        elsewhere.accounts[0].policy = Seeded::split().accounts[0].policy.clone();
-        elsewhere
+    /// Alice alone where her facts hold one place, and it is not pc
+    /// Standard: pc Hardcore.
+    pub fn hardcore() -> Seeded {
+        Seeded::owner().alone(ALICE).scopes(&[(PC, HARDCORE)])
     }
 
     /// Alice alone with a PoE2 character and nothing else: a league with no
@@ -209,8 +195,8 @@ impl Seeded {
         mage
     }
 
-    /// The same facts with no sync policy, so a request that names no
-    /// place is settled over what the facts hold.
+    /// The same world with no old sync policy, whose every answer is the
+    /// same.
     pub fn no_policy(mut self) -> Seeded {
         for a in &mut self.accounts {
             a.policy = None;

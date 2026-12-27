@@ -24,9 +24,8 @@ fn err(e: anyhow::Error) -> ErrorData {
 
 /// This server's spellings for the one maker of a fault's words
 /// (`acquisition_verbs::ways::fault_words`, C11, C116): the argument that
-/// selects an account (`account`, `scope.account` on search),
-/// `set_sync_policy`, a tool's arguments, the person's command for a
-/// daemon.
+/// selects an account (`account`, `scope.account` on search), a tool's
+/// arguments, the person's command for a daemon.
 impl acquisition_verbs::ways::Spelling for Spoken {
     /// A way as the tool it goes to and the arguments it sends, as
     /// printed: the request an offer carries.
@@ -50,9 +49,6 @@ impl acquisition_verbs::ways::Spelling for Spoken {
                 true => "`scope.account`".into(),
                 false => "`account`".into(),
             },
-            Field::ReplaceAt { revision } => {
-                format!("`replace: true` with `if_revision: {revision}`")
-            }
         })
     }
 
@@ -96,10 +92,10 @@ fn failure_words(e: &anyhow::Error) -> String {
 /// its closed kind in `data.kind` ([`daemon_code`], C85), a door that did
 /// not open, which one in `data.connect` ([`door_word`]), another or an
 /// unresponsive daemon, the conversation with the daemon failing.
-/// Everything else is a refusal — the request was wrong, or the store or
-/// policy cannot serve it, or no daemon runs — a result marked isError
+/// Everything else is a refusal — the request was wrong, or the store
+/// cannot serve it, or no daemon runs — a result marked isError
 /// holding the document [`refusal::document`] words: an unknown account
-/// and an uncovered league are results, as the instructions promise,
+/// and a place the store does not hold are results, as the instructions promise,
 /// never JSON-RPC errors. Every route carries the document's remedy: an
 /// error's `data` holds its `offers` and `next` beside its own key (C143,
 /// a way on reaches the reader however the refusal is answered).
@@ -305,24 +301,6 @@ impl refusal::Surface for Spoken {
                 "price_clear",
                 json!({ "target": target, "if_revision": if_revision, "account": account }),
             ),
-            Way::PolicySet {
-                account,
-                value,
-                if_revision,
-                replace,
-            } => (
-                "set_sync_policy",
-                json!({
-                    "value": value, "if_revision": if_revision, "replace": replace, "account": account,
-                }),
-            ),
-            Way::PolicyClear {
-                account,
-                if_revision,
-            } => (
-                "policy_clear",
-                json!({ "if_revision": if_revision, "account": account }),
-            ),
             // a failed job's way on (C165): submit_job's own arguments
             Way::Submit {
                 account,
@@ -358,7 +336,6 @@ impl refusal::Surface for Spoken {
                 }),
             ),
             Way::Accounts => ("accounts", json!({})),
-            Way::PolicyShow { account } => ("sync_policy", json!({ "account": account })),
             Way::LeaguesStored { account } => (
                 "leagues",
                 json!({ "stored": true, "expand": true, "account": account }),
@@ -405,13 +382,11 @@ impl refusal::Surface for Spoken {
                 json!({ "id": id, "if_revision": if_revision }),
             ),
             // the ways this server sends none for: apply_plan takes the plan
-            // refresh_plan returns, never a scope it compiles; no tool keeps
-            // a league, set_sync_policy writing its realm; this server
+            // refresh_plan returns, never a scope it compiles; this server
             // neither waits on a job nor starts a daemon, so a job recorded
             // unfinished is resumed by the person's act (`next`); and no
             // tool restores a backup
             Way::RefreshApply { .. }
-            | Way::PolicyKeep { .. }
             | Way::Result { wait: true, .. }
             | Way::StoreRestore { .. } => return None,
         };
@@ -513,12 +488,11 @@ mod tests {
     /// Whether `tool` takes `request` as its arguments: the tool's own
     /// parameters, which refuse a field they do not know.
     fn takes(tool: &str, request: &Value) -> bool {
-        use crate::params::{AccountsParams, PlanParams, PolicyShowParams, TabsParams};
+        use crate::params::{AccountsParams, PlanParams, TabsParams};
         let request = request.clone();
         match tool {
             "accounts" => serde_json::from_value::<AccountsParams>(request).is_ok(),
             "tabs" => serde_json::from_value::<TabsParams>(request).is_ok(),
-            "sync_policy" => serde_json::from_value::<PolicyShowParams>(request).is_ok(),
             "refresh_plan" => serde_json::from_value::<PlanParams>(request).is_ok(),
             other => panic!("an offer to a tool this table does not read: {other}"),
         }
@@ -601,29 +575,5 @@ mod tests {
                 }
             }
         });
-    }
-
-    /// The unreadable policy's remedy names both arguments the retry
-    /// needs: the merge would read the row it cannot; and its read-back
-    /// names the account it was refused for.
-    #[test]
-    fn the_unreadable_policy_remedy_names_a_whole_write_at_its_revision() {
-        let words = acquisition_verbs::ways::fault_words(
-            &Fault::UnreadablePolicy {
-                username: "Alice#1234".into(),
-                selector: acquisition_store::Selector::typed("Alice#1234"),
-                revision: 3,
-                detail: "newer".into(),
-            },
-            &Spoken,
-        );
-        assert!(
-            words.contains("`replace: true` with `if_revision: 3`"),
-            "{words}"
-        );
-        assert!(
-            words.contains(r#"`sync_policy` {"account":"Alice#1234"} names it"#),
-            "{words}"
-        );
     }
 }

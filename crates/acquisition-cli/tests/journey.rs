@@ -3,7 +3,7 @@
 //! real pair of binaries over the mock, held as one golden transcript
 //! whose facts come from the table the MCP's twin reads too
 //! (`acquisition-client/tests/harness/journey.rs`). Every command but the
-//! login and the status is recorded: write a policy, read a plan of the
+//! login and the status is recorded: read a plan of the
 //! league whole, fetch it to its end, then the pages it left, list the tabs, three searches the
 //! fixture's real items answer, price the ring, show it, render the shop,
 //! clear the price, stop the daemon. Then, by field: `daemon status
@@ -54,11 +54,6 @@ fn a_first_session_reads_as_a_user_meets_it_and_the_journal_holds() {
     let item = format!("item/{RING}");
     let [kind, amount, currency] = PRICE;
     let steps = [
-        step(
-            &["policy", "set", POLICY],
-            2,
-            &[format!("revision {POLICY_REVISION}")],
-        ),
         step(
             &["refresh", "--plan", "--realm", "pc", "--league", "Standard"],
             1,

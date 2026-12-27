@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use acquisition_client::client::{Client, ConnectError, Observed};
 use acquisition_client::locator::ACQD;
 use acquisition_plan::pricing::Expect;
-use acquisition_plan::{After, PolicyWrite, RefreshAction, RefreshPlan};
+use acquisition_plan::{After, RefreshAction, RefreshPlan, pricing};
 use acquisition_protocol::artifact::FileIdentity;
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ListState, Request, Response};
@@ -58,8 +58,8 @@ use serde_json::json;
 
 // ---- the fixtures -------------------------------------------------------
 
-/// A daemon with `alice` logged in, her stash listing fetched and a
-/// policy over Standard's tabs: the account opened, and a client.
+/// A daemon with `alice` logged in and her stash listing fetched: the
+/// account opened, and a client.
 async fn world(s: &Session) -> (Proc, Frontend, Opened, Client) {
     world_with(s, &[]).await
 }
@@ -85,14 +85,6 @@ async fn world_with(s: &Session, env: &[(&str, &str)]) -> (Proc, Frontend, Opene
         .expect("the listing");
     assert!(matches!(listed, Outcome::Success { .. }), "{listed:?}");
     let account = frontend.account(None).expect("alice");
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "max_age_seconds": 3600 } } } } }),
-            Expect::Create,
-            PolicyWrite::Replace,
-        )
-        .expect("the policy");
     let opened = account.open().expect("the stores");
     (daemon, frontend, opened, client)
 }
@@ -155,14 +147,6 @@ async fn a_quote_with_no_daemon_is_the_one_note() {
     )
     .unwrap();
     let account = frontend.account(None).unwrap();
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "max_age_seconds": 3600 } } } } }),
-            Expect::Create,
-            PolicyWrite::Replace,
-        )
-        .unwrap();
     let mut opened = account.open().unwrap();
     let asked = account
         .requested(Some(Realm::Pc), Some("Standard"), Default::default(), None)
@@ -363,93 +347,29 @@ async fn with_no_daemon_the_queue_and_its_counts_are_the_ledgers() {
 
 // ---- the apply flow over the mock (C38, C111, C23) -----------------------
 
-/// C44 and C111: an older plan read back from its file, which names the
-/// policy revision it was made from, applies as it is whatever the policy
-/// now holds, moved, gone or unreadable; read and applied again it is spent
-/// and sends nothing.
-#[tokio::test]
-async fn c44_an_older_plan_applies_once_whatever_the_policy_now_holds() {
-    let s = session("twice");
-    let (knob, journal) = harness::journal_on(&s.base);
-    let (_daemon, frontend, _, mut client) = world_with(&s, &[(knob, &journal)]).await;
-    let account = frontend.account(None).unwrap();
-    // a tab never fetched each, so each plan holds work; the unreadable one
-    // last, since no policy is written over it
-    for (now_holds, tab) in [("moved", "cur1"), ("gone", "maps"), ("unreadable", "uniq")] {
-        let stored = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-            { "tabs": [tab], "max_age_seconds": 3_600 } } } } });
-        account
-            .set_policy(&stored, Expect::Current, PolicyWrite::Replace)
-            .unwrap();
-        let mut opened = account.open().unwrap();
-        // the file it was saved to, read back
-        let saved = policy_plan(&opened, harness::now(), None);
-        let file = serde_json::to_string(&json!({ "plan": saved })).unwrap();
-        let read = || {
-            read_plan(&serde_json::from_str(&file).unwrap())
-                .unwrap()
-                .plan
-        };
-        let plan = read();
-        assert!(plan.basis.policy_revision.is_some(), "{plan:?}");
-        match now_holds {
-            "moved" => {
-                account
-                    .set_policy(&stored, Expect::Current, PolicyWrite::Replace)
-                    .unwrap();
-            }
-            "gone" => {
-                account.clear_policy(Expect::Current).unwrap();
-            }
-            _ => store_policy_row(&s, &account, "{nope"),
-        }
-        let mut slot = None;
-        let before = harness::sends(&s.base).len();
-        let applied = opened.apply(&plan, &mut slot).await.unwrap();
-        let Apply::Submitted(submitted) = applied else {
-            panic!("{now_holds}: {applied:?}")
-        };
-        let landed = opened.landed(&mut client, submitted, None, None);
-        let landed = landed.await.unwrap();
-        assert!(
-            matches!(landed.result.outcome, Outcome::Success { .. }),
-            "{now_holds}: {landed:?}"
-        );
-        assert!(landed.store_changes.responses > 0, "{landed:?}");
-        let sent = asked_for(&s, before);
-        assert_eq!(sent.len(), plan.actions.len(), "{now_holds}: {sent:?}");
-        let again = opened.apply(&read(), &mut slot).await.unwrap();
-        let Apply::Spent { spent, .. } = &again else {
-            panic!("{now_holds}: {again:?}")
-        };
-        assert_eq!(spent.len(), plan.actions.len(), "{again:?}");
-        assert_eq!(asked_for(&s, before), sent, "{now_holds}");
-    }
+/// The plan of pc Standard's tabs older than an hour, compiled now.
+fn hour_plan(opened: &Opened) -> RefreshPlan {
+    let hour = json!({ "tabs": {}, "older_than": 3_600 });
+    let asked = requested(&opened.account, hour, None);
+    opened.compile_requested(&asked, harness::now()).unwrap()
 }
 
-/// The account's stored policy row put to `value`, which no writer checked.
-fn store_policy_row(s: &Session, account: &Account, value: &str) {
-    let uuid = account.id().unwrap();
-    let path = acquisition_store::annotations_path(&s.base.join("store").join("mock"), uuid);
-    let rows = rusqlite::Connection::open(path)
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = ?1 WHERE kind = ?2",
-            [value, acquisition_store::SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    assert_eq!(rows, 1);
-}
-
-/// An older plan, of the policy stored when it was compiled, as a file one
-/// kept holds it: no surface makes one.
-fn policy_plan(opened: &Opened, now: i64, budget: Option<u64>) -> RefreshPlan {
-    let snapshot = opened
-        .facts
-        .refresh_snapshot("pc", "Standard", &opened.intent)
-        .unwrap();
-    let budget = budget.and_then(std::num::NonZeroU64::new);
-    acquisition_plan::plan_refresh("mock", &snapshot, now, budget).unwrap()
+/// The account's item `i1`, held or not, priced by hand at `amount` chaos
+/// over the price that stands: a write of the intent alone.
+fn price(account: &Account, amount: &str) {
+    let mut opened = account.open().expect("the stores");
+    pricing::set(
+        &opened.facts,
+        &mut opened.intent,
+        "item/i1",
+        "exact",
+        Some(amount),
+        Some("chaos"),
+        Expect::Current,
+        &acquisition_store::Provenance::via("test"),
+        account.selector(),
+    )
+    .expect("the price");
 }
 
 /// The refresh request `request` of pc Standard, as a surface's JSON
@@ -593,27 +513,18 @@ async fn c240_a_budget_bounds_a_requests_rounds_and_the_same_command_goes_on() {
 
 /// C240: a request's age sends nothing the second time, and its pages are
 /// sent where it asks for them, each on record, none a second time by an
-/// age; at no point of it is the stored policy read, which names another
-/// league here, then holds what does not compile, then what does not
-/// read.
+/// age.
 #[tokio::test]
-async fn c240_a_request_runs_by_age_and_pages_whatever_policy_is_stored() {
+async fn c240_a_request_runs_by_age_and_pages() {
     let s = session("request-age");
     let (knob, journal) = harness::journal_on(&s.base);
     let (_daemon, frontend, mut opened, client) = world_with(&s, &[(knob, &journal)]).await;
     drop(client);
     let account = frontend.account(None).unwrap();
-    let elsewhere = json!({ "version": 3, "realms": { "pc": { "leagues": { "Elsewhere":
-        { "tabs": "all", "max_age_seconds": 0 } } } } });
-    account
-        .set_policy(&elsewhere, Expect::Current, PolicyWrite::Replace)
-        .unwrap();
-    let store = |value: &str| store_policy_row(&s, &account, value);
-
     let hour = |tabs: serde_json::Value, pages: bool| json!({ "tabs": tabs, "pages": pages, "older_than": 3_600 });
     let maps = json!({ "type": "MapStash" });
     let asked = requested(&account, hour(maps.clone(), false), None);
-    assert_eq!(asked.league, "Standard", "the store's, not the policy's");
+    assert_eq!(asked.league, "Standard");
     let before = harness::sends(&s.base).len();
     let (rounds, end) = run(&mut opened, &asked).await;
     assert_eq!(rounds.len(), 1);
@@ -624,13 +535,11 @@ async fn c240_a_request_runs_by_age_and_pages_whatever_policy_is_stored() {
     let revealed: u64 = end.pages_left_out.iter().map(|tab| tab.pages).sum();
     assert!(revealed > 0, "{end:?}");
 
-    store("{\"version\": 99}");
     let before = harness::sends(&s.base).len();
     let (rounds, _) = run(&mut opened, &asked).await;
     assert!(rounds.is_empty(), "sent the second time: {rounds:?}");
     assert_eq!(asked_for(&s, before), [""; 0]);
 
-    store("{nope");
     let pages = requested(&account, hour(maps, true), None);
     let (rounds, end) = run(&mut opened, &pages).await;
     let sent = asked_for(&s, before);
@@ -697,7 +606,7 @@ async fn c240_a_reviewed_request_is_applied_as_one_round_and_once() {
 async fn a_plan_held_whole_by_a_queued_job_names_it() {
     let s = session("held");
     let (_daemon, _frontend, mut opened, _client) = world(&s).await;
-    let plan = policy_plan(&opened, harness::now(), None);
+    let plan = hour_plan(&opened);
     let mut slot = None;
     let first = opened.apply(&plan, &mut slot).await.unwrap();
     let Apply::Submitted(submitted) = first else {
@@ -1899,14 +1808,7 @@ async fn a_refresh_started_elsewhere_is_found_at_a_windows_moments_and_at_no_oth
     assert_eq!(shown.document(&Plain).again, None);
 
     let first = elsewhere(&frontend, &mut client, &alice).await;
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "max_age_seconds": 7200 } } } } }),
-            Expect::Current,
-            PolicyWrite::Replace,
-        )
-        .expect("the policy");
+    price(&account, "1");
     shown.read().await;
     assert_eq!(others(&shown), NONE, "the facts did not move");
     landing(&opened);
@@ -2154,18 +2056,10 @@ async fn a_daemon_exits_idle_while_a_window_that_watches_nothing_is_read() {
         world_with(&s, &[("ACQ_IDLE_SHUTDOWN", "3")]).await;
     drop(client);
     let mut shown = opened.account.refreshes().unwrap();
-    let mut max_age = 3600;
+    let mut amount = 0;
     exits_idle(&s, &mut daemon, async || {
-        max_age += 1;
-        opened
-            .account
-            .set_policy(
-                &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                    { "tabs": "all", "max_age_seconds": max_age } } } } }),
-                Expect::Current,
-                PolicyWrite::Replace,
-            )
-            .expect("the policy");
+        amount += 1;
+        price(&opened.account, &amount.to_string());
         shown.read().await;
         assert_eq!(others(&shown), NONE);
     })
@@ -3208,7 +3102,7 @@ async fn a_window_from_before_an_update_replaces_nothing() {
 async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     let s = session("children");
     let (_daemon, frontend, mut opened, mut client) = world(&s).await;
-    let mut plan = policy_plan(&opened, harness::now(), None);
+    let mut plan = hour_plan(&opened);
     let total = plan.actions.len() as u64;
     let tab = plan
         .actions
@@ -3335,7 +3229,7 @@ async fn a_cancel_is_one_document_and_a_finished_jobs_is_refused() {
 async fn a_running_daemon_quotes_the_plan() {
     let s = session("quoted");
     let (_daemon, frontend, opened, _client) = world(&s).await;
-    let plan = policy_plan(&opened, harness::now(), None);
+    let plan = hour_plan(&opened);
     let planned = quote(&frontend.root, plan).await;
     assert_eq!(planned.quote_note, None, "{:?}", planned.quote_note);
     assert!(planned.plan.quote.is_some());
@@ -3350,7 +3244,7 @@ async fn a_running_daemon_quotes_the_plan() {
 async fn c210_a_plan_is_never_quoted_or_applied_as_the_account_signed_in_instead() {
     let s = session("whose-plan");
     let (_daemon, frontend, mut opened, mut client) = world(&s).await;
-    let plan = policy_plan(&opened, harness::now(), None);
+    let plan = hour_plan(&opened);
     let alice = plan.account_uuid.clone();
     client
         .request(&Request::AuthLogout {
@@ -3671,24 +3565,18 @@ async fn c147_a_frontend_over_another_world_acts_in_its_world_not_the_environmen
 
     // Facts and intent in B.
     let account = frontend.account(None).expect("alice, in B's index");
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "max_age_seconds": 3600 } } } } }),
-            Expect::Create,
-            PolicyWrite::Replace,
-        )
-        .expect("the policy, in B's intent");
+    price(&account, "1");
     let mut opened = account.open().expect("B's stores");
     let snapshot = opened
         .facts
-        .refresh_snapshot("pc", "Standard", &opened.intent)
+        .refresh_facts("pc", "Standard", &opened.intent)
         .unwrap();
     assert!(
         snapshot.stash_listing.is_some(),
         "the listing B's daemon fetched"
     );
-    assert!(snapshot.policy.is_some(), "the policy written to B");
+    let priced = opened.intent.list(None, None).unwrap().rows;
+    assert_eq!(priced.len(), 1, "the price written to B");
     // The quote asks B's daemon.
     let asked = requested(&account, json!({}), None);
     let planned = opened.plan_requested(&asked).await.unwrap();
@@ -4575,14 +4463,7 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
         .unwrap();
     let account = frontend.account(None).unwrap();
     // the intent file made, so the read-only door's answer is the facts'
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "max_age_seconds": 3600 } } } } }),
-            Expect::Create,
-            PolicyWrite::Replace,
-        )
-        .expect("the policy");
+    drop(account.intent().expect("the intent file"));
     let path = account.facts_path();
     let version = || -> i64 {
         rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -5800,7 +5681,7 @@ mod clicks {
                 json!({ "characters": named("ch1") }),
             ),
         ];
-        let (_s, account) = world(Seeded::elsewhere());
+        let (_s, account) = world(Seeded::home());
         for (line, realm, league, command, words) in table {
             let words: RequestWords = serde_json::from_value(words).unwrap();
             let typed = account
@@ -5815,7 +5696,7 @@ mod clicks {
     /// and the page alone.
     #[test]
     fn a_map_tab_is_fetched_with_its_page_and_the_page_alone() {
-        let (_s, account) = world(Seeded::elsewhere());
+        let (_s, account) = world(Seeded::home());
         let opened = account.open_read_only().unwrap();
         let fetched = |id: &str, fetch: Fetch| -> Vec<(String, String)> {
             let asked = place(id, fetch)
@@ -5846,7 +5727,7 @@ mod clicks {
     #[test]
     fn c240_a_league_downloaded_is_the_league_whole() {
         for (table, realm, whole) in [
-            (Seeded::elsewhere(), Realm::Pc, seeded::ELSEWHERE_WHOLE),
+            (Seeded::home(), Realm::Pc, seeded::HOME_WHOLE),
             (Seeded::mage(), Realm::Poe2, seeded::MAGE_WHOLE),
         ] {
             let (_s, account) = world(table);
@@ -5884,7 +5765,7 @@ mod clicks {
     /// starts nothing and offers it again.
     #[tokio::test]
     async fn an_offer_stands_until_the_next_click_and_a_count_that_moved_is_offered_again() {
-        let (s, account) = world(Seeded::elsewhere());
+        let (s, account) = world(Seeded::home());
         let maps = on("pc", "Standard", place("m1", Fetch::Pages));
         let mut shown = account.refreshes().unwrap();
         assert!(shown.click(Ok(maps)).await.unwrap());

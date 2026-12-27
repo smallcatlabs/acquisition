@@ -20,8 +20,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use acquisition_client::client::{ConnectError, DaemonError, DaemonId, NotSpawned, Unresponsive};
-use acquisition_plan::{PlanError, PutPolicyError, SpendError};
-use acquisition_store::Selector;
+use acquisition_plan::{PlanError, SpendError};
 use serde_json::{Map, Value, json};
 
 use crate::frontend::AccountRow;
@@ -68,8 +67,8 @@ pub enum Fault {
     Unopened(anyhow::Error),
     /// C124 (a reader makes no file): the read-only door found no file
     /// of `file` for the account, which a writing door makes when it
-    /// opens one: this store holds nothing fetched for it, or no prices
-    /// and no sync policy, whatever it held before. Kind `store`, with
+    /// opens one: this store holds nothing fetched for it, or no prices,
+    /// whatever it held before. Kind `store`, with
     /// `next`, the account read once from a terminal in this frontend's
     /// world, which makes each file it lacks
     /// ([`crate::frontend::Act::FirstRead`]).
@@ -91,7 +90,7 @@ pub enum Fault {
         holder: Option<u32>,
         next: String,
     },
-    /// A malformed plan or policy. Kind `refused`.
+    /// A malformed plan or refresh request. Kind `refused`.
     Plan(PlanError),
     /// A plan handed over that is no envelope this build reads (its
     /// words), whose account and scope are readable all the same: the
@@ -102,21 +101,6 @@ pub enum Fault {
     /// A plan that may not be spent here: the wrong provider or account
     /// (C44). Kind `refused`.
     Spend(SpendError),
-    /// The policy write refused: invalid, unmergeable, or the store's
-    /// compare-and-swap. Kind `refused`; the compare-and-swap's is
-    /// `conflict`, with `revision` and `current`, in the one refusal
-    /// shape (`refusal::document`, C11).
-    Policy(PutPolicyError),
-    /// A write that names no revision over a stored policy this build
-    /// cannot read: never replaced blind (C35, intent is irreplaceable).
-    /// Kind `refused`. `username` is the account it was refused for, and
-    /// `selector` what the read-back each frontend prints names it by.
-    UnreadablePolicy {
-        username: String,
-        selector: Selector,
-        revision: i64,
-        detail: String,
-    },
     /// No daemon answers, and this door does not start one: `because` is
     /// the use door's reason, `None` for an observation. Kind
     /// `no_daemon`, with `next` (C10, C13).
@@ -168,7 +152,7 @@ pub enum Fault {
 pub enum Unmade {
     /// The facts: what the store holds fetched for the account.
     Facts,
-    /// The intent: the prices and the sync policy the store holds for it.
+    /// The intent: the prices the store holds for it.
     Intent,
 }
 
@@ -227,8 +211,6 @@ impl Fault {
             | Fault::Plan(_)
             | Fault::Spend(_)
             | Fault::UnreadPlan { .. }
-            | Fault::Policy(_)
-            | Fault::UnreadablePolicy { .. }
             | Fault::Other(_) => "refused",
             Fault::NoAccounts { .. } | Fault::NoSession { .. } => "not_logged_in",
             Fault::UnknownAccount { .. } => "unknown_account",
@@ -369,7 +351,7 @@ impl fmt::Display for Fault {
                 ..
             } => write!(
                 f,
-                "this store holds no prices and no sync policy for {username}, so there is no \
+                "this store holds no prices for {username}, so there is no \
                  file of them to read, and a reader makes none"
             ),
             // a file is made or migrated beside a daemon of this build alone,
@@ -418,14 +400,6 @@ impl fmt::Display for Fault {
             Fault::Plan(e) => write!(f, "{e}"),
             Fault::Spend(e) => write!(f, "{e}"),
             Fault::UnreadPlan { error, .. } => write!(f, "{error}; compile it again"),
-            Fault::Policy(e) => write!(f, "{e}"),
-            Fault::UnreadablePolicy {
-                revision, detail, ..
-            } => write!(
-                f,
-                "the stored sync policy holds a value this build cannot read (revision \
-                 {revision}: {detail}); not replaced blind"
-            ),
             Fault::NoDaemon { because: None, .. } => f.write_str("daemon is not running"),
             Fault::NoDaemon {
                 because: Some(because),
@@ -451,8 +425,6 @@ impl fmt::Display for Fault {
 
 impl std::error::Error for Fault {}
 
-/// The planner's own words carry no account: the compile that meets a
-/// missing policy names one (`refresh::compile`).
 impl From<PlanError> for Fault {
     fn from(e: PlanError) -> Fault {
         Fault::Plan(e)
@@ -462,12 +434,6 @@ impl From<PlanError> for Fault {
 impl From<SpendError> for Fault {
     fn from(e: SpendError) -> Fault {
         Fault::Spend(e)
-    }
-}
-
-impl From<PutPolicyError> for Fault {
-    fn from(e: PutPolicyError) -> Fault {
-        Fault::Policy(e)
     }
 }
 

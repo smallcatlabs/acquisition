@@ -492,6 +492,61 @@ fn every_command_a_saved_receipt_or_refusal_prints_runs_as_printed() {
     assert_eq!(listed["total"], 3);
 }
 
+/// C156: a receipt written under `ACQ_SHELL` prints its undo for the shell
+/// that names, and run through that shell, on every one this machine has
+/// (Git Bash's `sh` too on Windows), it puts back whole what was there: a
+/// name and a text holding quotes, a space and letters beyond ASCII. The
+/// undo's words, run with no shell, put back the same.
+#[test]
+fn c156_a_receipts_undo_runs_as_printed_through_the_shell_declared() {
+    use acquisition_search::answer::Shell;
+    let scratch = harness::scratch("savedshells");
+    let base = scratch.0.clone();
+    world(&base);
+    let (name, text) = ("Café's \"rings\"", "typeLine=\"Chaos Orb\"");
+    let created = json_of(&base, &["saved", "set", "--name", name, text]);
+    let id = created["target"]["id"].as_str().unwrap().to_string();
+    let edit = [
+        "saved",
+        "set",
+        "--id",
+        &id,
+        "--name",
+        "other",
+        "rarity=rare",
+        "--json",
+    ];
+    let restored = |back: &Value, how: &str| {
+        assert_eq!(
+            (&back["written"]["name"], &back["written"]["text"]),
+            (&json!(name), &created["written"]["text"]),
+            "{how}: {back}"
+        );
+    };
+    let mut shells = harness::shells_here();
+    if cfg!(windows) {
+        shells.push(Shell::Posix);
+    }
+    for shell in shells {
+        let declared = Shell::DECLARED.iter().find(|(_, s)| *s == shell).unwrap().0;
+        let out = harness::offline_command(&base, &edit)
+            .env("ACQ_SHELL", declared)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{shell:?}: {out:?}");
+        let line = harness::offered_line_in(&sole_json(&out)["undo"], shell);
+        let line = line.replacen("acq ", "acq --json ", 1);
+        let out = harness::offline_printed_in(shell, &base, &line)
+            .output()
+            .expect("running the printed undo");
+        assert!(out.status.success(), "{shell:?}: `{line}`: {out:?}");
+        restored(&sole_json(&out), &line);
+    }
+    let edited = sole_json(&acq(&base, &edit));
+    let back = harness::run_argv(&base, &edited["undo"], &["--json"]);
+    restored(&back, "no shell");
+}
+
 /// `acq search --saved` runs the row's request: equal to `acq search`
 /// with its text and its scope typed, view flags and `--account` beside
 /// it; a query, `--query-file`, `--trade`, `--trade-file`, `--realm`,

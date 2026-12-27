@@ -53,7 +53,7 @@ fn offered_words(doc: &Value, starts: &str) -> (String, Vec<String>) {
 /// Standard — a folder holding a public priced tab with two items (one
 /// noted, one with a row), a map tab with a substash holding one item, a
 /// character wearing one, the search's rings and a tab never fetched; a
-/// row on the folder and one naming nothing here, and a sync policy.
+/// row on the folder and one naming nothing here.
 pub(crate) fn world() -> Seeded {
     Seeded::home()
 }
@@ -220,8 +220,8 @@ fn price_json_documents_are_the_views_the_text_reads() {
         assert!(!out.status.success(), "{args:?}");
     }
 
-    // An answer carries its way on (C53): a league the policy covers and
-    // the facts hold nothing of offers its refresh plan in the document,
+    // An answer carries its way on (C53): a league the
+    // facts hold nothing of offers its refresh plan in the document,
     // the text's `next:` line is that offer's request, and the offer runs
     // as printed.
     let out = acq(
@@ -1970,10 +1970,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     }
 
     // a league her facts hold nothing of: the status offers its refresh
-    // plan as her, which compiles her policy
-    let policy = r#"{"version":3,"realms":{"xbox":{"leagues":{"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let out = acq(&base, &["policy", "set", "--account", UUID, policy]);
-    assert!(out.status.success(), "{}", stderr(&out));
+    // plan as her
     let status = run_offered(
         &base,
         &format!("acq --json price status --account {UUID} --realm xbox --league Hardcore"),
@@ -2178,10 +2175,16 @@ fn a_refused_command_is_repeated_from_its_parse_and_one_that_read_stdin_is_not()
     let scratch = harness::scratch("price-repeat");
     let base = scratch.0.clone();
     two_accounts_and_xbox(&base);
-    let policy = r#"{"version":3,"realms":{"xbox":{"leagues":{"Allflame":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     let mut fed = harness::offline_command(
         &base,
-        &["--json", "--account", "Alicia#1234", "policy", "set", "-"],
+        &[
+            "--json",
+            "--account",
+            "Alicia#1234",
+            "search",
+            "--query-file",
+            "-",
+        ],
     );
     fed.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped());
@@ -2192,7 +2195,7 @@ fn a_refused_command_is_repeated_from_its_parse_and_one_that_read_stdin_is_not()
             .stdin
             .take()
             .unwrap()
-            .write_all(policy.as_bytes())
+            .write_all(b"rarity=rare")
             .unwrap();
     }
     let out = child.wait_with_output().unwrap();
@@ -2220,9 +2223,12 @@ fn a_refused_command_is_repeated_from_its_parse_and_one_that_read_stdin_is_not()
             "--json",
             "--account",
             "Alicia#1234",
-            "policy",
+            "price",
             "set",
-            policy,
+            "item/ix",
+            "exact",
+            "2",
+            "chaos",
         ],
     );
     let doc = sole_json(&out);
@@ -2232,12 +2238,11 @@ fn a_refused_command_is_repeated_from_its_parse_and_one_that_read_stdin_is_not()
     let repeated = offers[0]["request"].as_str().unwrap();
     assert_eq!(
         repeated,
-        format!("acq --account 'Alice#1234' --json policy set '{policy}'")
+        "acq --account 'Alice#1234' --json price set item/ix exact 2 chaos"
     );
-    // `acq` runs with stdin closed (`Command::output`); the write
-    // replaces the world's policy, its revision 1
+    // `acq` runs with stdin closed (`Command::output`)
     let written = run_offered(&base, repeated);
-    assert_eq!(written["revision"], json!(2), "{written}");
+    assert_eq!(written["revision"], json!(1), "{written}");
 }
 
 /// A request read whole, offered as the words typed, would offer nothing for
@@ -2973,7 +2978,7 @@ fn every_json_receipts_undo_runs_as_printed_and_its_revision_is_the_next_writes(
 
 /// Another process holding the account's annotation file past the
 /// wait (`ACQ_ANNOTATION_WAIT=0`, the expiry forced) reaches a user of
-/// `price set` and of `policy set` in the store's one rule (C116, C143):
+/// `price set` in the store's one rule (C116, C143):
 /// the file named by what it keeps, never by the store's name, that
 /// nothing was written, and what to do next. The words are the golden's;
 /// `--json` carries them under the kind `store`.
@@ -2985,35 +2990,30 @@ fn a_busy_intent_file_is_said_as_the_user_knows_it_and_says_run_again() {
     let holder =
         rusqlite::Connection::open(acquisition_store::annotations_path(&mock, UUID)).unwrap();
     holder.execute_batch("BEGIN IMMEDIATE").unwrap();
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     let mut t = Transcript::offline(&base).knob("ACQ_ANNOTATION_WAIT", Some("0"));
     let facts = [
         "the file that keeps what you set by hand",
         "is busy: another process held it past 0 s, and nothing was written",
         "run the command again",
     ];
-    for args in [
-        &["price", "set", "item/i-map", "exact", "2", "divine"][..],
-        &["policy", "set", policy],
-    ] {
-        let out = t.run(args, &facts);
-        assert_eq!(out.status.code(), Some(1), "{args:?}");
-        let said = stderr(&out);
-        assert!(!said.contains("annotation"), "{said}");
-        let json = [args, &["--json"]].concat();
-        let doc = sole_json(
-            &harness::offline_command(&base, &json)
-                .env("ACQ_ANNOTATION_WAIT", "0")
-                .output()
-                .unwrap(),
-        );
-        assert_eq!(doc["kind"], "store", "{doc}");
-        assert_eq!(
-            format!("Error: {}\n", doc["error"].as_str().unwrap_or_default()),
-            said,
-            "the text and the JSON say one sentence"
-        );
-    }
+    let args = &["price", "set", "item/i-map", "exact", "2", "divine"][..];
+    let out = t.run(args, &facts);
+    assert_eq!(out.status.code(), Some(1), "{args:?}");
+    let said = stderr(&out);
+    assert!(!said.contains("annotation"), "{said}");
+    let json = [args, &["--json"]].concat();
+    let doc = sole_json(
+        &harness::offline_command(&base, &json)
+            .env("ACQ_ANNOTATION_WAIT", "0")
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(doc["kind"], "store", "{doc}");
+    assert_eq!(
+        format!("Error: {}\n", doc["error"].as_str().unwrap_or_default()),
+        said,
+        "the text and the JSON say one sentence"
+    );
     holder.execute_batch("ROLLBACK").unwrap();
     drop(holder);
     // a file that is no database at all is said the same way, by what it

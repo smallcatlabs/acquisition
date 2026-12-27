@@ -175,8 +175,7 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
 }
 
 /// C235 (the unnamed place) and C236 (a request's places): `--league`
-/// alone opens the window in the one realm that holds it, whatever a
-/// stored policy names; held in two, the start is refused with both before
+/// alone opens the window in the one realm that holds it; held in two, the start is refused with both before
 /// anything is printed; and with no account to look in, the window opens
 /// on Sign in at no league.
 #[test]
@@ -194,7 +193,7 @@ fn c235_a_league_named_alone_opens_in_the_realm_that_holds_it() {
     assert_eq!(at(&desk), at(&named));
 
     let two = harness::scratch("realm-two");
-    let every = Seeded::owner().no_policy();
+    let every = Seeded::owner();
     every.clone().write(&two.0, harness::now());
     let nothing = harness::scratch("realm-nothing");
     every.scopes(&[]).write(&nothing.0, harness::now());

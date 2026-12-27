@@ -11,7 +11,7 @@
 //!   ([`crate::refusal::Surface::request`]); it always runs as printed;
 //! - an act only a person may take (a login, a daemon started) is `next`,
 //!   one sentence;
-//! - a way with a hole (a policy to write, a league to name) is words,
+//! - a way with a hole (a league to name) is words,
 //!   the document's own sentence, never a request with a blank.
 //!
 //! An answer's keys are the refusal's, meaning the same: `offers` and
@@ -29,8 +29,6 @@ use crate::refusal::{self, Way};
 pub enum Field {
     /// The account a request names.
     Account,
-    /// A policy written whole over the stored one at `revision`.
-    ReplaceAt { revision: i64 },
 }
 
 /// An act only a person may take, as a fault's words say it: the
@@ -146,7 +144,6 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::Environment(_)
         | Fault::Unopened(_)
         | Fault::Plan(_)
-        | Fault::Policy(_)
         | Fault::Door(_)
         | Fault::Updated
         | Fault::Unresponsive(_)
@@ -176,20 +173,6 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::UnreadPlan { .. } => {
             format!("{fault}{}", said(" with ", on(), ""))
         }
-        // A merge reads the stored row to merge into, so the retry is a
-        // whole write naming the revision; the read-back as the account it
-        // was refused for.
-        Fault::UnreadablePolicy { revision, .. } => format!(
-            "{fault}{}{}",
-            said(
-                " — ",
-                spelling.field(&Field::ReplaceAt {
-                    revision: *revision
-                }),
-                " writes a whole policy over it deliberately"
-            ),
-            said("; ", on(), " names it")
-        ),
         Fault::NoDaemon {
             because: None,
             next,
@@ -251,7 +234,6 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         Fault::Environment(_)
         | Fault::Unopened(_)
         | Fault::Plan(_)
-        | Fault::Policy(_)
         | Fault::Door(_)
         | Fault::Updated
         | Fault::Unresponsive(_)
@@ -267,7 +249,6 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         Fault::UnknownAccount { .. } => vec![Offer],
         Fault::AmbiguousAccount { .. } => vec![Offer, Words],
         Fault::UnreadPlan { .. } => vec![Offer],
-        Fault::UnreadablePolicy { .. } => vec![Offer, Words],
         Fault::NoDaemon { .. } | Fault::NoJobOnDisk { .. } => vec![Next],
         Fault::Unfinished { .. } => vec![Offer, Next],
         Fault::AnotherDaemon { .. } => vec![Next],
@@ -321,7 +302,7 @@ pub fn asked(fault: &Fault, spelling: &dyn Spelling) -> (String, Asked) {
 }
 
 /// One fault of each cause the layer names, and of each branch whose
-/// remedy differs (a policy covering no league, ten, more; a daemon absent
+/// remedy differs (a daemon absent
 /// with and without a door's reason; another daemon of this world and of
 /// another; the daemon's account refusals): the rows each frontend's tests
 /// run through its real surface, so a remedy is read on every surface
@@ -330,9 +311,7 @@ pub fn remedy_rows() -> Vec<Fault> {
     use acquisition_client::client::{
         ConnectError, DaemonError, DaemonId, NotSpawned, Reported, Unresponsive,
     };
-    use acquisition_plan::{
-        FacetWords, PutPolicyError, RefreshRequest, RequestError, RequestWords, SpendError,
-    };
+    use acquisition_plan::{FacetWords, RefreshRequest, RequestError, RequestWords, SpendError};
     use acquisition_protocol::protocol::ErrorKind;
     use acquisition_protocol::realm::Realm;
     use acquisition_store::filter::Words;
@@ -432,7 +411,7 @@ pub fn remedy_rows() -> Vec<Fault> {
             holder: None,
             next: "if a daemon is running, a person stops it from a terminal: `acq daemon stop`; otherwise the other command is left to finish".into(),
         },
-        Fault::Plan(PlanError::MalformedPolicy {
+        Fault::Plan(PlanError::MalformedPlan {
             detail: "unknown field".into(),
         }),
         Fault::Plan(PlanError::Request(RequestError::BothAges)),
@@ -440,15 +419,6 @@ pub fn remedy_rows() -> Vec<Fault> {
             plan: "ggg".into(),
             running: "mock".into(),
         }),
-        Fault::Policy(PutPolicyError::Invalid(PlanError::MalformedPolicy {
-            detail: "unknown field".into(),
-        })),
-        Fault::UnreadablePolicy {
-            username: account.clone(),
-            selector: selector.clone(),
-            revision: 3,
-            detail: "a newer version".into(),
-        },
         Fault::NoDaemon {
             because: None,
             next: next.clone(),
@@ -500,7 +470,7 @@ mod tests {
     fn the_rows_hold_every_cause() {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
-        assert_eq!(causes.len(), 24);
+        assert_eq!(causes.len(), 22);
     }
 
     /// A surface's spelling with no word for any field or way.
@@ -531,6 +501,6 @@ mod tests {
                 assert_eq!(words, fault.to_string());
             }
         }
-        assert_eq!(asking, 2, "the ambiguous account, the unreadable policy");
+        assert_eq!(asking, 1, "the ambiguous account");
     }
 }

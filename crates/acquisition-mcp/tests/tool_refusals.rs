@@ -1,8 +1,7 @@
 //! A tool's refusal, on every tool: the request was wrong, or the store
-//! or policy cannot serve it, and the answer is a result marked
+//! cannot serve it, and the answer is a result marked
 //! `isError` holding `error` and a `kind` — the instructions' promise,
-//! an unknown account on `tabs` and an uncovered league on
-//! `refresh_plan` among them, never a JSON-RPC `-32603`. A call the server
+//! an unknown account on `tabs` among them, never a JSON-RPC `-32603`. A call the server
 //! could not serve stays a JSON-RPC error: a daemon's own refusal carries its
 //! closed kind in `data` (C85).
 
@@ -10,16 +9,15 @@ use crate::harness;
 
 use std::time::{Duration, Instant};
 
-use acquisition_plan::{PolicyWrite, put_sync_policy};
 use acquisition_store::index::account_path;
-use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, Provenance};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Index};
 use harness::{Mcp, spawn_daemon};
 use serde_json::{Value, json};
 
 const USER: &str = "Alice#1234";
 const UUID: &str = "u-refusal";
 
-/// One account with a store and a sync policy covering Standard alone.
+/// One account with its two files, nothing fetched and nothing set.
 fn seed(base: &std::path::Path) {
     let mock = base.join("store").join("mock");
     std::fs::create_dir_all(&mock).unwrap();
@@ -38,16 +36,7 @@ fn seed(base: &std::path::Path) {
             at,
         )
         .unwrap();
-    let mut a = Annotations::open_for(&mock, UUID).unwrap();
-    put_sync_policy(
-        &mut a,
-        &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-            { "tabs": "all", "max_age_seconds": 86400 } } } } }),
-        None,
-        PolicyWrite::Replace,
-        &Provenance::via("test"),
-    )
-    .unwrap();
+    Annotations::open_for(&mock, UUID).unwrap();
 }
 
 /// The result of a call the server answered, its document and kind
@@ -134,11 +123,6 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
         ("store_status", json!({})),
         ("store_refused", json!({})),
         ("item_events", json!({})),
-        ("sync_policy", json!({})),
-        (
-            "set_sync_policy",
-            json!({ "value": { "version": 3, "realms": {} } }),
-        ),
         ("refresh_plan", json!({})),
     ] {
         args["account"] = json!("GERWARIK");
@@ -433,13 +417,13 @@ fn a_request_the_server_cannot_read_gets_a_reply_and_the_next_call_one_too() {
             "{reply}"
         );
         // the next call is answered, its own
-        let next = mcp.result("sync_policy", json!({}));
-        assert!(harness::document(&next)["policy"].is_object(), "{next}");
+        let next = mcp.result("accounts", json!({}));
+        assert!(harness::document(&next)["accounts"].is_array(), "{next}");
     }
     let reply = mcp.raw(r#"{"jsonrpc":"2.0","id":99,"method":"#, &Value::Null);
     assert_eq!(reply["error"]["code"], json!(-32700), "{reply}");
-    let next = mcp.result("sync_policy", json!({}));
-    assert!(harness::document(&next)["policy"].is_object(), "{next}");
+    let next = mcp.result("accounts", json!({}));
+    assert!(harness::document(&next)["accounts"].is_array(), "{next}");
 }
 
 /// A line `serde_json` refuses never reaches `rmcp`, which would drop it:
@@ -464,10 +448,10 @@ fn a_deep_line_cut_short_and_a_line_behind_a_byte_order_mark_each_get_their_repl
     }
     let id = json!("bom");
     let line = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
-        "params": { "name": "sync_policy", "arguments": {} } });
+        "params": { "name": "accounts", "arguments": {} } });
     let reply = mcp.raw(&format!("\u{feff}{line}"), &id);
     assert!(
-        harness::document(&reply["result"])["policy"].is_object(),
+        harness::document(&reply["result"])["accounts"].is_array(),
         "{reply}"
     );
 }

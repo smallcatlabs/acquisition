@@ -2,9 +2,9 @@
 //! request ([`Requested`], C240) into a plan (C39, offline), quote it if a
 //! daemon runs (C10, an observation that never spawns), apply it once
 //! (C38, plans are binding; C44 and C111, the spend gates) and say what
-//! landed. No stored policy is read at any point of it. Each answer is one
-//! type both surfaces serialise: the CLI's `--json` prints it, the MCP
-//! returns it, the CLI's text is a function of it.
+//! landed. Each answer is one type both surfaces serialise: the CLI's
+//! `--json` prints it, the MCP returns it, the CLI's text is a function of
+//! it.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
@@ -53,23 +53,6 @@ pub struct Planned {
     /// none.
     #[serde(skip_serializing_if = "PlanNotes::is_empty")]
     pub notes: PlanNotes,
-    /// The league's non-folder tabs outside the sync policy, against all
-    /// of them, as a saved document of a policy's plan records them; no
-    /// plan compiled here has it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub uncovered_tabs: Option<UncoveredTabs>,
-}
-
-/// The league's tabs outside the policy ([`Planned::uncovered_tabs`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct UncoveredTabs {
-    /// The league's non-folder tabs on disk the policy's entry does not
-    /// cover (C37: a tab is covered when its id or its parent's is named;
-    /// none is where the entry names no tabs).
-    pub count: usize,
-    /// The league's non-folder tabs on disk.
-    pub of: usize,
 }
 
 /// C53 (an age the text prints stands in words beside its epoch) for a
@@ -156,7 +139,6 @@ impl Planned {
             ages: PlanAges::default(),
             quote_note,
             notes: PlanNotes::default(),
-            uncovered_tabs: None,
         }
     }
 
@@ -262,7 +244,6 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
                     ));
                 }
             }
-            "uncovered_tabs" => planned.uncovered_tabs = Some(recorded(key, member)?),
             // an age is words, never read: a reading says it again
             age if AGES.contains(&age) => {
                 if !member.is_string() {
@@ -727,9 +708,9 @@ impl crate::frontend::Account {
     /// The refresh request `words` say (C240), in the place it is answered
     /// in: `realm` and `league` as named, and what is unnamed the only
     /// place the store holds a live tab or a fetched character in, which
-    /// the things the request names by id narrow. No stored policy is
-    /// read. `words` that are no request are refused before any file is
-    /// read, and a place named whole reads none. It contacts no daemon.
+    /// the things the request names by id narrow. `words` that are no
+    /// request are refused before any file is read, and a place named
+    /// whole reads none. It contacts no daemon.
     ///
     /// Words that name neither tabs nor characters ask for the league
     /// whole. Which of the two that is the realm says, so the place is

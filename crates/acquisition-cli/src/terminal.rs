@@ -146,7 +146,6 @@ impl acquisition_verbs::ways::Spelling for Spelled {
         use acquisition_verbs::ways::Field;
         Some(match field {
             Field::Account => "--account".into(),
-            Field::ReplaceAt { revision } => format!("`--replace --if-revision {revision}`"),
         })
     }
 
@@ -661,30 +660,6 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 .option("--account", account)
                 .words(&[target])
                 .option("--if-revision", if_revision),
-            Way::PolicySet {
-                account,
-                value,
-                if_revision,
-                replace,
-            } => acq(&["policy", "set"])
-                .option("--account", account)
-                .flag("--replace", *replace)
-                .option("--if-revision", if_revision)
-                .words(&[value.to_string()]),
-            Way::PolicyKeep {
-                account,
-                realm,
-                league,
-                if_revision,
-            } => acq(&["policy", "keep"])
-                .scope(account, *realm, league)
-                .option("--if-revision", if_revision),
-            Way::PolicyClear {
-                account,
-                if_revision,
-            } => acq(&["policy", "clear"])
-                .option("--account", account)
-                .option("--if-revision", if_revision),
             Way::Submit {
                 account,
                 kind,
@@ -739,7 +714,6 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 .flag("--summary", *summary)
                 .flag("--expand", *expand),
             Way::Accounts => acq(&["accounts"]),
-            Way::PolicyShow { account } => acq(&["policy", "show"]).option("--account", account),
             Way::LeaguesStored { account } => acq(&["leagues", "--stored"])
                 .option("--account", account)
                 .flag("--expand", true),
@@ -841,10 +815,8 @@ fn parsed_level(
         parsed_level(cmd.find_subcommand(name)?, sub, false, line)?;
     } else {
         // bare, it is its default verb, whose options a repeat fills
-        match cmd.get_name() {
-            "price" => line.options.push("status".into()),
-            "policy" => line.options.push("show".into()),
-            _ => {}
+        if cmd.get_name() == "price" {
+            line.options.push("status".into());
         }
         line.every = match cmd.get_name() {
             "jobs" => "--all",
@@ -924,7 +896,6 @@ mod tests {
             &["refresh", "--apply=-"],
             &["search", "--query-file", "-"],
             &["search", "--trade-file", "-"],
-            &["policy", "set", "-"],
             &["saved", "set", "--name", "n", "--trade-file", "-"],
         ] {
             assert_eq!(repeated(read), None, "{read:?}");
@@ -1171,7 +1142,11 @@ mod tests {
                 && cmd.contains("`set ACQ_SHELL=cmd`"),
             "{cmd}"
         );
-        let ps5 = shell_hint(words(&["policy", "set", "{version:3,realms:{}}"]), true).unwrap();
+        let ps5 = shell_hint(
+            words(&["submit", "stashes", "{realm:pc,league:Standard}"]),
+            true,
+        )
+        .unwrap();
         assert!(
             ps5.contains("Windows PowerShell 5.1")
                 && ps5.contains("PowerShell 7.3")
@@ -1179,31 +1154,10 @@ mod tests {
             "{ps5}"
         );
         assert_eq!(
-            shell_hint(words(&["policy", "set", r#"{"version":3}"#]), true),
+            shell_hint(words(&["submit", "stashes", r#"{"realm":"pc"}"#]), true),
             None
         );
         assert_eq!(shell_hint(words(&["search", "class=Rings"]), true), None);
         assert_eq!(shell_hint(words(&["search", "'x'", "{a:b}"]), false), None);
-    }
-
-    /// The unreadable policy's remedy names both flags the retry needs:
-    /// the merge would read the row it cannot; and its read-back names
-    /// the account it was refused for.
-    #[test]
-    fn the_unreadable_policy_remedy_names_a_whole_write_at_its_revision() {
-        let words = acquisition_verbs::ways::fault_words(
-            &Fault::UnreadablePolicy {
-                username: "Alice#1234".into(),
-                selector: acquisition_store::Selector::typed("Alice#1234"),
-                revision: 3,
-                detail: "newer".into(),
-            },
-            &Spelled,
-        );
-        assert!(words.contains("`--replace --if-revision 3`"), "{words}");
-        assert!(
-            words.contains("`acq policy show --account 'Alice#1234'` names it"),
-            "{words}"
-        );
     }
 }

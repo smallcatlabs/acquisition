@@ -1180,9 +1180,9 @@ pub(crate) fn of_item(
 
 /// The intent file's revision, as the basis names it (C98).
 pub(crate) fn intent_revision(intent: &Annotations) -> Result<i64, SearchError> {
-    intent.revision().map_err(|e| {
-        SearchError::Store(anyhow::Error::new(e).context("reading your prices and policy"))
-    })
+    intent
+        .revision()
+        .map_err(|e| SearchError::Store(anyhow::Error::new(e).context("reading your prices")))
 }
 
 fn listing_error(e: ListingError) -> SearchError {

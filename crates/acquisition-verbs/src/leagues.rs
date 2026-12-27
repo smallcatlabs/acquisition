@@ -4,7 +4,7 @@
 //! - [`LeaguesHeld`]: every league of a realm the store holds tabs or
 //!   characters of, with its counts; carried under `leagues_held` by `price
 //!   status`, `shop render` and `tabs` beside the league they read
-//!   ([`Held`]), and by `policy show` once per realm the store holds.
+//!   ([`Held`]).
 //! - [`LeagueListShown`]: the stored league list (C126: the latest
 //!   successful leagues response) and every league on disk, in any realm,
 //!   that the list does not name; each beside what the store holds of it.
@@ -28,10 +28,8 @@ use serde::Serialize;
 #[derive(Clone, Debug, Serialize)]
 pub struct LeaguesHeld {
     pub realm: Realm,
-    /// The league the answer read; absent where the answer read none
-    /// (`policy show`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub league: Option<String>,
+    /// The league the answer read.
+    pub league: String,
     /// Every league of the realm with live tabs or characters on disk,
     /// the realm's characters with no league counted as one.
     pub leagues_total: usize,
@@ -64,7 +62,7 @@ impl LeaguesHeld {
     pub fn read(
         store: &Store,
         realm: Realm,
-        league: Option<&str>,
+        league: &str,
         expand: bool,
     ) -> anyhow::Result<LeaguesHeld> {
         Ok(LeaguesHeld::of(
@@ -76,12 +74,7 @@ impl LeaguesHeld {
     }
 
     /// [`LeaguesHeld::read`] over rows already read.
-    pub fn of(
-        rows: Vec<LeagueHeld>,
-        realm: Realm,
-        league: Option<&str>,
-        expand: bool,
-    ) -> LeaguesHeld {
+    pub fn of(rows: Vec<LeagueHeld>, realm: Realm, league: &str, expand: bool) -> LeaguesHeld {
         let mut rows: Vec<HeldLeague> = rows
             .into_iter()
             .map(|row| HeldLeague {
@@ -92,7 +85,7 @@ impl LeaguesHeld {
             .collect();
         if let Some(at) = rows
             .iter()
-            .position(|r| r.league.as_deref() == league && league.is_some())
+            .position(|r| r.league.as_deref() == Some(league))
         {
             let read = rows.remove(at);
             rows.insert(0, read);
@@ -101,24 +94,12 @@ impl LeaguesHeld {
         let (leagues, left_out) = bounded(rows, None, expand);
         LeaguesHeld {
             realm,
-            league: league.map(str::to_string),
+            league: league.to_string(),
             leagues_total,
             leagues,
             left_out,
             left_out_needs: (left_out > 0).then_some("expand"),
         }
-    }
-
-    /// One per realm the store holds tabs or characters of (`policy show`).
-    pub fn every_realm(store: &Store, expand: bool) -> anyhow::Result<Vec<LeaguesHeld>> {
-        let mut out = Vec::new();
-        for realm in Realm::ALL {
-            let rows = store.leagues_held(realm.as_str())?;
-            if !rows.is_empty() {
-                out.push(LeaguesHeld::of(rows, realm, None, expand));
-            }
-        }
-        Ok(out)
     }
 }
 
@@ -137,7 +118,7 @@ impl LeaguesHeld {
     pub fn none(realm: Realm, league: &str) -> LeaguesHeld {
         LeaguesHeld {
             realm,
-            league: Some(league.to_string()),
+            league: league.to_string(),
             leagues_total: 0,
             leagues: Vec::new(),
             left_out: 0,
@@ -158,7 +139,7 @@ impl<T> Held<T> {
     ) -> anyhow::Result<Held<T>> {
         Ok(Held {
             answer,
-            leagues_held: LeaguesHeld::read(store, realm, Some(league), expand)?,
+            leagues_held: LeaguesHeld::read(store, realm, league, expand)?,
         })
     }
 
@@ -173,7 +154,7 @@ impl<T> Held<T> {
     ) -> Held<T> {
         Held {
             answer,
-            leagues_held: LeaguesHeld::of(rows, realm, Some(league), expand),
+            leagues_held: LeaguesHeld::of(rows, realm, league, expand),
         }
     }
 }

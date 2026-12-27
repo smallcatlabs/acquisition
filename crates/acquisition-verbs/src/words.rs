@@ -1,7 +1,6 @@
 //! Words over a verb's document that take the protocol's or the
 //! planner's types, which the search crate cannot name (C1, the crate
-//! edges): a league's place in a message, the tabs' first line, the sync
-//! policy a line a league, and every sentence an apply says before its
+//! edges): a league's place in a message, the tabs' first line, and every sentence an apply says before its
 //! wait, while it waits and at its end, made once here for every door that
 //! says them (C46, shared semantics in Rust; C53, text is a function of the JSON; C232, a click in the window
 //! is a command typed at the terminal, its words included).
@@ -11,12 +10,9 @@
 //! the terminal does; with none, the clause that names it is left out and
 //! the rest of the sentence stands.
 
-use std::collections::{BTreeMap, BTreeSet};
-
-use acquisition_plan::place::Place;
 use acquisition_plan::{
     CharacterSkipReason, Chosen, PagesLeftOut, RefreshAction, RefreshPlan, RefreshRequest,
-    Selection, SkipReason, SyncPolicy,
+    SkipReason,
 };
 use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTimes, Outcome};
 use acquisition_protocol::realm::Realm;
@@ -24,7 +20,6 @@ use acquisition_protocol::status::{Closure, ClosureKind};
 use acquisition_search::words::plural;
 use acquisition_store::age::{Age, window};
 use acquisition_store::bound::bounded;
-use acquisition_store::{Store, TabRow};
 
 use crate::jobs::{ChildTally, JobResult, Progress, said};
 use crate::refresh::{Apply, PlanSpans, Requested, StoreChanges, Submitted, spent_phrase};
@@ -129,107 +124,6 @@ pub fn requests(n: u64) -> String {
 /// "9d" — the store's one vocabulary (C53), its bare span.
 pub fn dur(seconds: i64) -> String {
     acquisition_store::age::span(seconds)
-}
-
-/// The sync policy as a player reads it, the one maker of its words
-/// (C46): a line for each league it names, in realm and league order —
-/// which stash tabs, which characters, and the age past which a refresh
-/// fetches them again. A facet the entry leaves out is said, since it is
-/// what the policy never fetches. `facts` names the listed tabs and
-/// characters, and counts the tabs one covers with itself (C37); one they
-/// do not hold, or cannot be read for, is said as its id and `unknown`, a
-/// plan's word for it ([`render_skips`]). Ten leagues a realm and ten
-/// names a list, the rest counted; every one under `expand` (C53).
-pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> Vec<String> {
-    let mut lines = Vec::new();
-    for (realm, covered) in &policy.realms {
-        let (leagues, left_out) = bounded(covered.leagues.iter().collect(), None, expand);
-        for (league, entry) in leagues {
-            let tabs = selection_said(&entry.tabs, "stash tab", expand, || {
-                let (listed, rows) = (entry.tabs.as_ref()?, facts?);
-                let rows = rows.tabs(realm.as_str(), league).ok()?;
-                let named = rows.iter().filter(|t| listed.covers_id(&t.id));
-                Some(named.map(|t| (t.id.clone(), tab_said(t, &rows))).collect())
-            });
-            let characters = selection_said(&entry.characters, "character", expand, || {
-                let rows = facts?.characters(Some(realm.as_str()), None).ok()?;
-                // one the listing gave no league is known in each, as to a plan
-                let here = rows
-                    .into_iter()
-                    .filter(|c| c.league.as_ref().is_none_or(|l| l == league));
-                Some(
-                    here.map(|c| (c.id.clone(), name_or_id(c.name, c.id)))
-                        .collect(),
-                )
-            });
-            lines.push(format!(
-                "{}: {tabs} and {characters}, when older than {}",
-                Place::at(*realm, Some(league)).said(),
-                window(entry.max_age_seconds)
-            ));
-        }
-        if left_out > 0 {
-            lines.push(format!(
-                "{}: {}",
-                Place::at(*realm, None).said(),
-                plural(left_out, "more league", "more leagues")
-            ));
-        }
-    }
-    if lines.is_empty() {
-        lines.push("no league named: nothing is kept fresh".to_string());
-    }
-    lines
-}
-
-/// One facet of a league's entry: `every stash tab`, `no characters`, or
-/// `2 stash tabs listed (Currency, Maps)`: the ids the entry lists, each
-/// once, as `held` says it, and as `nope (unknown)` where it holds none —
-/// a name typed where an id belongs must not read as a tab or a character
-/// found.
-fn selection_said(
-    selection: &Option<Selection>,
-    noun: &str,
-    expand: bool,
-    held: impl FnOnce() -> Option<BTreeMap<String, String>>,
-) -> String {
-    let ids = match selection {
-        None => return format!("no {noun}s"),
-        Some(Selection::All) => return format!("every {noun}"),
-        Some(Selection::Ids(ids)) => ids,
-    };
-    let held = held().unwrap_or_default();
-    let mut seen = BTreeSet::new();
-    let ids: Vec<&String> = ids.iter().filter(|id| seen.insert(*id)).collect();
-    let count = plural(ids.len(), noun, &format!("{noun}s"));
-    let (listed, left_out) = bounded(ids, None, expand);
-    let mut listed: Vec<String> = listed
-        .into_iter()
-        .map(|id| match held.get(id) {
-            Some(said) => said.clone(),
-            None => format!("{id} (unknown)"),
-        })
-        .collect();
-    if left_out > 0 {
-        listed.push(format!("and {left_out} more"));
-    }
-    format!("{count} listed ({})", listed.join(", "))
-}
-
-/// A listed tab by its name, and `Sales (and the 12 tabs in it)` where
-/// listing it covers others of `rows`, its league's tabs, by the
-/// planner's own rule ([`Selection::covers_tab`]).
-fn tab_said(tab: &TabRow, rows: &[TabRow]) -> String {
-    let alone = Selection::Ids(vec![tab.id.clone()]);
-    let within = rows
-        .iter()
-        .filter(|t| t.id != tab.id && alone.covers_tab(&t.id, t.parent.as_deref()))
-        .count();
-    let name = name_or_id(tab.name.clone(), tab.id.clone());
-    match within {
-        0 => name,
-        n => format!("{name} (and the {} in it)", plural(n, "tab", "tabs")),
-    }
 }
 
 fn name_or_id(name: String, id: String) -> String {
@@ -1090,17 +984,14 @@ pub fn changes_line(changes: &StoreChanges, events: Option<&str>) -> String {
 mod tests {
     use super::*;
     use acquisition_plan::{Spent, SpentBy};
-    use acquisition_store::{
-        AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
-        SYNC_POLICY_SCOPE,
-    };
+    use acquisition_store::{ListingBasis, RefreshSnapshot};
     use serde_json::{Value, json};
 
     use crate::FailedChild;
     use crate::refusal::{Surface, Way};
 
-    /// An older plan with no store behind it, compiled from the example
-    /// policy: Standard's tabs and characters, under 1h.
+    /// A plan with no store behind it: Standard's tabs and characters,
+    /// those older than 1h, none of them listed.
     fn plan() -> RefreshPlan {
         let snapshot = RefreshSnapshot {
             account_uuid: "u-verbs".into(),
@@ -1113,23 +1004,12 @@ mod tests {
             character_listing: None,
             characters: Vec::new(),
             league_listings: Default::default(),
-            policy: Some(AnnotationRow {
-                scope: SYNC_POLICY_SCOPE.into(),
-                key: SYNC_POLICY_KEY.into(),
-                kind: SYNC_POLICY_KIND.into(),
-                value: serde_json::from_str(crate::frontend::POLICY_EXAMPLE).unwrap(),
-                revision: 1,
-                created_at: 1_000,
-                created_at_age: None,
-                updated_at: 1_000,
-                updated_at_age: None,
-                written_via: "test".into(),
-                actor: None,
-            }),
+            policy: None,
             response_watermark: 0,
             fetches: Default::default(),
         };
-        acquisition_plan::plan_refresh("mock", &snapshot, 2_000, None).unwrap()
+        let request = RefreshRequest::whole(Realm::Pc, Some(Age::OlderThan(3_600)));
+        acquisition_plan::plan_request("mock", &snapshot, &request, 2_000, None).unwrap()
     }
 
     fn job(state: JobState) -> JobInfo {
@@ -1351,14 +1231,14 @@ mod tests {
         }];
         assert_eq!(
             render_skips(&plan, true, Some("--json")),
-            "skipped 1 covered tab(s): 1 folder — container only (per-tab reasons in --json)\n\
-             skipped 1 covered character(s): 1 listed as deleted — never fetched \
+            "skipped 1 selected tab(s): 1 folder — container only (per-tab reasons in --json)\n\
+             skipped 1 selected character(s): 1 listed as deleted — never fetched \
              (per-character reasons in --json)\n"
         );
         assert_eq!(
             render_skips(&plan, true, None),
-            "skipped 1 covered tab(s): 1 folder — container only\n\
-             skipped 1 covered character(s): 1 listed as deleted — never fetched\n"
+            "skipped 1 selected tab(s): 1 folder — container only\n\
+             skipped 1 selected character(s): 1 listed as deleted — never fetched\n"
         );
         assert_eq!(
             render_skips(&plan, false, Some("--json")),
@@ -1540,11 +1420,11 @@ mod tests {
         let text = render_nothing_to_do(&plan, plan.generated_at, false);
         assert_eq!(
             text,
-            "nothing to do in Standard: 69 tabs and 41 characters are fresh (under 1h)\n"
+            "nothing to do in Standard: all 110 tabs and characters the request selects are fresh (under 1h)\n"
         );
         assert_eq!(
             render_nothing_to_do(&plan, plan.generated_at + 7_200, false),
-            "nothing to do in Standard: this 2h-old plan found 69 tabs and 41 characters fresh (under 1h)\n"
+            "nothing to do in Standard: this 2h-old plan found that all 110 tabs and characters the request selects are fresh (under 1h)\n"
         );
 
         plan.skipped_tabs.push(acquisition_plan::SkippedTab {
@@ -1555,7 +1435,7 @@ mod tests {
         assert_eq!(
             render_nothing_to_do(&plan, plan.generated_at, false),
             concat!(
-                "nothing to do in Standard: covered entries are fresh (under 1h) or do not need fetching\n",
+                "nothing to do in Standard: nothing the request selects needs a fetch\n",
                 "skipped 70 tabs: 69 fresh, 1 folder — container only\n",
                 "skipped 41 characters: 41 fresh\n",
             )
@@ -1566,7 +1446,7 @@ mod tests {
         assert_eq!(
             render_nothing_to_do(&plan, plan.generated_at, false),
             concat!(
-                "nothing to do in Standard: covered entries do not need fetching\n",
+                "nothing to do in Standard: nothing the request selects needs a fetch\n",
                 "skipped 1 tab: 1 folder — container only\n",
             )
         );

@@ -52,33 +52,6 @@ leagues: Standard (this); none other
 name type          items  fetched      parent       id
 x1   PremiumStash      -  never                     x1
 
-$ acq policy show
-# holds "held: pc Allflame, Rehearsal, Standard, characters with no league; xbox Standard"
---- stdout
-sync policy, revision 1, updated <age> ago:
-  pc Rehearsal: 1 stash tab listed (r1) and no characters, when older than 1h
-  pc Standard: every stash tab and no characters, when older than 1h
-{
-  "version": 3,
-  "realms": {
-    "pc": {
-      "leagues": {
-        "Standard": {
-          "tabs": "all",
-          "max_age_seconds": 3600
-        },
-        "Rehearsal": {
-          "tabs": [
-            "r1"
-          ],
-          "max_age_seconds": 3600
-        }
-      }
-    }
-  }
-}
-held: pc Allflame, Rehearsal, Standard, characters with no league; xbox Standard
-
 $ acq leagues --stored
 # holds "Standard (pc, no start given, 1 tab on disk), Rehearsal (pc, no start given, 3 tabs, 2 characters), Mirage (pc, no start given, nothing on disk)"
 # holds "not in the league list, fetched for pc alone; known from what is on disk: Allflame (pc, 1 tab), Standard (xbox, 1 tab)"

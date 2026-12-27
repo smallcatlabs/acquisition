@@ -564,7 +564,7 @@ async fn c166_a_quote_over_the_action_bound_is_refused_at_the_door() {
         over.message,
         format!(
             "a quote of {} jobs exceeds the bound of {APPLY_MAX_ACTIONS} jobs — nothing was quoted; \
-a sync policy that covers fewer tabs or characters plans fewer actions",
+a request that selects fewer tabs or characters plans fewer actions",
             APPLY_MAX_ACTIONS + 1
         )
     );

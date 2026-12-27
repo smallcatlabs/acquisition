@@ -5,7 +5,7 @@
 //! has one consumer: `acq-desktop` started under the harness's one
 //! isolation list over the seeded world, and the world's long tab; and
 //! for a click on Update, the program started as a person starts it, a
-//! mock daemon and a logged-in account with a sync policy.
+//! mock daemon and a logged-in account with its files made.
 #![allow(dead_code, unused_imports)] // each test uses the slice it needs
 
 #[path = "../../../acquisition-client/tests/harness/mod.rs"]
@@ -415,11 +415,12 @@ pub fn daemon(base: &Path, env: &[(&str, &str)]) -> Proc {
 }
 
 /// `user` logged in at the mock through the daemon running under `base`,
-/// its files made, as a terminal's `acq policy` makes them, and its pc
+/// its files made, as a terminal's `acq leagues --stored` makes
+/// them, and its pc
 /// Standard listing fetched: what Update compiles a round from.
 pub fn logged_in(base: &Path, user: &str) {
     login(&acq_exe(), base, Some(user), &[]);
-    acq(base, &["policy", "--account", user]);
+    acq(base, &["leagues", "--stored", "--account", user]);
     acq(
         base,
         &[

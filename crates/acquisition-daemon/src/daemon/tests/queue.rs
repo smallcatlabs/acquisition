@@ -560,7 +560,7 @@ fn admission_rows() -> Vec<Admission> {
         format!("an apply of {over} actions"),
         format!("bound of {APPLY_MAX_ACTIONS} actions"),
         "nothing was submitted".to_string(),
-        "covers fewer tabs or characters".to_string(),
+        "selects fewer tabs or characters".to_string(),
     ];
     let carries: Vec<&str> = carries.iter().map(String::as_str).collect();
     for (what, plan) in [

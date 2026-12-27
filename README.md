@@ -158,8 +158,8 @@ account on this computer, or with several and none named by
 that signs in; with several that is a new login at each start, in place
 of the one that account had. `acq accounts forget` stops listing an
 account that is not used here. A login as another account says so and
-leaves the window as it was. An account whose prices and sync policy
-are not found in the store opens on Sign in too: signing in starts them
+leaves the window as it was. An account whose prices are not found in
+the store opens on Sign in too: signing in starts them
 empty, so put a backup back first if you have one.
 
 A refresh your agent or a terminal started shows there too, with its
@@ -176,10 +176,8 @@ Update again to fetch the rest.
 The list redraws by itself within seconds of the store changing,
 whoever changed it: it stays scrolled where you left it, though items
 that come or go above move the rows you see, and your pick stays while
-the item is still in the league. The window reads no sync policy to
-refresh and changes none, and does not price or render the shop; `acq`
-does. A
-window left open across an update of Acquisition says to close it and
+the item is still in the league. The window does not price or render
+the shop; `acq` does. A window left open across an update of Acquisition says to close it and
 open it again before it reaches a daemon.
 
 Run `acq-desktop` and it opens on the leagues the store holds;
@@ -217,7 +215,7 @@ made-up stashes instead, after `ACQ_PROVIDER=mock acq auth`, and
 directory whose `mock/` or `ggg/` holds the databases (`store` under
 the platform data dir when neither side sets it).
 
-It shares the store and the daemon with `acq`, and its 31 tools do
+It shares the store and the daemon with `acq`, and its 28 tools do
 what the CLI does: read the store (`search`, `describe`, `show`,
 `tabs`, `characters`, `item_events`, `store_status`, `store_refused`, `accounts`,
 `leagues`), keep searches (`saved_searches`, `saved_search_set`,
@@ -225,8 +223,7 @@ what the CLI does: read the store (`search`, `describe`, `show`,
 price items and render the shop (`price_status`, `price_list`,
 `price_show`, `price_set`, `price_clear`, `shop_render`,
 `reference_currency`), refresh a league or a part of it (`refresh_plan`,
-`apply_plan`), keep what you call fresh (`sync_policy`,
-`set_sync_policy`, `policy_clear`), and run jobs
+`apply_plan`), and run jobs
 (`submit_job`, `list_jobs`, `job_status`, `job_result`, `cancel_job`,
 `daemon_status`).
 
@@ -275,11 +272,6 @@ acq result <id> [--wait]   # its payload, from disk if no daemon runs
 acq cancel <id>   # cancel a subtree
 acq set-priority <id> <n>   # change priority
 
-# what you call fresh: the policy `acq shop render` judges its facts by; it fetches nothing
-acq policy [show]   # the sync policy in words, its revision and its JSON; each realm's leagues on disk
-acq policy set '<json>'|-|@FILE [--if-revision N] [--replace]   # {"version":3,"realms":{"pc":{"leagues":{…}}}}: a realm is written whole, so name every league it keeps; realms not named are kept; prints what is now stored in words
-acq policy keep --realm R --league L [--if-revision N]   # add one league, every tab and character of it, beside those the policy names; one it names already stays as it is
-
 # pricing and the shop: offline, no daemon
 acq reference currency [WORD] [--expand]   # the currency table
 acq price status | list | show <target>   # listing state of a league; one target
@@ -302,7 +294,7 @@ acq search --saved <ID|NAME> [--limit N]   # run a saved search, its query and s
 acq show <id> [--body]   # one item as the search derives it; the stored body on request
 acq store status | events [--hours N] | refused [id]   # path and counts; ingest events; malformed bodies
 acq store rebuild   # re-extract derived columns from each item's own JSON, and drop what searches kept of the items, no daemon running
-acq store backup <dir> | restore <dir>   # the facts with their history, the prices, the policy and the saved searches, kept in a directory; put back where the store lacks them, no daemon running
+acq store backup <dir> | restore <dir>   # the facts with their history, the prices and the saved searches, kept in a directory; put back where the store lacks them, no daemon running
 
 acq daemon status | stop   # inspect, closures included (no verb ends a closure); stop (a login not in the keyring goes too)
 acq dash --json   # one snapshot of the running daemon: each rate-limit policy's windows, the routes with no policy or closed, the recent sends and errors
@@ -335,8 +327,7 @@ else every known account's.
   store; `auth`, `jobs`, `status`, `cancel` and `daemon` talk to it
   too. The store, search, pricing and shop verbs read the store without
   one and see only what was fetched. Your own writes are offline as
-  well: `price set` and `policy set` write your prices and policy
-  beside the facts.
+  well: `price set` writes your prices beside the facts.
 - **The only league you hold, unless you name one.** Without
   `--league` or `--realm`, a verb that answers for one league takes the
   only one the store holds a tab or a fetched character in, whether it
@@ -363,13 +354,7 @@ else every known account's.
   list. Interrupted, it goes on with `--older-than 6h`, which fetches
   only what is older or missing. To read a plan before it runs, add
   `--plan`: the first plan of a new league is its listings, one or two,
-  and what they name is planned once they land. For `shop render` to say
-  what is stale in it, `acq policy keep --realm <realm> --league <name>`
-  adds it to the policy and leaves the others as they are. The first
-  policy is written with `--if-revision 0` (the MCP's `if_revision: 0`
-  the same), which lands only where none is stored, and `acq policy
-  clear` undoes it; `policy set` writes a realm back whole, so name
-  every league it keeps.
+  and what they name is planned once they land.
 - **Your data stays on your machine**, under
   `~/Library/Application Support/com.smallcatlabs.acq` on macOS,
   `~/.local/share/acq` on Linux and `%APPDATA%\smallcatlabs\acq\data`

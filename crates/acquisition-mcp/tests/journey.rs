@@ -30,10 +30,6 @@ fn a_first_session_through_the_tools_holds_the_journeys_facts() {
     harness::login_as_mock(&base);
     let mut mcp = Mcp::start(&base, &[]);
 
-    let policy: Value = serde_json::from_str(POLICY).expect("the table's policy is JSON");
-    let written = mcp.expect_ok("set_sync_policy", json!({ "value": policy }));
-    assert_eq!(written["revision"], json!(POLICY_REVISION), "{written}");
-
     // plan and apply until the plan names nothing: every tab with its
     // pages and every character, by an age, since with none each plan is
     // all of it again
@@ -197,8 +193,7 @@ fn a_first_session_through_the_tools_holds_the_journeys_facts() {
 /// table, since the semantics are the shared layer's and pinned below
 /// the doors. With the league list and the realm's character listing
 /// fetched, a plan over the new league is its one stash listing; and
-/// the receipt of a policy naming a league the list does not hold
-/// carries the note (C126, a league the list lacks is a note: retired,
+/// a plan over a league the list does not hold carries the note (C126, a league the list lacks is a note: retired,
 /// its rule and reason at `acquisition-cli/tests/new_league.rs`),
 /// naming it.
 #[test]
@@ -214,29 +209,22 @@ fn a_new_league_through_the_tools_holds_the_rehearsals_facts() {
         let outcome = harness::finish_job(&mut mcp, &submitted["job_id"]);
         assert_eq!(outcome["outcome"], "success", "{outcome}");
     }
-    let policy: Value = serde_json::from_str(NEW_LEAGUE_POLICY).expect("JSON");
-    let written = mcp.expect_ok("set_sync_policy", json!({ "value": policy }));
-    assert!(written.get("league_notes").is_none(), "{written}");
-
-    let plan = mcp.expect_ok(
-        "refresh_plan",
-        json!({ "realm": "pc", "league": LEAGUE, "request": { "older_than": 3600 } }),
-    );
+    let mut planned = |league: &str| {
+        let hour = json!({ "realm": "pc", "league": league, "request": { "older_than": 3600 } });
+        mcp.expect_ok("refresh_plan", hour)
+    };
+    let plan = planned(LEAGUE);
+    assert_eq!(plan["notes"].get("league"), None, "{plan}");
     assert_eq!(
         (&plan["plan"]["league"], &plan["plan"]["logical_requests"]),
         (&json!(LEAGUE), &json!(NEW_LEAGUE_PLAN_REQUESTS[0])),
         "{plan}"
     );
 
-    let typo: Value = serde_json::from_str(TYPO_POLICY).expect("JSON");
-    let written = mcp.expect_ok(
-        "set_sync_policy",
-        json!({ "value": typo, "if_revision": written["revision"] }),
-    );
-    let notes = written["league_notes"].as_array().expect("league_notes");
-    assert_eq!(notes.len(), 1, "{written}");
-    assert_eq!(notes[0]["league"], json!(TYPO), "{written}");
-    assert!(notes[0]["list_fetched_at"].is_i64(), "{written}");
+    let plan = planned(TYPO);
+    let note = &plan["notes"]["league"];
+    assert_eq!(note["league"], json!(TYPO), "{plan}");
+    assert!(note["list_fetched_at"].is_i64(), "{plan}");
 
     drop(mcp);
     let stop = harness::acq(&base, &["daemon", "stop"]);

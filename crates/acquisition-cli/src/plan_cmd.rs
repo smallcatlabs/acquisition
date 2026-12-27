@@ -1,9 +1,6 @@
-//! The intent layer's CLI surface: `acq policy` reads and writes the
-//! per-account sync-policy annotation (through the store crate, under
-//! compare-and-swap), `acq policy keep` adding one league to it. `acq
-//! refresh`, `acq refresh tabs` and `acq refresh characters` compile a
-//! request ([`refresh_requested`]) into a [`RefreshPlan`], which `--plan`
-//! prints, offline and spending nothing, and which is otherwise applied, one
+//! The refresh's CLI surface: `acq refresh`, `acq refresh tabs` and `acq
+//! refresh characters` compile a request ([`refresh_requested`]) into a
+//! [`RefreshPlan`], which `--plan` prints, offline and spending nothing, and which is otherwise applied, one
 //! after another until nothing is left to send; `--apply=FILE` applies one
 //! reviewed. A running daemon enriches the plan with its read-only quote;
 //! the command never spawns one just to decorate output the planner
@@ -35,8 +32,8 @@
 //! - Counting everything, no threshold: a five-tab plan reads better
 //!   listed than counted, and a stated threshold keeps the shape
 //!   predictable.
-//! - Names without ids in the expanded character lines: ids are what a
-//!   policy names; the default view drops them by counting.
+//! - Names without ids in the expanded character lines: ids are what
+//!   `--id` names; the default view drops them by counting.
 //! - The events JSON defaulting to the summary: a script reading events
 //!   wants the list, with its returned count and limit indicator.
 //! - Colour or other decoration: captured output is the common case.
@@ -48,10 +45,9 @@
 
 use std::collections::BTreeSet;
 
-use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
-    After, Chosen, FetchReason, LeagueNote, ListingReason, NotedList, PlanNotes, PolicyWrite,
-    RefreshAction, RefreshPlan, RefreshRequest, RequestWords, Spent,
+    After, Chosen, FetchReason, LeagueNote, ListingReason, NotedList, PlanNotes, RefreshAction,
+    RefreshPlan, RefreshRequest, RequestWords, Spent,
 };
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
@@ -65,15 +61,15 @@ use acquisition_verbs::words::{
     changes_line, dur, facts_line, head_said, pages_left_out_said, render_nothing_to_do,
     render_skips, request_said, requests,
 };
-use acquisition_verbs::{Apply, At, Kept, Planned, PolicyStood, QuoteNote, UncoveredTabs};
+use acquisition_verbs::{Apply, At, Planned, QuoteNote};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::cli::{PolicyKeepArgs, PolicySetArgs, RefreshArgs, RequestArgs};
+use crate::cli::{RefreshArgs, RequestArgs};
 use crate::run::Ctx;
 use crate::store_cmd::widest;
-use crate::terminal::{Terminal, emit, print_json, undo_said};
+use crate::terminal::{Terminal, emit};
 
 use acquisition_search::words::plural;
 
@@ -83,156 +79,6 @@ pub(crate) const WRITTEN_VIA: &str = "cli";
 /// Groups of this many entities or fewer are listed one per line; larger
 /// groups are counted (the ruling's threshold; `--expand` lists every one).
 const LIST_UP_TO: usize = 10;
-
-/// `acq policy show`: the policy in words under its revision, its stored
-/// value, which a person edits to write the next one, then the `held:`
-/// line, each realm's leagues on disk, ten a realm unless `--expand`;
-/// `--json` the MCP's `sync_policy` document, `{"policy": row, "said": […],
-/// "leagues_held": […]}`, row null when none is set (C149: a success is
-/// never a bare `null`).
-pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
-    let account = cx.account()?;
-    let shown = account.policy_shown(expand)?;
-    let ways = onward::policy_shown(&shown, account.selector());
-    let shown = Offered::with(shown, ways, &Terminal::this_command());
-    if json {
-        return print_json(&shown);
-    }
-    let (shown, every) = (shown.answer, shown.offers);
-    let held = match &shown.leagues_held_unavailable {
-        Some(why) => format!("held: unknown, the facts file could not be read: {why}\n"),
-        None => crate::leagues_cmd::policy_held_line(&shown.leagues_held, every.whole()),
-    };
-    let said = shown.said;
-    match shown.policy {
-        None => {
-            println!(
-                "no sync policy is set — write one with `{}`",
-                crate::terminal::printed_line(&acquisition_verbs::frontend::first_policy_words(
-                    account.selector()
-                ))
-            )
-        }
-        Some(shown) => {
-            let value = serde_json::to_string_pretty(&shown.value)?;
-            let revision = format!(
-                "revision {}, updated {}",
-                shown.revision,
-                acquisition_store::age::ago(acquisition_store::now(), Some(shown.updated_at))
-            );
-            match said {
-                Some(said) => print!("sync policy, {revision}:\n{}{value}\n", said_lines(&said)),
-                // a policy this build cannot read (C151): its value alone
-                None => println!("{value}\n{revision}"),
-            }
-        }
-    }
-    print!("{held}");
-    Ok(())
-}
-
-/// The verbs' lines of a policy, each indented under the line before.
-fn said_lines(said: &[String]) -> String {
-    said.iter().map(|line| format!("  {line}\n")).collect()
-}
-
-/// `acq policy set`, through the layer's write (C52, C35). `--if-revision`
-/// is the CAS at the human boundary: given, the write lands only over
-/// exactly the revision the caller reviewed; omitted, over the one read
-/// just before the put ([`Expect::Current`]), and never over a stored
-/// policy this build cannot read. `--replace` writes the whole policy
-/// instead of its realms (C36).
-pub fn policy_set(cx: &Ctx, args: PolicySetArgs, json: bool) -> Result<()> {
-    let text = match args.value.as_str() {
-        "-" => std::io::read_to_string(std::io::stdin()).context("reading policy from stdin")?,
-        v if v.starts_with('@') => {
-            let path = &v[1..];
-            std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?
-        }
-        v => v.to_string(),
-    };
-    let value: Value = serde_json::from_str(&text).context("the policy must be JSON")?;
-    let write = if args.replace {
-        PolicyWrite::Replace
-    } else {
-        PolicyWrite::Merge
-    };
-    let written =
-        cx.account()?
-            .set_policy(&value, Expect::or(args.if_revision, Expect::Current), write)?;
-    policy_written(&written, json)
-}
-
-/// A policy write's receipt, whichever verb made it.
-fn policy_written(written: &acquisition_verbs::frontend::PolicyWritten, json: bool) -> Result<()> {
-    let receipt = acquisition_verbs::receipt::policy(written, &Terminal::writing());
-    if json {
-        println!("{}", serde_json::to_string_pretty(&receipt)?);
-    } else {
-        println!("sync policy written (revision {})", written.row.revision);
-        print!("{}", said_lines(&written.said));
-        print!(
-            "{}",
-            league_note_lines(
-                &written.league_notes,
-                acquisition_store::now(),
-                &receipt.offers
-            )
-        );
-    }
-    Ok(())
-}
-
-/// `acq policy keep`: one league added through the verbs' one read and
-/// write of the policy ([`acquisition_verbs::Account::keep_league`]),
-/// `if_revision` as `policy set` takes it. A write answers as `policy
-/// set`'s; a league the policy named already, that it stands and what of
-/// it is kept.
-pub fn policy_keep(cx: &Ctx, args: PolicyKeepArgs, json: bool) -> Result<()> {
-    let (realm, league) = (args.realm, args.league.as_str());
-    let account = cx.account()?;
-    let expect = Expect::or(args.if_revision, Expect::Current);
-    let stood = match account.keep_league(realm, league, expect)? {
-        Kept::Written(written) => return policy_written(&written, json),
-        Kept::Stood(stood) => At {
-            answer: *stood,
-            realm,
-            league: Some(league.to_string()),
-        },
-    };
-    if json {
-        return print_json(&stood);
-    }
-    let PolicyStood { note, said, .. } = &stood.answer;
-    println!("{note}\n{}", said_lines(said).trim_end());
-    Ok(())
-}
-
-/// `acq policy clear`: the clear through the layer's compare-and-swap,
-/// `if_revision` as `policy set` takes it; `--json` the verbs' receipt,
-/// the text the revision it left, the one it cleared and the command that
-/// puts it back.
-pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()> {
-    let cleared = cx
-        .account()?
-        .clear_policy(Expect::or(if_revision, Expect::Current))?;
-    let receipt = acquisition_verbs::receipt::policy_cleared(&cleared, &Terminal::writing());
-    if json {
-        return print_json(&receipt);
-    }
-    // the row cleared, read or not (C151): its revision either way
-    let was = match (&cleared.prior, &cleared.prior_unreadable) {
-        (Some(row), _) => format!(", was revision {}", row.revision),
-        (None, Some(row)) => format!(", was revision {}, unreadable: {}", row.revision, row.fault),
-        (None, None) => String::new(),
-    };
-    println!(
-        "sync policy cleared at revision {}{was}\nnext: {}",
-        cleared.revision,
-        undo_said(&receipt)
-    );
-    Ok(())
-}
 
 /// C126 (a league no listing names is a note): one line for each league
 /// no listing names, or for each list never fetched one line naming every
@@ -1187,8 +1033,7 @@ fn render_plan(
         out.push_str(&budget_line(plan));
         out.push_str(&render_skips(plan, expand, Some("--json")));
     }
-    let named = account.selector().map(|a| &**a);
-    out.push_str(&render_observed(planned, now, expand, named, offers));
+    out.push_str(&render_observed(planned, now, expand, offers));
     if plan.actions.is_empty() {
         return out;
     }
@@ -1233,19 +1078,12 @@ fn render_plan(
 
 /// What a compile observed beside its plan, said on every path a plan's
 /// text takes, with work or without, freshly compiled or read back from a
-/// saved document: the compile's notes, the tabs outside the policy, and
-/// the quote or why there is none. The one place each is said, so no path
+/// saved document: the compile's notes, and the quote or why there is
+/// none. The one place each is said, so no path
 /// says the plan and leaves out what its JSON carries beside it.
-fn render_observed(
-    planned: &Planned,
-    now: i64,
-    expand: bool,
-    account: Option<&str>,
-    offers: &Offers,
-) -> String {
+fn render_observed(planned: &Planned, now: i64, expand: bool, offers: &Offers) -> String {
     let plan = &planned.plan;
     let mut out = plan_note_lines(plan, &planned.notes, now, offers);
-    out.push_str(&uncovered_line(planned.uncovered_tabs.as_ref(), account));
     let quote = match (&plan.quote, &planned.quote_note) {
         (Some(quote), _) if expand => render_quote(quote, now),
         (Some(quote), _) => render_decision_quote(quote, now),
@@ -1275,26 +1113,6 @@ fn budget_line(plan: &RefreshPlan) -> String {
             requests(plan.logical_requests),
             b.left_out
         ),
-    }
-}
-
-/// The league's tabs an older plan document says its policy did not cover,
-/// against all of them, and the command that names them; nothing where
-/// every tab was covered, or where the plan carries no count.
-fn uncovered_line(uncovered: Option<&UncoveredTabs>, account: Option<&str>) -> String {
-    match uncovered {
-        Some(u) if u.count > 0 => format!(
-            "outside the policy: {} of {}{}\n",
-            u.count,
-            plural(u.of, "tab", "tabs"),
-            account
-                .map(|a| format!(
-                    " (`acq policy set {}` names them)",
-                    crate::price_cmd::write_flags(a)
-                ))
-                .unwrap_or_default()
-        ),
-        _ => String::new(),
     }
 }
 
@@ -1584,7 +1402,7 @@ fn describe_action(action: &RefreshAction) -> String {
             listing_why(reason)
         ),
         // The full id: matching is exact, and a prefix cannot be pasted
-        // into a policy (C55).
+        // into a request (C55).
         RefreshAction::FetchCharacter {
             id, name, reason, ..
         } => format!(
@@ -1776,7 +1594,6 @@ mod tests {
         expand: bool,
         source: Option<&str>,
         account: &PlanAccount,
-        uncovered: Option<&UncoveredTabs>,
     ) -> String {
         let from = source.map_or(PlanFrom::Compiled, PlanFrom::File);
         let ways = onward::planned(plan, notes, account.selector(), from);
@@ -1789,7 +1606,6 @@ mod tests {
             },
             quote_note: quote_note.cloned(),
             notes: notes.clone(),
-            uncovered_tabs: uncovered.copied(),
         };
         super::render_plan(&planned, expand, source, account, &offers)
     }
@@ -2203,7 +2019,6 @@ mod tests {
             false,
             None,
             &PlanAccount::Picked(Selector::typed("a")),
-            None,
         );
         let expanded = render_plan(
             &plan,
@@ -2213,7 +2028,6 @@ mod tests {
             true,
             None,
             &PlanAccount::Picked(Selector::typed("a")),
-            None,
         );
         assert_eq!(
             expanded.matches("\n  fetch ").count(),
@@ -2254,7 +2068,6 @@ mod tests {
             false,
             Some("/tmp/p.json"),
             &PlanAccount::Picked(Selector::typed("a")),
-            None,
         );
         assert!(
             from_file.contains("next: acq refresh --apply=/tmp/p.json"),
@@ -2268,7 +2081,6 @@ mod tests {
             false,
             Some("/tmp/p.json"),
             &PlanAccount::Picked(Selector::typed("a")),
-            None,
         );
         assert!(old.contains("on mock as Alice#1234"), "{old}");
         assert!(old.contains("; plan made 2h ago\n"), "{old}");
@@ -2282,7 +2094,6 @@ mod tests {
             false,
             Some("/tmp/p.json"),
             &PlanAccount::Unpicked,
-            None,
         );
         assert!(
             unpicked.ends_with(
@@ -2300,7 +2111,6 @@ mod tests {
             false,
             Some("/tmp/p.json"),
             &PlanAccount::Unknown,
-            None,
         );
         assert!(
             unknown.ends_with(
@@ -2309,50 +2119,6 @@ mod tests {
             ),
             "{unknown}"
         );
-    }
-
-    /// The league's tabs outside the policy, after the skipped line
-    /// on a plan with actions and on one with none; nothing where every
-    /// tab is covered or the plan carries no count.
-    #[test]
-    fn the_tabs_outside_the_policy_print_on_every_text_path() {
-        let line = "outside the policy: 8 of 10 tabs (`acq policy set --account a` names them)\n";
-        let eight = UncoveredTabs { count: 8, of: 10 };
-        let render = |plan: &RefreshPlan, expand: bool, uncovered: Option<&UncoveredTabs>| {
-            render_plan(
-                plan,
-                None,
-                &PlanNotes::default(),
-                plan.generated_at,
-                expand,
-                None,
-                &PlanAccount::Picked(Selector::typed("a")),
-                uncovered,
-            )
-        };
-        let plan = tiny_plan();
-        assert!(!plan.actions.is_empty());
-        for expand in [false, true] {
-            assert!(
-                render(&plan, expand, Some(&eight)).contains(line),
-                "{expand}"
-            );
-        }
-        let mut empty = tiny_plan();
-        empty.actions.clear();
-        empty.logical_requests = 0;
-        for expand in [false, true] {
-            assert!(
-                render(&empty, expand, Some(&eight)).ends_with(line),
-                "{expand}"
-            );
-        }
-        for plan in [&plan, &empty] {
-            assert!(
-                !render(plan, false, Some(&UncoveredTabs { count: 0, of: 10 })).contains("outside")
-            );
-            assert!(!render(plan, false, None).contains("outside"));
-        }
     }
 
     /// A plan with nothing to do says so (its words are the verbs',
@@ -2377,7 +2143,6 @@ mod tests {
             false,
             None,
             &PlanAccount::Picked(Selector::typed("a")),
-            None,
         );
         assert!(rendered.contains("nothing to do"), "{rendered}");
         assert!(!rendered.contains("next:"), "{rendered}");

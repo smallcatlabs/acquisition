@@ -47,8 +47,8 @@ lists the variables by hand.
 
 For a read (a search, a tab list, prices, a page), skip the login: one
 command writes an owner-shaped world (three accounts, two realms, three
-leagues, prices, a sync policy, a saved search, a hostile tab name)
-through the store's own ingest, and prints the directory it wrote.
+leagues, prices, a saved search, a hostile tab name, and an old sync
+policy, which nothing reads) through the store's own ingest, and prints the directory it wrote.
 
 ```sh
 cargo run -q -p acquisition-verbs --example seeded-world -- <scratch>/store

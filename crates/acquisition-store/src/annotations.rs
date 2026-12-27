@@ -18,12 +18,12 @@
 //! - `scope` is what kind of thing the key names: `"item"` (key = GGG item
 //!   id), `"character"` (key = GGG character id), `"tab"` (key =
 //!   `<realm>/<id>`), `"substash"` (key = `<realm>/<parent>/<id>`),
-//!   `"account"` (key = `""` for per-account singletons like the sync
-//!   policy). The realm-bearing keys are rendered and parsed by one type,
+//!   `"account"` (key = `""` for per-account singletons, the old sync
+//!   policy's). The realm-bearing keys are rendered and parsed by one type,
 //!   `acquisition_plan::price::PriceTarget` (C67), defined before the
 //!   first tab-scoped row landed; the store carries them as text.
-//! - `kind` is what the annotation says: `"buyout"` and `"sync-policy"`
-//!   in an account's file, `"saved-search"` in `user.db` (`user.rs`).
+//! - `kind` is what the annotation says: `"buyout"` in an account's file
+//!   (an older one may hold a `"sync-policy"`, which nothing reads), `"saved-search"` in `user.db` (`user.rs`).
 //! - `value` is JSON; its shape is the kind's business, declared through
 //!   [`IntentValue`] and enforced at the write door ([`Annotations::put`]).
 //!
@@ -75,7 +75,8 @@ const SCHEMA_FLOOR: i64 = 3;
 /// C124: the read-only door's remedy for a file below [`SCHEMA_FLOOR`],
 /// in the words [`AnnotationError::SchemaTooOld`] gives for it, so the
 /// read-only door and the writing door tell the owner the same thing.
-const BELOW_FLOOR_REMEDY: &str = "a development build wrote it; delete it and set the policy again";
+const BELOW_FLOOR_REMEDY: &str =
+    "a development build wrote it; delete it and set your prices again";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS annotations (
@@ -580,8 +581,7 @@ pub enum AnnotationError {
 /// it, by what it keeps, and every sentence ending with what to do
 /// next. A conflict, an unreadable row and an exhausted revision are
 /// worded above the store by the verbs that meet them.
-pub(crate) const HELD: &str = "the file that keeps what you set by hand (prices, the sync policy, saved \
-                    searches)";
+pub(crate) const HELD: &str = "the file that keeps what you set by hand (prices, saved searches)";
 
 /// What to do next where the file could not be read or written at all
 /// (`HELD`'s rule): the failure may come after a write committed (a read
@@ -1099,8 +1099,7 @@ impl Annotations {
     /// stands (none over a tombstone or no row). Revisions only grow and
     /// the swap holds the row at `revision` until the write lands, so a
     /// write naming it that lands replaced the very row returned: the one
-    /// read a receipt's `prior` is taken from, for a price and a policy
-    /// alike (C35, C78).
+    /// read a receipt's `prior` is taken from, (C35, C78).
     pub fn at_revision(
         &self,
         scope: &str,

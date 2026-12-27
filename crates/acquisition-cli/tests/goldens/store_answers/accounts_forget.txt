@@ -20,12 +20,12 @@ Error: account Old#9 is not logged in: it has no recorded uuid (a login predatin
 $ acq --account 'Alice#1234' accounts forget
 # holds "forgot Alice#1234 (keyring off, nothing cleared): no longer listed on this computer, and nothing it held was deleted\n"
 # holds "\n  its items and their history: "
-# holds "  its prices and sync policy: none in this store\n"
+# holds "  its prices: none in this store\n"
 # holds "it is listed again, over these files, when it signs in again\n"
 --- stdout
 forgot Alice#1234 (keyring off, nothing cleared): no longer listed on this computer, and nothing it held was deleted
   its items and their history: <scratch>/store/mock/Alice_1234.db
-  its prices and sync policy: none in this store
+  its prices: none in this store
 it is listed again, over these files, when it signs in again
 
 $ acq --account 'Alice#1234' accounts forget

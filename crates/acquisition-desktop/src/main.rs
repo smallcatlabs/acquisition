@@ -17,8 +17,8 @@
 //!   to this build's format (C124, C193), and read through their
 //!   read-only door (`Account::open_read_only`).
 //!   A refusal is printed before anything is bound; no account on disk,
-//!   several with none named, and one whose file of prices and sync policy
-//!   is missing, are none to stand in, and the window opens on Sign in
+//!   several with none named, and one whose file of prices is missing,
+//!   are none to stand in, and the window opens on Sign in
 //!   (`Frontend::window_opens`). The
 //!   account is set once, at the start or by the first login that
 //!   succeeds, and never changes: the list, the bar and what Update is for
@@ -185,8 +185,7 @@ async fn main() -> ExitCode {
 ///
 /// - its one button, Update, for the refresh it is (C232);
 /// - `--account`, the one field it is asked for at its start, said on the
-///   terminal that launched it; no field asked at a click (a policy
-///   written whole), which no control of the window fills;
+///   terminal that launched it;
 /// - where the window has no way of its own, a person's act at a
 ///   terminal, the CLI's command, which the person who has this program
 ///   has too (C143): another build's daemon stopped while a round stays
@@ -216,7 +215,6 @@ impl acquisition_verbs::ways::Spelling for Spelled {
         use acquisition_verbs::ways::Field;
         match field {
             Field::Account => Some("--account".into()),
-            Field::ReplaceAt { .. } => None,
         }
     }
 

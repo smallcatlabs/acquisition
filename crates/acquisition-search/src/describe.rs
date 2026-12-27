@@ -295,7 +295,7 @@ pub fn answer_keys() -> Vec<Named> {
         ),
         key(
             "basis",
-            "what the answer was computed from: its `intent` is the revision of the account's hand-written prices and sync policy, which every write to either moves",
+            "what the answer was computed from: its `intent` is the revision of the account's hand-written prices, which every write to one moves",
         ),
         key(
             "snapshot_at_age",

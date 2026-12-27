@@ -133,26 +133,6 @@ pub enum Way {
         account: Selector,
         if_revision: i64,
     },
-    /// The account's sync policy written as `value` over `if_revision`
-    /// (0: a create), whole where `replace`, else the realms it names. A
-    /// receipt's undo, and a conflict's write again.
-    PolicySet {
-        account: Selector,
-        value: Value,
-        if_revision: i64,
-        replace: bool,
-    },
-    /// One league, all of it, added to the account's sync policy over
-    /// `if_revision` (0: where none stands). A refused keep's, again.
-    PolicyKeep {
-        account: Selector,
-        realm: Realm,
-        league: String,
-        if_revision: i64,
-    },
-    /// The account's sync policy cleared at `if_revision`. A receipt's
-    /// undo, and a conflict's clear again.
-    PolicyClear { account: Selector, if_revision: i64 },
     /// A job submitted as a client submits one: its kind and its params,
     /// as `account` where one is named. A failed job's way on (C165).
     Submit {
@@ -194,9 +174,6 @@ pub enum Way {
     /// The accounts this machine has logged into, as the index lists them:
     /// what a name no listed account has is checked against.
     Accounts,
-    /// An account's sync policy shown, with its revision: what lists every
-    /// league a policy covers, and names a value this build cannot read.
-    PolicyShow { account: Selector },
     /// The stored league list and every league on disk, all of them listed
     /// ([`crate::LeagueListShown`] under `expand`).
     LeaguesStored { account: Selector },
@@ -480,7 +457,7 @@ pub(crate) fn pointed(
 }
 
 /// A write refused for its revision (C11), one shape for every write the
-/// verbs make (a saved search's, the sync policy's; a price's is the
+/// verbs make (a saved search's; a price's is the
 /// planner's, [`Retry`]): `conflict`, its `message`, `revision` (null
 /// where no row stands) and `current`, the row as it stands where this
 /// build reads one, and `ways`, the same write re-aimed at the revision
@@ -520,19 +497,10 @@ impl std::fmt::Display for Arguments {
 impl std::error::Error for Arguments {}
 
 /// The ways on a layer fault's document carries, before a surface spells
-/// them: the plan of each league a policy covers, the plan compiled again,
-/// the policy shown, a job's result waited on, the refused request as each
+/// them: the plan compiled again, a job's result waited on, the refused request as each
 /// name known and the accounts' list. The last of them is the one a fault's
 /// words name ([`crate::ways::fault_words`]).
 pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, String)> {
-    let policy = |username: &str, account: &Selector| {
-        (
-            Way::PolicyShow {
-                account: account.clone(),
-            },
-            format!("the sync policy of {username}, with its revision"),
-        )
-    };
     // each row by the words that pick it alone, as the index's maker
     // gave them (#479; C210: a name two rows match picks neither, and the
     // row is offered by its id); a row no words pick is offered no retry
@@ -558,11 +526,6 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
         // a plan that is no envelope this build reads: compiled again from
         // the request it carries, as the account and in the scope it names
         Fault::UnreadPlan { again, .. } => vec![replan(again.as_ref().clone())],
-        // a value this build cannot read: the policy shown, as the account
-        // it was refused for
-        Fault::UnreadablePolicy {
-            username, selector, ..
-        } => vec![policy(username, selector)],
         // a job recorded unfinished: its result, once a daemon has resumed it
         Fault::Unfinished { id, .. } => vec![(
             Way::Result {

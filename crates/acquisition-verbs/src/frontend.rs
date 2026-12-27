@@ -28,26 +28,18 @@ use acquisition_client::artifact::SiblingError;
 use acquisition_client::client::{Client, ConnectError, ConnectOptions, Observed};
 use acquisition_client::locator::LocateError;
 use acquisition_plan::place::{self, Asks};
-use acquisition_plan::pricing::Expect;
-use acquisition_plan::{
-    LeagueNote, PolicyWrite, PutPolicyError, StoredPolicy, SyncPolicy, league_notes,
-    put_sync_policy,
-};
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
 use acquisition_store::world::intended_root;
 use acquisition_store::{
-    AccountEntry, AnnotationError, AnnotationRow, Annotations, Index, IntentValue as _, Provenance,
-    Resolve, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Selector, Store, UnreadableRow,
-    User, check_value,
+    AccountEntry, AnnotationError, Annotations, Index, Resolve, Selector, Store, User,
 };
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::fault::{Fault, Unmade};
-use crate::leagues::{LeagueListShown, LeaguesHeld};
-use crate::refusal::{self, Pointed, Way, pointed};
-use crate::words::policy_said;
+use crate::leagues::LeagueListShown;
+use crate::refusal::Pointed;
 
 /// The connect policy a frontend's verbs use (C10, the doors; C13, the
 /// MCP never replaces a daemon). Every door starts a daemon into an
@@ -567,11 +559,6 @@ fn first_read_line(shell: Shell, account: &str) -> String {
     .join(" ")
 }
 
-/// The sync policy a first `acq policy set` printed for a person writes:
-/// Standard of pc, every tab and character, kept an hour. A shape hint
-/// for humans; the planner's strict parse is the authority.
-pub const POLICY_EXAMPLE: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-
 /// `name` and `value` as a command line's words: one word, `=` joined,
 /// where the value opens with a hyphen, so it is never read as a flag.
 pub fn option_words(name: &str, value: &str) -> Vec<String> {
@@ -579,19 +566,6 @@ pub fn option_words(name: &str, value: &str) -> Vec<String> {
         true => vec![format!("{name}={value}")],
         false => vec![name.to_string(), value.to_string()],
     }
-}
-
-/// The words of a first `acq policy set` as `account`: the create-only
-/// form (`--if-revision 0`, which lands only where no policy is stored),
-/// then [`POLICY_EXAMPLE`] as one word. A line that names neither could
-/// replace a policy, and is refused with two accounts known.
-pub fn first_policy_words(account: &Selector) -> Vec<String> {
-    [
-        vec!["acq".to_string(), "policy".into(), "set".into()],
-        option_words("--account", account),
-        vec!["--if-revision".into(), "0".into(), POLICY_EXAMPLE.into()],
-    ]
-    .concat()
 }
 
 /// An act only a person may take, which a refusal's `next` says
@@ -690,8 +664,8 @@ impl<S> Account<S> {
     /// never the names, so a rename passes; a file that records no account
     /// yet is its own, and so is any file of an entry with no id to
     /// compare. A copied file's present is fetched again by a refresh and
-    /// its history is not (C201), and the account's prices and policy are
-    /// in its intent file (C35), untouched: the words say both.
+    /// its history is not (C201), and the account's prices are in its
+    /// intent file (C35), untouched: the words say both.
     fn own_facts(&self) -> Result<Store, Fault> {
         let path = self.facts_path();
         let facts = Store::open_read_only(&path).map_err(Fault::Unopened)?;
@@ -702,7 +676,7 @@ impl<S> Account<S> {
         match recorded.iter().find(|recorded| *recorded != id) {
             None => Ok(facts),
             Some(other) => Err(Fault::Unopened(anyhow::anyhow!(
-                "the account selected is `{}` (id {id}), and its facts file {} records another account's facts (id {other}): the store's files do not match its index. Move that file aside and put the account's own facts back from a backup; that file holds none of the account's prices or its policy, and a refresh fetches what the account holds now but none of its history",
+                "the account selected is `{}` (id {id}), and its facts file {} records another account's facts (id {other}): the store's files do not match its index. Move that file aside and put the account's own facts back from a backup; that file holds none of the account's prices, and a refresh fetches what the account holds now but none of its history",
                 self.entry.username,
                 path.display()
             ))),
@@ -833,7 +807,7 @@ impl Account {
         })
     }
 
-    /// [`Account::made`] of the file of prices and sync policy.
+    /// [`Account::made`] of the file of prices.
     pub(crate) fn intent_made(&self) -> Result<(), Fault> {
         let file = acquisition_store::annotations_path(&self.frontend.dir(), self.uuid()?);
         self.made(&file, Unmade::Intent)
@@ -857,15 +831,6 @@ impl Account {
             }),
             Err(e) => Err(Fault::Unopened(e)),
         }
-    }
-
-    /// C34 (intent through the annotation API alone): the stored sync
-    /// policy row, or none. Intent alone: a facts file this build cannot
-    /// read stops neither read nor write.
-    pub fn policy(&self) -> Result<Option<AnnotationRow>, Fault> {
-        self.intent()?
-            .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
-            .map_err(|e| Fault::Other(e.into()))
     }
 
     /// C235 (the unnamed place): the realm and the league a request that
@@ -898,36 +863,6 @@ impl Account {
         place::resolve_realm(&facts, realm, character, &self.selector)
     }
 
-    /// The stored sync policy as an answer (C149): the row under `policy`,
-    /// null when none is set, and beside it what the store holds of each
-    /// realm's leagues, ten a realm unless `expand`
-    /// ([`LeaguesHeld::every_realm`]). A facts file this build cannot read
-    /// leaves the policy shown (it is intent alone) and `leagues_held`
-    /// unknown, its failure under `leagues_held_unavailable`, never a claim
-    /// the store holds nothing; `said` then names a listed tab or character
-    /// by its id.
-    pub fn policy_shown(&self, expand: bool) -> Result<PolicyShown, Fault> {
-        let row = self.policy()?;
-        let facts = self.facts().map_err(anyhow::Error::from);
-        let said = match StoredPolicy::of_row(row.as_ref()) {
-            StoredPolicy::Set { policy, .. } => {
-                Some(policy_said(&policy, facts.as_ref().ok(), expand))
-            }
-            StoredPolicy::NotSet | StoredPolicy::Unreadable { .. } => None,
-        };
-        let held = facts.and_then(|facts| LeaguesHeld::every_realm(&facts, expand));
-        let (leagues_held, leagues_held_unavailable) = match held {
-            Ok(held) => (held, None),
-            Err(e) => (Vec::new(), Some(format!("{e:#}"))),
-        };
-        Ok(PolicyShown {
-            policy: row.map(|row| row.aged(acquisition_store::now())),
-            said,
-            leagues_held,
-            leagues_held_unavailable,
-        })
-    }
-
     /// The stored league list and every league on disk, each beside what
     /// the store holds of it, no daemon: ten unless `expand`. The facts
     /// answer alone, and this is the command a reader's refusal names to
@@ -941,362 +876,6 @@ impl Account {
         LeagueListShown::read(&self.facts()?, expand, acquisition_store::now())
             .map_err(Fault::Other)
     }
-
-    /// C52 (no blind clobber) and C35: write the sync policy through the
-    /// planner's validate-then-compare-and-swap, stamped with this
-    /// frontend's channel (C65). [`Expect::Exactly`] reads the row at that
-    /// revision ([`Annotations::at_revision`]), [`Expect::Current`] the row
-    /// that stands, refusing one this build cannot read, and
-    /// [`Expect::Create`] none. That one row serves the check, the merge
-    /// (`write`, C36) and the receipt's `prior`. A note stands for each
-    /// league the value names that no listing of its realm does (C126), and
-    /// refuses nothing; facts that cannot be read leave none.
-    ///
-    /// A write refused for its revision is every write's conflict, offering
-    /// the same write at the revision that stands, or as a create where
-    /// none does; over a stored policy this build cannot merge into, the
-    /// write whole.
-    pub fn set_policy(
-        &self,
-        value: &Value,
-        expect: Expect,
-        write: PolicyWrite,
-    ) -> anyhow::Result<PolicyWritten> {
-        let selector = &self.selector;
-        let replace = write == PolicyWrite::Replace;
-        let refused = |e| {
-            policy_refused(e, |revision, current| {
-                if !writable(value) {
-                    return Vec::new();
-                }
-                let merges = current.is_some_and(|row| SyncPolicy::from_value(&row.value).is_ok());
-                let (replace, says) = match (revision, current) {
-                    (None, _) => (
-                        replace,
-                        "the same write as a create, which lands only where no policy stands"
-                            .to_string(),
-                    ),
-                    (Some(r), Some(_)) if replace || merges => (
-                        replace,
-                        format!("the same write over revision {r}, the row as it stands"),
-                    ),
-                    (Some(r), Some(_)) => (
-                        true,
-                        format!(
-                            "the write whole over revision {r}: the policy that stands is one \
-                             this build cannot merge into, so only a whole write replaces it"
-                        ),
-                    ),
-                    // a row this build cannot read: the refusal names its clear
-                    (Some(_), None) => return Vec::new(),
-                };
-                vec![(
-                    Way::PolicySet {
-                        account: selector.clone(),
-                        value: value.clone(),
-                        if_revision: revision.unwrap_or(0),
-                        replace,
-                    },
-                    says,
-                )]
-            })
-        };
-        let mut intent = self.intent()?;
-        let prior = match expect {
-            Expect::Exactly(revision) => Some(
-                intent
-                    .at_revision(
-                        SYNC_POLICY_SCOPE,
-                        SYNC_POLICY_KEY,
-                        SYNC_POLICY_KIND,
-                        revision,
-                    )
-                    .map_err(|e| refused(PutPolicyError::Store(e)))?,
-            ),
-            Expect::Create => None,
-            Expect::Current => self.current_policy(&intent)?,
-        };
-        self.put_policy(&mut intent, value, prior, write)
-            .map_err(refused)
-    }
-
-    /// The one put of a sync policy, over `prior`, the row its caller read
-    /// and checked ([`Account::set_policy`], [`Account::keep_league`]), and
-    /// its receipt.
-    pub(crate) fn put_policy(
-        &self,
-        intent: &mut Annotations,
-        value: &Value,
-        prior: Option<AnnotationRow>,
-        write: PolicyWrite,
-    ) -> Result<PolicyWritten, PutPolicyError> {
-        let row = put_sync_policy(
-            intent,
-            value,
-            prior.as_ref(),
-            write,
-            &Provenance::via(self.frontend.via),
-        )?;
-        let target = PolicyTarget {
-            account: self.entry.username.clone(),
-            realms: replaced_realms(value, prior.as_ref(), write),
-            selector: self.selector.clone(),
-        };
-        let now = acquisition_store::now();
-        let facts = self.facts().ok();
-        let notes = match (
-            SyncPolicy::from_value(value),
-            facts
-                .as_ref()
-                .map(|f| f.league_listings(&Realm::ALL.map(Realm::as_str))),
-        ) {
-            (Ok(written), Some(Ok(listings))) => league_notes(written.leagues(), &listings, now),
-            _ => Vec::new(),
-        };
-        // a value just written parses; the write stands whatever is said
-        let said = SyncPolicy::from_value(&row.value)
-            .map(|policy| policy_said(&policy, facts.as_ref(), false))
-            .unwrap_or_default();
-        // C163: each row the receipt carries says its times at the answer's
-        let row = row.aged(now);
-        Ok(PolicyWritten {
-            written: row.clone(),
-            row,
-            said,
-            target,
-            prior: prior.map(|prior| prior.aged(now)),
-            league_notes: notes,
-        })
-    }
-
-    /// C52 and C35: clear the sync policy under the same compare-and-swap
-    /// as its write, `expect` as [`Account::set_policy`] takes it (a create
-    /// names no row to clear, so it is refused as the conflict over the one
-    /// that stands). The account is then as one that never wrote a policy;
-    /// the receipt names the row cleared and the write that puts it back.
-    /// A row whose stored text this build cannot read is cleared by naming
-    /// its revision, named in the receipt by its revision and fault, with
-    /// nothing to put back (C151); naming none clears nothing blind. With
-    /// no policy stored, the refusal says so, and when it was cleared.
-    pub fn clear_policy(&self, expect: Expect) -> anyhow::Result<PolicyCleared> {
-        let account = &self.entry.username;
-        let refused = |e| {
-            policy_refused(e, |revision, _| {
-                revision
-                    .map(|r| {
-                        (
-                            Way::PolicyClear {
-                                account: self.selector.clone(),
-                                if_revision: r,
-                            },
-                            format!("the same clear at revision {r}, the row as it stands"),
-                        )
-                    })
-                    .into_iter()
-                    .collect()
-            })
-        };
-        let mut intent = self.intent()?;
-        let revision = match expect {
-            Expect::Exactly(revision) => revision,
-            Expect::Create => 0,
-            Expect::Current => match self.current_policy(&intent)? {
-                Some(row) => row.revision,
-                None => return Err(nothing_to_clear(&intent, account)),
-            },
-        };
-        let (prior, prior_unreadable) = match intent.at_revision(
-            SYNC_POLICY_SCOPE,
-            SYNC_POLICY_KEY,
-            SYNC_POLICY_KIND,
-            revision,
-        ) {
-            Ok(row) => (Some(row), None),
-            // at the revision named: the store's delete takes it unread
-            Err(AnnotationError::Unreadable(row)) if row.revision == revision => (None, Some(row)),
-            Err(e) => return Err(refused(PutPolicyError::Store(e))),
-        };
-        let revision = intent
-            .delete(
-                SYNC_POLICY_SCOPE,
-                SYNC_POLICY_KEY,
-                SYNC_POLICY_KIND,
-                revision,
-                &Provenance::via(self.frontend.via),
-            )
-            .map_err(|e| refused(PutPolicyError::Store(e)))?;
-        let now = acquisition_store::now();
-        Ok(PolicyCleared {
-            target: PolicyTarget {
-                account: account.clone(),
-                realms: replaced_realms(&Value::Null, prior.as_ref(), PolicyWrite::Replace),
-                selector: self.selector.clone(),
-            },
-            written: (),
-            prior: prior.map(|row| row.aged(now)),
-            prior_unreadable,
-            revision,
-        })
-    }
-
-    /// The stored policy where no revision is named: the row read now, none
-    /// where none stands, and a value this build cannot read refused rather
-    /// than replaced or cleared blind (C151).
-    fn current_policy(&self, intent: &Annotations) -> Result<Option<AnnotationRow>, Fault> {
-        let row = intent
-            .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
-            .map_err(|e| Fault::Other(e.into()))?;
-        match row {
-            Some(row) => match SyncPolicy::from_value(&row.value) {
-                Ok(_) => Ok(Some(row)),
-                Err(e) => Err(Fault::UnreadablePolicy {
-                    username: self.entry.username.clone(),
-                    selector: self.selector.clone(),
-                    revision: row.revision,
-                    detail: e.to_string(),
-                }),
-            },
-            None => Ok(None),
-        }
-    }
-}
-
-/// A clear naming no revision where no policy is stored: every nothing
-/// says which nothing, so the refusal says when one was cleared, where one
-/// was, and asks for no write.
-fn nothing_to_clear(intent: &Annotations, account: &str) -> anyhow::Error {
-    let cleared = intent
-        .cleared(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
-        .ok()
-        .flatten();
-    pointed(
-        "refused",
-        match cleared {
-            Some(r) => format!(
-                "no sync policy is set for {account}: it was cleared at revision {r}, and nothing \
-                 was cleared now"
-            ),
-            None => format!("no sync policy is set for {account}: nothing was cleared"),
-        },
-        Vec::new(),
-    )
-}
-
-/// A policy write or clear refused for its revision, as every write's
-/// conflict ([`refusal::conflict`]) in the planner's words: the revision
-/// that stands, the row as it stands with its times in words at the
-/// answer's (C163), none where it is one this build cannot read (C151),
-/// and `ways` over the two (none where no row stands); any other refusal
-/// the layer's fault.
-pub(crate) fn policy_refused(
-    e: PutPolicyError,
-    ways: impl Fn(Option<i64>, Option<&AnnotationRow>) -> Vec<(Way, String)>,
-) -> anyhow::Error {
-    let (revision, current) = match &e {
-        PutPolicyError::Store(AnnotationError::Conflict { current }) => {
-            (current.as_ref().map(|row| row.revision), current.as_deref())
-        }
-        PutPolicyError::Standing(row) => (Some(row.revision), Some(&**row)),
-        PutPolicyError::Store(AnnotationError::Unreadable(row)) => (Some(row.revision), None),
-        _ => return Fault::Policy(e).into(),
-    };
-    let shown = current.map(|row| json!(row.clone().aged(acquisition_store::now())));
-    refusal::conflict(e.to_string(), revision, shown, ways(revision, current))
-}
-
-/// Whether `value` is a policy this build would write: what an offer or
-/// an undo that writes it is held to.
-pub(crate) fn writable(value: &Value) -> bool {
-    check_value::<SyncPolicy>(value).is_ok_and(|policy| policy.check_write().is_ok())
-}
-
-/// The realms a policy write replaced: those the value names, and under
-/// [`PolicyWrite::Replace`] every realm the prior held as well (a realm
-/// the whole value omits is gone). A value or a prior this build cannot
-/// read names none of its own.
-fn replaced_realms(value: &Value, prior: Option<&AnnotationRow>, write: PolicyWrite) -> Vec<Realm> {
-    let realms = |v: &Value| {
-        SyncPolicy::from_value(v)
-            .map(|p| p.realms.into_keys().collect::<Vec<_>>())
-            .unwrap_or_default()
-    };
-    let mut out = realms(value);
-    if write == PolicyWrite::Replace {
-        out.extend(prior.map(|row| realms(&row.value)).unwrap_or_default());
-    }
-    out.sort();
-    out.dedup();
-    out
-}
-
-/// The sync policy as both doors show it (C149: every answer one object,
-/// so a success is never a bare `null`): `policy`, the stored row, null
-/// when none is set; `said`, the same policy in words; `leagues_held`,
-/// one per realm the store holds tabs or characters of.
-#[derive(Clone, Debug, Serialize)]
-pub struct PolicyShown {
-    /// The stored row whole, its times said as ages at the answer's (C163).
-    pub policy: Option<AnnotationRow>,
-    /// The policy a line a league ([`policy_said`]); absent where none is
-    /// set and where this build cannot read the row.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub said: Option<Vec<String>>,
-    pub leagues_held: Vec<LeaguesHeld>,
-    /// Why `leagues_held` is unknown, where the facts file could not be
-    /// read: the read's failure in words, `leagues_held` then empty for
-    /// want of a read, not because the store holds nothing. Absent where
-    /// the read succeeded.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub leagues_held_unavailable: Option<String>,
-}
-
-/// A sync-policy write as both doors report it (C36, C126), in the one
-/// receipt shape ([`crate::receipt::policy`]): the stored row flattened
-/// (C53, additive), whose `revision` is the one the next write names; the
-/// same row as `written`; `prior`, null on a create; and the notes on its
-/// leagues. Each row has its times in words at the answer's time (C163).
-#[derive(Clone, Debug, Serialize)]
-pub struct PolicyWritten {
-    #[serde(flatten)]
-    pub row: AnnotationRow,
-    /// The policy now stored, a line a league ([`policy_said`]).
-    pub said: Vec<String>,
-    pub target: PolicyTarget,
-    pub written: AnnotationRow,
-    pub prior: Option<AnnotationRow>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub league_notes: Vec<LeagueNote>,
-}
-
-/// A sync-policy clear as both doors report it, in the one receipt shape
-/// ([`crate::receipt::policy_cleared`]): `target`, the account and every
-/// realm the cleared policy held; `written`, null, since a clear leaves no
-/// row; `prior`, the row cleared, its times in words (C163), or null
-/// beside `prior_unreadable`, its revision and fault, where this build
-/// could not read its stored text (C151); `revision`, the one the clear
-/// left, which the next write's continues from.
-#[derive(Clone, Debug, Serialize)]
-pub struct PolicyCleared {
-    pub target: PolicyTarget,
-    pub written: (),
-    pub prior: Option<AnnotationRow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub prior_unreadable: Option<UnreadableRow>,
-    pub revision: i64,
-}
-
-/// What a sync-policy write wrote: the account's one policy (one per
-/// account, C35), and the realms it replaced: those the value names and,
-/// under a whole write, every realm the prior held.
-#[derive(Clone, Debug, Serialize)]
-pub struct PolicyTarget {
-    pub account: String,
-    pub realms: Vec<Realm>,
-    /// What a command names the account by (#479): what the write's undo
-    /// and its next steps name. Not part of the document, whose `account`
-    /// is the account's name.
-    #[serde(skip)]
-    pub selector: Selector,
 }
 
 /// An account's facts and intent, open together (C12): what the refresh

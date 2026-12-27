@@ -2,29 +2,27 @@
 //! every value is built by hand over a fixture store in a scratch
 //! directory, as the layer's public fields allow (C46). The fault kinds
 //! and fields (C11, C85, C121), the account resolver's refusals, the
-//! policy write's blind refusal (C35), the apply arms that need no daemon
-//! (C38, C44, C111), the ledger mapping (C45) and the documents' shapes.
+//! apply arms that need no daemon (C38, C44, C111), the ledger mapping (C45) and the documents' shapes.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use acquisition_plan::pricing::Expect;
-use acquisition_plan::{PolicyWrite, RefreshAction, RefreshPlan, put_sync_policy};
+use acquisition_plan::{RefreshAction, RefreshPlan, pricing};
 use acquisition_protocol::job::{Children, FailureKind, JobState, Outcome};
 use acquisition_protocol::protocol::{ListCounts, ListState};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::index::account_path;
 use acquisition_store::jobs::PersistedJob;
 use acquisition_store::{
-    AccountEntry, Annotations, Endpoint, FactsWriter, Index, Provenance, SYNC_POLICY_KEY,
-    SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Selector, annotations_path,
+    AccountEntry, Annotations, Endpoint, FactsWriter, Index, Provenance, Selector, annotations_path,
 };
 use acquisition_verbs::fault::Unmade;
 use acquisition_verbs::jobs::job_info;
 use acquisition_verbs::refresh::{NOTHING_TO_DO, Requested, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{
-    Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Kept, Offer, Opened,
+    Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Offer, Opened,
     PersistedSummary, QuoteNote,
 };
 use serde_json::{Value, json};
@@ -91,12 +89,7 @@ fn row(username: &str) -> acquisition_verbs::AccountRow {
     }
 }
 
-fn policy() -> Value {
-    json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-        { "tabs": "all", "max_age_seconds": 3600 } } } } })
-}
-
-/// One account logged in, its profile on record: no policy yet.
+/// One account logged in, its profile on record.
 fn profiled(dir: &Path) -> Account {
     login(dir, USER, UUID);
     FactsWriter::open(&account_path(dir, USER))
@@ -112,14 +105,9 @@ fn profiled(dir: &Path) -> Account {
     frontend(dir).account(None).unwrap()
 }
 
-/// One account with its profile on record and a policy over Standard's
-/// tabs, opened.
+/// One account with its profile on record, opened.
 fn opened(dir: &Path) -> Opened {
-    let account = profiled(dir);
-    account
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    account.open().unwrap()
+    profiled(dir).open().unwrap()
 }
 
 /// The facts' writer on `account`'s file, as a daemon's ingest holds one:
@@ -160,15 +148,33 @@ fn requested(
         .unwrap()
 }
 
-/// An older plan, of the policy stored when it was compiled, as a file one
-/// kept holds it: no surface makes one.
-fn policy_plan(opened: &Opened, now: i64, budget: Option<u64>) -> RefreshPlan {
-    let snapshot = opened
-        .facts
-        .refresh_snapshot("pc", "Standard", &opened.intent)
-        .unwrap();
-    let budget = budget.and_then(std::num::NonZeroU64::new);
-    acquisition_plan::plan_refresh("mock", &snapshot, now, budget).unwrap()
+/// The plan of Standard's tabs older than an hour, compiled at `now`.
+fn hour_plan(opened: &Opened, now: i64) -> RefreshPlan {
+    let hour = json!({ "tabs": {}, "older_than": 3_600 });
+    let asked = requested(&opened.account, Realm::Pc, "Standard", hour, None);
+    opened.compile_requested(&asked, now).unwrap()
+}
+
+/// `target` priced by hand at `amount` chaos, over the price `expect`
+/// names, through `intent`.
+fn price(
+    facts: &acquisition_store::Store,
+    intent: &mut Annotations,
+    target: &str,
+    amount: &str,
+    expect: Expect,
+) -> anyhow::Result<pricing::SetReceipt> {
+    pricing::set(
+        facts,
+        intent,
+        target,
+        "exact",
+        Some(amount),
+        Some("chaos"),
+        expect,
+        &Provenance::via("test"),
+        &Selector::typed(USER),
+    )
 }
 
 // ---- the faults ---------------------------------------------------------
@@ -362,11 +368,11 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
 /// by its production maker for `u-b`, one of two accounts named
 /// `Twin#1`, names it by words that resolve to it alone. The match over
 /// [`Way`] has no wildcard, so a variant added later says whether it
-/// names an account, and the makers run cover every one that does. The ambiguous refusal's rows are each their own
-/// account's; a failed job's way repeats the id the daemon reported,
+/// names an account, and the makers run cover every one that does. The
+/// ambiguous refusal's rows are each their own account's; a failed job's way repeats the id the daemon reported,
 /// and a saved search's run the words typed (C167, the world's). The
 /// act a reader's refusal names (`Act::FirstRead`, met only through the
-/// read-only door) and the first policy's example name it the same.
+/// read-only door) names it the same.
 #[test]
 fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was_made_for() {
     use acquisition_plan::pricing::{self, Bound};
@@ -416,7 +422,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     // sets this world's provider and store root before its command, so
     // a terminal whose own environment names another world runs it here
     // (the CLI runs that line whole under another ambient world:
-    // `the_first_policy_a_show_offers_is_the_create_as_its_account`)
+    // `the_line_a_refused_window_names_makes_the_accounts_files`)
     let next = match twin.open_read_only() {
         Err(Fault::NotMadeYet { next, .. }) => next,
         other => panic!("not a file not made yet: {:?}", other.err()),
@@ -452,62 +458,6 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         .zip(["u-a", "u-b"])
     {
         made.push(("an ambiguous name's rows", way, uuid));
-    }
-
-    // a policy written: a create's undo, a replace's undo
-    let first = twin
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Merge)
-        .unwrap();
-    made.push((
-        "a policy create's undo",
-        receipt::policy_undo(&first).unwrap().0,
-        "u-b",
-    ));
-    let refused = twin
-        .keep_league(Realm::Pc, "Hardcore", Expect::Exactly(9))
-        .unwrap_err();
-    for way in kept(&refused) {
-        made.push(("a refused keep", way, "u-b"));
-    }
-    let eleven: serde_json::Map<String, Value> = (1..=11)
-        .map(|n| {
-            (
-                format!("L{n:02}"),
-                json!({ "tabs": "all", "max_age_seconds": 3600 }),
-            )
-        })
-        .collect();
-    let replaced = twin
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": eleven } } }),
-            Expect::Exactly(1),
-            PolicyWrite::Replace,
-        )
-        .unwrap();
-    made.push((
-        "a policy replace's undo",
-        receipt::policy_undo(&replaced).unwrap().0,
-        "u-b",
-    ));
-    // a conflict: the same clear at the revision that stands
-    let stale = twin.clear_policy(Expect::Exactly(1)).unwrap_err();
-    for way in kept(&stale) {
-        made.push(("a policy clear's conflict", way, "u-b"));
-    }
-
-    // a value a newer build wrote: the policy shown
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, "u-b"))
-        .unwrap()
-        .execute(
-            r#"UPDATE annotations SET value = '{"version":99}' WHERE kind = ?1"#,
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    let unreadable = twin
-        .keep_league(Realm::Pc, "Hardcore", Expect::Current)
-        .unwrap_err();
-    for way in kept(&unreadable) {
-        made.push(("a keep over a newer policy", way, "u-b"));
     }
 
     // a place eleven leagues could be: ten again, and every league
@@ -689,13 +639,9 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             Way::PriceStatus { account, .. } => ("PriceStatus", Some(account.to_string())),
             Way::PriceSet { account, .. } => ("PriceSet", Some(account.to_string())),
             Way::PriceClear { account, .. } => ("PriceClear", Some(account.to_string())),
-            Way::PolicySet { account, .. } => ("PolicySet", Some(account.to_string())),
-            Way::PolicyKeep { account, .. } => ("PolicyKeep", Some(account.to_string())),
-            Way::PolicyClear { account, .. } => ("PolicyClear", Some(account.to_string())),
             Way::Submit { account, .. } => ("Submit", account.as_ref().map(|a| a.to_string())),
             Way::Result { .. } => ("Result", None),
             Way::Accounts => ("Accounts", None),
-            Way::PolicyShow { account } => ("PolicyShow", Some(account.to_string())),
             Way::LeaguesStored { account } => ("LeaguesStored", Some(account.to_string())),
             Way::Currencies => ("Currencies", None),
             Way::RefusedBodies { account, .. } => ("RefusedBodies", Some(account.to_string())),
@@ -725,10 +671,6 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             "Characters",
             "Events",
             "LeaguesStored",
-            "PolicyClear",
-            "PolicyKeep",
-            "PolicySet",
-            "PolicyShow",
             "PriceClear",
             "PriceList",
             "PriceSet",
@@ -939,8 +881,7 @@ fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it()
 /// path whose only recorded account is B, as a hand copy leaves it, is
 /// refused by every read of A's facts through the verbs' one opener: both
 /// opens, `facts`, the league list and the quiet read a receipt counts
-/// from; the policy is still shown, its holdings unavailable for that
-/// cause. The words say whom the index selected, whose facts the file
+/// from; the words say whom the index selected, whose facts the file
 /// records, and what to do, held here alone.
 #[test]
 fn an_accounts_facts_that_record_another_account_are_refused_at_the_open() {
@@ -974,7 +915,7 @@ fn an_accounts_facts_that_record_another_account_are_refused_at_the_open() {
     }
     profile("u-b", "Bob#2");
     let words = format!(
-        "the account selected is `Alice#1` (id u-a), and its facts file {} records another account's facts (id u-b): the store's files do not match its index. Move that file aside and put the account's own facts back from a backup; that file holds none of the account's prices or its policy, and a refresh fetches what the account holds now but none of its history",
+        "the account selected is `Alice#1` (id u-a), and its facts file {} records another account's facts (id u-b): the store's files do not match its index. Move that file aside and put the account's own facts back from a backup; that file holds none of the account's prices, and a refresh fetches what the account holds now but none of its history",
         path.display()
     );
     for (read, fault) in [
@@ -987,9 +928,7 @@ fn an_accounts_facts_that_record_another_account_are_refused_at_the_open() {
         assert_eq!(fault.kind(), "store", "{read}: {fault}");
         assert_eq!(fault.to_string(), words, "{read}");
     }
-    assert_eq!(a.facts_read().err(), Some(words.clone()));
-    let shown = a.policy_shown(false).unwrap();
-    assert_eq!(shown.leagues_held_unavailable, Some(words));
+    assert_eq!(a.facts_read().err(), Some(words));
 }
 
 /// C51 with C3 and C210: a job names its account by its id, picked at
@@ -1070,7 +1009,6 @@ fn an_entry_without_a_uuid_asked_for_intent_is_refused() {
         }
     }
     assert!(matches!(account.open(), Err(Fault::NoUuid { .. })));
-    assert!(matches!(account.policy(), Err(Fault::NoUuid { .. })));
 }
 
 // ---- the read-only door (C124) ------------------------------------------
@@ -1103,9 +1041,16 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     let s = scratch();
     let account = profiled(&s.mock);
-    account
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
-        .unwrap();
+    let mut made = account.open().unwrap();
+    price(
+        &made.facts,
+        &mut made.intent,
+        "item/i1",
+        "1",
+        Expect::Create,
+    )
+    .unwrap();
+    drop(made);
     let facts_file = account.facts_path();
     let intent_file = annotations_path(&s.mock, UUID);
     let before = files(&s.mock);
@@ -1114,23 +1059,20 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
 
     let mut opened = account.open_read_only().unwrap();
     assert!(opened.facts.status().unwrap().responses > 0);
-    let row = opened
-        .intent
-        .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
-        .unwrap()
-        .expect("the stored policy");
-    assert_eq!(row.revision, 1);
+    let rows = opened.intent.list(None, None).unwrap().rows;
+    assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(files(&s.mock), before, "a read changed or made a file");
 
-    let refused = put_sync_policy(
+    let refused = price(
+        &opened.facts,
         &mut opened.intent,
-        &policy(),
-        Some(&row),
-        PolicyWrite::Replace,
-        &Provenance::via("test"),
+        "item/i1",
+        "2",
+        Expect::Current,
     )
     .expect_err("a write through the intent");
-    assert!(refused.to_string().contains("readonly"), "{refused}");
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("readonly"), "{refused}");
     drop(opened);
     assert_eq!(files(&s.mock), before, "a refused write changed a file");
 
@@ -1179,7 +1121,7 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     not_made(
         refused(&account),
         Unmade::Intent,
-        "this store holds no prices and no sync policy for",
+        "this store holds no prices for",
     );
     // what the act runs, which makes the missing file
     account.league_list(false).unwrap();
@@ -1229,100 +1171,6 @@ fn a_damaged_intent_file_refuses_no_stored_league_list() {
     assert_eq!(std::fs::read(&intent_file).unwrap(), garbage);
 }
 
-// ---- the policy write (C52, C35) ----------------------------------------
-
-#[test]
-fn a_blind_policy_write_over_a_stored_row_this_build_cannot_read_is_refused() {
-    let s = scratch();
-    login(&s.mock, USER, UUID);
-    let account = frontend(&s.mock).account(None).unwrap();
-    account
-        .set_policy(&policy(), Expect::Current, PolicyWrite::Merge)
-        .unwrap();
-    // The store's own door refuses a newer version at put, so the newer
-    // build's value is planted under it, as that build would.
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{\"version\":99,\"realms\":{}}' WHERE kind = ?1",
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    // each naming the account it was refused for, which the read-back a
-    // frontend prints names
-    for write in [PolicyWrite::Merge, PolicyWrite::Replace] {
-        let fault = account
-            .set_policy(&policy(), Expect::Current, write)
-            .unwrap_err();
-        assert!(
-            matches!(fault.downcast_ref(), Some(Fault::UnreadablePolicy { username, revision: 1, .. }) if username == USER),
-            "{fault}"
-        );
-    }
-    // Naming the revision is the reviewed path past it.
-    let row = account
-        .set_policy(&policy(), Expect::Exactly(1), PolicyWrite::Replace)
-        .unwrap();
-    assert_eq!(row.row.revision, 2);
-    // And the create-only form refuses a row standing.
-    let fault = account
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
-        .unwrap_err();
-    let doc = acquisition_verbs::refusal::document(&fault, &Plain);
-    assert_eq!(doc["kind"], "conflict", "{doc}");
-    assert_eq!(
-        Annotations::open_for(&s.mock, UUID)
-            .unwrap()
-            .get("account", "", SYNC_POLICY_KIND)
-            .unwrap()
-            .map(|r| r.revision),
-        Some(2)
-    );
-}
-
-/// The CLI's blind default (moved here with its write): a typo'd policy
-/// is refused by the planner's strict parse and nothing lands; a write
-/// naming no revision continues the sequence; a named stale revision is
-/// a conflict naming the current one, the stored value untouched.
-#[test]
-fn a_policy_write_is_validated_and_compares_its_revision() {
-    let s = scratch();
-    login(&s.mock, USER, UUID);
-    let account = frontend(&s.mock).account(None).unwrap();
-    let typo = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": { "tabs": "all", "max_age_secs": 60 } } } } });
-    let fault = account
-        .set_policy(&typo, Expect::Current, PolicyWrite::Merge)
-        .unwrap_err();
-    assert!(
-        matches!(fault.downcast_ref(), Some(Fault::Policy(_))),
-        "{fault}"
-    );
-    assert!(account.policy().unwrap().is_none());
-    let first = account
-        .set_policy(&policy(), Expect::Current, PolicyWrite::Merge)
-        .unwrap();
-    let second = account
-        .set_policy(&policy(), Expect::Current, PolicyWrite::Merge)
-        .unwrap();
-    assert_eq!((first.row.revision, second.row.revision), (1, 2));
-    let fault = account
-        .set_policy(
-            &json!({ "version": 3, "realms": {} }),
-            Expect::Exactly(first.row.revision),
-            PolicyWrite::Replace,
-        )
-        .unwrap_err();
-    assert!(fault.to_string().contains("revision 2"), "{fault}");
-    assert_eq!(account.policy().unwrap().unwrap().value, policy());
-    let row = account
-        .set_policy(&policy(), Expect::Exactly(2), PolicyWrite::Merge)
-        .unwrap();
-    assert_eq!(
-        row.row.written_via, "test",
-        "stamped with the frontend's channel"
-    );
-}
-
 // ---- the refresh flow, no daemon (C38, C44, C111) -----------------------
 
 /// A surface that spells each value as its debug form.
@@ -1344,7 +1192,7 @@ async fn an_empty_plan_is_nothing_with_its_skipped_and_no_daemon() {
     let s = scratch();
     let mut opened = opened(&s.mock);
     listing(&mut ingest(&opened.account), 1_900, json!([]));
-    let plan = policy_plan(&opened, 2_000, None);
+    let plan = hour_plan(&opened, 2_000);
     assert!(plan.actions.is_empty(), "{plan:?}");
     let mut client = None;
     let applied = opened.apply(&plan, &mut client).await.unwrap();
@@ -1367,14 +1215,6 @@ fn c53_the_plan_note_and_its_wrapper_measure_the_character_listing_alike() {
     use acquisition_verbs::refresh::{PlanAges, Planned};
     let s = scratch();
     let account = profiled(&s.mock);
-    account
-        .set_policy(
-            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
-                { "tabs": "all", "characters": "all", "max_age_seconds": 3600 } } } } }),
-            Expect::Create,
-            PolicyWrite::Replace,
-        )
-        .unwrap();
     let opened = account.open().unwrap();
     listing(&mut ingest(&opened.account), 1_900, json!([]));
     ingest(&opened.account)
@@ -1386,20 +1226,20 @@ fn c53_the_plan_note_and_its_wrapper_measure_the_character_listing_alike() {
             1_820,
         )
         .unwrap();
-    let plan = policy_plan(&opened, 2_000, None);
+    let hour = json!({ "older_than": 3_600 });
+    let asked = requested(&account, Realm::Pc, "Standard", hour, None);
+    let plan = opened.compile_requested(&asked, 2_000).unwrap();
     let snapshot = opened
         .facts
-        .refresh_snapshot("pc", "Standard", &opened.intent)
+        .refresh_facts("pc", "Standard", &opened.intent)
         .unwrap();
-    let request = acquisition_plan::RefreshRequest::whole(Realm::Pc, None);
     let answered = 2_000 + 3 * 3_600;
     let generated_at = plan.generated_at;
     let planned = Planned {
         plan,
         ages: PlanAges::default(),
         quote_note: None,
-        notes: plan_notes(&snapshot, &request, answered, generated_at),
-        uncovered_tabs: None,
+        notes: plan_notes(&snapshot, &asked.request, answered, generated_at),
     }
     .aged(answered);
     assert!(planned.notes != PlanNotes::default(), "{:?}", planned.notes);
@@ -1432,7 +1272,7 @@ fn a_plans_spans_say_what_each_derivation_said_over_every_edge() {
         1_000,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
-    let compiled = policy_plan(&opened, 2_000, None);
+    let compiled = hour_plan(&opened, 2_000);
     // (generated_at, the stash listing's fetched_at, now)
     let table: &[(i64, Option<i64>, i64)] = &[
         (10_000, Some(10_000), 10_000),
@@ -1470,7 +1310,6 @@ fn a_plans_spans_say_what_each_derivation_said_over_every_edge() {
             ages: PlanAges::default(),
             quote_note: None,
             notes: PlanNotes::default(),
-            uncovered_tabs: None,
         }
         .aged(now)
         .ages;
@@ -1511,7 +1350,7 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
         1_900,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
-    let mut bare = policy_plan(&opened, 2_000, None);
+    let mut bare = hour_plan(&opened, 2_000);
     // the snapshot taken 50 seconds before the plan was generated
     bare.basis.snapshot_taken_at = 1_950;
     let work: Vec<QuoteJob> = bare
@@ -1553,7 +1392,6 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
         ages: PlanAges::default(),
         quote_note: None,
         notes: PlanNotes::default(),
-        uncovered_tabs: None,
     }
     .aged(2_000 + 3 * 3_600);
     let doc = serde_json::to_value(&planned).unwrap();
@@ -1595,7 +1433,7 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
 #[test]
 fn the_reader_knows_every_member_a_plan_document_writes() {
     use acquisition_plan::{LeagueNote, NotedList, PlanNotes};
-    use acquisition_verbs::refresh::{PlanAges, Planned, UncoveredTabs, read_plan};
+    use acquisition_verbs::refresh::{PlanAges, Planned, read_plan};
     let s = scratch();
     let opened = opened(&s.mock);
     listing(
@@ -1603,7 +1441,7 @@ fn the_reader_knows_every_member_a_plan_document_writes() {
         1_900,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
-    let plan = policy_plan(&opened, 2_000, None);
+    let plan = hour_plan(&opened, 2_000);
     let said = |words: &str| Some(words.to_string());
     let notes = PlanNotes {
         league: Some(LeagueNote {
@@ -1616,7 +1454,6 @@ fn the_reader_knows_every_member_a_plan_document_writes() {
         no_characters_listed: true,
         character_listing_fetched_at_age: said("1m before generated_at"),
     };
-    let uncovered = UncoveredTabs { count: 2, of: 3 };
     let whole = Planned {
         plan: plan.clone(),
         ages: PlanAges {
@@ -1631,7 +1468,6 @@ fn the_reader_knows_every_member_a_plan_document_writes() {
         },
         quote_note: Some(QuoteNote::NoDaemon),
         notes: notes.clone(),
-        uncovered_tabs: Some(uncovered),
     };
     let document = serde_json::to_value(&whole).unwrap();
     let read = read_plan(&document).unwrap_or_else(|e| panic!("{e}: {document}"));
@@ -1641,7 +1477,6 @@ fn the_reader_knows_every_member_a_plan_document_writes() {
         Some(QuoteNote::NoDaemon.to_string())
     );
     assert_eq!(read.notes, notes);
-    assert_eq!(read.uncovered_tabs, Some(uncovered));
     // the ages are not read: a reading says them again
     assert!(read.ages.generated_at_age.is_none());
 }
@@ -1673,7 +1508,6 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
             ages: PlanAges::default(),
             quote_note: Some(QuoteNote::NoDaemon),
             notes: PlanNotes::default(),
-            uncovered_tabs: None,
         }
         .aged(2_000),
     )
@@ -1783,14 +1617,12 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
     wrong_type["quote_note"] = json!(3);
     let mut empty_notes = document.clone();
     empty_notes["notes"] = json!({});
-    let mut nested = document.clone();
-    nested["uncovered_tabs"] = json!({ "count": 1, "of": 2, "more": 3 });
     let mut nested_notes = document.clone();
     nested_notes["notes"] = json!({ "no_characters_listed": true, "more": 3 });
     // forms serde would read that no document writes: a struct as a
     // positional list, a flag spelled otherwise, an age not in words
     let mut listed = document.clone();
-    listed["uncovered_tabs"] = json!([1, 2]);
+    listed["notes"] = json!([null, true]);
     let mut flag_written_false = document.clone();
     flag_written_false["notes"] = json!({ "league": null, "no_characters_listed": true });
     let mut age_as_number = document.clone();
@@ -1800,9 +1632,8 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
         (&stray, &["`extra`"]),
         (&wrong_type, &["`quote_note`"]),
         (&empty_notes, &["`notes`"]),
-        (&nested, &["`uncovered_tabs`"]),
         (&nested_notes, &["`notes`"]),
-        (&listed, &["`uncovered_tabs`"]),
+        (&listed, &["`notes`"]),
         (&flag_written_false, &["`notes`"]),
         (&age_as_number, &["`generated_at_age`"]),
     ] {
@@ -1833,7 +1664,7 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
 async fn a_plan_the_facts_have_spent_is_spent_with_no_daemon() {
     let s = scratch();
     let mut opened = opened(&s.mock);
-    let plan = policy_plan(&opened, acquisition_store::now(), None);
+    let plan = hour_plan(&opened, acquisition_store::now());
     assert!(
         matches!(plan.actions.as_slice(), [RefreshAction::ListStashes { .. }]),
         "{plan:?}"
@@ -2574,12 +2405,12 @@ fn an_events_window_is_bounded_where_both_frontends_read_it() {
 }
 
 /// C53 (an age the text prints stands in words beside its epoch, made
-/// at the answer's own time): the three makers that read their rows
-/// from the store — the events of a window, the refused bodies, the
-/// policy shown — each say a populated row's time at the time given, in
-/// the document an agent reads.
+/// at the answer's own time): the two makers that read their rows
+/// from the store — the events of a window, the refused bodies — each say
+/// a populated row's time at the time given, in the document an agent
+/// reads.
 #[test]
-fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
+fn c53_the_events_and_the_refused_bodies_say_their_ages() {
     const AT: i64 = 1_000;
     let dir = tempfile::tempdir().unwrap();
     let mut store = FactsWriter::open(&dir.path().join("facts.db")).unwrap();
@@ -2662,35 +2493,6 @@ fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
             "tool": "store_refused",
         }]),
         "{doc}"
-    );
-
-    let mut intent = Annotations::open_memory_for(UUID).unwrap();
-    let row = intent
-        .put::<acquisition_plan::SyncPolicy>(
-            acquisition_store::SYNC_POLICY_SCOPE,
-            acquisition_store::SYNC_POLICY_KEY,
-            &policy(),
-            None,
-            &acquisition_store::Provenance::via("test"),
-        )
-        .unwrap();
-    let shown = |policy: Option<acquisition_store::AnnotationRow>| acquisition_verbs::PolicyShown {
-        policy,
-        said: None,
-        leagues_held: Vec::new(),
-        leagues_held_unavailable: None,
-    };
-    let aged = row.clone().aged(row.updated_at + 2 * 86_400);
-    let doc = serde_json::to_value(shown(Some(aged))).unwrap();
-    assert_eq!(doc["policy"]["updated_at"], row.updated_at, "{doc}");
-    assert_eq!(doc["policy"]["updated_at_age"], "2d ago", "{doc}");
-    assert_eq!(
-        doc["policy"]["revision"], row.revision,
-        "the row stands whole: {doc}"
-    );
-    assert_eq!(
-        serde_json::to_value(shown(None)).unwrap(),
-        json!({ "policy": null, "leagues_held": [] })
     );
 }
 
@@ -2857,8 +2659,7 @@ fn c149_the_accounts_are_counted_beside_ten() {
 /// C149, the pin: every document a verb returns serializes to one JSON
 /// object, never a bare array or a bare null — each of the answers
 /// (characters, the events and their summary, the job list live and
-/// absent, the accounts, the policy shown, the refused bodies, the
-/// leagues held and the stored league list) and the daemon's report
+/// absent, the accounts, the refused bodies, the leagues held and the stored league list) and the daemon's report
 /// beside them, each over an empty world, where a bare list would have
 /// been `[]` and a missing row `null`.
 #[test]
@@ -2922,21 +2723,11 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
             serde_json::to_value(frontend(&s.mock).accounts().unwrap().bounded(false)).unwrap(),
         ),
         (
-            "policy shown",
-            serde_json::to_value(acquisition_verbs::PolicyShown {
-                policy: None,
-                said: None,
-                leagues_held: Vec::new(),
-                leagues_held_unavailable: None,
-            })
-            .unwrap(),
-        ),
-        (
             "leagues held",
             serde_json::to_value(acquisition_verbs::LeaguesHeld::of(
                 Vec::new(),
                 Realm::Pc,
-                None,
+                "Standard",
                 false,
             ))
             .unwrap(),
@@ -2978,203 +2769,9 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
     for (name, doc) in &documents {
         assert!(doc.is_object(), "{name}: {doc}");
     }
-    assert_eq!(
-        documents[7].1,
-        json!({ "policy": null, "leagues_held": [] })
-    );
 }
 
 // ---- what the store holds beyond the league -----------------------------
-
-/// The one owner of the words a sync policy is said in: a table of
-/// policies over the facts of one account, each said as `policy show` and
-/// `policy set` say it, in the golden `tests/fixtures/policy_said.txt`.
-///
-/// Regenerate with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p
-/// acquisition-verbs --test documents a_sync_policy_is_said`, then read
-/// the diff.
-#[test]
-fn a_sync_policy_is_said_in_words_a_line_a_league() {
-    let s = scratch();
-    let mut store = FactsWriter::open(&s.mock.join("facts.db")).unwrap();
-    let mut listed: Vec<Value> = [("t1", "Currency"), ("t2", "Maps"), ("t3", "")]
-        .iter()
-        .enumerate()
-        .map(
-            |(i, (id, name))| json!({ "id": id, "name": name, "type": "PremiumStash", "index": i }),
-        )
-        .collect();
-    let tab = |id: &str, name: &str| json!({ "id": id, "name": name, "type": "PremiumStash" });
-    listed.push(
-        json!({ "id": "f1", "name": "Sales", "type": "Folder", "index": 3,
-                        "children": [tab("a1", "Rings"), tab("a2", "Belts")] }),
-    );
-    listed.push(json!({ "id": "m1", "name": "Atlas", "type": "MapStash", "index": 4 }));
-    store
-        .record(
-            &Endpoint::Stashes {
-                realm: "pc".into(),
-                league: "Standard".into(),
-            },
-            &json!({ "league": "Standard" }),
-            200,
-            &json!({ "stashes": listed }),
-            10,
-        )
-        .unwrap();
-    // a map tab's page, which its own fetch brings
-    store
-        .record(
-            &Endpoint::Stash {
-                realm: "pc".into(),
-                league: "Standard".into(),
-                id: "m1".into(),
-                sub: None,
-            },
-            &json!({ "league": "Standard" }),
-            200,
-            &json!({ "stash": { "id": "m1", "name": "Atlas", "type": "MapStash", "items": [],
-                "children": [{ "id": "s1", "name": "1", "type": "MapStash" }] } }),
-            20,
-        )
-        .unwrap();
-    store
-        .record(
-            &Endpoint::Characters { realm: "pc".into() },
-            &json!({}),
-            200,
-            &json!({ "characters": [
-                { "id": "c1", "name": "Ada", "league": "Standard" },
-                { "id": "c2", "name": "Ben", "league": "Keepers" },
-                { "id": "c3", "name": "Cy" },
-            ] }),
-            10,
-        )
-        .unwrap();
-    let many = |n: usize| (1..=n).map(|i| format!("x{i:02}")).collect::<Vec<_>>();
-    let all = json!({ "tabs": "all", "characters": "all", "max_age_seconds": 3600 });
-    let eleven: serde_json::Map<String, Value> = many(11)
-        .into_iter()
-        .map(|league| (league, all.clone()))
-        .collect();
-    let standard = |entry: Value| json!({ "pc": { "leagues": { "Standard": entry } } });
-    let bounded = [false];
-    let both = [false, true];
-    let cases: [(&str, Value, &[bool]); 16] = [
-        (
-            "every tab and every character, an hour",
-            standard(all.clone()),
-            &bounded,
-        ),
-        (
-            "two tabs by name, one with no name and one not on disk; no characters; a day",
-            standard(json!({ "tabs": ["t2", "t1", "t3", "gone"], "max_age_seconds": 86400 })),
-            &bounded,
-        ),
-        (
-            "one tab, and an age that is neither",
-            standard(json!({ "tabs": ["t1"], "max_age_seconds": 5400 })),
-            &bounded,
-        ),
-        (
-            "a folder, one of its tabs beside it, and a map tab",
-            standard(json!({ "tabs": ["f1", "a1", "m1"], "max_age_seconds": 3600 })),
-            &bounded,
-        ),
-        (
-            "ids listed twice",
-            standard(
-                json!({ "tabs": ["t2", "t1", "t2"], "characters": ["c1", "c1"],
-                             "max_age_seconds": 3600 }),
-            ),
-            &bounded,
-        ),
-        (
-            "characters by name, one of them in another league; no tabs",
-            standard(json!({ "characters": ["c1", "c2"], "max_age_seconds": 3600 })),
-            &bounded,
-        ),
-        (
-            "a character's name where its id belongs, and one the listing gave no league",
-            standard(json!({ "characters": ["Ada", "c3"], "max_age_seconds": 3600 })),
-            &bounded,
-        ),
-        (
-            "the same tab id in a league that does not hold it",
-            json!({ "pc": { "leagues": { "Keepers":
-                { "tabs": ["t1"], "characters": ["c2"], "max_age_seconds": 3600 } } } }),
-            &bounded,
-        ),
-        (
-            "eleven tabs listed",
-            standard(json!({ "tabs": many(11), "max_age_seconds": 3600 })),
-            &both,
-        ),
-        (
-            "eleven characters listed",
-            standard(json!({ "characters": many(11), "max_age_seconds": 3600 })),
-            &both,
-        ),
-        (
-            "eleven leagues",
-            json!({ "pc": { "leagues": eleven } }),
-            &both,
-        ),
-        (
-            "two realms, two leagues in one",
-            json!({
-                "xbox": { "leagues": { "Standard": all.clone() } },
-                "pc": { "leagues": { "Standard": all.clone(), "Keepers": all.clone() } },
-            }),
-            &bounded,
-        ),
-        (
-            "PoE2",
-            json!({ "poe2": { "leagues": { "Standard":
-                { "characters": "all", "max_age_seconds": 3600 } } } }),
-            &bounded,
-        ),
-        (
-            "an age of seconds",
-            standard(json!({ "tabs": "all", "max_age_seconds": 90 })),
-            &bounded,
-        ),
-        (
-            "a realm with no leagues",
-            json!({ "pc": { "leagues": {} } }),
-            &bounded,
-        ),
-        ("no realm", json!({}), &bounded),
-    ];
-    let mut told = String::new();
-    let mut tell =
-        |case: &str, realms: &Value, facts: Option<&acquisition_store::Store>, expand| {
-            let policy = acquisition_plan::SyncPolicy::from_value(
-                &json!({ "version": 3, "realms": realms }),
-            )
-            .unwrap();
-            let said = acquisition_verbs::words::policy_said(&policy, facts, expand).join("\n");
-            let under = if expand { ", under `expand`" } else { "" };
-            told += &format!("== {case}{under}\n{said}\n\n");
-        };
-    for (case, realms, expands) in &cases {
-        for expand in *expands {
-            tell(case, realms, Some(&store), *expand);
-        }
-    }
-    tell(
-        "the two tabs, the facts unreadable",
-        &cases[1].1,
-        None,
-        false,
-    );
-
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/policy_said.txt");
-    if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
-        std::fs::write(&path, &told).unwrap();
-    }
-    assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
-}
 
 /// The world of these documents: in pc, Standard with two tabs,
 /// Allflame with one, Rehearsal with two characters and one character
@@ -3214,18 +2811,9 @@ fn three_leagues(store: &mut FactsWriter, at: i64) {
         .unwrap();
 }
 
-/// A policy naming pc's Standard tabs and Rehearsal's characters alone.
-fn two_entries() -> Value {
-    json!({ "version": 3, "realms": { "pc": { "leagues": {
-        "Standard": { "tabs": "all", "max_age_seconds": 3600 },
-        "Rehearsal": { "characters": "all", "max_age_seconds": 3600 } } } } })
-}
-
 /// #19: an answer about one league says every other league of its realm
 /// the store holds, with its counts, the league-less characters a row of
-/// their own and the league read first; `policy show` says each realm the
-/// store holds. A stored policy names some of these leagues and no
-/// document says which: the rows are the store's alone.
+/// their own and the league read first. The rows are the store's alone.
 #[test]
 fn leagues_held_says_each_league_of_the_realm_the_store_holds() {
     use acquisition_verbs::LeaguesHeld;
@@ -3233,10 +2821,7 @@ fn leagues_held_says_each_league_of_the_realm_the_store_holds() {
     let account = profiled(&s.mock);
     let mut store = ingest(&account);
     three_leagues(&mut store, 1_000);
-    account
-        .set_policy(&two_entries(), Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    let held = LeaguesHeld::read(&store, Realm::Pc, Some("Allflame"), false).unwrap();
+    let held = LeaguesHeld::read(&store, Realm::Pc, "Allflame", false).unwrap();
     assert_eq!(
         serde_json::to_value(&held).unwrap(),
         json!({
@@ -3249,82 +2834,6 @@ fn leagues_held_says_each_league_of_the_realm_the_store_holds() {
             ],
         })
     );
-
-    let shown = serde_json::to_value(account.policy_shown(false).unwrap()).unwrap();
-    let realms = shown["leagues_held"].as_array().unwrap();
-    assert_eq!(realms.len(), 2, "{shown}");
-    assert!(realms[0].get("league").is_none(), "{shown}");
-    assert_eq!(
-        realms[1],
-        json!({
-            "realm": "xbox", "leagues_total": 1, "left_out": 0,
-            "leagues": [{ "league": "Standard", "tabs": 1, "characters": 0 }],
-        }),
-        "{shown}"
-    );
-}
-
-/// A sync-policy row that is not JSON (C151, a row this build cannot
-/// read) is refused by `policy show`, whose answer is the row, naming it.
-#[test]
-fn a_malformed_policy_row_is_refused_by_its_own_show() {
-    let s = scratch();
-    let account = profiled(&s.mock);
-    let mut store = ingest(&account);
-    three_leagues(&mut store, 1_000);
-    account
-        .set_policy(&two_entries(), Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{nope' WHERE kind = ?1",
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    let refused = account.policy_shown(false).unwrap_err().to_string();
-    assert!(refused.contains("revision 1"), "{refused}");
-
-    // JSON of a newer version is a row that can be shown, and is not said
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
-        .unwrap()
-        .execute(
-            r#"UPDATE annotations SET value = '{"version":99}' WHERE kind = ?1"#,
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    let shown = serde_json::to_value(account.policy_shown(false).unwrap()).unwrap();
-    assert_eq!(shown["policy"]["value"], json!({ "version": 99 }));
-    assert_eq!(shown.get("said"), None, "{shown}");
-}
-
-/// A facts file this build cannot read (a newer schema's stamp) beside
-/// readable intent: `policy show` shows the policy, and says its leagues
-/// held are unknown and why, never that the store holds none.
-#[test]
-fn a_facts_file_this_build_cannot_read_leaves_the_policy_shown_and_its_leagues_unknown() {
-    let s = scratch();
-    let account = profiled(&s.mock);
-    three_leagues(&mut ingest(&account), 1_000);
-    account
-        .set_policy(&two_entries(), Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    rusqlite::Connection::open(account_path(&s.mock, USER))
-        .unwrap()
-        .pragma_update(None, "user_version", 99)
-        .unwrap();
-    let shown = serde_json::to_value(account.policy_shown(false).unwrap()).unwrap();
-    assert_eq!(shown["policy"]["revision"], 1, "{shown}");
-    assert_eq!(
-        shown["said"].as_array().map(Vec::len),
-        Some(2),
-        "the policy is said with no facts to name by: {shown}"
-    );
-    assert_eq!(shown["leagues_held"], json!([]), "{shown}");
-    let why = shown["leagues_held_unavailable"]
-        .as_str()
-        .unwrap_or_default();
-    assert!(why.contains("99"), "the read's failure, named: {shown}");
 }
 
 /// C53 and C149: twelve leagues on disk are ten listed, the one read
@@ -3342,7 +2851,7 @@ fn twelve_leagues_held_list_ten_with_the_one_read_first() {
             })
             .collect::<Vec<_>>()
     };
-    let held = LeaguesHeld::of(rows(), Realm::Pc, Some("L12"), false);
+    let held = LeaguesHeld::of(rows(), Realm::Pc, "L12", false);
     let doc = serde_json::to_value(&held).unwrap();
     assert_eq!(doc["leagues"].as_array().unwrap().len(), 10, "{doc}");
     assert_eq!(doc["leagues"][0]["league"], "L12", "{doc}");
@@ -3356,7 +2865,7 @@ fn twelve_leagues_held_list_ten_with_the_one_read_first() {
         (&json!(12), &json!(2), &json!("expand")),
         "{doc}"
     );
-    let all = LeaguesHeld::of(rows(), Realm::Pc, Some("L12"), true);
+    let all = LeaguesHeld::of(rows(), Realm::Pc, "L12", true);
     assert_eq!((all.leagues.len(), all.left_out), (12, 0));
 }
 
@@ -3550,53 +3059,17 @@ fn a_league_known_from_a_character_is_listed_as_that_where_no_list_names_it() {
     );
 }
 
-/// C126 (a league no listing names is a note), on the policy's receipt
-/// and on a plan: a league a character of its realm is in draws none and
-/// a misspelled one does, read against the realm's own character list,
-/// whose fetch is offered; a realm with nothing fetched says that; a pc
-/// league that left GGG's list and still holds a character draws none.
+/// C126 (a league no listing names is a note), on a plan: a league a
+/// character of its realm is in draws none and a misspelled one does, read
+/// against the realm's own character list, whose fetch is offered; a realm
+/// whose list was never fetched draws none, since its plan fetches it; a
+/// pc league that left GGG's list and still holds a character draws none.
 #[tokio::test]
 async fn a_league_is_noted_only_where_no_listing_of_its_realm_names_it() {
-    use acquisition_plan::NotedList;
     let s = scratch();
     let account = profiled(&s.mock);
     let mut store = ingest(&account);
-    let covers = |realm: &str, leagues: &[&str]| {
-        let leagues: serde_json::Map<String, Value> = leagues
-            .iter()
-            .map(|l| {
-                (
-                    l.to_string(),
-                    json!({ "characters": "all", "max_age_seconds": 3600 }),
-                )
-            })
-            .collect();
-        json!({ "version": 3, "realms": { realm: { "leagues": leagues } } })
-    };
-    let write = |value: &Value| {
-        account
-            .set_policy(value, Expect::Current, PolicyWrite::Replace)
-            .unwrap()
-    };
-    let noted = |written: &acquisition_verbs::frontend::PolicyWritten| -> Vec<Value> {
-        written
-            .league_notes
-            .iter()
-            .map(|n| {
-                let n = serde_json::to_value(n).unwrap();
-                json!([n["realm"], n["league"], n["list"], n["list_fetched_at"]])
-            })
-            .collect()
-    };
-    let fetches = |written: &acquisition_verbs::frontend::PolicyWritten| -> Vec<Value> {
-        acquisition_verbs::onward::policy_written(written)
-            .into_iter()
-            .filter_map(|(way, _)| match way {
-                Way::Submit { kind, params, .. } => Some(json!([kind, params])),
-                _ => None,
-            })
-            .collect()
-    };
+    let mut opened = account.open().unwrap();
     // pc's league list is on record throughout and names a Standard
     three_leagues(&mut store, 1_000);
     store
@@ -3609,40 +3082,44 @@ async fn a_league_is_noted_only_where_no_listing_of_its_realm_names_it() {
         )
         .unwrap();
 
-    let poe2 = covers("poe2", &["Early Access", "Standard", "Standrad"]);
-    let unfetched = write(&poe2);
-    assert_eq!(
-        noted(&unfetched),
-        [
-            json!(["poe2", "Early Access", "characters", null]),
-            json!(["poe2", "Standard", "characters", null]),
-            json!(["poe2", "Standrad", "characters", null]),
-        ]
+    let characters = (
+        json!({ "list": "characters", "list_fetched_at": 1_100 }),
+        json!(["characters", { "realm": "poe2" }]),
     );
-    let fetch = [json!(["characters", { "realm": "poe2" }])];
-    assert_eq!(fetches(&unfetched), fetch);
-
-    poe2_characters(&mut store, 1_100);
-    let written = write(&poe2);
-    assert_eq!(
-        noted(&written),
-        [json!(["poe2", "Standrad", "characters", 1_100])]
-    );
-    assert_eq!(fetches(&written), fetch);
-    let mut opened = account.open().unwrap();
-    for (league, note) in [
-        ("Early Access", None),
-        ("Standard", None),
-        ("Standrad", Some(NotedList::Characters)),
+    let leagues = (json!({ "list_fetched_at": 1_000 }), json!(["leagues", {}]));
+    for (listed, realm, league, noted) in [
+        (false, Realm::Poe2, "Early Access", None),
+        (false, Realm::Poe2, "Standrad", None),
+        (true, Realm::Poe2, "Early Access", None),
+        (true, Realm::Poe2, "Standard", None),
+        (true, Realm::Poe2, "Standrad", Some(&characters)),
+        (true, Realm::Pc, "Early Access", Some(&leagues)),
+        (true, Realm::Pc, "Rehearsal", None),
+        (true, Realm::Pc, "Standard", None),
     ] {
-        let asked = requested(&account, Realm::Poe2, league, json!({}), None);
+        if listed {
+            poe2_characters(&mut store, 1_100);
+        }
+        let asked = requested(&account, realm, league, json!({}), None);
         let planned = opened.plan_requested(&asked).await.unwrap();
-        assert_eq!(planned.notes.league.map(|n| n.list), note, "{league}");
+        let note = planned.notes.league.as_ref().map(|note| {
+            let mut note = serde_json::to_value(note).unwrap();
+            let members = note.as_object_mut().unwrap();
+            assert_eq!(members.shift_remove("realm"), Some(json!(realm)));
+            assert_eq!(members.shift_remove("league"), Some(json!(league)));
+            let age = members.shift_remove("list_fetched_at_age");
+            assert!(age.as_ref().is_some_and(said), "{age:?}");
+            note
+        });
+        let row = format!("{realm} {league}, listed {listed}");
+        assert_eq!(note.as_ref(), noted.map(|(note, _)| note), "{row}");
+        let fetch = acquisition_verbs::onward::noted(&planned.notes, Some(account.selector()));
+        let fetch = fetch.map(|(way, _)| match way {
+            Way::Submit { kind, params, .. } => json!([kind, params]),
+            way => panic!("{row}: {way:?}"),
+        });
+        assert_eq!(fetch.as_ref(), noted.map(|(_, fetch)| fetch), "{row}");
     }
-
-    let pc = write(&covers("pc", &["Early Access", "Rehearsal", "Standard"]));
-    assert_eq!(noted(&pc), [json!(["pc", "Early Access", null, 1_000])]);
-    assert_eq!(fetches(&pc), [json!(["leagues", {}])]);
 }
 
 // ---- the one refusal shape (C11, C149) ----------------------------------
@@ -3679,13 +3156,9 @@ impl acquisition_verbs::refusal::Surface for Plain {
             Way::PriceStatus { .. } => Some("price_status"),
             Way::PriceSet { .. } => Some("price_set"),
             Way::PriceClear { .. } => Some("price_clear"),
-            Way::PolicySet { .. } => Some("set_sync_policy"),
-            Way::PolicyKeep { .. } => None,
-            Way::PolicyClear { .. } => Some("policy_clear"),
             Way::Submit { .. } => Some("submit_job"),
             Way::Result { .. } => Some("job_result"),
             Way::Accounts => Some("accounts"),
-            Way::PolicyShow { .. } => Some("sync_policy"),
             Way::LeaguesStored { .. } => Some("leagues"),
             Way::Currencies => Some("reference_currency"),
             Way::RefusedBodies { .. } => Some("store_refused"),
@@ -4040,8 +3513,7 @@ fn c235_a_place_no_request_settles_is_refused_with_its_candidates() {
 /// C235 (the unnamed place) and C236 (a request's places), through the
 /// one call a frontend settles a place by ([`Account::place`], and
 /// [`Account::realm`] for a job on characters): one list settles every
-/// request, the places the store holds, whatever sync policy is stored,
-/// and each refusal the call makes is an entry of the golden
+/// request, the places the store holds, and each refusal the call makes is an entry of the golden
 /// `tests/fixtures/place_doors.txt`. Its list is held to its count, its
 /// sentence and its offers. An offer of the same request in a place is
 /// sent and answers there; an offer of a
@@ -4154,32 +3626,6 @@ fn c236_every_request_is_settled_by_the_places_the_store_holds() {
         place(None, None, &Asks::Stash("Keepers-1")).unwrap(),
         "pc Keepers"
     );
-
-    // a sync policy of another league is no place, and one this build
-    // cannot read stops nothing
-    let settled = || {
-        let several = place(None, None, &Asks::League).unwrap_err();
-        (
-            place(poe2, None, &Asks::League).unwrap(),
-            acquisition_verbs::refusal::document(&several, &Plain),
-        )
-    };
-    let before = settled();
-    let covered = json!({ "tabs": "all", "max_age_seconds": 60 });
-    let policy = json!({ "version": 3,
-        "realms": { "pc": { "leagues": { "Settlers": covered } } } });
-    account
-        .set_policy(&policy, Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    assert_eq!(settled(), before);
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{nope' WHERE kind = ?1",
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    assert_eq!(settled(), before);
 
     // PoE2 leagues past the list's bound: the first ten's characters, then
     // the one request that lists every league
@@ -4624,181 +4070,6 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     assert_eq!(doc["offers"].as_array().unwrap().len(), 2, "{doc}");
 }
 
-/// C11: a policy write refused for its revision is `conflict`, with the
-/// stored row's revision and the row itself as `policy` prints it, and
-/// offers the same write, whole as it was asked, over that revision: the
-/// offer a price's and a saved search's conflict make, which lands.
-#[test]
-fn a_policy_write_refused_for_its_revision_is_a_conflict_with_the_row() {
-    let s = scratch();
-    login(&s.mock, USER, UUID);
-    let account = frontend(&s.mock).account(None).unwrap();
-    account
-        .set_policy(&policy(), Expect::Current, PolicyWrite::Merge)
-        .unwrap();
-    let fault = account
-        .set_policy(&policy(), Expect::Exactly(7), PolicyWrite::Replace)
-        .unwrap_err();
-    let doc = acquisition_verbs::refusal::document(&fault, &Plain);
-    assert_eq!(doc["kind"], "conflict", "{doc}");
-    assert_eq!(doc["revision"], 1, "{doc}");
-    // the row as it stands, its times in words at the refusal's (C163)
-    let mut current = doc["current"].clone();
-    for key in ["created_at_age", "updated_at_age"] {
-        let words = current.as_object_mut().unwrap().shift_remove(key);
-        assert!(words.as_ref().is_some_and(said), "{key}: {doc}");
-    }
-    assert_eq!(current, json!(account.policy().unwrap().unwrap()), "{doc}");
-    assert_eq!(
-        doc["error"],
-        "the sync policy is at revision 1 (re-read and retry)"
-    );
-    let offered = fault
-        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
-        .map(|p| p.ways[0].0.clone());
-    let Some(Way::PolicySet {
-        value,
-        if_revision: 1,
-        replace: true,
-        ..
-    }) = offered
-    else {
-        panic!("no write offered: {doc}");
-    };
-    let row = account
-        .set_policy(&value, Expect::Exactly(1), PolicyWrite::Replace)
-        .unwrap();
-    assert_eq!(row.row.revision, 2);
-}
-
-/// C232 (a click is a command), C35 and C52 (no blind replace): a league
-/// kept is added whole, beside what the policy holds as it stood; one the
-/// policy names stands as it is, with no write. A revision that is not
-/// the one read is refused and writes nothing, and the refusal's offer is
-/// the keep again, which loses no league written since; over a policy
-/// this build cannot read, no revision named writes.
-#[test]
-fn a_league_kept_is_added_over_the_revision_read_and_loses_none() {
-    let s = scratch();
-    login(&s.mock, USER, UUID);
-    let account = frontend(&s.mock).account(None).unwrap();
-    let leagues =
-        |realm: &str| account.policy().unwrap().unwrap().value["realms"][realm]["leagues"].clone();
-    let revision = || account.policy().unwrap().map(|row| row.revision);
-    let ways = |refused: &anyhow::Error| -> Vec<Way> {
-        let pointed = refused
-            .downcast_ref::<acquisition_verbs::refusal::Pointed>()
-            .expect("a refusal with its ways");
-        pointed.ways.iter().map(|(way, _)| way.clone()).collect()
-    };
-    // a refused keep's one offer, sent as it is
-    let again = |refused: &anyhow::Error| {
-        let [
-            Way::PolicyKeep {
-                realm,
-                league,
-                if_revision,
-                ..
-            },
-        ] = &ways(refused)[..]
-        else {
-            panic!("not the keep again: {refused:?}");
-        };
-        account
-            .keep_league(
-                *realm,
-                league,
-                Expect::or(Some(*if_revision), Expect::Current),
-            )
-            .unwrap()
-    };
-    let all = json!({ "tabs": "all", "characters": "all", "max_age_seconds": 86400 });
-    let narrow = json!({ "tabs": ["x"], "max_age_seconds": 60 });
-    let with = |leagues: Value| json!({ "version": 3, "realms": { "pc": { "leagues": leagues } } });
-
-    // none stands: a revision named is refused, and the offer creates it
-    let refused = account
-        .keep_league(Realm::Pc, "Standard", Expect::Exactly(4))
-        .unwrap_err();
-    assert_eq!(revision(), None);
-    assert!(matches!(again(&refused), Kept::Written(_)));
-    assert_eq!(leagues("pc"), json!({ "Standard": all }));
-
-    // a league another writer added after revision 1 was read
-    account
-        .set_policy(
-            &with(json!({ "Standard": all, "Hardcore": narrow })),
-            Expect::Exactly(1),
-            PolicyWrite::Merge,
-        )
-        .unwrap();
-    for named in [Expect::Create, Expect::Exactly(1), Expect::Exactly(3)] {
-        let refused = account.keep_league(Realm::Pc, "Mirage", named).unwrap_err();
-        let doc = acquisition_verbs::refusal::document(&refused, &Plain);
-        assert_eq!(
-            (&doc["kind"], &doc["revision"], &doc["current"]["revision"]),
-            (&json!("conflict"), &json!(2), &json!(2)),
-            "{doc}"
-        );
-        assert_eq!(revision(), Some(2), "{doc}");
-    }
-    let refused = account
-        .keep_league(Realm::Pc, "Mirage", Expect::Exactly(1))
-        .unwrap_err();
-    again(&refused);
-    let three = json!({ "Hardcore": narrow, "Mirage": all, "Standard": all });
-    assert_eq!((leagues("pc"), revision()), (three.clone(), Some(3)));
-
-    // one named already, narrower than all of it
-    let Kept::Stood(stood) = account
-        .keep_league(Realm::Pc, "Hardcore", Expect::Exactly(3))
-        .unwrap()
-    else {
-        panic!("a league the policy names was written");
-    };
-    assert_eq!((stood.stands.revision, revision()), (3, Some(3)));
-    assert_eq!(leagues("pc"), three);
-
-    // poe2 has no tabs to keep
-    account
-        .keep_league(Realm::Poe2, "Standard", Expect::Current)
-        .unwrap();
-    assert_eq!(
-        leagues("poe2"),
-        json!({ "Standard": { "characters": "all", "max_age_seconds": 86400 } })
-    );
-    assert_eq!(leagues("pc"), three);
-
-    // a value of a newer build's, and a text that is no JSON
-    let db =
-        rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID)).unwrap();
-    let show = Way::PolicyShow {
-        account: Selector::typed(USER),
-    };
-    for (stored, offered) in [
-        (r#"{"version":99,"realms":{}}"#, vec![show]),
-        ("{", Vec::new()),
-    ] {
-        db.execute(
-            "UPDATE annotations SET value = ?1 WHERE kind = ?2",
-            [stored, SYNC_POLICY_KIND],
-        )
-        .unwrap();
-        for named in [Expect::Current, Expect::Exactly(4), Expect::Exactly(1)] {
-            let refused = account.keep_league(Realm::Pc, "Mirage", named).unwrap_err();
-            assert_eq!(ways(&refused), offered, "{refused}");
-            let stands: (String, i64) = db
-                .query_row(
-                    "SELECT value, revision FROM annotations WHERE kind = ?1",
-                    [SYNC_POLICY_KIND],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .unwrap();
-            assert_eq!(stands, (stored.to_string(), 4), "{refused}");
-        }
-    }
-}
-
 /// The one rule both surfaces repeat a request read whole by: the
 /// envelope as read, the nested account alone changed (a route's `count`
 /// and `counted_at` kept); a continuation's place, another store's basis,
@@ -4826,274 +4097,6 @@ fn a_request_read_whole_is_repeated_as_another_account_by_one_rule() {
 
 // ---- the one receipt shape (C78) ----------------------------------------
 
-/// A policy write's receipt carries `prior`, the row the write replaced,
-/// read once before the put and checked against the revision the write
-/// names as a price write's is. Staged as the race: an agent reads the
-/// policy at 2; a second writer lands 3; a write naming 2 is the conflict
-/// carrying 3, and one naming 3 reports 3 as its prior — never the row the
-/// agent read. A first write's prior is absent whatever stands, so its
-/// undo is the clear at the revision it wrote; a later write's `undo`
-/// writes the prior back whole over the revision it left, and lands. The
-/// `target` is the account and the realms the write replaced; `written`
-/// the row now standing, beside the flattened row whose `revision` is the
-/// next write's. A prior this build cannot read has no undo. The clear
-/// takes the same shape: a stale revision is the conflict offering the
-/// same clear at the one that stands; the account cleared compiles as one
-/// with no policy; and the clear's undo, a create, puts the policy back.
-#[test]
-fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_undo() {
-    use acquisition_verbs::receipt;
-
-    let s = scratch();
-    let account = profiled(&s.mock);
-    let surface = Plain;
-    let undo = |written: &acquisition_verbs::frontend::PolicyWritten| {
-        let Ok((
-            Way::PolicySet {
-                account: who,
-                value,
-                if_revision,
-                replace: true,
-            },
-            _,
-        )) = receipt::policy_undo(written)
-        else {
-            panic!(
-                "no undo: {}",
-                serde_json::json!(receipt::policy(written, &surface))
-            );
-        };
-        assert_eq!(who.as_str(), USER);
-        account
-            .set_policy(&value, Expect::Exactly(if_revision), PolicyWrite::Replace)
-            .unwrap()
-    };
-
-    // A create: no prior, so no undo, and the receipt says why.
-    let first = account
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Merge)
-        .unwrap();
-    let doc = serde_json::to_value(receipt::policy(&first, &surface)).unwrap();
-    assert_eq!(doc["prior"], Value::Null, "{doc}");
-    assert_eq!(doc["revision"], json!(1));
-    assert_eq!(doc["written"]["revision"], json!(1));
-    assert_eq!(doc["target"], json!({ "account": USER, "realms": ["pc"] }));
-    assert_eq!(
-        receipt::policy_undo(&first).map(|(way, _)| way),
-        Ok(Way::PolicyClear {
-            account: Selector::typed(USER),
-            if_revision: 1
-        })
-    );
-
-    // An agent reads 2 ...
-    let poe2 = json!({ "version": 3, "realms": { "poe2": { "leagues": { "Standard":
-        { "characters": "all", "max_age_seconds": 3600 } } } } });
-    let read = account
-        .set_policy(&poe2, Expect::Exactly(1), PolicyWrite::Merge)
-        .unwrap();
-    assert_eq!(
-        read.prior.as_ref().map(unaged),
-        Some(unaged(&first.row)),
-        "the merge's prior"
-    );
-    let doc = serde_json::to_value(receipt::policy(&read, &surface)).unwrap();
-    assert_eq!(doc["target"]["realms"], json!(["poe2"]), "{doc}");
-    assert!(
-        doc.get("undo").is_some() && doc.get("no_undo").is_none(),
-        "{doc}"
-    );
-    // ... a second writer lands 3 ...
-    let second = account
-        .set_policy(&policy(), Expect::Exactly(2), PolicyWrite::Replace)
-        .unwrap();
-    assert_eq!(
-        second.target.realms,
-        [Realm::Pc, Realm::Poe2],
-        "a replace's prior realms too"
-    );
-    // ... and a write naming 2 is the conflict carrying 3.
-    let stale = account
-        .set_policy(&poe2, Expect::Exactly(2), PolicyWrite::Merge)
-        .unwrap_err();
-    let refused = acquisition_verbs::refusal::document(&stale, &surface);
-    assert_eq!(
-        (
-            &refused["kind"],
-            &refused["revision"],
-            &refused["current"]["value"]
-        ),
-        (&json!("conflict"), &json!(3), &policy()),
-        "{refused}"
-    );
-    // A write naming 3 replaced 3, the second writer's row, never 2.
-    let named = account
-        .set_policy(&poe2, Expect::Exactly(3), PolicyWrite::Merge)
-        .unwrap();
-    assert_eq!(named.prior.as_ref().map(unaged), Some(unaged(&second.row)));
-    assert_eq!(named.row.revision, 4);
-    // Its undo writes the prior back whole over 4, and lands.
-    let back = undo(&named);
-    assert_eq!((back.row.revision, &back.row.value), (5, &policy()));
-    assert_eq!(back.prior.as_ref().map(unaged), Some(unaged(&named.row)));
-    // The current form reads its prior too.
-    let current = account
-        .set_policy(&poe2, Expect::Current, PolicyWrite::Merge)
-        .unwrap();
-    assert_eq!(current.prior.as_ref().map(unaged), Some(unaged(&back.row)));
-
-    // A prior this build cannot read: replaced only by naming it, and
-    // nothing puts it back.
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{\"version\":99,\"realms\":{}}' WHERE kind = ?1",
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    // A conflict over it offers the write whole, never a merge, which would
-    // fail as the one refused would.
-    for write in [PolicyWrite::Merge, PolicyWrite::Replace] {
-        let refused = account
-            .set_policy(&poe2, Expect::Exactly(5), write)
-            .unwrap_err();
-        let ways = refused
-            .downcast_ref::<acquisition_verbs::refusal::Pointed>()
-            .map(|p| {
-                p.ways
-                    .iter()
-                    .map(|(way, _)| way.clone())
-                    .collect::<Vec<_>>()
-            });
-        let whole = Way::PolicySet {
-            account: Selector::typed(USER),
-            value: poe2.clone(),
-            if_revision: 6,
-            replace: true,
-        };
-        assert_eq!(ways, Some(vec![whole]), "{write:?}: {refused}");
-    }
-    let over = account
-        .set_policy(&policy(), Expect::Exactly(6), PolicyWrite::Replace)
-        .unwrap();
-    let doc = serde_json::to_value(receipt::policy(&over, &surface)).unwrap();
-    assert_eq!(doc.get("undo"), None, "{doc}");
-    assert_eq!(
-        doc["no_undo"],
-        json!("the prior policy cannot be put back: this build cannot read it")
-    );
-
-    // A clear naming a revision that moved is the conflict, offering the
-    // same clear at the one that stands, which lands.
-    let stale = account.clear_policy(Expect::Exactly(6)).unwrap_err();
-    let offered = stale
-        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
-        .map(|p| p.ways.clone());
-    let clear_at_7 = Way::PolicyClear {
-        account: Selector::typed(USER),
-        if_revision: 7,
-    };
-    assert_eq!(
-        offered.as_ref().map(|ways| &ways[0].0),
-        Some(&clear_at_7),
-        "{stale}"
-    );
-    let refused = acquisition_verbs::refusal::document(&stale, &surface);
-    assert_eq!(
-        (&refused["kind"], &refused["revision"]),
-        (&json!("conflict"), &json!(7))
-    );
-    let cleared = account.clear_policy(Expect::Exactly(7)).unwrap();
-    let doc = serde_json::to_value(receipt::policy_cleared(&cleared, &surface)).unwrap();
-    assert_eq!(
-        (&doc["written"], &doc["revision"], &doc["target"]["realms"]),
-        (&Value::Null, &json!(8), &json!(["pc"])),
-        "{doc}"
-    );
-    assert_eq!(cleared.prior.as_ref().map(unaged), Some(unaged(&over.row)));
-    // The account is as one that never wrote a policy.
-    assert!(account.policy().unwrap().is_none());
-    // A clear naming no revision now clears nothing and offers no write.
-    let none = account.clear_policy(Expect::Current).unwrap_err();
-    let doc = acquisition_verbs::refusal::document(&none, &surface);
-    assert_eq!(
-        (&doc["kind"], doc.get("offers")),
-        (&json!("refused"), None),
-        "{doc}"
-    );
-    // Its undo, a create of the policy cleared, puts it back.
-    let Ok((
-        Way::PolicySet {
-            value,
-            if_revision: 0,
-            replace: true,
-            ..
-        },
-        _,
-    )) = receipt::policy_cleared_undo(&cleared)
-    else {
-        panic!("no undo: {doc}");
-    };
-    let back = account
-        .set_policy(&value, Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    assert_eq!((back.row.revision, &back.row.value), (9, &policy()));
-
-    // C151: a stored text that is not JSON is cleared by naming its
-    // revision, never blind, and named by its revision with nothing to
-    // put back.
-    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{' WHERE kind = ?1",
-            [SYNC_POLICY_KIND],
-        )
-        .unwrap();
-    assert!(account.clear_policy(Expect::Current).is_err());
-    // A stale clear over it is the conflict at its revision, offering the
-    // clear that names it.
-    let stale = account.clear_policy(Expect::Exactly(8)).unwrap_err();
-    let refused = acquisition_verbs::refusal::document(&stale, &surface);
-    assert_eq!(
-        (
-            &refused["kind"],
-            &refused["revision"],
-            refused.get("current")
-        ),
-        (&json!("conflict"), &json!(9), None),
-        "{refused}"
-    );
-    let offered = stale
-        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
-        .map(|p| p.ways[0].0.clone());
-    let clear_at_9 = Way::PolicyClear {
-        account: Selector::typed(USER),
-        if_revision: 9,
-    };
-    assert_eq!(offered, Some(clear_at_9), "{stale}");
-    let cleared = account.clear_policy(Expect::Exactly(9)).unwrap();
-    assert_eq!(
-        (
-            cleared.prior.is_none(),
-            cleared.prior_unreadable.as_ref().map(|row| row.revision)
-        ),
-        (true, Some(9))
-    );
-    assert!(receipt::policy_cleared_undo(&cleared).is_err());
-    assert!(account.policy().unwrap().is_none());
-}
-
-/// A row's facts, its words set aside (C163: each receipt's are made at
-/// its own answer's time, so two receipts' differ across a second): two
-/// answers' rows compare by these.
-fn unaged(row: &acquisition_store::AnnotationRow) -> acquisition_store::AnnotationRow {
-    acquisition_store::AnnotationRow {
-        created_at_age: None,
-        updated_at_age: None,
-        ..row.clone()
-    }
-}
-
 /// A receipt reads in the order its document declares, its `undo` or
 /// `no_undo` last (C115: an answer leads with what bears on the question) —
 /// never a sorted order (the workspace's serde_json keeps an object's keys
@@ -5101,19 +4104,23 @@ fn unaged(row: &acquisition_store::AnnotationRow) -> acquisition_store::Annotati
 #[test]
 fn a_receipt_keeps_its_documents_key_order_and_its_undo_after_it() {
     let s = scratch();
-    let account = profiled(&s.mock);
-    let written = account
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Merge)
-        .unwrap();
-    let text =
-        serde_json::to_string(&acquisition_verbs::receipt::policy(&written, &Plain)).unwrap();
-    let at = |key: &str| {
-        text.find(&format!("\"{key}\":"))
-            .unwrap_or_else(|| panic!("no {key}: {text}"))
-    };
-    let order = ["scope", "revision", "target", "written", "prior", "undo"].map(at);
-    assert!(order.is_sorted(), "{order:?}: {text}");
-    assert!(text.starts_with("{\"scope\":"), "{text}");
+    let mut opened = opened(&s.mock);
+    let written = price(
+        &opened.facts,
+        &mut opened.intent,
+        "item/i1",
+        "1",
+        Expect::Create,
+    )
+    .unwrap();
+    let who = opened.account.selector();
+    let receipt = acquisition_verbs::receipt::price_set(&written, who, &Plain);
+    let text = serde_json::to_string(&receipt).unwrap();
+    let read: serde_json::Map<String, Value> = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        read.keys().collect::<Vec<_>>(),
+        ["target", "written", "prior", "revision", "in_facts", "undo"]
+    );
 }
 
 // ---- every time a document carries has its words (C163) -----------------
@@ -5302,8 +4309,7 @@ fn is_sibling(time: &str, words: &str) -> bool {
 /// Every document a verb returns, each over a world that populates the
 /// times it carries, built through the maker each frontend calls: the
 /// facts two hours old, a ring the second fetch removed, a folder over a
-/// tab and a tab over a substash, each child's item priced by hand, the
-/// policy written twice and naming a league the fetched list lacks, a
+/// tab and a tab over a substash, each child's item priced by hand, a
 /// price set, replaced, cleared and set again, and a row on a target the
 /// facts do not hold.
 ///
@@ -5447,31 +4453,8 @@ async fn populated() -> Vec<(&'static str, Value)> {
         )
         .unwrap();
 
-    // the intent: the policy written twice and once refused; a price
-    // set, replaced, cleared and set again, once refused; a row on a
-    // target the facts do not hold, and one on the tab
-    // Mirage, which the fetched list lacks: the receipt's league note
-    let two_leagues = json!({ "version": 3, "realms": { "pc": { "leagues": {
-        "Standard": { "tabs": "all", "max_age_seconds": 3600 },
-        "Mirage": { "tabs": "all", "max_age_seconds": 3600 } } } } });
-    account
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    let replaced = account
-        .set_policy(&two_leagues, Expect::Exactly(1), PolicyWrite::Replace)
-        .unwrap();
-    docs.push((
-        "policy receipt",
-        serde_json::to_value(receipt::policy(&replaced, &Plain)).unwrap(),
-    ));
-    let fault = account
-        .set_policy(&policy(), Expect::Exactly(9), PolicyWrite::Replace)
-        .unwrap_err();
-    docs.push(("policy conflict", refusal::document(&fault, &Plain)));
-    docs.push((
-        "policy shown",
-        serde_json::to_value(account.policy_shown(false).unwrap()).unwrap(),
-    ));
+    // the intent: a price set, replaced, cleared and set again, once
+    // refused; a row on a target the facts do not hold, and one on the tab
     let mut intent = account.intent().unwrap();
     let via = Provenance::via("test");
     let set = |intent: &mut Annotations, target: &str, amount: &str, expect: Expect| {
@@ -5685,9 +4668,10 @@ async fn populated() -> Vec<(&'static str, Value)> {
             .unwrap(),
     ));
 
-    // the plan, quoted, as `refresh --plan` answers it
+    // the plan, quoted, as `refresh --plan` answers it, its head saying
+    // how old its selection is
     let opened = account.open().unwrap();
-    let bare = policy_plan(&opened, now, None);
+    let bare = hour_plan(&opened, now);
     let work = bare
         .actions
         .iter()
@@ -5729,19 +4713,10 @@ async fn populated() -> Vec<(&'static str, Value)> {
                 ages: Default::default(),
                 quote_note: None,
                 notes: Default::default(),
-                uncovered_tabs: None,
             }
             .aged(now),
         )
         .unwrap(),
-    ));
-
-    // a refresh request's plan, its head saying how old its selection is
-    let asked = requested(&account, Realm::Pc, "Standard", json!({ "tabs": {} }), None);
-    let planned = account.open().unwrap().plan_requested(&asked).await;
-    docs.push((
-        "plan, a request's",
-        serde_json::to_value(planned.unwrap()).unwrap(),
     ));
 
     // a plan for the league the list lacks, as `refresh --plan` makes it
@@ -5934,32 +4909,6 @@ const INVENTORY: &[(&str, &str, &str)] = &[
         "daemon, absent",
         "persisted.written_at",
         "persisted.written_at_age",
-    ),
-    ("policy shown", "policy.created_at", "policy.created_at_age"),
-    ("policy shown", "policy.updated_at", "policy.updated_at_age"),
-    ("policy receipt", "created_at", "created_at_age"),
-    ("policy receipt", "updated_at", "updated_at_age"),
-    (
-        "policy receipt",
-        "written.created_at",
-        "written.created_at_age",
-    ),
-    (
-        "policy receipt",
-        "written.updated_at",
-        "written.updated_at_age",
-    ),
-    ("policy receipt", "prior.created_at", "prior.created_at_age"),
-    ("policy receipt", "prior.updated_at", "prior.updated_at_age"),
-    (
-        "policy conflict",
-        "current.created_at",
-        "current.created_at_age",
-    ),
-    (
-        "policy conflict",
-        "current.updated_at",
-        "current.updated_at_age",
     ),
     (
         "price receipt",
@@ -6157,11 +5106,6 @@ const INVENTORY: &[(&str, &str, &str)] = &[
         "items_covered_below[].manual.updated_at_age",
     ),
     (
-        "policy receipt",
-        "league_notes[].list_fetched_at",
-        "league_notes[].list_fetched_at_age",
-    ),
-    (
         "plan, a league the list lacks",
         "plan.generated_at",
         "generated_at_age",
@@ -6225,32 +5169,8 @@ const INVENTORY: &[(&str, &str, &str)] = &[
         "character_listing_fetched_at_age",
     ),
     ("plan", "plan.quote.observed_at", "quote_observed_at_age"),
-    ("plan, a request's", "plan.generated_at", "generated_at_age"),
-    (
-        "plan, a request's",
-        "plan.basis.snapshot_taken_at",
-        "snapshot_taken_at_age",
-    ),
-    (
-        "plan, a request's",
-        "plan.basis.stash_listing.fetched_at",
-        "stash_listing_fetched_at_age",
-    ),
-    (
-        "plan, a request's",
-        "plan.basis.character_listing.fetched_at",
-        "character_listing_fetched_at_age",
-    ),
-    (
-        "plan, a request's",
-        "plan.head.oldest_fetch",
-        "head_oldest_fetch_age",
-    ),
-    (
-        "plan, a request's",
-        "plan.head.newest_fetch",
-        "head_newest_fetch_age",
-    ),
+    ("plan", "plan.head.oldest_fetch", "head_oldest_fetch_age"),
+    ("plan", "plan.head.newest_fetch", "head_newest_fetch_age"),
     (
         "saved searches",
         "searches[].created_at",
@@ -6650,7 +5570,7 @@ fn c167_set_creates_replaces_and_renames_in_one_write_shape() {
 /// store's door, a write naming 4 refused as `conflict` with the
 /// revision and the row that stand (C11), and the write it offers again
 /// — naming 5 — merging over 5: the fields it does not name are 5's, and
-/// its receipt's prior is 5, never 4 (as `set_policy` reads its row).
+/// its receipt's prior is 5, never 4.
 #[test]
 fn c167_a_write_naming_a_moved_revision_conflicts_and_one_naming_the_new_merges_over_it() {
     let s = scratch();
@@ -8185,11 +7105,10 @@ fn c241_a_list_under_a_filter_is_what_its_refresh_selects() {
 }
 
 /// C240: a request that names no place is answered in the only one the
-/// store holds, whatever a stored policy names, and compiles there; a
-/// policy row that reads and does not compile, and one that does not read,
-/// change neither. A request that is none is refused with no file read.
+/// store holds, and compiles there. A request that is none is refused with
+/// no file read.
 #[test]
-fn c240_a_request_takes_the_stores_place_and_reads_no_policy() {
+fn c240_a_request_takes_the_stores_place() {
     let s = scratch();
     let account = profiled(&s.mock);
     let words = |request: Value| serde_json::from_value(request).unwrap();
@@ -8206,48 +7125,25 @@ fn c240_a_request_takes_the_stores_place_and_reads_no_policy() {
     let refused = account
         .requested(None, None, words(json!({ "tabs": {} })), None)
         .unwrap_err();
-    let doc = acquisition_verbs::refusal::document(&refused, &Plain).to_string();
-    assert!(!doc.contains("policy"), "{doc}");
+    let refused = refused.to_string();
+    assert!(refused.contains("the store holds no tab"), "{refused}");
 
     holding(&account, "pc", "Settlers");
-    account
-        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
+    let asked = account
+        .requested(None, None, words(json!({ "tabs": {} })), None)
         .unwrap();
-    let row = |value: &str| {
-        rusqlite::Connection::open(annotations_path(&s.mock, UUID))
-            .unwrap()
-            .execute(
-                "UPDATE annotations SET value = ?1 WHERE kind = ?2",
-                [value, SYNC_POLICY_KIND],
-            )
-            .unwrap()
-    };
-    for stored in [None, Some("{\"version\": 99}"), Some("{nope")] {
-        if let Some(value) = stored {
-            assert_eq!(row(value), 1);
-        }
-        let asked = account
-            .requested(None, None, words(json!({ "tabs": {} })), None)
-            .unwrap();
-        assert_eq!(
-            (asked.realm, asked.league.as_str()),
-            (Realm::Pc, "Settlers"),
-            "{stored:?}"
-        );
-        let opened = account.open().unwrap();
-        let plan = opened.compile_requested(&asked, 20).unwrap();
-        assert_eq!(plan.league, "Settlers", "{stored:?}");
-        assert_eq!(
-            plan.head.as_ref().map(|h| h.selected),
-            Some(2),
-            "{stored:?}"
-        );
-        assert_eq!(plan.basis.policy_revision, None, "{stored:?}");
-    }
+    assert_eq!(
+        (asked.realm, asked.league.as_str()),
+        (Realm::Pc, "Settlers")
+    );
+    let opened = account.open().unwrap();
+    let plan = opened.compile_requested(&asked, 20).unwrap();
+    assert_eq!(plan.league, "Settlers");
+    assert_eq!(plan.head.as_ref().map(|h| h.selected), Some(2));
 }
 
 /// C240: words that name neither tabs nor characters ask for the league
-/// whole, in the one place the store holds whatever the policy names: every
+/// whole, in the one place the store holds: every
 /// tab and character of it, by the age given, and no page unasked; the
 /// characters alone in a realm with no stash, where pages are refused as a
 /// request of no tabs. The request made carries the facets chosen, and a
@@ -8287,11 +7183,6 @@ fn c240_words_that_name_neither_facet_ask_for_the_league_whole() {
     store.record(&list, &json!({}), 200, &mage, 10).unwrap();
     store
         .record(&one, &json!({ "name": "Mage" }), 200, &body, 20)
-        .unwrap();
-    let elsewhere = json!({ "version": 3, "realms": { "pc": { "leagues": { "Elsewhere":
-        { "tabs": "all", "max_age_seconds": 0 } } } } });
-    account
-        .set_policy(&elsewhere, Expect::Create, PolicyWrite::Replace)
         .unwrap();
     let asked = ask(None, None, json!({})).unwrap();
     assert_eq!(asked, Requested::whole(Realm::Poe2, "Standard", None));
@@ -8357,7 +7248,7 @@ fn c240_words_that_name_neither_facet_ask_for_the_league_whole() {
 /// named: a plan compiled for review, to apply it; an apply or a command
 /// that its budget cut, to go on; one that left nothing, no command. A
 /// plan file read is applied as that file, and an envelope this build does
-/// not read is the request's plan again, never the policy's.
+/// not read is the request's plan again.
 #[test]
 fn c240_a_requests_answers_offer_its_own_command() {
     use acquisition_verbs::onward::{self, PlanFrom};
@@ -8473,7 +7364,7 @@ fn c240_a_requests_answers_offer_its_own_command() {
 /// C240 in words, each sentence the verbs make of a request's plan, over
 /// [`listed_world`]: the request, its facts, its selection's head, the
 /// pages left out a tab, the skips, why a plan holds nothing, and what a
-/// budget leaves, spent or not. None speaks of a policy or of what one covers.
+/// budget leaves, spent or not. None speaks of a policy, which no refresh has.
 /// The golden is `tests/fixtures/request_words.txt`; regenerate it with
 /// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs c240`.
 #[test]

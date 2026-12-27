@@ -23,7 +23,6 @@ Commands:
   stashes       List stash tabs for a league: a second rate-limit policy, paced in parallel with the character routes
   stash         Fetch one stash tab (or one substash of a map/unique tab)
   refresh       Refresh a league: every tab in it, a folder's among them, and every character; in poe2, which has no stash tabs, its characters. `acq refresh tabs` and `acq refresh characters` fetch what a filter chooses by what the listing says (type, name, folder, class), or what is named by id; every flag of theirs stands after that word
-  policy        The per-account sync policy: the coverage and freshness declared for each league. No refresh reads it: `acq shop render` tells its page's stale items by it
   submit        Submit any job kind by hand
   dash          One snapshot of the running daemon as JSON, with --json alone. It shows what `acq daemon status` only counts: every rate-limit policy's windows (hits against the limit), the routes with no policy, the recent HTTP sends and the recent errors. It carries the jobs and the rails too, which `acq jobs` and `acq daemon status` say in words. Observes only, never spawning a daemon
   version       What this build is: the package version, the shared-contract revision the daemon handshake compares — a digest over the protocol and store crates' manifests and `src` trees, the root manifest and the lock, never a git commit — and the sibling `acqd` a job command would start, as found on disk (path, length, modification time; no hash — the run record hashes it). This reports the candidate; `acq daemon status` reports the daemon running. `--json`: {"version", "contract", "provider", "acqd": {path, len, mtime_ns} | null}, plus "acqd_absent" (why) when acqd is null; `--version` is the human form of the first two
@@ -129,7 +128,7 @@ Fetch one character with its equipment and inventory
 Usage: acq character [OPTIONS] <NAME>
 
 Arguments:
-  <NAME>  The character's name, as `acq characters` lists it. The sync policy and `acq price` name a character by its id instead (`acq store characters`)
+  <NAME>  The character's name, as `acq characters` lists it. `acq price` names a character by its id instead (`acq store characters`)
 
 Options:
       --realm <REALM>      pc, xbox, sony, or poe2; pc is omitted on the wire. Without it, the realm the store lists a character of that name in, else as `acq characters` takes one
@@ -157,7 +156,7 @@ Accounts this machine has logged into (the store's index; no daemon): ten, --exp
 Usage: acq accounts [OPTIONS] [COMMAND]
 
 Commands:
-  forget  Stop listing an account on this computer: it is logged out as `acq auth logout` does, its keyring entry cleared, and it leaves the list, so a verb or a window that names no account no longer has to choose it. `--account` names it; with none, the sole account known. No file of the account is deleted: its items and their history, its prices and its sync policy stay in the files the answer names, and it is listed again, over these files, when it signs in again. A keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so; the account still leaves the list. A clear the keyring refuses is a failure that leaves the account logged out and listed, and prints the command that tries again; an account index that cannot be written is one too, which says how to see whether the account is still listed. `--json`: `forgot` (`username`, `uuid`); `keyring` — `cleared`, or `off`, the keyring turned off and nothing cleared; and `kept`, the path of each file that stands: `facts`, the items and their history, and `intent`, the prices and the sync policy, null for one the store does not have. On a failure, the error document
+  forget  Stop listing an account on this computer: it is logged out as `acq auth logout` does, its keyring entry cleared, and it leaves the list, so a verb or a window that names no account no longer has to choose it. `--account` names it; with none, the sole account known. No file of the account is deleted: its items, their history and its prices stay in the files the answer names, and it is listed again, over these files, when it signs in again. A keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so; the account still leaves the list. A clear the keyring refuses is a failure that leaves the account logged out and listed, and prints the command that tries again; an account index that cannot be written is one too, which says how to see whether the account is still listed. `--json`: `forgot` (`username`, `uuid`); `keyring` — `cleared`, or `off`, the keyring turned off and nothing cleared; and `kept`, the path of each file that stands: `facts`, the items and their history, and `intent`, the prices, null for one the store does not have. On a failure, the error document
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -168,7 +167,7 @@ Options:
 ## `acq accounts forget`
 
 ```text
-Stop listing an account on this computer: it is logged out as `acq auth logout` does, its keyring entry cleared, and it leaves the list, so a verb or a window that names no account no longer has to choose it. `--account` names it; with none, the sole account known. No file of the account is deleted: its items and their history, its prices and its sync policy stay in the files the answer names, and it is listed again, over these files, when it signs in again. A keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so; the account still leaves the list. A clear the keyring refuses is a failure that leaves the account logged out and listed, and prints the command that tries again; an account index that cannot be written is one too, which says how to see whether the account is still listed. `--json`: `forgot` (`username`, `uuid`); `keyring` — `cleared`, or `off`, the keyring turned off and nothing cleared; and `kept`, the path of each file that stands: `facts`, the items and their history, and `intent`, the prices and the sync policy, null for one the store does not have. On a failure, the error document
+Stop listing an account on this computer: it is logged out as `acq auth logout` does, its keyring entry cleared, and it leaves the list, so a verb or a window that names no account no longer has to choose it. `--account` names it; with none, the sole account known. No file of the account is deleted: its items, their history and its prices stay in the files the answer names, and it is listed again, over these files, when it signs in again. A keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so; the account still leaves the list. A clear the keyring refuses is a failure that leaves the account logged out and listed, and prints the command that tries again; an account index that cannot be written is one too, which says how to see whether the account is still listed. `--json`: `forgot` (`username`, `uuid`); `keyring` — `cleared`, or `off`, the keyring turned off and nothing cleared; and `kept`, the path of each file that stands: `facts`, the items and their history, and `intent`, the prices, null for one the store does not have. On a failure, the error document
 
 Usage: acq accounts forget [OPTIONS]
 
@@ -380,7 +379,7 @@ Options:
 ```text
 Back the account up into a directory this makes: its facts with their history, its intent and the world's saved searches.
 
-The backup is made with or without a daemon: its facts whole, with their history (when each item was first seen, its events, the items since removed), which no refresh fetches again; its intent (prices and the sync policy); and the world's saved searches. Each is a checked copy of its file, and a manifest counting what each holds is written last: a directory with no manifest is no backup. A directory that exists is refused. A backup holds no login and no job queue. `--json` is the document: `dir`, `made_at_age` and the `manifest` whole, a file the store held none of `null` in it.
+The backup is made with or without a daemon: its facts whole, with their history (when each item was first seen, its events, the items since removed), which no refresh fetches again; its prices; and the world's saved searches. Each is a checked copy of its file, and a manifest counting what each holds is written last: a directory with no manifest is no backup. A directory that exists is refused. A backup holds no login and no job queue. `--json` is the document: `dir`, `made_at_age` and the `manifest` whole, a file the store held none of `null` in it.
 
 Usage: acq store backup [OPTIONS] <DIR>
 
@@ -451,7 +450,7 @@ Refresh a league: every tab in it, a folder's among them, and every character; i
 
 The listings are fetched first, then each tab and character, however fresh, unless an age is given: after an interruption, `--older-than` goes on to what was not fetched. The pages of map and unique tabs are left out, and the plan says how many: `acq refresh tabs --pages` fetches them too.
 
-The command prints its plan and applies it, then plans the same request again as each apply lands, without what it has sent. It ends where nothing is left to send, where a round sends nothing because other jobs hold or have just fetched all of it, or where one does not succeed. With --json it prints one document at the end: `rounds`, each apply's own, and `total`, how many; where a fault ended it after a round had run, the failure's `error` and `kind` stand beside them. No sync policy is read.
+The command prints its plan and applies it, then plans the same request again as each apply lands, without what it has sent. It ends where nothing is left to send, where a round sends nothing because other jobs hold or have just fetched all of it, or where one does not succeed. With --json it prints one document at the end: `rounds`, each apply's own, and `total`, how many; where a fault ended it after a round had run, the failure's `error` and `kind` stand beside them.
 
 Usage: acq refresh [OPTIONS]
        acq refresh <COMMAND>
@@ -613,93 +612,6 @@ Options:
 
   -h, --help
           Print help (see a summary with '-h')
-```
-
-## `acq policy`
-
-```text
-The per-account sync policy: the coverage and freshness declared for each league. No refresh reads it: `acq shop render` tells its page's stale items by it
-
-Usage: acq policy [OPTIONS] [COMMAND]
-
-Commands:
-  show   Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are stale. Then its stored value, and each realm's leagues on disk, ten a realm
-  set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds a league, all of it; to add part of one, read the policy with `acq policy show` and write its realm back with the league added. `--replace` writes the whole policy instead. Prints the policy now stored in words
-  keep   Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, at an age of a day. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words. It fetches nothing: `acq refresh --realm <realm> --league <league>` does
-  clear  Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
-  help   Print this message or the help of the given subcommand(s)
-
-Options:
-  -h, --help               Print help
-```
-
-## `acq policy show`
-
-```text
-Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are stale. Then its stored value, and each realm's leagues on disk, ten a realm
-
-Usage: acq policy show [OPTIONS]
-
-Options:
-      --expand             List every league, tab and character named and every league on disk, not ten
-  -h, --help               Print help
-```
-
-## `acq policy set`
-
-```text
-Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds a league, all of it; to add part of one, read the policy with `acq policy show` and write its realm back with the league added. `--replace` writes the whole policy instead. Prints the policy now stored in words
-
-Usage: acq policy set [OPTIONS] <VALUE>
-
-Arguments:
-  <VALUE>
-          The policy as JSON, `-` for stdin, or `@<path>` for a file
-
-Options:
-      --if-revision <IF_REVISION>
-          Only write if the stored policy is at exactly this revision (what `acq policy show` printed when you reviewed it); refused with the current revision otherwise. 0 writes only where no policy is stored yet, and is refused with the stored revision where one is. Without it the write replaces whatever revision is currently stored — though a write racing in between still conflicts rather than being clobbered
-
-      --replace
-          Replace the whole policy: every realm the value does not name is removed
-
-  -h, --help
-          Print help (see a summary with '-h')
-
-The policy, version 3:
-  {"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}
-  realms            pc, xbox, sony or poe2, each with its leagues by name
-  tabs              "all", or a list of tab ids (`acq stashes` or `acq tabs` print them); an id covers
-                    the tab, a folder's children and a map or unique tab's substashes; not under poe2
-  characters        "all", or a list of character ids (`acq store characters`)
-  max_age_seconds   required: how old what is covered may be before `acq shop render` calls it stale
-A league entry names tabs, characters or both. A policy fetches nothing and no refresh reads it: `acq refresh --league <league>` fetches a league.
-```
-
-## `acq policy keep`
-
-```text
-Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, at an age of a day. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words. It fetches nothing: `acq refresh --realm <realm> --league <league>` does
-
-Usage: acq policy keep [OPTIONS] --realm <REALM> --league <LEAGUE>
-
-Options:
-      --realm <REALM>              pc, xbox, sony, or poe2
-      --league <LEAGUE>            The league, by its name
-      --if-revision <IF_REVISION>  Only write over exactly this revision; see `set`
-  -h, --help                       Print help
-```
-
-## `acq policy clear`
-
-```text
-Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
-
-Usage: acq policy clear [OPTIONS]
-
-Options:
-      --if-revision <IF_REVISION>  Only clear exactly this revision; see `set`
-  -h, --help                       Print help
 ```
 
 ## `acq submit`

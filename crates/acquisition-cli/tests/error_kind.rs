@@ -337,7 +337,7 @@ fn the_login_ends_with_the_daemons_words_not_a_bound_of_its_own() {
 /// Where a login ends (#480), the account it logged in is opened once
 /// through the writing door, so both of its files stand after `acq auth`
 /// alone. Where that open is refused (here, a directory standing where
-/// the file of prices and the sync policy goes), the login still stands
+/// the file of prices goes), the login still stands
 /// and exits 0, `--json` prints the login's document and nothing else on
 /// stdout, and the refusal is one note on stderr in this terminal's words.
 /// Of two accounts under one name, the files made are those of the one
@@ -398,7 +398,7 @@ fn a_login_makes_both_of_its_accounts_files_and_a_refused_open_leaves_it_standin
         .unwrap_or_else(|| panic!("{stderr}"));
     assert!(
         cause.starts_with(
-            "the file that keeps what you set by hand (prices, the sync policy, saved searches) \
+            "the file that keeps what you set by hand (prices, saved searches) \
              could not be read or written ("
         ) && cause.contains(&intent.display().to_string()),
         "{stderr}"

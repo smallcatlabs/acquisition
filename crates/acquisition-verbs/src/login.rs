@@ -120,7 +120,7 @@ impl Frontend {
     /// Where a window over the account `selector` names, or the sole one,
     /// opens: in it, or on Sign in (C202, what a window opens on) where
     /// there is none, there are several and none was named, or its file of
-    /// prices and sync policy is missing. That file is never made here,
+    /// prices is missing. That file is never made here,
     /// since the store does not tell one lost from one never made
     /// ([`Frontend::open_once`] makes it at a login). An account whose file
     /// stands is opened once through the writing door ([`Account::open`]),
@@ -194,7 +194,7 @@ pub struct Who {
 pub struct Kept {
     /// Its items and their history.
     pub facts: Option<PathBuf>,
-    /// Its prices and its sync policy.
+    /// Its prices.
     pub intent: Option<PathBuf>,
 }
 
@@ -276,12 +276,12 @@ pub enum NoAccount {
     /// The store holds several, and none was named.
     Several {
         accounts: Vec<AccountRow>,
-        /// Those whose file of prices and sync policy is missing.
+        /// Those whose file of prices is missing.
         unmade: Vec<String>,
         /// A person's way to have fewer ([`Act::Forget`]).
         forget: String,
     },
-    /// The account's file of prices and sync policy is missing.
+    /// The account's file of prices is missing.
     Unmade { user: String },
 }
 
@@ -295,7 +295,7 @@ impl NoAccount {
         // what a login as `user` does to a file that may be a lost one
         let starts_empty = |user: &String| {
             format!(
-                "the prices and the sync policy of {user} were not found in this store. If you \
+                "the prices of {user} were not found in this store. If you \
                  have a backup of them, put it back before signing in: signing in as {user} \
                  starts them empty"
             )

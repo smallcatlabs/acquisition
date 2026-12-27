@@ -20,7 +20,7 @@
 //!   id, an expectation ([`Expect`]) and the fields, each optional. No id
 //!   and [`Expect::Create`] creates, a name and a query required; an id
 //!   and [`Expect::Exactly`] reads the row at exactly that revision
-//!   (`at_revision`, as `set_policy` reads its row) and merges the fields
+//!   (`at_revision`) and merges the fields
 //!   named over it, the write landing at that revision; an id and
 //!   [`Expect::Current`] the same at the revision read, the human's
 //!   default at a terminal, which guards against a write racing in

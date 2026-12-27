@@ -12,7 +12,7 @@ use acquisition_plan::listing::{GameText, ListView, ListingReport, Relation, Sho
 use acquisition_plan::price::{PriceTarget, PriceWrite};
 use acquisition_plan::shop::{ShopRender, lists_realm};
 use acquisition_plan::{
-    FacetWords, LeagueNote, NotedList, PlanNotes, RefreshPlan, RefreshRequest, RequestWords, Spent,
+    FacetWords, NotedList, PlanNotes, RefreshPlan, RefreshRequest, RequestWords, Spent,
 };
 use acquisition_protocol::protocol::Response;
 use acquisition_protocol::realm::Realm;
@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use crate::daemon::DaemonReport;
 use crate::events::EventSummary;
-use crate::frontend::{Accounts, Act, PolicyShown, PolicyWritten};
+use crate::frontend::{Accounts, Act};
 use crate::jobs::Jobs;
 use crate::refresh::{Apply, Requested, holding_jobs};
 use crate::refusal::{Only, Surface, Way, offer};
@@ -388,38 +388,15 @@ pub fn league_list_shown(listed: &LeagueListShown, account: &Selector) -> Vec<Sa
     ways
 }
 
-/// The sync policy shown: every league on disk where some are left out.
-pub fn policy_shown(shown: &PolicyShown, account: &Selector) -> Vec<Said> {
-    let left_out = shown.leagues_held.iter().map(|held| held.left_out).sum();
-    whole(left_out, Some(account))
-}
-
-/// A policy's write: the fetch of the list each league no listing names was
-/// read against.
-pub fn policy_written(written: &PolicyWritten) -> Vec<Said> {
-    league_notes(&written.league_notes, &written.target.selector)
-}
-
-/// C126 (a league no listing names is a note): the fetch of each list a
-/// note was read against, once.
-fn league_notes(notes: &[LeagueNote], account: &Selector) -> Vec<Said> {
-    let mut lists = Vec::new();
-    for note in notes {
-        let list = match note.list {
-            NotedList::Leagues => league_list(account),
-            NotedList::Characters => character_list(account, Some(note.realm.as_str())),
-        };
-        if !lists.contains(&list) {
-            lists.push(list);
-        }
-    }
-    lists
-}
-
-/// The way on of what a compile saw beside its plan: the fetch of the
-/// list its league was read against, where no listing names it.
+/// The way on of what a compile saw beside its plan (C126, a league no
+/// listing names is a note): the fetch of the list its league was read
+/// against, where no listing names it.
 pub fn noted(notes: &PlanNotes, account: Option<&Selector>) -> Option<Said> {
-    league_notes(notes.league.as_slice(), account?).pop()
+    let (note, account) = (notes.league.as_ref()?, account?);
+    Some(match note.list {
+        NotedList::Leagues => league_list(account),
+        NotedList::Characters => character_list(account, Some(note.realm.as_str())),
+    })
 }
 
 /// Where a plan's text was read from, which decides how it is applied.

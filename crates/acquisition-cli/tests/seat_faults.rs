@@ -1351,8 +1351,8 @@ fn a_plan_file_applied_twice_sends_nothing_the_second_time() {
     assert!(planned > 1, "{plan}");
 
     // What spent the plan is the verbs crate's (C111,
-    // `c44_an_older_plan_applies_once_whatever_the_policy_now_holds`); here, the exit
-    // codes and the line the second apply says.
+    // `c240_a_reviewed_request_is_applied_as_one_round_and_once`); here, the
+    // exit codes and the line the second apply says.
     let first = acq(&base, &["refresh", &apply, "--json"]);
     assert_eq!(first.status.code(), Some(0), "{}", text(&first));
 
@@ -3123,7 +3123,7 @@ fn seed_held(base: &Path) {
 /// An answer that takes one league says what else its realm holds
 /// (#19). `price status`, `shop render` and `tabs` print a `leagues:`
 /// line after their facts line or their head, `none other` where the realm
-/// holds one; `policy show` says every realm the store holds; `leagues
+/// holds one; `leagues
 /// --stored` reads the stored list with no daemon; twelve leagues are ten
 /// and the rest counted on every surface, `--expand` listing all.
 #[test]
@@ -3143,15 +3143,6 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
             "known from what is on disk: Allflame (pc, 1 tab), Rehearsal (pc, 3 tabs, 2 characters), Standard (pc, 1 tab), Standard (xbox, 1 tab)",
         ],
     );
-    let out = acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600},"Rehearsal":{"tabs":["r1"],"max_age_seconds":3600}}}}}"#,
-        ],
-    );
-    assert!(out.status.success(), "{}", text(&out));
     t.run(
         &["price", "status", "--league", "Allflame"],
         &["leagues: Allflame (this); also held: Rehearsal (3 tabs, 2 characters), Standard (1 tab), no league (1 character)"],
@@ -3173,10 +3164,6 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     t.run(
         &["tabs", "--realm", "xbox", "--league", "Standard"],
         &["leagues: Standard (this); none other"],
-    );
-    t.run(
-        &["policy", "show"],
-        &["held: pc Allflame, Rehearsal, Standard, characters with no league; xbox Standard"],
     );
     for args in [
         &[
@@ -3257,7 +3244,6 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
             &["tabs", "--realm", "pc", "--league", "Standard", "--json"],
             "/leagues_held",
         ),
-        (&["policy", "show", "--json"], "/leagues_held/0"),
     ] {
         let held = sole_json(&acq(&base, args));
         let held = held.pointer(at).unwrap();
@@ -3279,21 +3265,6 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         );
     }
     golden(file!(), "leagues_held", &t);
-
-    // a facts file a newer build stamped (SQLite's header keeps the
-    // stamp at byte 60): the policy shown, its leagues held unknown and
-    // why, never "none on disk"
-    let facts = account_path(&mock, "Alice#1234");
-    let mut bytes = std::fs::read(&facts).unwrap();
-    bytes[60..64].copy_from_slice(&99u32.to_be_bytes());
-    std::fs::write(&facts, bytes).unwrap();
-    let out = acq(&base, &["policy", "show"]);
-    let said = text(&out);
-    assert!(out.status.success(), "{said}");
-    assert!(
-        said.contains("held: unknown, the facts file could not be read: ") && said.contains("99"),
-        "{said}"
-    );
 }
 
 /// A unique tab's page with no name printed as its bare id after its tab,
@@ -4785,43 +4756,18 @@ fn a_saved_plans_next_step_names_the_account_as_the_index_spells_it_now() {
     assert!(run.status.success(), "`{next}`: {}", text(&run));
 }
 
-/// `policy show` with no policy stored offered `acq policy set '<json>'`,
-/// with no account and no revision: refused with two accounts known, and
-/// as typed with one a write that replaces whatever stands, the form the
-/// README's "A new league" warns against. It offers the create-only
-/// first write as the account it ran as, which runs as printed and lands
-/// as revision 1, and run again is refused, a policy now standing. The
-/// second account has her name (#479): each line names her by her id,
-/// and the twin's policy is never written.
+/// Neither of an account's files standing, the line a reader's refusal
+/// gives for them (`Act::FirstRead`, taken whole from the verbs, its world
+/// settings and all), run as printed from a terminal whose own environment
+/// names another world holding the same account, exits 0 and makes both of
+/// this world's files and none of the other's. The account shares her name
+/// with another (#479), so the line names her by her id.
 #[test]
-fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
-    let scratch = harness::scratch("seat-first-policy");
+fn the_line_a_refused_window_names_makes_the_accounts_files() {
+    let scratch = harness::scratch("seat-first-read");
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     seed_twin(&base);
-    let out = acq(&base, &["policy", "show", "--account", "u-seat"]);
-    let said = text(&out);
-    assert!(out.status.success(), "{said}");
-    let [offered] = &printed_in_line(&said, "no sync policy is set")[..] else {
-        panic!("one command offered: {said}");
-    };
-    assert!(
-        offered.contains("--account u-seat --if-revision 0 "),
-        "{offered}"
-    );
-    let run = run_as_printed(&base, offered);
-    assert!(run.status.success(), "`{offered}`: {}", text(&run));
-    let shown = sole_json(&acq(
-        &base,
-        &["policy", "show", "--account", "u-seat", "--json"],
-    ));
-    assert_eq!(shown["policy"]["revision"], json!(1), "{shown}");
-    // neither of the twin's files standing: the line a reader's refusal emits
-    // for it (`Act::FirstRead`, taken whole from the verbs, its world
-    // settings and all), run as printed from a terminal whose own
-    // environment names another world holding the same twin, exits 0 and
-    // makes both of this world's twin's files and none of the other's, and
-    // she has no policy: hers stands at 1
     let intent = acquisition_store::annotations_path(&base.join("store").join("mock"), "u-twin");
     assert!(!intent.exists(), "{}", intent.display());
     let facts = Index::load(&base.join("store").join("mock"))
@@ -4862,75 +4808,6 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
         assert!(made.exists(), "{}", made.display());
     }
     assert!(!theirs.exists(), "{}", theirs.display());
-    let twin = sole_json(&acq(
-        &base,
-        &["policy", "show", "--account", "u-twin", "--json"],
-    ));
-    assert_eq!(twin["policy"], Value::Null, "{twin}");
-    let again = run_as_printed(&base, offered);
-    assert!(
-        !again.status.success(),
-        "a create over a policy: {}",
-        text(&again)
-    );
-    // the create-only form doing its job (the compare-and-swap's words),
-    // the conflict's fields as they were
-    let refused = sole_json(&run_as_printed(&base, &format!("{offered} --json")));
-    assert_eq!(
-        (&refused["kind"], &refused["revision"]),
-        (&json!("conflict"), &json!(1)),
-        "{refused}"
-    );
-    assert_eq!(refused["current"]["revision"], json!(1), "{refused}");
-    // The two refusals' words, one golden (C122): the create over the
-    // policy that stands in the create-only form's, a wrong nonzero
-    // revision in the compare-and-swap's.
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-    let mut t = Transcript::new(&base);
-    for (revision, fact) in [
-        ("0", "a sync policy stands at revision 1"),
-        ("7", "the sync policy is at revision 1"),
-    ] {
-        let out = t.run(
-            &[
-                "policy",
-                "set",
-                policy,
-                "--if-revision",
-                revision,
-                "--account",
-                "u-seat",
-            ],
-            &[fact],
-        );
-        assert!(!out.status.success(), "{}", text(&out));
-    }
-    // a clear's refusal offers the clear at the revision that stands, and
-    // the clear prints the revision it left and the write that undoes it
-    let out = t.run(
-        &[
-            "policy",
-            "clear",
-            "--if-revision",
-            "7",
-            "--account",
-            "u-seat",
-        ],
-        &["acq policy clear --account u-seat --if-revision 1"],
-    );
-    assert!(!out.status.success(), "{}", text(&out));
-    let out = t.run(
-        &["policy", "clear", "--account", "u-seat"],
-        &["sync policy cleared at revision 2", "--if-revision 0"],
-    );
-    assert!(out.status.success(), "{}", text(&out));
-    // a clear with none stored says so, and when one was cleared
-    let out = t.run(
-        &["policy", "clear", "--account", "u-seat"],
-        &["no sync policy is set", "cleared at revision 2"],
-    );
-    assert!(!out.status.success(), "{}", text(&out));
-    golden(file!(), "a_policy_write_refused_for_its_revision", &t);
 }
 
 /// #479, the door judges whose request it is, by the index

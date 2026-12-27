@@ -16,8 +16,7 @@ use serde_json::json;
 
 use crate::auth_cmd::{forget, keyring_said, login, print_auth};
 use crate::cli::{
-    AccountsCmd, AuthCmd, Cli, Cmd, DaemonCmd, PolicyCmd, PriceCmd, ReferenceCmd, SavedCmd,
-    ShopCmd, StoreCmd,
+    AccountsCmd, AuthCmd, Cli, Cmd, DaemonCmd, PriceCmd, ReferenceCmd, SavedCmd, ShopCmd, StoreCmd,
 };
 use crate::daemon_cmd::daemon_text;
 use crate::jobs_cmd::{
@@ -330,15 +329,6 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             SavedCmd::Show { search } => saved_cmd::show(cx, &search, cli.json),
             SavedCmd::Set(args) => saved_cmd::set(cx, args, cli.json),
             SavedCmd::Clear { id, if_revision } => saved_cmd::clear(cx, &id, if_revision, cli.json),
-        },
-        Cmd::Policy { cmd } => match cmd {
-            None => plan_cmd::policy_show(cx, false, cli.json),
-            Some(PolicyCmd::Show { expand }) => plan_cmd::policy_show(cx, expand, cli.json),
-            Some(PolicyCmd::Set(args)) => plan_cmd::policy_set(cx, args, cli.json),
-            Some(PolicyCmd::Keep(args)) => plan_cmd::policy_keep(cx, args, cli.json),
-            Some(PolicyCmd::Clear { if_revision }) => {
-                plan_cmd::policy_clear(cx, if_revision, cli.json)
-            }
         },
         Cmd::Submit {
             kind,

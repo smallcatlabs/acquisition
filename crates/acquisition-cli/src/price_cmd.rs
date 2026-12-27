@@ -1032,7 +1032,7 @@ fn render_show(
 
 /// `acq price set <target> <type> [<amount> <currency>]`: one row through
 /// the shared write ([`pricing::set`]). `--if-revision` is the CAS at the
-/// human boundary, the same rule as `acq policy set`: given, the write
+/// human boundary: given, the write
 /// lands only over exactly that revision; omitted, it replaces whatever
 /// is stored ([`Expect::Current`]) — read just before the put, so a write
 /// racing in between is still a structured conflict, never a clobber.

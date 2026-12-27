@@ -18,34 +18,6 @@ $ acq leagues --stored
 --- stdout
 league list fetched <age> ago: Rehearsal (pc, started <age> ago, nothing on disk), Standard (pc, started <age> ago, 15 tabs, 2 characters on disk), Hardcore (pc, started <age> ago, nothing on disk)
 
-$ acq policy
-# holds "revision 1"
---- stdout
-sync policy, revision 1, updated <age> ago:
-  pc Standard: every stash tab and every character, when older than 1h
-{
-  "version": 3,
-  "realms": {
-    "pc": {
-      "leagues": {
-        "Standard": {
-          "tabs": "all",
-          "characters": "all",
-          "max_age_seconds": 3600
-        }
-      }
-    }
-  }
-}
-held: pc Standard
-
-$ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
-# holds "revision 2"
---- stdout
-sync policy written (revision 2)
-  pc Rehearsal: every stash tab and every character, when older than 1h
-  pc Standard: every stash tab and every character, when older than 1h
-
 $ acq refresh --older-than 1h --plan --realm pc --league Rehearsal
 # holds "refresh Rehearsal on mock"
 # holds "1 request:"
@@ -161,7 +133,7 @@ count   league · 1 value
        49  Standard
            the scope's leagues no match is in have no bucket: Rehearsal
 routes  each returns exactly the members counted (1 more: --routes)
-basis   store <store> · build <build> · snapshot 28 · facts v11 · prices and policy revision 2 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 28 · facts v11 · prices revision 0 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq price status --league Rehearsal
 # holds "no items on record for Rehearsal"
@@ -187,15 +159,6 @@ request: tabs fetched longer ago than 1h, or never; characters fetched longer ag
 selected: 9, fetched <age> before the plan
 
 quote: no rate-limited work
-
-$ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600},"Typo":{"tabs":"all","max_age_seconds":3600}}}}}'
-# holds "note: Typo is not among the leagues fetched"
---- stdout
-sync policy written (revision 3)
-  pc Rehearsal: every stash tab and every character, when older than 1h
-  pc Standard: every stash tab and every character, when older than 1h
-  pc Typo: every stash tab and no characters, when older than 1h
-note: Typo is not among the leagues fetched <age> ago (`acq leagues --account ExileTester`)
 
 $ acq refresh tabs --plan --realm pc --league Typo
 # holds "note: Typo is not among the leagues fetched"

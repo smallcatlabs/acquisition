@@ -1,8 +1,7 @@
 #!/bin/bash
 # tracer-rung-breakers.sh — the tracer driver's promises about what a run
-# leaves behind, each staged against the mock and required: the driver
-# names no policy outside its comments, so no run, passed or failed,
-# changes a stored one; a run stores no sync policy, and says each cycle in one sentence; a run of a request's
+# leaves behind, each staged against the mock and required: a run
+# says each cycle in one sentence; a run of a request's
 # words asks that one request at every compile, a map tab's pages among
 # what it fetches, and closes on an empty plan whose apply starts no
 # daemon; a selection outside those words, and among them an age, a
@@ -68,8 +67,6 @@ run() {
     B=$(printf '%s\n' "$OUT" | sed -n 's/^bundle: \([^ ]*\).*/\1/p' | head -1)
 }
 world() { ACQ_PROVIDER=mock ACQ_NO_SPAWN=1 ACQ_STORE_DIR="$B/store" ACQ_LOG_DIR="$B/log" "$@"; }
-# Whether the run's world holds no sync policy.
-no_policy() { world "$ACQ" --account tracer-rung policy show --json | jq -e 'has("policy") and .policy == null' >/dev/null; }
 passed() { printf '%s\n' "$OUT" | grep -q '^pass'; }
 # halt_free <cycle>: its daemon's saved report has its rails and no halt.
 halt_free() { jq -e '.rails.max_sends != null and (.rails.halted // "") == ""' "$B/daemon-c$1-status.json" >/dev/null 2>&1; }
@@ -86,12 +83,9 @@ name="the verifier's self-test holds"
 OUT=$(python3 -I "$here/tools/tracer-verify.py" --self-test 2>&1)
 if [ "$(printf '%s\n' "$OUT" | tail -1)" = "self-test green" ]; then ok "$name"; else bad "$name"; fi
 
-name="a run stores no sync policy"
+name="a passing run says each cycle in one sentence: its requests by state, its sends under its ceiling"
 drift
 run
-if [ "$RC" = 0 ] && passed && [ -d "$B" ] && no_policy; then ok "$name"; else bad "$name"; fi
-
-name="a passing run says each cycle in one sentence: its requests by state, its sends under its ceiling"
 lines=0
 while IFS=$'\t' read -r c _ requests _ ceiling _; do
     word=requests; [ "$requests" = 1 ] && word=request

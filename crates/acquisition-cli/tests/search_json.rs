@@ -1470,8 +1470,9 @@ fn oq6_a_price_set_by_hand_is_found_shown_and_named_in_the_basis() {
         &["search", "--realm", "pc", "has:priced"],
         &[
             "price 12.5 chaos · price.side manual",
-            // the world's intent stands at revision 4: three rows and a policy
-            "· prices and policy revision 5 ·",
+            // the world's intent stands at revision 4: three rows and an old
+            // policy's
+            "· prices revision 5 ·",
         ],
     );
     t.run(

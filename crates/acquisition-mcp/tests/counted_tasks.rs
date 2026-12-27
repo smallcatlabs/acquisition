@@ -64,7 +64,7 @@ use serde_json::{Value, json};
 use crate::harness;
 
 use harness::Mcp;
-use harness::journey::{PLAN_REQUESTS, POLICY as MOCK_POLICY};
+use harness::journey::PLAN_REQUESTS;
 use harness::seeded::*;
 
 /// What the test's scratch path counts as in a reader's bytes, so the
@@ -344,8 +344,11 @@ impl<'a> Reader<'a> {
         self.as_counted(text).len()
     }
 
+    /// Learn the words of `text`, a line break written `\n` in a JSON text
+    /// parting two of them.
     fn learn(&mut self, text: &str) {
-        self.known.extend(words(text).map(str::to_string));
+        let text = text.replace("\\n", " ");
+        self.known.extend(words(&text).map(str::to_string));
     }
 
     /// Whether the row has ended: every wanted fact spoken of.
@@ -765,7 +768,7 @@ enum World {
     Whole,
     /// The owner's world with Alice's poe2 scope dropped.
     Pc,
-    /// Alice alone, cut to her pc Hardcore, with no sync policy.
+    /// Alice alone, cut to her pc Hardcore.
     Hardcore,
     /// The mock's own world, logged in as the journeys log in.
     Mock,
@@ -776,12 +779,7 @@ impl World {
         match self {
             World::Whole => Some(Seeded::owner()),
             World::Pc => Some(Seeded::owner().scopes(&[(PC, STANDARD), (PC, HARDCORE)])),
-            World::Hardcore => Some(
-                Seeded::owner()
-                    .alone(ALICE)
-                    .scopes(&[(PC, HARDCORE)])
-                    .no_policy(),
-            ),
+            World::Hardcore => Some(Seeded::hardcore()),
             World::Mock => None,
         }
     }
@@ -1601,7 +1599,7 @@ fn a_printed_call_sends_its_words() {
         &["search", "pseudo.total_life>=90"][..],
         &["--account", ALICE, "search", "--saved", "Life rings"],
         &["search", "name=\"Kaom's Heart\""],
-        &["policy", "set", MOCK_POLICY],
+        &["submit", "stashes", "--params", r#"{"realm":"pc"}"#],
     ] {
         let line = printed(args);
         let words = unquoted_posix(line.strip_prefix("acq ").expect("acq"));

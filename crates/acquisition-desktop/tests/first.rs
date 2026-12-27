@@ -39,16 +39,12 @@ fn jobs(base: &std::path::Path) -> Vec<Value> {
     rows.map(|job| json!([job["id"], job["kind"]])).collect()
 }
 
-/// The stored sync policy, as `acq policy --json` answers it.
-fn policy(base: &std::path::Path) -> Value {
-    serde_json::from_str(&harness::acq(base, &["policy", "--json"])).expect("JSON")
-}
-
 /// Sign in, one click on a league, and every item of it is in the window:
 /// a known item of a tab is on the page under that tab's head, and a known
 /// one of a character under that character's; a terminal's plan of the
 /// league whole has nothing left to send, the characters a later round
-/// alone finds among what was fetched; and the click wrote no sync policy.
+/// alone finds among what was fetched; and the click wrote nothing
+/// a person sets by hand.
 #[test]
 fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
     let scratch = harness::scratch("first");
@@ -84,7 +80,11 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
     assert!(ended["round"].get("fault").is_none(), "{ended}");
     assert_eq!(ended["round"]["open"], false, "{shown}");
 
-    assert_eq!(policy(&base)["policy"], Value::Null);
+    let world = base.join("store").join("mock");
+    let index = acquisition_store::Index::load(&world).expect("the accounts");
+    let uuid = index.entries()[0].uuid.as_deref().expect("an id");
+    let intent = acquisition_store::Annotations::open_read_only_for(&world, uuid).expect("made");
+    assert!(intent.list(None, None).expect("a read").rows.is_empty());
     for (kind, name, holds) in [
         ("tab", "Dump", "Empyrean Knot"),
         ("character", "StashHoarder", "Alpha's Howl"),
@@ -131,7 +131,7 @@ fn a_second_click_on_a_league_answers_the_firsts_download_and_starts_none() {
     let base = scratch.0.clone();
     let _daemon = harness::daemon(&base, &[]);
     harness::login(&harness::acq_exe(), &base, Some("alice"), &[]);
-    harness::acq(&base, &["policy"]);
+    harness::acq(&base, &["leagues", "--stored"]);
     let desk = harness::start_with(harness::exe(), &base, &[]);
     answer(desk.post("first", "{}"));
     until(&desk, |said| said.get("again").is_none());
@@ -165,7 +165,7 @@ fn a_login_looks_up_the_leagues_of_the_account_the_window_shows_alone() {
     let base = scratch.0.clone();
     let _daemon = harness::daemon(&base, &[]);
     harness::login(&harness::acq_exe(), &base, Some("alice"), &[]);
-    harness::acq(&base, &["policy"]);
+    harness::acq(&base, &["leagues", "--stored"]);
     let desk = harness::start_with(harness::exe(), &base, &[]);
     let signed_in = |user: &str| {
         let link = answer(desk.post("login", "{}"))["login"]["link"].clone();
@@ -202,7 +202,7 @@ fn a_login_looks_up_the_leagues_of_the_account_the_window_shows_alone() {
 /// nothing fetched: one in Standard, one in `long`, a league named in one
 /// long word.
 fn listed(base: &std::path::Path, long: &str) {
-    let mut world = seeded::Seeded::owner().alone(seeded::ALICE).no_policy();
+    let mut world = seeded::Seeded::owner().alone(seeded::ALICE);
     let responses = &mut world.accounts[0].responses;
     responses.retain(|r| r.endpoint == acquisition_store::Endpoint::Profile);
     responses.push(seeded::Response {

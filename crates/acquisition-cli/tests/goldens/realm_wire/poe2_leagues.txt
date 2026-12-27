@@ -1,12 +1,5 @@
 # golden realm_wire/poe2_leagues: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":3600}}}}}'
-# holds "note: the poe2 character list was never fetched, so poe2/Standard is not read against it (`acq characters --account ExileTester --realm poe2` fetches it)"
---- stdout
-sync policy written (revision 1)
-  poe2 Standard: no stash tabs and every character, when older than 1h
-note: the poe2 character list was never fetched, so poe2/Standard is not read against it (`acq characters --account ExileTester --realm poe2` fetches it)
-
 $ acq leagues --stored
 # holds "no league list on record; `acq leagues"
 # holds "known from what is on disk: Standard (poe2, "
@@ -34,12 +27,6 @@ $ acq leagues --stored
 league list fetched <age> ago: Rehearsal (pc, started <age> ago, nothing on disk), Standard (pc, started <age> ago, nothing on disk), Hardcore (pc, started <age> ago, nothing on disk)
 not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, 1 character)
 
-$ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":3600}}}}}'
-# holds "revision 2"
---- stdout
-sync policy written (revision 2)
-  poe2 Standard: no stash tabs and every character, when older than 1h
-
 $ acq refresh --plan --realm poe2 --league Standard
 # holds "refresh poe2/Standard"
 --- stdout
@@ -58,13 +45,6 @@ quote (<age> ago):
   character/poe2                1 request — ETA unavailable (unlearned)
 wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh characters --account ExileTester --realm poe2 --league Standard
-
-$ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standrad":{"characters":"all","max_age_seconds":3600}}}}}'
-# holds "note: poe2/Standrad is not among the leagues of the characters fetched "
---- stdout
-sync policy written (revision 3)
-  poe2 Standrad: no stash tabs and every character, when older than 1h
-note: poe2/Standrad is not among the leagues of the characters fetched <age> ago (`acq characters --account ExileTester --realm poe2`)
 
 $ acq refresh --plan --realm poe2 --league Standrad
 # holds "note: poe2/Standrad is not among the leagues of the characters fetched "

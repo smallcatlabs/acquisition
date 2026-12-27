@@ -25,9 +25,8 @@
 //!
 //! A refresh is tools over the semantics the CLI uses (C46):
 //! `refresh_plan` (derivation), of what its `request` selects, and
-//! `apply_plan` (effect); `sync_policy` and `set_sync_policy` are intent
-//! no refresh reads. Which tools send is the server's
-//! own instructions to say (`get_info`).
+//! `apply_plan` (effect). Which tools send is the server's own
+//! instructions to say (`get_info`).
 //!
 //! # As built: the item search
 //!

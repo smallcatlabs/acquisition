@@ -2,7 +2,7 @@
 
 task  door  calls  refused  bytes    polled  answer
 0     cli   1      0        14000    no      the first turn
-0     mcp   2      0        47000    no      the first turn
+0     mcp   2      0        42000    no      the first turn
 1     cli   6      2        5300     no      reached over 2 answers
 1     mcp   6      3        7200     no      reached over 2 answers
 2     cli   4      1        42000    no      reached
@@ -29,7 +29,7 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 0 mcp: the first turn
             1200  initialize
-           45000  tools/list
+           41000  tools/list
 
 ## 1 cli: What do I hold, and how old is it? wanted: Standard on pc; Hardcore on pc; Standard on poe2; the tab Never never fetched; an age
             3300  acq store --help
@@ -51,7 +51,7 @@ task  door  calls  refused  bytes    polled  answer
            13000  acq search --help
            27000  acq search --describe fields
   refused    290  acq search 'pseudo.total_life>=90'
-            2400  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
+            2300  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
 
 ## 2 mcp: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
   refused   1000  search {}
@@ -97,7 +97,7 @@ task  door  calls  refused  bytes    polled  answer
            27000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search 'name="Kaom'\''s Heart"'
             1200  acq --account 'Alice#1234' search --realm all 'name="Kaom'\''s Heart"'
-             740  acq --account 'Alice#1234' show kaom
+             730  acq --account 'Alice#1234' show kaom
 
 ## 5 mcp: Show me my Kaom's Heart whole wanted: Kaom's Heart, +500 to maximum Life; Kaom's Heart, its sockets R-R-G B
            28000  describe {"names":["fields"]}

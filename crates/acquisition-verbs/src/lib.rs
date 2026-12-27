@@ -33,7 +33,6 @@ pub mod fault;
 pub mod first;
 pub mod frontend;
 pub mod jobs;
-pub mod keep;
 pub mod leagues;
 pub mod lists;
 pub mod login;
@@ -54,19 +53,16 @@ pub use diagnose::{Diagnosis, Redactions, Tails};
 pub use fault::Fault;
 pub use first::{FirstRun, FirstRunDocument, Offer};
 pub use frontend::{
-    Account, AccountRow, Accounts, Beside, Door, Frontend, JournalKnob, Opened, PolicyShown,
-    list_state, realm,
+    Account, AccountRow, Accounts, Beside, Door, Frontend, JournalKnob, Opened, list_state, realm,
 };
 pub use jobs::{
     ByState, ChildTally, FailedChild, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs,
     Progress, SkippedChild,
 };
-pub use keep::{Kept, PolicyStood};
 pub use leagues::{At, Held, LeagueListShown, LeaguesHeld};
 pub use login::{NoAccount, Opens, SignIn, SignInDocument, WindowAccount};
 pub use refresh::{
     Apply, Landed, Planned, QuoteNote, Round, RoundDocument, Skipped, StoreChanges, Submitted,
-    UncoveredTabs,
 };
 pub use refreshes::{Click, Command, Fetch, OfferDocument, Refreshes, RefreshesDocument};
 pub use refused::RefusedBodies;

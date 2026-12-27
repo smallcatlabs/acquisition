@@ -13,7 +13,7 @@ use std::path::Path;
 use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::index::{Index, account_path};
 use acquisition_store::{Endpoint, FactsWriter};
-use harness::seeded::{ALICE, ALICE_UUID, EARLY, Seeded};
+use harness::seeded::{ALICE, EARLY, Seeded};
 use harness::{offline_acq, scratch, sole_json};
 use serde_json::{Value, json};
 
@@ -375,10 +375,6 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                 )
             },
             row(
-                &["policy"],
-                &["acq --account 'Alice#1234' policy show --expand"],
-            ),
-            row(
                 &["leagues", "--stored"],
                 &["acq --account 'Alice#1234' leagues --stored --expand"],
             ),
@@ -570,38 +566,6 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
             &["acq price set --account 'Alice#1234' item/i-plain exact 3 chaos --if-revision 0"],
         ),
         row(
-            &[
-                "policy",
-                "set",
-                "{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Mirage\":{\"tabs\":\"all\",\"max_age_seconds\":3600}}},\"poe2\":{\"leagues\":{\"Standrad\":{\"characters\":\"all\",\"max_age_seconds\":3600}}}}}",
-            ],
-            &[
-                "acq leagues --account 'Alice#1234'",
-                "acq characters --account 'Alice#1234' --realm poe2",
-                "acq policy set --account 'Alice#1234' --replace --if-revision 2 '{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":86400},\"Settlers\":{\"tabs\":\"all\",\"max_age_seconds\":86400}}}}}'",
-            ],
-        ),
-        row(
-            &[
-                "policy",
-                "keep",
-                "--realm",
-                "poe2",
-                "--league",
-                "Standard",
-                "--if-revision",
-                "1",
-            ],
-            &[
-                "acq policy set --account 'Alice#1234' --replace --if-revision 2 '{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":86400},\"Settlers\":{\"tabs\":\"all\",\"max_age_seconds\":86400}}}}}'",
-            ],
-        ),
-        // a league named already stands, narrower than all of it
-        row(
-            &["policy", "keep", "--realm", "pc", "--league", "Settlers"],
-            &[],
-        ),
-        row(
             &["saved", "set", "--id", "5eed5eed5eed", "--name", "Rings"],
             &[
                 "acq search --saved 5eed5eed5eed",
@@ -637,18 +601,11 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
         }
     }
 
-    // a policy this build cannot read is in no refresh's way
-    let unread = scratch("offered-unread");
-    let mock = Seeded::owner().alone(ALICE).write(&unread.0, EARLY);
-    rusqlite::Connection::open(acquisition_store::annotations_path(&mock, ALICE_UUID))
-        .unwrap()
-        .execute(
-            "UPDATE annotations SET value = '{\"version\":99}' WHERE kind = 'sync-policy'",
-            [],
-        )
-        .unwrap();
+    // a league the facts hold nothing of offers its refresh plan
+    let unheld = scratch("offered-unheld");
+    Seeded::owner().alone(ALICE).write(&unheld.0, EARLY);
     holds(
-        &unread.0,
+        &unheld.0,
         &[row(
             &["price", "status", "--realm", "pc", "--league", "Settlers"],
             &["acq refresh --plan --account 'Alice#1234' --realm pc --league Settlers"],
@@ -810,7 +767,6 @@ const SPELLED: &[(&str, Class)] = &[
     ("acq daemon stop", Class::Act),
     ("acq leagues --stored --account Alice#1234", Class::Act),
     ("acq cancel <id>", Class::Hole),
-    ("acq policy set {}", Class::Hole),
     (
         "acq price set {write} item/<id> exact <amount> <tag>",
         Class::Hole,

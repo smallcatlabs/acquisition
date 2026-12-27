@@ -1,4 +1,4 @@
-//! Process-level pin of the `--json` stdout contract for the policy/plan
+//! Process-level pin of the `--json` stdout contract for the plan
 //! surface (C38: a tampered envelope never reaches the daemon; C41: plan
 //! and no-op apply run with no daemon at all — `ACQ_NO_SPAWN` makes any
 //! contact an error): the CLI is itself an API (C11), apply consumes
@@ -62,65 +62,11 @@ fn seed_store(base: &Path) -> PathBuf {
     mock
 }
 
-/// `--if-revision 0` writes only where no policy stands (revisions start
-/// at 1), so a driver that read none writes under compare-and-swap too:
-/// on an empty world it writes revision 1, and a second write under 0 is
-/// refused naming the stored revision, as a wrong revision is, leaving
-/// revision 1 standing.
-#[test]
-fn a_policy_written_under_revision_0_is_created_only_where_none_stands() {
-    let scratch = harness::scratch("create0");
-    let base = scratch.0.clone();
-    seed_store(&base);
-    let first = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let out = acq(
-        &base,
-        &["policy", "set", first, "--if-revision", "0", "--json"],
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["revision"], json!(1));
-
-    let second = r#"{"version":3,"realms":{"pc":{"leagues":{"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let out = acq(
-        &base,
-        &["policy", "set", second, "--if-revision", "0", "--json"],
-    );
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    // a write refused for its revision is `conflict`, the stored row beside its
-    // revision as `policy show` prints it (C11); its words are seat_faults'
-    // golden a_policy_write_refused_for_its_revision
-    let refused = sole_json(&out);
-    assert_eq!(refused["kind"], json!("conflict"), "{refused}");
-    assert_eq!(refused["revision"], json!(1), "{refused}");
-    let shown = sole_json(&acq(&base, &["policy", "show", "--json"]))["policy"].clone();
-    assert_eq!(refused["current"].clone(), shown, "{refused}");
-    assert_eq!(shown["revision"], json!(1));
-    assert_eq!(
-        shown["value"],
-        serde_json::from_str::<Value>(first).unwrap()
-    );
-}
-
 #[test]
 fn json_stdout_is_the_contract_surface() {
     let scratch = harness::scratch("e2e");
     let base = scratch.0.clone();
     seed_store(&base);
-
-    // No policy yet: `policy show --json` answers `"policy": null`, exit
-    // 0 — absent intent is data, not an error, and a success is one
-    // object, never a bare null (C149), the MCP's `sync_policy` shape.
-    // `leagues_held` beside it: the seeded tab's league
-    let out = acq(&base, &["policy", "show", "--json"]);
-    assert!(out.status.success(), "{out:?}");
-    let no_policy = json!({
-        "policy": null,
-        "leagues_held": [{
-            "realm": "pc", "leagues_total": 1, "left_out": 0,
-            "leagues": [{ "league": "Standard", "tabs": 1, "characters": 0 }],
-        }],
-    });
-    assert_eq!(sole_json(&out), no_policy);
 
     // `--json` is total: a refusal is {"error": …} on stdout with exit 1,
     // not prose on stderr.
@@ -131,77 +77,6 @@ fn json_stdout_is_the_contract_surface() {
     assert!(
         err["error"].as_str().unwrap().contains("are both given"),
         "{err}"
-    );
-
-    // A typo'd policy is refused as {"error": …} naming the field, and
-    // stores nothing (the show below still answers null).
-    let out = acq(
-        &base,
-        &[
-            "policy",
-            "set",
-            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_secs":60}}}}}"#,
-            "--json",
-        ],
-    );
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        sole_json(&out)["error"]
-            .as_str()
-            .unwrap()
-            .contains("max_age_secs")
-    );
-    let out = acq(&base, &["policy", "show", "--json"]);
-    assert_eq!(sole_json(&out), no_policy);
-
-    // A valid write answers the stored row, with no note (C126) on a
-    // league a tab on disk is in, though no league list was ever fetched.
-    // Show answers the same row.
-    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let out = acq(&base, &["policy", "set", policy, "--json"]);
-    assert!(out.status.success(), "{out:?}");
-    let mut row = sole_json(&out);
-    assert_eq!(
-        row.as_object_mut().unwrap().shift_remove("league_notes"),
-        None
-    );
-    assert_eq!(row["revision"], json!(1));
-    assert_eq!(row["value"], serde_json::from_str::<Value>(policy).unwrap());
-    // C65: the row says which channel wrote it; no actor was claimed.
-    assert_eq!(row["written_via"], json!("cli"));
-    assert!(row.get("actor").is_none(), "{row}");
-    // The receipt every write answers stands beside the row: a first
-    // write's prior null, its undo its clear.
-    let receipt = row.as_object_mut().unwrap();
-    let written = receipt.shift_remove("written");
-    assert_eq!(receipt.shift_remove("prior"), Some(Value::Null));
-    assert!(receipt.shift_remove("target").is_some() && receipt.shift_remove("undo").is_some());
-    // nothing follows it: no refresh reads a policy
-    assert_eq!(receipt.get("offers"), None);
-    // the policy in words: the receipt's lines are the read's, and the
-    // read's text prints them; their wording is the verbs' golden
-    let said = receipt.shift_remove("said").unwrap();
-    assert_eq!(written.as_ref(), Some(&row));
-    let out = acq(&base, &["policy", "show", "--json"]);
-    let shown = sole_json(&out);
-    assert_eq!((&shown["policy"], &shown["said"]), (&row, &said));
-    let line = said[0].as_str().unwrap();
-    let out = acq(&base, &["policy", "show"]);
-    let printed = String::from_utf8_lossy(&out.stdout);
-    assert!(printed.contains(&format!("\n  {line}\n")), "{printed}");
-
-    // A conflicting --if-revision is {"error": …} naming the current
-    // revision, exit 1.
-    let out = acq(
-        &base,
-        &["policy", "set", policy, "--if-revision", "7", "--json"],
-    );
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        sole_json(&out)["error"]
-            .as_str()
-            .unwrap()
-            .contains("revision 1")
     );
 
     // The plan: stdout is exactly one JSON document, the plan document
@@ -221,7 +96,6 @@ fn json_stdout_is_the_contract_surface() {
     assert_eq!(plan.account_uuid, UUID);
     assert_eq!(plan.account_name.as_deref(), Some(USER));
     assert_eq!(plan.provider, "mock");
-    assert_eq!(plan.basis.policy_revision, None);
     // The seeded facts: one listed, never-fetched tab (the listing itself
     // is fresh at plan time, so the fetch is the single action).
     assert_eq!(plan.logical_requests, 1, "{:?}", plan.actions);
@@ -241,17 +115,13 @@ fn json_stdout_is_the_contract_surface() {
     // the assertions below prove each gate fires first.)
 
     // A reviewed plan, the document `--plan --json` printed or its `plan`
-    // alone, applies as it is over a policy written since: it passes the
-    // gate, and then needs the daemon, which this harness forbids. The
+    // alone, applies as it is: it passes the gate, and then needs the daemon, which this harness forbids. The
     // refusal is the connect policy's, proving apply spends only through a
     // daemon.
     let document_file = base.join("document.json");
     std::fs::write(&document_file, &out.stdout).unwrap();
     let envelope_file = base.join("plan.json");
     std::fs::write(&envelope_file, serde_json::to_vec(&envelope).unwrap()).unwrap();
-    let out = acq(&base, &["policy", "set", policy, "--json"]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["revision"], json!(2));
     for file in [&document_file, &envelope_file] {
         let apply_arg = format!("--apply={}", file.display());
         let out = acq(&base, &["refresh", &apply_arg, "--json"]);
@@ -372,200 +242,13 @@ fn refresh_is_the_league_whole_and_each_part_after_its_word() {
     }
 }
 
-/// C36 (the sync policy; retired, its rule and reason at
-/// `acquisition-plan/unit/tests/lib.rs`): `policy set` writes the
-/// realms it names and keeps the rest: a poe2 policy set alone leaves
-/// the pc one standing, a realm named with no leagues is removed, and
-/// `--replace` alone writes the whole policy.
-#[test]
-fn a_poe2_policy_set_alone_leaves_the_pc_policy_standing() {
-    let scratch = harness::scratch("e2e-merge");
-    let base = scratch.0.clone();
-    seed_store(&base);
-    let pc = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let poe2 = r#"{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":600}}}}}"#;
-    let no_poe2 = r#"{"version":3,"realms":{"poe2":{"leagues":{}}}}"#;
-    let set = |args: &[&str]| {
-        let out = acq(&base, &[&["policy", "set"], args, &["--json"]].concat());
-        assert!(out.status.success(), "{out:?}");
-        sole_json(&out)
-    };
-    assert_eq!(set(&[pc])["revision"], json!(1));
-    let both = set(&[poe2]);
-    assert_eq!(both["revision"], json!(2));
-    assert_eq!(
-        both["value"]["realms"]["pc"],
-        serde_json::from_str::<Value>(pc).unwrap()["realms"]["pc"],
-        "{both}"
-    );
-    assert!(both["value"]["realms"]["poe2"].is_object(), "{both}");
-    let gone = set(&[no_poe2]);
-    assert_eq!(gone["revision"], json!(3));
-    assert_eq!(gone["value"], serde_json::from_str::<Value>(pc).unwrap());
-    // `--replace` writes the whole: the pc realm the value omits is gone.
-    let replaced = set(&[poe2, "--replace"]);
-    assert_eq!(replaced["revision"], json!(4));
-    assert_eq!(
-        replaced["value"],
-        serde_json::from_str::<Value>(poe2).unwrap()
-    );
-}
-
-/// The receipt shape: `policy set --json` answers the shape every write answers
-/// — `target`, `written`, `prior` (null on a first write), the flattened row's
-/// `revision` the next write's — and `undo`, the command line that writes the
-/// prior back whole over the revision this write left, which runs as printed
-/// with a second account known; a first write's is its clear. A clear's
-/// undo, the policy written again as a create, runs as printed and puts
-/// the policy beyond ASCII back whole.
-#[test]
-fn a_policy_receipts_undo_runs_as_printed_and_so_does_a_clears() {
-    let scratch = harness::scratch("e2e-policy-undo");
-    let base = scratch.0.clone();
-    let mock = seed_store(&base);
-    Index::load(&mock)
-        .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now())
-        .unwrap();
-    // a league beyond ASCII, which the undo carries whole through the
-    // platform's shell (a pipe under Windows PowerShell 5.1 would make
-    // `Café` `Caf?`)
-    let pc = r#"{"version":3,"realms":{"pc":{"leagues":{"Café":{"tabs":"all","max_age_seconds":3600}}}}}"#;
-    let poe2 = r#"{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":600}}}}}"#;
-    let set = |args: &[&str]| {
-        let out = acq(
-            &base,
-            &[&["policy", "set", "--account", USER], args, &["--json"]].concat(),
-        );
-        assert!(out.status.success(), "{out:?}");
-        sole_json(&out)
-    };
-    let first = set(&[pc]);
-    assert_eq!(
-        (
-            &first["prior"],
-            &first["revision"],
-            &first["written"]["revision"]
-        ),
-        (&Value::Null, &json!(1), &json!(1)),
-        "{first}"
-    );
-    assert_eq!(
-        first["target"],
-        json!({ "account": USER, "realms": ["pc"] })
-    );
-    assert_eq!(
-        harness::offered_line(&first["undo"]),
-        "acq policy clear --account 'Alice#1234' --if-revision 1"
-    );
-    let merged = set(&[poe2]);
-    assert_eq!(
-        merged["prior"]["value"],
-        serde_json::from_str::<Value>(pc).unwrap()
-    );
-    let line = harness::offered_line(&merged["undo"]);
-    // the JSON is one quoted word on every platform (C156)
-    assert!(
-        line.starts_with("acq policy set --account 'Alice#1234' --replace --if-revision 2 '{"),
-        "{line}"
-    );
-    // run as printed through the shell it is printed for, `sh` or on
-    // Windows PowerShell 7, `--json` added as a refusal's offers are run;
-    // then, C156: on every shell this machine has, the receipt written with
-    // ACQ_SHELL declaring it prints an undo that runs as printed through
-    // it, `--json` added as a refusal's offers are run, and puts the
-    // policy beyond ASCII back whole: `sh`, and on Windows PowerShell 7,
-    // Windows PowerShell 5.1 and cmd.exe
-    let out = harness::offline_printed(&base, &line.replacen("acq ", "acq --json ", 1))
-        .output()
-        .expect("running the printed undo");
-    assert!(out.status.success(), "`{line}`: {out:?}");
-    let back = sole_json(&out);
-    assert_eq!(back["revision"], json!(3));
-    assert_eq!(back["value"], serde_json::from_str::<Value>(pc).unwrap());
-    assert_eq!(back["prior"].clone(), merged["written"].clone());
-    use acquisition_search::answer::Shell;
-    let mut revision = 3;
-    // Git Bash's `sh` too on Windows: the four declared shells
-    let mut shells = harness::shells_here();
-    if cfg!(windows) {
-        shells.push(Shell::Posix);
-    }
-    for shell in shells {
-        let name = Shell::DECLARED.iter().find(|(_, s)| *s == shell).unwrap().0;
-        let out =
-            harness::offline_command(&base, &["policy", "set", "--account", USER, poe2, "--json"])
-                .env("ACQ_SHELL", name)
-                .output()
-                .unwrap();
-        assert!(out.status.success(), "{shell:?}: {out:?}");
-        let merged = sole_json(&out);
-        revision += 1;
-        assert_eq!(merged["revision"], json!(revision), "{merged}");
-        let line = harness::offered_line_in(&merged["undo"], shell);
-        let out =
-            harness::offline_printed_in(shell, &base, &line.replacen("acq ", "acq --json ", 1))
-                .output()
-                .expect("running the printed undo");
-        assert!(out.status.success(), "{shell:?}: `{line}`: {out:?}");
-        let back = sole_json(&out);
-        revision += 1;
-        assert_eq!(back["revision"], json!(revision), "{shell:?}: {back}");
-        assert_eq!(
-            back["value"],
-            serde_json::from_str::<Value>(pc).unwrap(),
-            "{shell:?}"
-        );
-        assert_eq!(
-            back["prior"].clone(),
-            merged["written"].clone(),
-            "{shell:?}"
-        );
-    }
-    // from the same state, the undo's words run with no shell put the
-    // same policy back as its printed line did
-    let out =
-        harness::offline_command(&base, &["policy", "set", "--account", USER, poe2, "--json"])
-            .output()
-            .unwrap();
-    assert!(out.status.success(), "{out:?}");
-    let merged = sole_json(&out);
-    harness::offered_line(&merged["undo"]);
-    let back = harness::run_argv(&base, &merged["undo"], &["--json"]);
-    assert_eq!(back["revision"], json!(revision + 2), "{back}");
-    assert_eq!(back["value"], serde_json::from_str::<Value>(pc).unwrap());
-    assert_eq!(back["prior"].clone(), merged["written"].clone());
-    // the clear, naming no revision, clears the one that stands; its undo
-    // writes the policy again as a create, run as printed
-    let out = harness::offline_command(&base, &["policy", "clear", "--account", USER, "--json"])
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{out:?}");
-    let cleared = sole_json(&out);
-    assert_eq!(
-        (&cleared["written"], &cleared["revision"]),
-        (&Value::Null, &json!(revision + 3)),
-        "{cleared}"
-    );
-    let line = harness::offered_line(&cleared["undo"]);
-    let out = harness::offline_printed(&base, &line.replacen("acq ", "acq --json ", 1))
-        .output()
-        .expect("running the printed undo");
-    assert!(out.status.success(), "`{line}`: {out:?}");
-    let back = sole_json(&out);
-    assert_eq!(back["revision"], json!(revision + 4), "{back}");
-    assert_eq!(back["value"], serde_json::from_str::<Value>(pc).unwrap());
-}
-
 /// A saved plan reviewed with `--plan=FILE` says what its compile
-/// recorded — why no quote stands, the compile's notes, and in an older
-/// document the tabs outside the policy it was made from — in its text and in its JSON, on every path the review
+/// recorded — why no quote stands, and the compile's notes — in its text and in its JSON, on every path the review
 /// takes: a document with work to do, a document with none (all it covers
 /// fresh, its JSON still carrying the quote's note), and a bare envelope,
 /// which recorded none and says none. The table's cells are which of the
-/// three each surface shows, the text's said in the words the compile
-/// said it in: the quote's note and the tabs outside as recorded, the
-/// notes' line as the compiled plan's text says it.
+/// two each surface shows, the text's said in the words the compile
+/// said it in: the quote's note as recorded, the notes' line as the compiled plan's text says it.
 #[test]
 fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
     let scratch = harness::scratch("e2e-recorded");
@@ -607,9 +290,7 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
     };
     let compiled = || {
         let hour = ["refresh", "--older-than", "1h", "--plan"];
-        let mut document = sole_json(&acq(&base, &[&hour[..], &["--json"]].concat()));
-        // as an older document has it: no compile writes the member
-        document["uncovered_tabs"] = json!({ "count": 1, "of": 2 });
+        let document = sole_json(&acq(&base, &[&hour[..], &["--json"]].concat()));
         let out = acq(&base, &hour);
         assert!(out.status.success(), "{out:?}");
         (document, String::from_utf8(out.stdout).unwrap())
@@ -647,16 +328,12 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
     let observations = [
         ("quote, when compiled: ", "quote_note"),
         ("characters: none in ", "notes"),
-        ("outside the policy: ", "uncovered_tabs"),
     ];
     // each line as the compile said it: the notes' as its text said it, the
-    // others as its document recorded them
+    // quote's as its document recorded it
     let said = |saved: &Value, compiled_text: &str| {
         observations.map(|(line, member)| match member {
             "quote_note" => format!("{line}{}", saved[member].as_str().unwrap()),
-            "uncovered_tabs" => {
-                format!("{line}1 of 2 tabs (`acq policy set --account 'Alice#1234'` names them)")
-            }
             _ => compiled_text
                 .lines()
                 .find(|l| l.starts_with(line))
@@ -664,7 +341,7 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
                 .to_string(),
         })
     };
-    let shown = |file: &std::path::Path, saved: &Value, expected: [String; 3]| {
+    let shown = |file: &std::path::Path, saved: &Value, expected: [String; 2]| {
         let source = format!("--plan={}", file.display());
         let out = acq(&base, &["refresh", &source]);
         assert!(out.status.success(), "{out:?}");
@@ -678,7 +355,7 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
                 assert_eq!(&doc[member], recorded, "{member}: {doc}");
             }
         }
-        let mut cells = [(false, false); 3];
+        let mut cells = [(false, false); 2];
         for (cell, ((line, member), expected)) in
             cells.iter_mut().zip(observations.iter().zip(&expected))
         {
@@ -714,8 +391,8 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
         let on_file = if recorded { saved } else { &saved["plan"] };
         assert_eq!(
             shown(file, on_file, said(saved, compiled_text)),
-            [(recorded, recorded); 3],
-            "{row}: (text, JSON) of the quote's note, the notes, the tabs outside"
+            [(recorded, recorded); 2],
+            "{row}: (text, JSON) of the quote's note and the notes"
         );
     }
 }

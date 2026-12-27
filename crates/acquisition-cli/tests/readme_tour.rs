@@ -285,11 +285,11 @@ fn the_grammar_reads_alternatives() {
     let parsed = parse("acq refresh --plan | --older-than 6h [--expand]");
     let both = vec!["older-than".into(), "expand".into()];
     assert_eq!(parsed[1], (vec!["refresh".into()], both));
-    let parsed = parse("acq policy set '<json>'|-|@FILE [--if-revision N]");
+    let parsed = parse("acq price clear '<target>'|-|@FILE [--if-revision N]");
     assert_eq!(
         parsed[0],
         (
-            vec!["policy".into(), "set".into()],
+            vec!["price".into(), "clear".into()],
             vec!["if-revision".into()]
         )
     );

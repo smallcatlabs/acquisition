@@ -359,7 +359,7 @@ fn a_window_over_two_accounts_with_none_named_stands_in_the_one_that_signs_in() 
 }
 
 /// A login approved after its window closed leaves an account whose file
-/// of prices and sync policy no frontend made. A window over it is not
+/// of prices no frontend made. A window over it is not
 /// refused: it opens on Sign in, as with no account, saying what was not
 /// found and that a login starts it empty, and makes nothing. The login
 /// makes the file, and the window stands in the account, as the next one
@@ -385,8 +385,7 @@ fn a_window_over_an_account_whose_login_no_window_ended_opens_on_sign_in() {
     assert_eq!(said["account"], Value::Null, "{said}");
     let why = said["nobody"].as_str().expect("why");
     assert!(
-        why.contains("prices and the sync policy of alice were not found")
-            && why.contains("click Sign in"),
+        why.contains("prices of alice were not found") && why.contains("click Sign in"),
         "{why}"
     );
     assert_eq!(desk.post_ask(r#"{"address": ""}"#).status, 204);
