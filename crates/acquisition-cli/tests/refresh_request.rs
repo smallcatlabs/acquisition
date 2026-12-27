@@ -24,9 +24,15 @@ fn asked_for(base: &Path, before: usize) -> Vec<String> {
 }
 
 /// A transcript over `world` a few days after its facts, always the same
-/// time, since a plan says ages no rule of the goldens normalises.
+/// time, since a plan says ages no rule of the goldens normalises, and
+/// for one declared shell (C156, a command runs as printed): a printed
+/// command quotes an age for the shell it is pasted into, and PowerShell
+/// reads a bare `2d` as a number, so the shell a machine detects would
+/// give the goldens two forms.
 fn at_one_time(world: &Path) -> Transcript {
-    Transcript::offline(world).knob("ACQ_NOW", Some("300000"))
+    Transcript::offline(world)
+        .knob("ACQ_NOW", Some("300000"))
+        .knob("ACQ_SHELL", Some("posix"))
 }
 
 /// The lists under a filter and an age: the tabs or characters chosen, a
