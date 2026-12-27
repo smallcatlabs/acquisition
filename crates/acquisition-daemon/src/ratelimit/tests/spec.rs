@@ -370,6 +370,10 @@ fn a_rate_line_says_restricted_only_while_a_restriction_runs() {
         })),
         "unreadable rate headers"
     );
+    // One with no field of the limiter's is not unreadable: it has none,
+    // and a wait of the cap itself is not over it.
+    let none = serde_json::json!({ "retry-after": "900" });
+    assert_eq!(rate_words(&none), "no rate headers; Retry-After 900s");
 }
 
 /// Every partial or malformed header set D8 names, each refused whole.
