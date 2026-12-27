@@ -8583,6 +8583,15 @@ fn c241_a_list_under_a_filter_is_what_its_refresh_selects() {
             &["c1", "t2"],
             &["p2", "p3"],
         ),
+        // an age word alone, with no filter word, chooses the same way
+        (
+            "Standard",
+            json!({}),
+            true,
+            &["c1", "t2"],
+            &["p2", "p3", "q1"],
+        ),
+        ("Later", json!({}), true, &["Later-1", "both"], &[]),
         (
             "Later",
             json!({ "type": "PremiumStash" }),
@@ -8654,6 +8663,7 @@ fn c241_a_list_under_a_filter_is_what_its_refresh_selects() {
             &["a1", "n1", "w2"],
         ),
         ("Standard", json!({ "name": "x1" }), false, &[]),
+        ("Standard", json!({}), true, &["a1", "n1", "w2"]),
         ("Later", json!({ "class": "Witch" }), false, &["l1"]),
     ];
     for (league, filter, never_fetched, ids) in characters {

@@ -46,9 +46,9 @@ pub struct Tabs {
     pub selection: Option<Selection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selected: Option<usize>,
-    /// Where the selection has a filter word: the pages on record of the
-    /// map and unique tabs its filter chooses, those its age takes, a page
-    /// judged apart from its tab. They are counted here alone, no part of
+    /// Beside `selected`: the pages on record of the map and unique tabs
+    /// the filter chooses, those the age takes, a page judged apart from
+    /// its tab. They are counted here alone, no part of
     /// `selected` and never in `rows`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selected_pages: Option<usize>,
@@ -119,10 +119,10 @@ impl TabCounts {
 }
 
 /// Which of a league's tabs `rows` may hold: those a filter chooses, of
-/// an age, or both; empty, every tab. A filter with a word chooses tabs
-/// alone, no folder, no page and no row whose parent is off the record
-/// ([`TabFilter::choose`]); an age alone keeps every row of that age but a
-/// folder, which is never fetched.
+/// an age, or both; empty, every row. Under either, tabs alone are chosen,
+/// no folder, no page and no row whose parent is off the record
+/// ([`TabFilter::choose`]), as a refresh under the same words chooses
+/// (C241).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Selection {
     pub filter: TabFilter,
@@ -143,16 +143,12 @@ impl Selection {
     }
 
     /// The rows it keeps of a league's rows whole, in their order, and how
-    /// many pages its filter chooses beside them, where it has a word.
+    /// many pages it chooses beside them, where it is not empty.
     fn keep(&self, rows: Vec<TabRow>, now: i64) -> (Vec<TabRow>, Option<usize>) {
-        let of_age = |tab: &TabRow| self.age.is_none_or(|age| age.takes(tab.fetched_at, now));
-        if self.filter.is_empty() {
-            let kept = |tab: &TabRow| {
-                self.age.is_none()
-                    || (of_age(tab) && !acquisition_store::is_folder_type(&tab.r#type))
-            };
-            return (rows.into_iter().filter(kept).collect(), None);
+        if self.is_empty() {
+            return (rows, None);
         }
+        let of_age = |tab: &TabRow| self.age.is_none_or(|age| age.takes(tab.fetched_at, now));
         let chosen = self.filter.choose(&rows);
         let pages = chosen.pages.iter().filter(|page| of_age(page)).count();
         let tabs: BTreeSet<String> = chosen

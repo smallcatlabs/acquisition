@@ -316,11 +316,10 @@ fn a_selection_narrows_the_rows_under_the_leagues_counts() {
     assert_eq!(never.words(), "never-fetched UniqueStash tabs");
 }
 
-/// C241: under a filter word the rows are the tabs it chooses, `selected`
-/// counting them, and their pages are counted apart and never listed, each
-/// of an age on its own; the league's counts stay the league's. With an age
-/// alone every row of that age is listed, a page among them, a folder
-/// aside, and no page is counted apart.
+/// C241: under a filter word or an age word the rows are the tabs it
+/// chooses, `selected` counting them, and their pages are counted apart and
+/// never listed, each of an age on its own; the league's counts stay the
+/// league's. With no word every row is listed and no page counted apart.
 #[test]
 fn a_filter_lists_its_tabs_and_counts_their_pages_apart() {
     let row = |id: &str, parent: Option<&str>, kind: &str, fetched_at: Option<i64>| TabRow {
@@ -371,10 +370,12 @@ fn a_filter_lists_its_tabs_and_counts_their_pages_apart() {
     assert_eq!(of(maps(), never), (ids(&[]), Some(1), said));
     let said = json!({ "never_fetched": true });
     let bare = TabFilter::default;
-    assert_eq!(of(bare(), never), (ids(&["p2", "lost"]), None, said));
+    assert_eq!(of(bare(), never), (ids(&[]), Some(1), said));
     let said = json!({ "older_than": 50 });
-    let old = ids(&["p1", "p2", "lost", "dump"]);
-    assert_eq!(of(bare(), older), (old, None, said));
+    assert_eq!(of(bare(), older), (ids(&["dump"]), Some(2), said));
+    let every = Selection::default();
+    let doc = Tabs::of("pc", "Standard", rows.to_vec(), &every, None, false, NOW);
+    assert_eq!((doc.rows.len(), doc.selected_pages), (6, None));
 }
 
 /// A league's places (`src/places.rs`) over a folder, a map tab with
