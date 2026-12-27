@@ -73,6 +73,7 @@ pub mod pricing;
 #[cfg(test)]
 #[path = "../unit/tests/real_scale_fixture.rs"]
 pub(crate) mod real_scale_fixture;
+pub mod request;
 pub mod shop;
 pub mod site;
 
@@ -93,6 +94,8 @@ use acquisition_store::{
     LeagueListings, ListingBasis, Provenance, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
     SYNC_POLICY_SCOPE, TabSnapshot, ValueError, check_value,
 };
+
+pub use request::{Chosen, FacetWords, RefreshRequest, RequestError, RequestWords};
 
 /// The plan envelope schema this build writes, and the only one it reads.
 /// Any change of shape or wording in the envelope, the embedded [`Quote`]
@@ -136,6 +139,9 @@ pub enum PlanError {
     /// take (poe2): refused before a plan exists, in the words the policy
     /// refuses `tabs` there with.
     TabsNotTaken { realm: Realm },
+    /// The words given are no refresh request (C240): its own reading's
+    /// refusal, the same on every surface that takes one.
+    Request(RequestError),
     /// A serialized plan failed validation: unknown fields, a wrong
     /// operation, a league its envelope does not name, or derived counts
     /// that do not recompute. A plan that will not parse is a plan apply
@@ -190,6 +196,7 @@ impl std::fmt::Display for PlanError {
                 )
             }
             PlanError::TabsNotTaken { realm } => f.write_str(&tabs_not_taken(*realm)),
+            PlanError::Request(e) => write!(f, "{e}"),
             PlanError::MalformedPlan { detail } => {
                 write!(f, "malformed refresh plan: {detail}")
             }
@@ -202,6 +209,12 @@ impl std::fmt::Display for PlanError {
 }
 
 impl std::error::Error for PlanError {}
+
+impl From<RequestError> for PlanError {
+    fn from(e: RequestError) -> PlanError {
+        PlanError::Request(e)
+    }
+}
 
 /// Tabs named under a realm the stash family does not take: the one
 /// sentence a policy and a selection are refused with.
