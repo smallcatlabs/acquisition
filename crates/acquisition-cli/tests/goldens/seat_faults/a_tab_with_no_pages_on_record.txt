@@ -1,13 +1,13 @@
 # golden seat_faults/a_tab_with_no_pages_on_record: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
 $ acq refresh tabs mape --pages
-# holds "pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has, and the command goes on to them"
+# holds "pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has: the command goes on to them, unless another job already holds that fetch, and this plan applied alone does not"
 --- stdout
 refresh Standard on mock as alice — 1 tab named by id, with their pages
 facts: stash listed <age> before the plan; plan made <age> ago
 selected: 1, 1 never fetched
 
-pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has, and the command goes on to them
+pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has: the command goes on to them, unless another job already holds that fetch, and this plan applied alone does not
 2 requests:
   list stashes          the selection is read from it
   fetch 1 tab           1 selected
@@ -25,13 +25,13 @@ place: pc Standard
 job <j1> (00000000-0000-4000-8000-000005899680): 2/2 done; submitted <age> ago, started <age> ago, finished <age> ago
 
 $ acq refresh tabs mape --pages
-# holds "pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has, and the command goes on to them"
+# holds "pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has: the command goes on to them, unless another job already holds that fetch, and this plan applied alone does not"
 --- stdout
 refresh Standard on mock as alice — 1 tab named by id, with their pages
 facts: stash listed <age> before the plan; plan made <age> ago
 selected: 1, fetched <age> before the plan
 
-pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has, and the command goes on to them
+pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has: the command goes on to them, unless another job already holds that fetch, and this plan applied alone does not
 2 requests:
   list stashes          the selection is read from it
   fetch 1 tab           1 selected

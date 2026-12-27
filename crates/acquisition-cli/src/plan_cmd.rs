@@ -968,10 +968,9 @@ fn pages_awaiting(plan: &RefreshPlan) -> String {
 
 /// What a request's plan cannot hold yet, which its command goes on to and
 /// one plan applied alone does not: what the listing it fetches newly
-/// lists, where a filter chooses (a listing another job holds is not the
-/// command's to wait on, so it goes on to nothing of it), and the pages of
-/// the map and unique tabs it fetches with none on record, counted, since a
-/// filter may choose a hundred. Nothing under a budget that left anything out: no round
+/// lists, where a filter chooses, and the pages of the map and unique tabs
+/// it fetches with none on record, counted, since a filter may choose a
+/// hundred. Nothing under a budget that left anything out: no round
 /// follows, and a page on record the budget cut would read as none.
 fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
     let filters = |action: &RefreshAction| match action {
@@ -983,16 +982,24 @@ fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
         }
         _ => false,
     };
+    // what another job holds is not the command's to wait on, so it goes on
+    // to nothing that fetch reveals
+    let goes_on = |to: &str, held: &str| {
+        format!(
+            "the command goes on to {to}, unless another job already holds {held}, and this plan \
+             applied alone does not\n"
+        )
+    };
     let mut out = String::new();
     if plan.budget.is_some_and(|b| b.left_out > 0) {
         return out;
     }
     if plan.actions.iter().any(filters) {
-        out.push_str(
-            "the listing is fetched first: the command goes on to what it newly lists and the \
-             request selects, unless another job already holds the listing, and this plan applied \
-             alone does not\n",
-        );
+        out.push_str("the listing is fetched first: ");
+        out.push_str(&goes_on(
+            "what it newly lists and the request selects",
+            "the listing",
+        ));
     }
     if !request.pages() {
         return out;
@@ -1015,9 +1022,9 @@ fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
         .count();
     if unpaged > 0 {
         out.push_str(&format!(
-            "pages of {}: none to fetch on record; a tab's fetch lists any it has, and the \
-             command goes on to them\n",
-            plural(unpaged, "map or unique tab", "map and unique tabs")
+            "pages of {}: none to fetch on record; a tab's fetch lists any it has: {}",
+            plural(unpaged, "map or unique tab", "map and unique tabs"),
+            goes_on("them", "that fetch")
         ));
     }
     out
