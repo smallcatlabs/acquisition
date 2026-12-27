@@ -8111,7 +8111,8 @@ fn policy_revision(account: &Account) -> Option<i64> {
 
 /// C168 (a page writes intent as the verbs do): a click on a league of a
 /// first run that is over writes nothing and says why: over by facts that
-/// arrived another way, a tab listed or a character fetched, with nothing
+/// arrived another way, a tab listed or a character fetched, in a league
+/// or in none, with nothing
 /// of the window's read between; or by a click before it.
 #[test]
 fn a_click_on_a_league_of_a_first_run_that_is_over_writes_nothing() {
@@ -8134,7 +8135,22 @@ fn a_click_on_a_league_of_a_first_run_that_is_over_writes_nothing() {
             )
             .unwrap();
     };
-    let arrivals: [&dyn Fn(&mut FactsWriter); 2] = [&a_tab, &a_character];
+    let one_of_no_league = |store: &mut FactsWriter| {
+        store
+            .record(
+                &Endpoint::Character {
+                    realm: "pc".into(),
+                    name: "R2".into(),
+                },
+                &json!({ "name": "R2" }),
+                200,
+                &json!({ "character": { "id": "c2", "name": "R2", "class": "Witch", "level": 1,
+                                        "equipment": [], "inventory": [] } }),
+                2_000,
+            )
+            .unwrap();
+    };
+    let arrivals: [&dyn Fn(&mut FactsWriter); 3] = [&a_tab, &a_character, &one_of_no_league];
     for arrive in arrivals {
         let s = scratch();
         let account = signed_in(&s.mock);

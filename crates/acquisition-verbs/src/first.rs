@@ -147,16 +147,18 @@ impl Account {
     }
 }
 
-/// Whether the store of `opened` holds a tab or a fetched character.
+/// Whether the store of `opened` holds a tab or a fetched character: any
+/// place a refresh request could be answered in ([`Store::places_held`]),
+/// a fetched character of no league among them.
+///
+/// [`Store::places_held`]: acquisition_store::Store::places_held
 fn arrived(opened: &Opened) -> Result<bool> {
     for realm in Realm::ALL {
-        let held = opened.facts.leagues_held(realm.as_str())?;
-        if held.iter().any(|league| league.tabs > 0) {
+        if !opened.facts.places_held(realm.as_str())?.is_empty() {
             return Ok(true);
         }
     }
-    let characters = opened.facts.characters(None, None)?;
-    Ok(characters.iter().any(|row| row.fetched_at.is_some()))
+    Ok(false)
 }
 
 impl FirstRun {
