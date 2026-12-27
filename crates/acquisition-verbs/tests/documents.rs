@@ -3265,11 +3265,9 @@ fn leagues_held_says_each_league_of_the_realm_the_store_holds() {
 }
 
 /// A sync-policy row that is not JSON (C151, a row this build cannot
-/// read) is `unreadable` with its revision to the shop render's
-/// freshness, through the planner's one reader, which does not fail on
-/// it; `policy show`, whose answer is the row, refuses naming it.
+/// read) is refused by `policy show`, whose answer is the row, naming it.
 #[test]
-fn a_malformed_policy_row_is_unreadable_to_the_shop_and_refused_by_its_own_show() {
+fn a_malformed_policy_row_is_refused_by_its_own_show() {
     let s = scratch();
     let account = profiled(&s.mock);
     let mut store = ingest(&account);
@@ -3284,25 +3282,6 @@ fn a_malformed_policy_row_is_unreadable_to_the_shop_and_refused_by_its_own_show(
             [SYNC_POLICY_KIND],
         )
         .unwrap();
-    let intent = account.intent().unwrap();
-
-    let rendered = acquisition_plan::pricing::shop_render(
-        &store,
-        &intent,
-        "mock",
-        Realm::Pc,
-        "Standard",
-        &acquisition_plan::pricing::ShopArgs {
-            size: acquisition_plan::shop::DEFAULT_PAGE_SIZE,
-            template: None,
-            now: 2_000,
-            expand: false,
-        },
-    )
-    .unwrap();
-    assert_eq!(rendered.freshness.policy, "unreadable");
-    assert_eq!(rendered.freshness.policy_revision, Some(1));
-
     let refused = account.policy_shown(false).unwrap_err().to_string();
     assert!(refused.contains("revision 1"), "{refused}");
 
@@ -5690,7 +5669,6 @@ async fn populated() -> Vec<(&'static str, Value)> {
     let rendered = pricing::shop_render(
         &store,
         &intent,
-        "mock",
         Realm::Pc,
         "Standard",
         &ShopArgs {

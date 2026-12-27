@@ -1048,7 +1048,7 @@ The forum shop (no daemon, sends nothing): render the page set a hand price woul
 Usage: acq shop [OPTIONS] <COMMAND>
 
 Commands:
-  render  Render the shop pages to stdout for pasting by hand: one link code per posted item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; an item whose game price wins (its note, or its public tab's name where the item and its substash carry no hand row) is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
+  render  Render the shop pages to stdout for pasting by hand: one link code per posted item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; an item whose game price wins (its note, or its public tab's name where the item and its substash carry no hand row) is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); how old the posted items' facts are is reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1058,7 +1058,7 @@ Options:
 ## `acq shop render`
 
 ```text
-Render the shop pages to stdout for pasting by hand: one link code per posted item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; an item whose game price wins (its note, or its public tab's name where the item and its substash carry no hand row) is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
+Render the shop pages to stdout for pasting by hand: one link code per posted item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; an item whose game price wins (its note, or its public tab's name where the item and its substash carry no hand row) is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); how old the posted items' facts are is reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
 
 Usage: acq shop render [OPTIONS]
 
@@ -1067,8 +1067,8 @@ Options:
       --realm <REALM>        pc, xbox, sony or poe2. Without it, as --league says
       --size <SIZE>          Characters per page, the template included (the forum's hard limit) [default: 50000]
       --template <TEMPLATE>  A file whose `[items]` token each page replaces; without it the page is the items alone
-      --page <PAGE>          Print one page's text alone on stdout, for the clipboard, and the render's lines (counts, facts, coverage, the page's label) on stderr; with --json, the page's own fields and beside them every key of the whole render but `pages`
-      --expand               The whole policy table with each row's rule and count, and every item left off the page with its cell, those nothing applies to included. Without it they are counted: the --json document lists the first ten left off for a reason, the blocked first, and `left_out_total` counts them all; `posted` and each freshness list hold ten beside their counts the same way
+      --page <PAGE>          Print one page's text alone on stdout, for the clipboard, and the render's lines (counts, facts, the page's label) on stderr; with --json, the page's own fields and beside them every key of the whole render but `pages`
+      --expand               The whole policy table with each row's rule and count, and every item left off the page with its cell, those nothing applies to included. Without it they are counted: the --json document lists the first ten left off for a reason, the blocked first, and `left_out_total` counts them all; `posted` and the freshness's `position_before_listing` hold ten beside their counts the same way
   -h, --help                 Print help
 ```
 

@@ -12,7 +12,6 @@ use std::process::Output;
 
 use acquisition_plan::price::Buyout;
 use acquisition_plan::shop::{Cell, Page, ShopRender, Verdict};
-use acquisition_plan::{PolicyWrite, SyncPolicy, put_sync_policy};
 use acquisition_store::index::account_path;
 use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, Provenance};
 use serde_json::{Value, json};
@@ -33,7 +32,7 @@ fn stderr(out: &Output) -> String {
 /// name; one plain, which the tab name lists), a public unpriced tab
 /// with one item priced by hand at a ratio, a map tab with a substash
 /// holding one hand-priced item, a character wearing a hand-priced
-/// item; a policy covering the folder only.
+/// item.
 fn seed(base: &Path) -> PathBuf {
     let mock = base.join("mock");
     std::fs::create_dir_all(&mock).unwrap();
@@ -150,10 +149,6 @@ fn seed(base: &Path) -> PathBuf {
         "i-worn",
         json!({ "version": 1, "type": "negotiable", "amount": "2", "currency": "divine" }),
     );
-    let policy = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": {
-        "tabs": ["f1"], "max_age_seconds": 3600 } } } } });
-    let _: SyncPolicy = SyncPolicy::from_value(&policy).unwrap();
-    put_sync_policy(&mut a, &policy, None, PolicyWrite::Replace, &via).unwrap();
     mock
 }
 
@@ -207,23 +202,14 @@ fn shop_render_json_is_the_document_the_text_and_the_page_read() {
     assert_eq!(r.pages[0].tabs.len(), 1);
     assert_eq!(r.pages[0].tabs[0].stash, "Stash1");
     assert_eq!(r.pages[0].tabs[0].name, "~price 3 chaos");
-    // C72: the character is outside the policy (tabs only), the folder
-    // covers c1; nothing is stale yet; the refresh's count is the plan's.
-    assert_eq!(r.freshness.policy, "covers");
-    assert_eq!(r.freshness.window_seconds, Some(3600));
-    assert_eq!(
-        r.freshness
-            .uncovered
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        ["character/ch1"]
-    );
-    assert!(r.freshness.stale.is_empty());
-    assert!(r.freshness.refresh_requests.is_some());
+    // C72: how old the posted items' locations' facts are; no position
+    // predates the listing it is numbered by.
+    let facts = r.freshness.facts.as_ref().expect("facts");
+    assert_eq!((facts.places, facts.fetched), (2, 2));
+    assert_eq!(r.freshness.position_before_listing_total, 0);
 
     // The text is a function of the document: the one line, the
-    // coverage line, the page under its label with its tabs, the next
+    // facts line, the page under its label with its tabs, the next
     // action.
     let mut t = Transcript::offline(&base);
     let out = t.run(
@@ -232,7 +218,6 @@ fn shop_render_json_is_the_document_the_text_and_the_page_read() {
             "2 items to post on 1 page",
             "facts: 2 posted items at 2 locations, 2 fetched (",
             ", characters listed ",
-            "coverage: 1 container on the page outside the sync policy (revision 1): character/ch1",
         ],
     );
     assert!(out.status.success(), "{}", stderr(&out));
@@ -256,7 +241,7 @@ fn shop_render_json_is_the_document_the_text_and_the_page_read() {
 
     // --page N is the page's text and nothing else on stdout, for the
     // clipboard; the render's lines stand on stderr: the head, the facts
-    // and coverage lines, the page's label. --json is the page's own
+    // line, the page's label. --json is the page's own
     // fields and beside them every key of the render but `pages`, the
     // text once.
     let out = acq(&base, &["shop", "render", "--page", "1"]);
@@ -265,7 +250,6 @@ fn shop_render_json_is_the_document_the_text_and_the_page_read() {
     for said in [
         "2 items to post on 1 page",
         "facts: 2 posted items at 2 locations, 2 fetched (",
-        "coverage: 1 container on the page outside the sync policy (revision 1): character/ch1",
         "page 1 of 1: ",
         "  Stash1 is the tab \"~price 3 chaos\" (tab/pc/c1): 1 item\n",
     ] {
@@ -402,10 +386,10 @@ fn shop_render_json_is_the_document_the_text_and_the_page_read() {
 /// C53, the read economy: every list of the shop document holds ten beside a
 /// count made from the whole, and the text counts from the document, never from
 /// a list's length — staged past ten of each before any golden: in the league
-/// Wide, twelve covered tabs whose hand-priced items are past the policy's
-/// window (stale), twelve tabs outside the policy (uncovered), a substash of
-/// twelve hand-priced items (blocked), and the stash listing read again after
-/// every fetch, so all twenty-four posted items' positions predate it.
+/// Wide, twenty-four tabs of one hand-priced item each, half of them in a
+/// folder, a substash of twelve hand-priced items (blocked), and the stash
+/// listing read again after every fetch, so all twenty-four posted items'
+/// positions predate it.
 #[test]
 fn the_shop_lists_hold_ten_and_the_text_counts_the_whole_past_ten_of_each() {
     use acquisition_store::bound::LISTED;
@@ -422,7 +406,7 @@ fn the_shop_lists_hold_ten_and_the_text_counts_the_whole_past_ten_of_each() {
             .unwrap();
     };
     let mut listed = vec![
-        json!({ "id": "fw", "name": "Covered", "type": "Folder", "index": 0,
+        json!({ "id": "fw", "name": "Sale", "type": "Folder", "index": 0,
         "children": (0..12).map(|i| json!({ "id": format!("cw{i}"), "name": format!("C {i}"), "type": "PremiumStash", "index": 1 + i, "metadata": { "public": true } })).collect::<Vec<_>>() }),
     ];
     listed.extend((0..12).map(|i| json!({ "id": format!("uw{i}"), "name": format!("U {i}"), "type": "PremiumStash", "index": 20 + i, "metadata": { "public": true } })));
@@ -495,12 +479,6 @@ fn the_shop_lists_hold_ten_and_the_text_counts_the_whole_past_ten_of_each() {
         )
         .unwrap();
     }
-    let policy = json!({ "version": 3, "realms": { "pc": { "leagues": {
-        "Standard": { "tabs": ["f1"], "max_age_seconds": 3600 },
-        "Wide": { "tabs": ["fw"], "max_age_seconds": 3600 } } } } });
-    // over the seed's policy, revision 1
-    let seeded = a.at_revision("account", "", "sync-policy", 1).unwrap();
-    put_sync_policy(&mut a, &policy, Some(&seeded), PolicyWrite::Replace, &via).unwrap();
     drop(a);
 
     let render = |args: &[&str]| -> ShopRender {
@@ -522,8 +500,6 @@ fn the_shop_lists_hold_ten_and_the_text_counts_the_whole_past_ten_of_each() {
     for (listed, total, whole) in [
         (r.posted.len(), r.posted_total, 24),
         (r.left_out.len(), r.left_out_total, 12),
-        (f.uncovered.len(), f.uncovered_total, 12),
-        (f.stale.len(), f.stale_total, 12),
         (
             f.position_before_listing.len(),
             f.position_before_listing_total,
@@ -541,8 +517,6 @@ fn the_shop_lists_hold_ten_and_the_text_counts_the_whole_past_ten_of_each() {
     assert_eq!(links, 24);
     let all = render(&["--expand"]);
     assert_eq!(all.posted.len(), 24);
-    assert_eq!(all.freshness.uncovered.len(), 12);
-    assert_eq!(all.freshness.stale.len(), 12);
     assert_eq!(all.freshness.position_before_listing.len(), 24);
     assert_eq!(all.left_out.len(), all.left_out_total);
 
@@ -553,14 +527,11 @@ fn the_shop_lists_hold_ten_and_the_text_counts_the_whole_past_ten_of_each() {
     for said in [
         "24 items to post",
         "12 blocked (12 in a substash)",
-        "coverage: 12 containers on the page outside the sync policy",
-        "stale: 12 items on the page last seen past the policy's window",
         "positions: 24 items on the page seen before the current stash listing",
         "; `--expand` names each blocked item",
     ] {
         assert!(text.contains(said), "{said:?} not in\n{text}");
     }
-    assert!(text.contains(" …; add them"), "ten named and more: {text}");
     assert!(
         !text.contains("blocked:\n"),
         "twelve are counted, not listed: {text}"

@@ -10,7 +10,8 @@
 //!
 //! - **C74** (the shop page, derived and counted): the policy's rows cite
 //!   trade claims (T7, T13) and owner observations (T11, T12).
-//! - **C72** (pricing never edits the sync policy).
+//! - **C72** (pricing starts no refresh): the page reports how old its
+//!   facts are.
 //!
 //! # As built
 //!
@@ -55,19 +56,15 @@
 //! place.
 //!
 //! **The C72 report** is over the posted items only: an omitted or
-//! blocked item asks nothing of a refresh. *Coverage* is each posted
-//! item's container against the sync policy, by the planner's rule
-//! ([`Selection::covers_tab`]). *Staleness* is a covered item older than
-//! the policy's window, and the refresh the line cites is of the league by
-//! that window ([`stale_refresh`]), so it fetches the item. *Positions* are the
-//! posted stash items fetched before the stash listing their `Stash<n>`
-//! comes from: a tab reindexed between the two would move the link.
+//! blocked item asks nothing of a refresh. *Facts* are the age of the posted
+//! items' locations. *Positions* are the posted stash items fetched before
+//! the stash listing their `Stash<n>` comes from: a tab reindexed between
+//! the two would move the link.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
 use acquisition_protocol::realm::Realm;
-use acquisition_store::age::Age;
 use acquisition_store::bound::bounded;
 use acquisition_store::coverage::{FetchedLocation, location_name};
 use serde::{Deserialize, Serialize};
@@ -75,14 +72,13 @@ use serde::{Deserialize, Serialize};
 use crate::currency::{self, CurrencyTableError};
 use crate::listing::{Facts, Listing, ListingReport, ReportHeader, Side};
 use crate::price::{Amount, Price, PriceTarget};
-use crate::{RefreshRequest, Selection, SyncPolicy};
 
 /// The render's JSON shape; changes are additive (C53) until they are
 /// not, and then this moves — never for a default bound, a count beside
 /// a list or an added optional field. The shape is pinned by
-/// `reference/shop-render-schema-5.json`
+/// `reference/shop-render-schema-6.json`
 /// (`the_render_json_matches_the_committed_fixture`).
-pub const SHOP_SCHEMA: u32 = 5;
+pub const SHOP_SCHEMA: u32 = 6;
 
 /// The forum's hard post limit in characters (T23).
 pub const DEFAULT_PAGE_SIZE: usize = 50_000;
@@ -346,86 +342,17 @@ pub struct PageTab {
     pub items: usize,
 }
 
-/// What the render was told about the sync policy (C72): none is set,
-/// the stored one cannot be read, or the policy at a revision, with the
-/// count of the refresh its staleness is remedied by, where the caller
-/// compiled it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PolicySource<'a> {
-    NotSet,
-    Unreadable {
-        revision: i64,
-        why: String,
-    },
-    Set {
-        policy: &'a SyncPolicy,
-        revision: i64,
-        /// The request count of [`stale_refresh`] compiled now, or why it
-        /// could not be; none for a league the policy does not cover, which
-        /// has no window to refresh by.
-        refresh: Option<Result<u64, String>>,
-    },
-}
-
-/// The refresh that fetches what the page calls stale: a league of
-/// `realm` whole, by the policy's window rounded down to a whole minute,
-/// the least age a command says, so that no stale item is left out of it.
-pub fn stale_refresh(realm: Realm, window_seconds: u32) -> RefreshRequest {
-    let age = Age::OlderThan(window_seconds - window_seconds % 60);
-    RefreshRequest::whole(realm, Some(age))
-}
-
 /// The C72 report, over the posted items only.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Freshness {
-    /// `not_set`, `unreadable`, `league_not_covered` or `covers`.
-    pub policy: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy_revision: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy_problem: Option<String>,
-    /// The league's `max_age_seconds`, when the policy covers it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub window_seconds: Option<u32>,
-    /// What the league's refresh by the policy's window
-    /// ([`stale_refresh`]) would send now, when the caller compiled it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refresh_requests: Option<u64>,
-    /// Why the caller could not compile that plan, when it could not.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refresh_problem: Option<String>,
-    /// Containers of posted items the policy does not cover: ten unless
-    /// expanded.
-    pub uncovered: Vec<PriceTarget>,
-    /// How many `uncovered` holds unbounded.
-    #[serde(default)]
-    pub uncovered_total: usize,
-    /// Posted items in covered containers whose fact is older than the
-    /// window — the ones the cited refresh fetches: ten unless expanded.
-    pub stale: Vec<PriceTarget>,
-    /// How many `stale` holds unbounded.
-    #[serde(default)]
-    pub stale_total: usize,
-    /// Posted items in uncovered containers past the window: the policy
-    /// edit comes first for these.
-    pub stale_uncovered: usize,
-    /// The oldest age among `stale`, seconds — the covered items the
-    /// cited refresh fetches, never an uncovered one (schema 2; schema 1
-    /// measured every posted item under the name `oldest_seconds`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oldest_stale_seconds: Option<i64>,
-    /// An age already measured, at the render's time (`1h ago`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oldest_stale_seconds_age: Option<String>,
     /// Posted stash items whose fetch predates the stash listing their
     /// `Stash<n>` comes from: ten unless expanded.
     pub position_before_listing: Vec<PriceTarget>,
     /// How many `position_before_listing` holds unbounded.
     #[serde(default)]
     pub position_before_listing_total: usize,
-    /// How old the posted items' facts are (C162), whatever the policy
-    /// says: the posted items' locations, each tab or character once,
-    /// with its last fetch, and the oldest of the lists naming them —
+    /// How old the posted items' facts are (C162): the posted items'
+    /// locations, each tab or character once, with its last fetch, and the oldest of the lists naming them —
     /// the stash listing the ranks come from, the character listing
     /// where a character is posted. Absent when nothing is posted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -433,21 +360,12 @@ pub struct Freshness {
 }
 
 impl Freshness {
-    /// C53, the read economy: each list counted whole, then cut to the
+    /// C53, the read economy: the list counted whole, then cut to the
     /// store's bound unless `expand`.
     fn bounded(mut self, expand: bool) -> Freshness {
-        for (list, total) in [
-            (&mut self.uncovered, &mut self.uncovered_total),
-            (&mut self.stale, &mut self.stale_total),
-            (
-                &mut self.position_before_listing,
-                &mut self.position_before_listing_total,
-            ),
-        ] {
-            *total = list.len();
-            let (kept, _) = bounded(std::mem::take(list), None, expand);
-            *list = kept;
-        }
+        self.position_before_listing_total = self.position_before_listing.len();
+        let positions = std::mem::take(&mut self.position_before_listing);
+        (self.position_before_listing, _) = bounded(positions, None, expand);
         self
     }
 }
@@ -513,7 +431,6 @@ pub struct RenderOptions<'a> {
     /// The template; `[items]` exactly once.
     pub template: &'a str,
     pub now: i64,
-    pub policy: PolicySource<'a>,
     /// List every item left off in `left_out`, the items nothing applies
     /// to among them, past the default's bound; they are counted either
     /// way.
@@ -575,8 +492,6 @@ struct Entry {
     /// Basis, for the C72 report.
     seen_response: Option<i64>,
     seen_at: Option<i64>,
-    /// The tab's parent (a folder), for coverage.
-    parent: Option<String>,
 }
 
 /// A tab's number in a forum link, or why it has none.
@@ -681,7 +596,7 @@ fn cell(
     let (Some(x), Some(y), Some(location)) = (s.x, s.y, s.location.clone()) else {
         return Err(Cell::NoPosition);
     };
-    let (cell, link, parent, stash) = match &location {
+    let (cell, link, stash) = match &location {
         PriceTarget::Substash { .. } => return Err(Cell::Substash),
         PriceTarget::Character { .. } => {
             let Some(character) = report.find(&location) else {
@@ -698,7 +613,6 @@ fn cell(
                     character.subject.name
                 ),
                 None,
-                None,
             )
         }
         PriceTarget::Item { .. } => return Err(Cell::TabUnlisted),
@@ -712,10 +626,6 @@ fn cell(
             let StashNumber::Rank(stash_n) = number else {
                 return Err(Cell::InvalidIndex);
             };
-            let parent = tab.chain.get(1).and_then(|t| match t {
-                PriceTarget::Tab { id, .. } => Some(id.clone()),
-                _ => None,
-            });
             (
                 Cell::StashItem,
                 format!(
@@ -723,7 +633,6 @@ fn cell(
                     realm.as_str(),
                     report.header.league
                 ),
-                parent,
                 Some((format!("Stash{stash_n}"), tab.subject.name.clone())),
             )
         }
@@ -746,7 +655,6 @@ fn cell(
         title,
         seen_response: l.basis.response,
         seen_at: l.basis.at,
-        parent,
     })
 }
 
@@ -840,7 +748,7 @@ pub fn render(report: &ListingReport, opts: &RenderOptions<'_>) -> Result<ShopRe
     let posted_total = cut.posted.len();
     let (posted, _) = bounded(cut.posted, None, opts.expand);
 
-    let freshness = freshness(report, &cut.entries, opts).bounded(opts.expand);
+    let freshness = freshness(report, &cut.entries, opts.now).bounded(opts.expand);
     let policy = Cell::ALL
         .into_iter()
         .map(|c| PolicyRow {
@@ -1065,10 +973,9 @@ fn posted_facts(report: &ListingReport, entries: &[Entry], now: i64) -> Facts {
 }
 
 /// The C72 report over the posted entries (module doc).
-fn freshness(report: &ListingReport, entries: &[Entry], opts: &RenderOptions<'_>) -> Freshness {
+fn freshness(report: &ListingReport, entries: &[Entry], now: i64) -> Freshness {
     let mut out = Freshness {
-        policy: "not_set".into(),
-        facts: (!entries.is_empty()).then(|| posted_facts(report, entries, opts.now)),
+        facts: (!entries.is_empty()).then(|| posted_facts(report, entries, now)),
         ..Freshness::default()
     };
     let listing_response = report.header.stash_listing.map(|b| b.response_id);
@@ -1080,69 +987,6 @@ fn freshness(report: &ListingReport, entries: &[Entry], opts: &RenderOptions<'_>
             out.position_before_listing.push(e.target.clone());
         }
     }
-    let league = match &opts.policy {
-        PolicySource::NotSet => return out,
-        PolicySource::Unreadable { revision, why } => {
-            out.policy = "unreadable".into();
-            out.policy_revision = Some(*revision);
-            out.policy_problem = Some(why.clone());
-            return out;
-        }
-        PolicySource::Set {
-            policy,
-            revision,
-            refresh,
-        } => {
-            out.policy_revision = Some(*revision);
-            match refresh {
-                Some(Ok(n)) => out.refresh_requests = Some(*n),
-                Some(Err(why)) => out.refresh_problem = Some(why.clone()),
-                None => {}
-            }
-            let Some(league) = policy.league(report.header.realm, &report.header.league) else {
-                out.policy = "league_not_covered".into();
-                return out;
-            };
-            league
-        }
-    };
-    out.policy = "covers".into();
-    out.window_seconds = Some(league.max_age_seconds);
-    let window = i64::from(league.max_age_seconds);
-    let mut uncovered: BTreeSet<PriceTarget> = BTreeSet::new();
-    for e in entries {
-        let covered = match &e.location {
-            PriceTarget::Character { id } => league
-                .characters
-                .as_ref()
-                .is_some_and(|sel: &Selection| sel.covers_id(id)),
-            PriceTarget::Tab { id, .. } => league
-                .tabs
-                .as_ref()
-                .is_some_and(|sel| sel.covers_tab(id, e.parent.as_deref())),
-            _ => false,
-        };
-        let stale_age = e
-            .seen_at
-            .and_then(|at| crate::past_window(at, window, opts.now).ok());
-        if !covered {
-            uncovered.insert(e.location.clone());
-            if stale_age.is_some() {
-                out.stale_uncovered += 1;
-            }
-        } else if let Some(age) = stale_age {
-            out.stale.push(e.target.clone());
-            // The oldest of the stale set, so the CLI's "oldest" belongs
-            // to the items its remedy fetches.
-            if out.oldest_stale_seconds.is_none_or(|o| age > o) {
-                out.oldest_stale_seconds = Some(age);
-            }
-        }
-    }
-    out.uncovered = uncovered.into_iter().collect();
-    out.oldest_stale_seconds_age = out
-        .oldest_stale_seconds
-        .map(acquisition_store::age::span_ago);
     out
 }
 

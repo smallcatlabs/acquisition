@@ -1,5 +1,5 @@
 {
-  "schema": 5,
+  "schema": 6,
   "listing": {
     "schema": 3,
     "account_uuid": "u-1",
@@ -450,44 +450,6 @@
     }
   ],
   "freshness": {
-    "policy": "covers",
-    "policy_revision": 4,
-    "window_seconds": 3600,
-    "refresh_requests": 7,
-    "uncovered": [
-      {
-        "scope": "tab",
-        "realm": "pc",
-        "id": "t2"
-      }
-    ],
-    "uncovered_total": 1,
-    "stale": [
-      {
-        "scope": "item",
-        "id": "i-hand"
-      },
-      {
-        "scope": "item",
-        "id": "i-hand2"
-      },
-      {
-        "scope": "item",
-        "id": "i-worn"
-      },
-      {
-        "scope": "item",
-        "id": "i-bo"
-      },
-      {
-        "scope": "item",
-        "id": "i-noprice"
-      }
-    ],
-    "stale_total": 5,
-    "stale_uncovered": 1,
-    "oldest_stale_seconds": 3800,
-    "oldest_stale_seconds_age": "63m ago",
     "position_before_listing": [
       {
         "scope": "item",

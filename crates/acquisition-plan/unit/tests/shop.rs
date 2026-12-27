@@ -242,12 +242,11 @@ fn report() -> ListingReport {
     resolve(&snapshot()).unwrap()
 }
 
-fn opts<'a>(policy: PolicySource<'a>) -> RenderOptions<'a> {
+fn opts() -> RenderOptions<'static> {
     RenderOptions {
         size: DEFAULT_PAGE_SIZE,
         template: ITEMS_TOKEN,
         now: 5_000,
-        policy,
         expand: false,
     }
 }
@@ -278,7 +277,7 @@ fn c74_every_item_is_posted_omitted_blocked_or_off_the_page_and_counted() {
         &report(),
         &RenderOptions {
             expand: true,
-            ..opts(PolicySource::NotSet)
+            ..opts()
         },
     )
     .unwrap();
@@ -333,7 +332,7 @@ fn c74_every_item_is_posted_omitted_blocked_or_off_the_page_and_counted() {
     poe2.realm = "poe2".into();
     poe2.tabs.clear();
     poe2.items.retain(|i| i.location_kind == "character");
-    let r = render(&resolve(&poe2).unwrap(), &opts(PolicySource::NotSet)).unwrap();
+    let r = render(&resolve(&poe2).unwrap(), &opts()).unwrap();
     assert_eq!(r.counts.posted, 0);
     // The worn item and its gem: the realm is read before the address.
     assert_eq!(r.counts.by_cell[&Cell::RealmUnlisted], 2);
@@ -348,11 +347,11 @@ fn c74_every_item_is_posted_omitted_blocked_or_off_the_page_and_counted() {
         &report(),
         &RenderOptions {
             expand: true,
-            ..opts(PolicySource::NotSet)
+            ..opts()
         },
     )
     .unwrap();
-    let r = render(&report(), &opts(PolicySource::NotSet)).unwrap();
+    let r = render(&report(), &opts()).unwrap();
     let c = &r.counts;
     assert_eq!(c, &whole.counts);
     assert_eq!(c.posted + c.omitted + c.blocked + c.off_page, c.items);
@@ -391,21 +390,7 @@ fn c47_corrupt_facts_and_unruled_words_are_cells_never_panics() {
             t.idx = Some(i64::MAX);
         }
     }
-    let policy = SyncPolicy::from_value(&json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": {
-            "tabs": "all", "characters": "all", "max_age_seconds": 3600 } } } }
-    }))
-    .unwrap();
-    let r = render(
-        &resolve(&snap).unwrap(),
-        &opts(PolicySource::Set {
-            policy: &policy,
-            revision: 1,
-            refresh: Some(Err("no such league".into())),
-        }),
-    )
-    .unwrap();
+    let r = render(&resolve(&snap).unwrap(), &opts()).unwrap();
     // c1's four hand-priced items are blocked; t2's item, at the
     // largest index, is simply the last-ranked tab: after t3 and m1
     // (the folder and the corrupt tab take no number) it is Stash3.
@@ -418,35 +403,19 @@ fn c47_corrupt_facts_and_unruled_words_are_cells_never_panics() {
         "{:?}",
         r.posted
     );
-    assert_eq!(
-        r.freshness.refresh_problem.as_deref(),
-        Some("no such league")
-    );
-    assert_eq!(r.freshness.refresh_requests, None);
-
-    // The corrupt timestamp on a posted item: the age saturates.
+    // A corrupt timestamp on every item of a posted location: its age
+    // saturates.
     let mut snap = snapshot();
     for i in &mut snap.items {
-        if i.id == "i-hand" {
+        if i.location_id == "c1" {
             i.last_seen = i64::MIN;
         }
     }
-    let r = render(
-        &resolve(&snap).unwrap(),
-        &opts(PolicySource::Set {
-            policy: &policy,
-            revision: 1,
-            refresh: Some(Ok(3)),
-        }),
-    )
-    .unwrap();
-    assert_eq!(r.freshness.oldest_stale_seconds, Some(i64::MAX));
-    assert!(
-        r.freshness
-            .stale
-            .iter()
-            .any(|t| t.to_string() == "item/i-hand")
-    );
+    let r = render(&resolve(&snap).unwrap(), &opts()).unwrap();
+    let facts = r.freshness.facts.expect("the posted items' facts");
+    assert_eq!(facts.span.oldest_fetch, Some(i64::MIN));
+    let said = acquisition_store::age::span_ago(i64::MAX);
+    assert_eq!(facts.span.oldest_fetch_age, Some(said));
 
     // A kind the table does not write: the report is edited in place
     // (no value schema carries one yet), and the cell blocks it.
@@ -456,7 +425,7 @@ fn c47_corrupt_facts_and_unruled_words_are_cells_never_panics() {
             l.effective.kind = "current_offer".into();
         }
     }
-    let r = render(&report, &opts(PolicySource::NotSet)).unwrap();
+    let r = render(&report, &opts()).unwrap();
     assert_eq!(by_cell(&r, Cell::UnruledKind), ["item/i-hand"]);
     assert_eq!(r.counts.posted, 5);
 }
@@ -469,7 +438,7 @@ fn c47_corrupt_facts_and_unruled_words_are_cells_never_panics() {
 /// titles with the table's word; one spoiler per price.
 #[test]
 fn c74_the_link_codes_and_spoiler_titles_are_the_observed_shapes() {
-    let r = render(&report(), &opts(PolicySource::NotSet)).unwrap();
+    let r = render(&report(), &opts()).unwrap();
     let find = |id: &str| {
         r.posted
             .iter()
@@ -534,7 +503,7 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
     let report = report();
     let template = "Shop\n[items]Thanks\n";
     let overhead = template.chars().count() - ITEMS_TOKEN.len();
-    let full = render(&report, &opts(PolicySource::NotSet)).unwrap();
+    let full = render(&report, &opts()).unwrap();
     let link = |id: &str| {
         full.posted
             .iter()
@@ -558,7 +527,6 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
             size,
             template,
             now: 5_000,
-            policy: PolicySource::NotSet,
             expand: false,
         },
     )
@@ -611,7 +579,6 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
             size: size - link("i-hand2"),
             template,
             now: 5_000,
-            policy: PolicySource::NotSet,
             expand: false,
         },
     )
@@ -629,7 +596,6 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
             size: overhead + 10,
             template,
             now: 5_000,
-            policy: PolicySource::NotSet,
             expand: false,
         },
     )
@@ -649,7 +615,6 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
                 size: 100,
                 template,
                 now: 5_000,
-                policy: PolicySource::NotSet,
                 expand: false,
             },
         )
@@ -662,7 +627,6 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
             size: 3,
             template,
             now: 5_000,
-            policy: PolicySource::NotSet,
             expand: false,
         },
     )
@@ -670,166 +634,32 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
     assert!(matches!(err, RenderError::TemplateTooLarge { .. }), "{err}");
 }
 
-/// C72 — coverage, staleness and positions are reported over the
-/// posted items, never enforced: containers outside the policy's
-/// selection are named (a tab through its folder counts as covered,
-/// C37), facts older than the window are named with the refresh's
-/// request count, a stash item whose fetch predates the listing is
-/// named; an absent, unreadable or non-covering policy says which.
-/// C53 (an age the text prints stands in words beside its epoch,
-/// made at the answer's own time): the oldest stale item's age, the
-/// span the render measured at its own time, stands in the words the
-/// text's "oldest" says, beside the seconds.
+/// C72 — what a page says of its facts' age, and withholds nothing for: the
+/// oldest fetch among the posted items' locations with where it is, and the
+/// one posted item fetched (response 1) before the stash listing (response
+/// 2) whose rank its link uses.
 #[test]
-fn c53_the_oldest_stale_age_stands_in_words_beside_its_seconds() {
-    let policy = SyncPolicy::from_value(&json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": {
-            "tabs": ["f1"], "characters": ["ch1"], "max_age_seconds": 3600 } } } }
-    }))
-    .unwrap();
-    let r = render(
-        &report(),
-        &opts(PolicySource::Set {
-            policy: &policy,
-            revision: 4,
-            refresh: Some(Ok(7)),
-        }),
-    )
-    .unwrap();
+fn c72_ages_and_positions_are_reported_never_enforced() {
+    let r = render(&report(), &opts()).unwrap();
     let f = &r.freshness;
-    assert_eq!(f.oldest_stale_seconds, Some(3_800));
-    assert_eq!(f.oldest_stale_seconds_age.as_deref(), Some("63m ago"));
-    let none = render(&report(), &opts(PolicySource::NotSet)).unwrap();
-    assert_eq!(none.freshness.oldest_stale_seconds, None);
-    assert!(none.freshness.oldest_stale_seconds_age.is_none());
-}
-
-#[test]
-fn c72_coverage_staleness_and_positions_are_reported_never_enforced() {
-    let report = report();
-    let policy = SyncPolicy::from_value(&json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": {
-            "tabs": ["f1"], "characters": ["ch1"], "max_age_seconds": 3600 } } } }
-    }))
-    .unwrap();
-    let r = render(
-        &report,
-        &opts(PolicySource::Set {
-            policy: &policy,
-            revision: 4,
-            refresh: Some(Ok(7)),
-        }),
-    )
-    .unwrap();
-    let f = &r.freshness;
-    assert_eq!(f.policy, "covers");
-    assert_eq!(f.policy_revision, Some(4));
-    assert_eq!(f.window_seconds, Some(3600));
-    assert_eq!(f.refresh_requests, Some(7));
-    // c1 is covered through its folder f1; t2 is not named.
+    let span = &f.facts.as_ref().expect("the posted items' facts").span;
+    assert_eq!(span.oldest_fetch, Some(100));
     assert_eq!(
-        f.uncovered
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        ["tab/pc/t2"]
-    );
-    // now 5000: the c1 items and the worn item were seen at 1200
-    // (3800 s ago), over the window, in covered containers — the
-    // cited refresh fetches them; the t2 item (seen at 100, 4900 s
-    // ago) is past the window too, but its container is uncovered,
-    // so it is counted beside the coverage line, not as stale — and
-    // the oldest age is the stale set's, never the uncovered item's.
-    assert_eq!(f.stale.len(), 5);
-    assert!(!f.stale.iter().any(|t| t.to_string() == "item/i-tabrow"));
-    assert_eq!(f.stale_uncovered, 1);
-    assert_eq!(f.oldest_stale_seconds, Some(3_800));
-    // C162: the facts' oldest is the posted items' locations', another
-    // set — t2, uncovered, seen at 100 — and the stale set's stays the
-    // covered stale items' (seen at 1200, 3800 s before the render)
-    let facts = f.facts.as_ref().expect("the posted items' facts");
-    assert_eq!(facts.span.oldest_fetch, Some(100));
-    assert_eq!(
-        facts
-            .span
-            .oldest_fetch_location
-            .as_ref()
-            .map(|l| l.id.as_str()),
+        span.oldest_fetch_location.as_ref().map(|l| l.id.as_str()),
         Some("t2")
     );
-    assert_ne!(facts.span.oldest_fetch, Some(5_000 - 3_800));
-    // The t2 item's fetch (response 1) predates the listing (2).
-    assert_eq!(
-        f.position_before_listing
+    let before: Vec<String> = f
+        .position_before_listing
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(before, ["item/i-tabrow"]);
+    assert_eq!(f.position_before_listing_total, 1);
+    assert!(
+        r.posted
             .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        ["item/i-tabrow"]
+            .any(|p| p.target.to_string() == "item/i-tabrow")
     );
-
-    // A wide window and full coverage: nothing to report.
-    let policy = SyncPolicy::from_value(&json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": {
-            "tabs": "all", "characters": "all", "max_age_seconds": 10000 } } } }
-    }))
-    .unwrap();
-    let r = render(
-        &report,
-        &opts(PolicySource::Set {
-            policy: &policy,
-            revision: 5,
-            refresh: Some(Err("nothing to plan".into())),
-        }),
-    )
-    .unwrap();
-    assert!(r.freshness.uncovered.is_empty());
-    assert!(r.freshness.stale.is_empty());
-    assert_eq!(r.freshness.stale_uncovered, 0);
-    assert_eq!(r.freshness.refresh_requests, None);
-    assert_eq!(
-        r.freshness.refresh_problem.as_deref(),
-        Some("nothing to plan")
-    );
-
-    // The policy covers another league only.
-    let policy = SyncPolicy::from_value(&json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Hardcore": {
-            "tabs": "all", "max_age_seconds": 10 } } } }
-    }))
-    .unwrap();
-    let r = render(
-        &report,
-        &opts(PolicySource::Set {
-            policy: &policy,
-            revision: 6,
-            refresh: Some(Ok(0)),
-        }),
-    )
-    .unwrap();
-    assert_eq!(r.freshness.policy, "league_not_covered");
-    assert!(r.freshness.facts.is_some());
-    assert_eq!(r.freshness.window_seconds, None);
-    assert!(r.freshness.uncovered.is_empty());
-
-    let r = render(
-        &report,
-        &opts(PolicySource::Unreadable {
-            revision: 9,
-            why: "version 12".into(),
-        }),
-    )
-    .unwrap();
-    assert_eq!(r.freshness.policy, "unreadable");
-    assert_eq!(r.freshness.policy_problem.as_deref(), Some("version 12"));
-    assert!(r.freshness.facts.is_some());
-    let r = render(&report, &opts(PolicySource::NotSet)).unwrap();
-    assert_eq!(r.freshness.policy, "not_set");
-    // The position line needs no policy.
-    assert_eq!(r.freshness.position_before_listing.len(), 1);
 }
 
 fn posted_only_in(snap: &mut PricingSnapshot, kind: &str) {
@@ -841,22 +671,21 @@ fn located(l: &Option<FetchedLocation>) -> Option<(&str, &str, Option<&str>)> {
         .map(|l| (l.kind.as_str(), l.id.as_str(), l.name.as_deref()))
 }
 
-/// C162 — a render says how old its posted items' facts are with
-/// no policy set: posted items in two tabs fetched at different times
+/// C162 — a render says how old its posted items' facts are:
+/// posted items in two tabs fetched at different times
 /// are two places, both fetched, the two fetches with their tabs, and
 /// the lists' oldest the stash listing's, older than both; no character
 /// is posted, so the character listing is not among the lists. The
 /// header says both listings' ages at the render's time.
 #[test]
-fn c162_a_render_with_no_policy_says_its_posted_locations_facts() {
+fn c162_a_render_says_its_posted_locations_facts() {
     let mut snap = snapshot();
     posted_only_in(&mut snap, "stash");
     for i in snap.items.iter_mut().filter(|i| i.id == "i-tabrow") {
         i.last_seen = 1_500;
     }
-    let r = render(&resolve(&snap).unwrap(), &opts(PolicySource::NotSet)).unwrap();
-    assert_eq!(r.freshness.policy, "not_set");
-    let f = r.freshness.facts.as_ref().expect("facts under no policy");
+    let r = render(&resolve(&snap).unwrap(), &opts()).unwrap();
+    let f = r.freshness.facts.as_ref().expect("facts");
     assert_eq!((f.places, f.tabs, f.characters, f.fetched), (2, 2, 0, 2));
     let said = |at: i64| Some(acquisition_store::age::ago(5_000, Some(at)));
     assert_eq!(f.span.oldest_fetch, Some(1_200));
@@ -890,7 +719,7 @@ fn c162_a_render_over_a_tab_and_a_character_reads_both_listings() {
         response_id: 3,
         fetched_at: 900,
     });
-    let r = render(&resolve(&snap).unwrap(), &opts(PolicySource::NotSet)).unwrap();
+    let r = render(&resolve(&snap).unwrap(), &opts()).unwrap();
     let f = r.freshness.facts.as_ref().unwrap();
     assert_eq!((f.places, f.tabs, f.characters), (3, 2, 1));
     assert_eq!(f.span.list_seen, Some(900));
@@ -906,7 +735,7 @@ fn c162_a_render_over_a_tab_and_a_character_reads_both_listings() {
 fn c162_a_render_over_a_character_alone_reads_the_character_listing() {
     let mut snap = snapshot();
     posted_only_in(&mut snap, "character");
-    let r = render(&resolve(&snap).unwrap(), &opts(PolicySource::NotSet)).unwrap();
+    let r = render(&resolve(&snap).unwrap(), &opts()).unwrap();
     let f = r.freshness.facts.as_ref().unwrap();
     assert_eq!((f.places, f.tabs, f.characters, f.fetched), (1, 0, 1, 1));
     assert_eq!(f.span.list_seen, Some(1_001));
@@ -926,7 +755,7 @@ fn c162_a_render_over_a_character_alone_reads_the_character_listing() {
 fn c162_a_render_with_nothing_posted_has_no_facts() {
     let mut snap = snapshot();
     snap.buyouts.clear();
-    let r = render(&resolve(&snap).unwrap(), &opts(PolicySource::NotSet)).unwrap();
+    let r = render(&resolve(&snap).unwrap(), &opts()).unwrap();
     assert_eq!(r.counts.posted, 0);
     assert!(r.freshness.facts.is_none());
     let doc = serde_json::to_value(&r).unwrap();
@@ -1030,23 +859,9 @@ fn t24_stash_numbers_match_the_websites_own_list() {
 fn the_render_json_matches_the_committed_fixture() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/reference/shop-render-schema-5.json"
+        "/reference/shop-render-schema-6.json"
     );
-    let policy = SyncPolicy::from_value(&json!({
-        "version": 3,
-        "realms": { "pc": { "leagues": { "Standard": {
-            "tabs": ["f1"], "characters": ["ch1"], "max_age_seconds": 3600 } } } }
-    }))
-    .unwrap();
-    let r = render(
-        &report(),
-        &opts(PolicySource::Set {
-            policy: &policy,
-            revision: 4,
-            refresh: Some(Ok(7)),
-        }),
-    )
-    .unwrap();
+    let r = render(&report(), &opts()).unwrap();
     // Bytes, not parsed values: a `Value` compares its objects in any
     // key order, so a file in a stale order would pass, and the next
     // regeneration would move it with nothing it describes changed.
@@ -1117,7 +932,6 @@ mod properties {
             title,
             seen_response: None,
             seen_at: None,
-            parent: None,
         }
     }
 
@@ -1216,12 +1030,11 @@ mod real_scale {
         (s, r)
     }
 
-    fn opts_at(now: i64, policy: PolicySource<'_>) -> RenderOptions<'_> {
+    fn opts_at(now: i64) -> RenderOptions<'static> {
         RenderOptions {
             size: DEFAULT_PAGE_SIZE,
             template: ITEMS_TOKEN,
             now,
-            policy,
             expand: false,
         }
     }
@@ -1245,7 +1058,7 @@ mod real_scale {
     fn c74_at_real_scale_every_item_lands_in_one_cell_and_the_page_is_the_owners_test_tab() {
         let (s, report) = fixture();
         let t = Instant::now();
-        let r = render(&report, &opts_at(s.taken_at, PolicySource::NotSet)).unwrap();
+        let r = render(&report, &opts_at(s.taken_at)).unwrap();
         let took = t.elapsed();
         eprintln!("render took {took:?}");
         assert_eq!(r.schema, SHOP_SCHEMA);
@@ -1311,7 +1124,7 @@ mod real_scale {
             &report,
             &RenderOptions {
                 expand: true,
-                ..opts_at(s.taken_at, PolicySource::NotSet)
+                ..opts_at(s.taken_at)
             },
         )
         .unwrap();
@@ -1373,7 +1186,7 @@ mod real_scale {
     #[test]
     fn the_shop_document_lists_what_is_left_off_for_a_reason_and_counts_what_nothing_applies_to() {
         let (s, report) = fixture();
-        let r = render(&report, &opts_at(s.taken_at, PolicySource::NotSet)).unwrap();
+        let r = render(&report, &opts_at(s.taken_at)).unwrap();
         let c = &r.counts;
         assert_eq!(c.off_page, 1889);
         assert!(
@@ -1391,7 +1204,7 @@ mod real_scale {
             &report,
             &RenderOptions {
                 expand: true,
-                ..opts_at(s.taken_at, PolicySource::NotSet)
+                ..opts_at(s.taken_at)
             },
         )
         .unwrap();
@@ -1430,7 +1243,7 @@ mod real_scale {
     #[test]
     fn the_default_shop_document_lists_a_bound_of_what_is_left_out_and_counts_it_all() {
         let (s, report) = fixture();
-        let r = render(&report, &opts_at(s.taken_at, PolicySource::NotSet)).unwrap();
+        let r = render(&report, &opts_at(s.taken_at)).unwrap();
         let doc = serde_json::to_value(&r).unwrap();
         let listed = doc["left_out"].as_array().unwrap();
         assert_eq!(
@@ -1454,7 +1267,7 @@ mod real_scale {
                 &report,
                 &RenderOptions {
                     expand: true,
-                    ..opts_at(s.taken_at, PolicySource::NotSet)
+                    ..opts_at(s.taken_at)
                 },
             )
             .unwrap(),
@@ -1487,7 +1300,7 @@ mod real_scale {
             &report,
             &RenderOptions {
                 expand: true,
-                ..opts_at(s.taken_at, PolicySource::NotSet)
+                ..opts_at(s.taken_at)
             },
         )
         .unwrap();
@@ -1540,17 +1353,13 @@ mod real_scale {
         assert!(r.posted[0].link.contains(" location=\"Stash57\" "));
     }
 
-    /// C72 — the freshness lines over the real page, at the snapshot's
-    /// own clock: the test tab was fetched four days before the
-    /// snapshot was taken, so under a policy that covers it with an
-    /// hour's window every posted item is stale and the oldest age is
-    /// that gap; under a policy that does not name it, it is the one
-    /// container outside coverage and its items are counted beside
-    /// that line; under a window wider than the gap, nothing. The
-    /// tab's fetch came after the stash listing the links number by,
-    /// so no position predates the listing.
+    /// C72 — the freshness report over the real page, at the snapshot's
+    /// own clock: the test tab, the one location posted from, was fetched
+    /// four days before the snapshot was taken, and that is the page's
+    /// oldest fetch. The tab's fetch came after the stash listing the links
+    /// number by, so no position predates the listing.
     #[test]
-    fn c72_at_real_scale_the_freshness_lines_name_the_owners_test_tab() {
+    fn c72_at_real_scale_the_freshness_report_ages_the_owners_test_tab() {
         let (s, report) = fixture();
         let tab = real_scale_fixture::owners_test_tab(&s);
         let seen: Vec<i64> = s
@@ -1570,87 +1379,19 @@ mod real_scale {
                 .all(|i| i.seen_response.is_some_and(|seen| seen > listing))
         );
 
-        let policy = |value: Value| SyncPolicy::from_value(&value).unwrap();
-        let covering = policy(json!({
-            "version": 3,
-            "realms": { "pc": { "leagues": { "Standard": {
-                "tabs": [tab_id(&tab)], "max_age_seconds": 3600 } } } }
-        }));
-        let r = render(
-            &report,
-            &opts_at(
-                s.taken_at,
-                PolicySource::Set {
-                    policy: &covering,
-                    revision: 3,
-                    refresh: Some(Ok(2)),
-                },
-            ),
-        )
-        .unwrap();
+        let r = render(&report, &opts_at(s.taken_at)).unwrap();
         let f = &r.freshness;
-        assert_eq!(f.policy, "covers");
-        assert_eq!(f.window_seconds, Some(3600));
-        assert_eq!(f.refresh_requests, Some(2));
-        assert!(f.uncovered.is_empty());
-        // counted whole, the default's ten listed (C53)
-        assert_eq!(f.stale_total, 31);
+        let facts = f.facts.as_ref().expect("the posted items' facts");
+        assert_eq!((facts.places, facts.fetched), (1, 1));
+        assert_eq!(facts.span.oldest_fetch, Some(s.taken_at - gap));
         assert_eq!(
-            f.stale,
-            r.posted
-                .iter()
-                .take(acquisition_store::bound::LISTED)
-                .map(|p| p.target.clone())
-                .collect::<Vec<_>>()
+            facts
+                .span
+                .oldest_fetch_location
+                .as_ref()
+                .map(|l| l.id.as_str()),
+            Some(tab_id(&tab))
         );
-        assert_eq!(f.stale_uncovered, 0);
-        assert_eq!(f.oldest_stale_seconds, Some(gap));
         assert!(f.position_before_listing.is_empty());
-
-        let elsewhere = policy(json!({
-            "version": 3,
-            "realms": { "pc": { "leagues": { "Standard": {
-                "characters": "all", "max_age_seconds": 3600 } } } }
-        }));
-        let r = render(
-            &report,
-            &opts_at(
-                s.taken_at,
-                PolicySource::Set {
-                    policy: &elsewhere,
-                    revision: 4,
-                    refresh: Some(Ok(0)),
-                },
-            ),
-        )
-        .unwrap();
-        let f = &r.freshness;
-        assert_eq!(f.uncovered, std::slice::from_ref(&tab));
-        assert!(f.stale.is_empty());
-        assert_eq!(f.stale_uncovered, 31);
-        assert_eq!(f.oldest_stale_seconds, None);
-
-        let wide = policy(json!({
-            "version": 3,
-            "realms": { "pc": { "leagues": { "Standard": {
-                "tabs": "all", "max_age_seconds": 5 * 86_400 } } } }
-        }));
-        let r = render(
-            &report,
-            &opts_at(
-                s.taken_at,
-                PolicySource::Set {
-                    policy: &wide,
-                    revision: 5,
-                    refresh: Some(Ok(400)),
-                },
-            ),
-        )
-        .unwrap();
-        let f = &r.freshness;
-        assert!(f.uncovered.is_empty());
-        assert!(f.stale.is_empty());
-        assert_eq!(f.stale_uncovered, 0);
-        assert_eq!(f.oldest_stale_seconds, None);
     }
 }

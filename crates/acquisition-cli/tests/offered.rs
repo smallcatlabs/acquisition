@@ -11,7 +11,6 @@ use crate::harness;
 use std::path::Path;
 
 use acquisition_protocol::realm::{Family, Realm};
-use acquisition_search::answer::Shell;
 use acquisition_store::index::{Index, account_path};
 use acquisition_store::{Endpoint, FactsWriter};
 use harness::seeded::{ALICE, ALICE_UUID, EARLY, Seeded};
@@ -20,11 +19,10 @@ use serde_json::{Value, json};
 
 /// The commands an answer prints that no document offers, each with a
 /// value left open to its reader: how it opens, and how it ends.
-const HOLES: [(&str, &str); 7] = [
+const HOLES: [(&str, &str); 6] = [
     ("acq price show ", " <target>"),
     ("acq price show ", " item/<id>"),
     ("acq price set ", " <tag>"),
-    ("acq policy set ", " --account 'Alice#1234'"),
     ("acq search --saved ", " ID"),
     ("acq saved show ", " ID"),
     ("acq shop render ", " --page N"),
@@ -97,11 +95,7 @@ fn held(texts: &Path, world: &Path, row: &Row) -> Value {
     let args = [row.twin.unwrap_or(row.args), &["--json"]].concat();
     let document = sole_json(&offline_acq(world, &args));
     let lines = offered(&document);
-    // PowerShell reads a bare `1d` as a number, so it is quoted there
-    let day = Shell::detected(cfg!(windows), false).quoted("1d");
-    let spelled = |line: &&str| line.replace(" 1d ", &format!(" {day} "));
-    let offers: Vec<String> = row.offers.iter().map(spelled).collect();
-    assert_eq!(lines, offers, "{:?}: {document}", row.args);
+    assert_eq!(lines, row.offers, "{:?}: {document}", row.args);
     let next = document["next"].as_str();
     assert_eq!(
         next.map(|next| row.next.is_some_and(|act| next.contains(act))),
@@ -440,10 +434,7 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
             ),
             row(
                 &["shop", "render", "--league", "Standard"],
-                &[
-                    "acq refresh --older-than 1d --plan --account 'Alice#1234' --realm pc --league Standard",
-                    "acq --account 'Alice#1234' shop render --league=Standard --expand",
-                ],
+                &["acq --account 'Alice#1234' shop render --league=Standard --expand"],
             ),
             row(
                 &["shop", "render", "--league", "L01"],

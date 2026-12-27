@@ -1044,8 +1044,8 @@ pub(crate) enum ShopCmd {
     /// tab's name where the item and its substash carry no hand row) is
     /// omitted and counted, an unobserved case is
     /// blocked and counted (an item in a substash, or socketed in
-    /// another: the forum has no link form for it); the sync policy's
-    /// coverage and freshness are reported, never enforced. A link's
+    /// another: the forum has no link form for it); how old the posted
+    /// items' facts are is reported, never enforced. A link's
     /// `Stash<n>` is the tab's rank among the tabs the website lists,
     /// folders and substashes left out, not the API's index; under each
     /// page's label, each `Stash<n>` its links write is named by its
@@ -1072,8 +1072,7 @@ pub(crate) struct ShopRenderArgs {
     #[arg(long)]
     pub template: Option<std::path::PathBuf>,
     /// Print one page's text alone on stdout, for the clipboard, and
-    /// the render's lines (counts, facts, coverage, the page's label)
-    /// on stderr; with --json, the page's own fields and beside them
+    /// the render's lines (counts, facts, the page's label) on stderr; with --json, the page's own fields and beside them
     /// every key of the whole render but `pages`.
     #[arg(long)]
     pub page: Option<usize>,
@@ -1081,8 +1080,9 @@ pub(crate) struct ShopRenderArgs {
     /// every item left off the page with its cell, those nothing
     /// applies to included. Without it they are counted: the --json
     /// document lists the first ten left off for a reason, the blocked
-    /// first, and `left_out_total` counts them all; `posted` and each
-    /// freshness list hold ten beside their counts the same way.
+    /// first, and `left_out_total` counts them all; `posted` and the
+    /// freshness's `position_before_listing` hold ten beside their
+    /// counts the same way.
     #[arg(long)]
     pub expand: bool,
 }

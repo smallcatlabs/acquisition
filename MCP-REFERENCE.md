@@ -222,10 +222,10 @@ Write the account's sync policy, compare-and-swap on `if_revision`. Local: it se
 
 ### `shop_render`
 
-The forum shop pages for one league, for a person to paste by hand; this server posts nothing and reads no forum (no daemon). One link code per posted item under its price's spoiler, in pages of at most `size` characters: `pages` (each `text` is what to paste; with `page`, that page's fields instead), `posted`, `left_out`, `counts`, `policy` and `freshness`: whether the sync policy covers the posted items, never enforced, and in `facts` how old their locations' facts are. `describe` with names ["pricing"] says what each count counts, ["store"] what `leagues_held` holds, ["ages"] ages.
+The forum shop pages for one league, for a person to paste by hand; this server posts nothing and reads no forum (no daemon). One link code per posted item under its price's spoiler, in pages of at most `size` characters: `pages` (each `text` is what to paste; with `page`, that page's fields instead), `posted`, `left_out`, `counts`, `policy` and `freshness`: in `facts` how old the posted items' locations' facts are. `describe` with names ["pricing"] says what each count counts, ["store"] what `leagues_held` holds, ["ages"] ages.
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `expand` (boolean | null) — List every entry of `posted`, `left_out` and `freshness`'s lists, past the first ten, the items nothing applies to included in `left_out` (a league holds thousands); they are counted either way.
+- `expand` (boolean | null) — List every entry of `posted`, `left_out` and `freshness`'s `position_before_listing`, past the first ten, the items nothing applies to included in `left_out` (a league holds thousands); they are counted either way.
 - `league` (string | null) — The league; omitted, the only one the store holds a tab or a fetched character in.
 - `page` (integer | null) — One page, by its number from 1: that page's fields, and beside them every key of the whole render but `pages`.
 - `realm` (string | null) — pc, xbox, sony or poe2; omitted, as `league`.

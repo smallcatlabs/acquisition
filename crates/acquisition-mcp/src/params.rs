@@ -511,7 +511,8 @@ pub(crate) struct ShopRenderParams {
     /// One page, by its number from 1: that page's fields, and beside
     /// them every key of the whole render but `pages`.
     pub(crate) page: Option<usize>,
-    /// List every entry of `posted`, `left_out` and `freshness`'s lists,
+    /// List every entry of `posted`, `left_out` and
+    /// `freshness`'s `position_before_listing`,
     /// past the first ten, the items nothing applies to included in
     /// `left_out` (a league holds thousands); they are counted either way.
     pub(crate) expand: Option<bool>,

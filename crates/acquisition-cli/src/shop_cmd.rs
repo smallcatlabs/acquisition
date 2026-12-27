@@ -3,11 +3,9 @@
 //! crate's pricing verbs for the render ([`pricing::shop_render`], over the
 //! listing state, C69/C81, and the page set, C74) — the function the MCP's
 //! `shop_render` calls (C46) — and writes it to stdout for the owner to
-//! paste by hand — nothing here sends anything. The sync policy
-//! is read for the C72 report only: coverage, staleness and positions
-//! are named with their remedies, never enforced, and the `RefreshPlan`
-//! the staleness line cites is compiled offline the way `acq refresh
-//! --plan` compiles it, so the count it prints is that command's.
+//! paste by hand — nothing here sends anything. The C72 report says how old
+//! the posted items' facts are and which positions predate the stash
+//! listing, and enforces nothing.
 //!
 //! Under C53 the default text opens with what would be posted, says only
 //! the C72 lines that change what to do next, prints each page and ends
@@ -26,7 +24,6 @@ use crate::run::Ctx;
 use crate::store_cmd::clip;
 use crate::terminal::{Terminal, print_json};
 use acquisition_store::Selector;
-use acquisition_store::age::ago;
 use acquisition_verbs::onward::{self, Offered, Offers};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::realm_prefix;
@@ -78,7 +75,6 @@ pub fn render_cmd(cx: &Ctx, args: ShopRenderArgs, json: bool) -> Result<()> {
     let rendered = pricing::shop_render(
         &opened.facts,
         &opened.intent,
-        cx.frontend.provider,
         realm,
         league,
         &pricing::ShopArgs {
@@ -112,7 +108,6 @@ pub fn render_cmd(cx: &Ctx, args: ShopRenderArgs, json: bool) -> Result<()> {
                     &rendered,
                     now,
                     args.expand,
-                    opened.account.selector(),
                     &crate::leagues_cmd::held_line(&held.answer.leagues_held, held.offers.whole()),
                     &held.offers,
                 ),
@@ -187,19 +182,13 @@ fn breakdown(r: &ShopRender, verdict: Verdict) -> String {
 
 /// The C72 lines: only those that change the next decision; the
 /// `leagues:` line after the facts line, or first where none prints.
-fn freshness_lines(
-    r: &ShopRender,
-    now: i64,
-    account: &Selector,
-    leagues: &str,
-    offers: &Offers,
-) -> String {
+fn freshness_lines(r: &ShopRender, now: i64, leagues: &str) -> String {
     let mut out = String::new();
     let f = &r.freshness;
     if r.counts.posted == 0 {
         return leagues.to_string();
     }
-    // how old the posted items' facts are, under every policy state
+    // how old the posted items' facts are
     if let Some(facts) = &f.facts {
         out.push_str(&crate::price_cmd::facts_line(
             &format!(
@@ -213,72 +202,6 @@ fn freshness_lines(
         ));
     }
     out.push_str(leagues);
-    match f.policy.as_str() {
-        "not_set" => out.push_str(&format!(
-            "policy: none set, so none of the page's facts is covered; `acq policy set {}` declares coverage\n",
-            crate::price_cmd::write_flags(account)
-        )),
-        "unreadable" => out.push_str(&format!(
-            "policy: revision {} cannot be read by this build ({}); its coverage is unknown\n",
-            f.policy_revision.unwrap_or(0),
-            f.policy_problem.as_deref().unwrap_or("?")
-        )),
-        "league_not_covered" => out.push_str(&format!(
-            "policy: revision {} does not cover {}{}, so none of the page's facts is covered\n",
-            f.policy_revision.unwrap_or(0),
-            realm_prefix(r.listing.realm),
-            r.listing.league
-        )),
-        _ => {
-            // each count is the document's whole one, never the length of
-            // the list it bounds (C53)
-            if f.uncovered_total > 0 {
-                let named: Vec<String> = f
-                    .uncovered
-                    .iter()
-                    .take(LIST_UP_TO)
-                    .map(ToString::to_string)
-                    .collect();
-                let list = if f.uncovered_total <= named.len() {
-                    named.join(", ")
-                } else {
-                    format!("{} …", named.join(", "))
-                };
-                let past = if f.stale_uncovered > 0 {
-                    format!(
-                        " ({} of their items past the window too)",
-                        f.stale_uncovered
-                    )
-                } else {
-                    String::new()
-                };
-                out.push_str(&format!(
-                    "coverage: {} on the page outside the sync policy (revision {}): {list}; add them with `acq policy set {}`{past}\n",
-                    plural(f.uncovered_total, "container", "containers"),
-                    f.policy_revision.unwrap_or(0),
-                    crate::price_cmd::write_flags(account)
-                ));
-            }
-            if f.stale_total > 0 {
-                // the plan of the league whole at the policy's window, as
-                // the account it ran as, so it runs as printed
-                let plan = offers
-                    .line(|way| matches!(way, Way::Refresh { .. }))
-                    .unwrap_or_default();
-                let remedy = match (f.refresh_requests, &f.refresh_problem) {
-                    (Some(n), _) => format!("`{plan}` would send {n} requests"),
-                    (None, Some(why)) => format!("`{plan}` could not be compiled: {why}"),
-                    (None, None) => format!("`{plan}` shows what a refresh would fetch"),
-                };
-                out.push_str(&format!(
-                    "stale: {} on the page last seen past the policy's window of {}s (oldest covered stale item {}); {remedy}\n",
-                    plural(f.stale_total, "item", "items"),
-                    f.window_seconds.unwrap_or(0),
-                    ago(now, f.oldest_stale_seconds.map(|s| now.saturating_sub(s)))
-                ));
-            }
-        }
-    }
     if f.position_before_listing_total > 0 {
         out.push_str(&format!(
             "positions: {} on the page seen before the current stash listing, whose indices the links use; a tab reindexed between would move the link — a refresh re-reads them\n",
@@ -304,14 +227,7 @@ fn left_out_line(l: &LeftOut) -> String {
 /// What a render says before its pages: the one line, the C72 lines,
 /// the policy table and the left out under `--expand`, the blocked; the
 /// whole answer where no item is on record.
-fn head_text(
-    r: &ShopRender,
-    now: i64,
-    expand: bool,
-    account: &Selector,
-    leagues: &str,
-    offers: &Offers,
-) -> String {
+fn head_text(r: &ShopRender, now: i64, expand: bool, leagues: &str, offers: &Offers) -> String {
     let mut out = String::new();
     let c = &r.counts;
     let place = format!("{}{}", realm_prefix(r.listing.realm), r.listing.league);
@@ -354,7 +270,7 @@ fn head_text(
             plural(c.pages, "page", "pages")
         ));
     }
-    out.push_str(&freshness_lines(r, now, account, leagues, offers));
+    out.push_str(&freshness_lines(r, now, leagues));
     if expand {
         out.push_str(&format!(
             "policy table (page size {}, template {} characters):\n",
@@ -425,7 +341,7 @@ fn render_text(
     offers: &Offers,
 ) -> String {
     let c = &r.counts;
-    let mut out = head_text(r, now, expand, account, leagues, offers);
+    let mut out = head_text(r, now, expand, leagues, offers);
     if c.items == 0 {
         return out;
     }
@@ -506,8 +422,8 @@ mod tests {
     use acquisition_plan::listing::{Facts, ReportHeader, resolve};
     use acquisition_plan::price::PriceTarget;
     use acquisition_plan::shop::{
-        DEFAULT_PAGE_SIZE, Freshness, ITEMS_TOKEN, LeftOut, Page, PageTab, PolicyRow, PolicySource,
-        Posted, RenderOptions, ShopCounts, render,
+        DEFAULT_PAGE_SIZE, Freshness, ITEMS_TOKEN, LeftOut, Page, PageTab, PolicyRow, Posted,
+        RenderOptions, ShopCounts, render,
     };
     use acquisition_store::coverage::FetchedLocation;
     use serde_json::json;
@@ -515,8 +431,7 @@ mod tests {
     use std::time::Instant;
 
     /// A render with three posted items on two pages, one item of each
-    /// omission and two blocked, and a policy that covers one of the two
-    /// containers.
+    /// omission and two blocked.
     fn rendered() -> ShopRender {
         let mut header: ReportHeader = serde_json::from_value(json!({
             "schema": 2, "account_uuid": "u", "realm": "pc", "league": "Standard",
@@ -659,19 +574,6 @@ mod tests {
                 },
             ],
             freshness: Freshness {
-                policy: "covers".into(),
-                policy_revision: Some(4),
-                policy_problem: None,
-                window_seconds: Some(3600),
-                refresh_requests: Some(7),
-                refresh_problem: None,
-                uncovered: vec![tab("t2")],
-                uncovered_total: 1,
-                stale: vec![item("c")],
-                stale_total: 1,
-                stale_uncovered: 1,
-                oldest_stale_seconds: Some(3800),
-                oldest_stale_seconds_age: None,
                 position_before_listing: vec![item("c")],
                 position_before_listing_total: 1,
                 facts: Some(facts),
@@ -693,60 +595,51 @@ mod tests {
             lines[0],
             "13 items in Standard: 3 items to post on 2 pages; 5 omitted (4 the game's price wins, 1 skipped by hand); 2 blocked (1 unresolved, 1 in a substash); 3 nothing applies"
         );
-        // C162: how old the posted items' facts are, first, under
-        // every policy state; the stale line's oldest is another set's
+        // C162: how old the posted items' facts are, first
         let facts = "facts: 3 posted items at 2 locations, 2 fetched (the oldest fetch 63m ago, pc · Standard / Dump; the newest 58m ago, pc · Standard / ~price 1 chaos); stash listing 66m ago";
         assert_eq!(lines[1], facts);
         // what else the realm holds, after the facts
         assert_eq!(lines[2], leagues.trim_end());
-        assert_eq!(
-            lines[3],
-            "coverage: 1 container on the page outside the sync policy (revision 4): tab/pc/t2; add them with `acq policy set --account a` (1 of their items past the window too)"
-        );
-        assert_eq!(
-            lines[4],
-            "stale: 1 item on the page last seen past the policy's window of 3600s (oldest covered stale item 63m ago); `acq refresh --older-than 1h --plan --account a --realm pc --league Standard` would send 7 requests"
-        );
         assert!(
-            lines[5]
+            lines[3]
                 .starts_with("positions: 1 item on the page seen before the current stash listing"),
             "{}",
-            lines[5]
+            lines[3]
         );
-        assert_eq!(lines[6], "blocked:");
+        assert_eq!(lines[4], "blocked:");
         assert!(
-            lines[7].starts_with(
+            lines[5].starts_with(
                 "  substash           Map                              substash/pc/m1/s1"
             ),
             "{}",
-            lines[7]
+            lines[5]
         );
-        assert!(lines[7].ends_with("item/s"), "{}", lines[7]);
+        assert!(lines[5].ends_with("item/s"), "{}", lines[5]);
         assert!(
-            lines[8].starts_with("  unresolved         Ring"),
+            lines[6].starts_with("  unresolved         Ring"),
             "{}",
-            lines[8]
+            lines[6]
         );
         // C146 — each page names the tabs its `Stash<n>` links write
-        assert_eq!(lines[9], "page 1 of 2: 40 characters, 2 items");
+        assert_eq!(lines[7], "page 1 of 2: 40 characters, 2 items");
         assert_eq!(
-            lines[10],
+            lines[8],
             "  Stash1 is the tab \"Dump\" (tab/pc/c1): 2 items"
         );
-        assert_eq!(lines[11], "page one body");
-        assert_eq!(lines[12], "");
-        assert_eq!(lines[13], "page 2 of 2: 20 characters, 1 item");
+        assert_eq!(lines[9], "page one body");
+        assert_eq!(lines[10], "");
+        assert_eq!(lines[11], "page 2 of 2: 20 characters, 1 item");
         assert_eq!(
-            lines[14],
+            lines[12],
             "  Stash2 is the tab \"~price 1 chaos\" (tab/pc/t2): 1 item"
         );
-        assert_eq!(lines[15], "page two body");
-        assert_eq!(lines[16], "");
+        assert_eq!(lines[13], "page two body");
+        assert_eq!(lines[14], "");
         assert_eq!(
-            lines[17],
+            lines[15],
             "next: paste page 1 of 2 into the shop thread and preview it before posting; `acq shop render --account a --realm pc --league Standard --page N` prints one page alone"
         );
-        assert_eq!(lines.len(), 18, "{text}");
+        assert_eq!(lines.len(), 16, "{text}");
         assert!(!text.contains("policy table"), "{text}");
         // a template path no line can name (not UTF-8): no one-page
         // line, the paste sentence alone (#479)
@@ -801,7 +694,7 @@ mod tests {
             text.starts_with("nothing to paste for Standard: 13 items — 5 omitted"),
             "{text}"
         );
-        assert!(!text.contains("coverage:"), "{text}");
+        assert!(!text.contains("positions:"), "{text}");
         assert!(!text.contains("facts:"), "{text}");
         assert!(
             text.ends_with(
@@ -813,28 +706,6 @@ mod tests {
         none.counts.blocked = 1;
         let text = render_text(&none, 5000, false, &Selector::typed("a"), Some(&[]), "");
         assert!(text.contains("\nnext: 1 item is blocked; "), "{text}");
-
-        // A plan that could not compile is said, never swallowed.
-        let mut broken = rendered();
-        broken.freshness.refresh_requests = None;
-        broken.freshness.refresh_problem = Some("no such league".into());
-        let text = render_text(&broken, 5000, false, &Selector::typed("a"), Some(&[]), "");
-        assert!(
-            text.contains("; `acq refresh --older-than 1h --plan --account a --realm pc --league Standard` could not be compiled: no such league\n"),
-            "{text}"
-        );
-
-        // No policy: the one line names the remedy.
-        let mut unset = rendered();
-        unset.freshness.policy = "not_set".into();
-        let text = render_text(&unset, 5000, false, &Selector::typed("a"), Some(&[]), "");
-        assert!(
-            text.contains(&format!("\n{facts}\npolicy: none set")),
-            "{text}"
-        );
-        assert!(text.contains("policy: none set, so none of the page's facts is covered; `acq policy set --account a` declares coverage\n"), "{text}");
-        assert!(!text.contains("coverage:"), "{text}");
-        assert!(text.contains("positions: 1 item"), "{text}");
 
         let empty = ShopRender {
             counts: ShopCounts::default(),
@@ -867,7 +738,6 @@ mod tests {
                 size: DEFAULT_PAGE_SIZE,
                 template: ITEMS_TOKEN,
                 now: s.taken_at,
-                policy: PolicySource::NotSet,
                 expand: true,
             },
         )

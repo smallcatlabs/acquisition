@@ -10,7 +10,7 @@
 
 use acquisition_plan::listing::{GameText, ListView, ListingReport, Relation, ShowView};
 use acquisition_plan::price::{PriceTarget, PriceWrite};
-use acquisition_plan::shop::{ShopRender, lists_realm, stale_refresh};
+use acquisition_plan::shop::{ShopRender, lists_realm};
 use acquisition_plan::{
     FacetWords, LeagueNote, NotedList, PlanNotes, RefreshPlan, RefreshRequest, RequestWords, Spent,
 };
@@ -20,7 +20,6 @@ use acquisition_search::answer::{Counts, QueryInput, Request, Scope, Shape};
 use acquisition_search::corpus;
 use acquisition_search::tabs::Tabs;
 use acquisition_search::tree::{Node, Op, Value as Term};
-use acquisition_store::age::Age;
 use acquisition_store::{Selector, Status};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -142,12 +141,11 @@ fn whole(left_out: usize, account: Option<&Selector>) -> Vec<Said> {
     )]
 }
 
-/// The plan of a refresh of the league whole, by `age` where one is given,
-/// which sends nothing.
-fn plan(account: &Selector, realm: Realm, league: &str, age: Option<Age>) -> Said {
+/// The plan of a refresh of the league whole, which sends nothing.
+fn plan(account: &Selector, realm: Realm, league: &str) -> Said {
     let way = Way::Refresh {
         account: account.clone(),
-        asked: Box::new(Requested::whole(realm, league, age)),
+        asked: Box::new(Requested::whole(realm, league, None)),
         plan: true,
     };
     (
@@ -764,7 +762,7 @@ pub fn price_status(
     if c.items == 0 {
         ways.extend(whole(unlisted, Some(account)));
         if rows.unreadable_total == 0 {
-            ways.push(plan(account, h.realm, &h.league, None));
+            ways.push(plan(account, h.realm, &h.league));
         }
         return ways;
     }
@@ -872,23 +870,14 @@ pub fn price_written(write: &PriceWrite, live: bool, account: &Selector) -> Vec<
 }
 
 /// A shop render or one of its pages: the league's status where it has no
-/// item or its realm is one the site does not list; the plan of the
-/// league's refresh by the policy's window
-/// ([`acquisition_plan::shop::stale_refresh`]) where a posted item's facts
-/// are past it; and the items the game decides where nothing is posted or
-/// blocked.
+/// item or its realm is one the site does not list; and the items the game
+/// decides where nothing is posted or blocked.
 pub fn shop(render: &ShopRender, held: &LeaguesHeld, account: &Selector) -> Vec<Said> {
     let list = price_list(&render.listing, account);
     let c = &render.counts;
     let mut ways = Vec::new();
     if c.items == 0 || !lists_realm(list.realm) {
         ways.push(list.status());
-    } else if c.posted > 0
-        && render.freshness.stale_total > 0
-        && let Some(window) = render.freshness.window_seconds
-    {
-        let age = stale_refresh(list.realm, window).age();
-        ways.push(plan(account, list.realm, &list.league, age));
     } else if c.posted == 0 && c.blocked == 0 {
         ways.push(list.only(
             Some(Only::Effective("game")),

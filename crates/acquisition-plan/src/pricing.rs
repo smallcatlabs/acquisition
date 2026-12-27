@@ -56,10 +56,7 @@ use crate::price::{
     BUYOUT_KIND, BUYOUT_VERSION, Buyout, PriceTarget, PriceWrite, PriceWriteError, clear_buyout,
     set_buyout,
 };
-use crate::shop::{
-    ITEMS_TOKEN, Page, PolicySource, RenderOptions, ShopRender, render, stale_refresh,
-};
-use crate::{StoredPolicy, plan_request, stored_policy};
+use crate::shop::{ITEMS_TOKEN, Page, RenderOptions, ShopRender, render};
 
 /// A refusal an agent branches on, beside its words (C11): what kind it
 /// is, and for a write refused for its revision the row's revision now
@@ -1180,54 +1177,22 @@ pub struct ShopArgs<'a> {
     pub expand: bool,
 }
 
-/// `shop render`: the listing state rendered through [`render`], the sync
-/// policy read for the freshness report only, and the refresh the
-/// staleness line cites ([`stale_refresh`]) compiled offline as a refresh
-/// request is, so the count it prints is that command's. `provider` is the
-/// plan's.
+/// `shop render`: the listing state rendered through [`render`].
 pub fn shop_render(
     store: &Store,
     annotations: &Annotations,
-    provider: &str,
     realm: Realm,
     league: &str,
     args: &ShopArgs<'_>,
 ) -> Result<ShopRender> {
     let snapshot = store.pricing_snapshot(realm.as_str(), league, annotations)?;
     let report = resolve(&snapshot).context("resolving the listing state")?;
-    let stored = stored_policy(annotations)?;
-    let policy = match &stored {
-        StoredPolicy::NotSet => PolicySource::NotSet,
-        StoredPolicy::Unreadable { revision, why } => PolicySource::Unreadable {
-            revision: *revision,
-            why: why.clone(),
-        },
-        StoredPolicy::Set { revision, policy } => {
-            // The plan the staleness line cites, or why there is none: a
-            // snapshot or compile failure is reported, never swallowed.
-            let refresh = policy.league(realm, league).map(|covered| {
-                let request = stale_refresh(realm, covered.max_age_seconds);
-                let facts = store
-                    .refresh_facts(realm.as_str(), league, annotations)
-                    .map_err(|e| e.to_string())?;
-                plan_request(provider, &facts, &request, args.now, None)
-                    .map(|plan| plan.logical_requests)
-                    .map_err(|e| e.to_string())
-            });
-            PolicySource::Set {
-                policy,
-                revision: *revision,
-                refresh,
-            }
-        }
-    };
     render(
         &report,
         &RenderOptions {
             size: args.size,
             template: args.template.unwrap_or(ITEMS_TOKEN),
             now: args.now,
-            policy,
             expand: args.expand,
         },
     )
@@ -1384,7 +1349,7 @@ pub fn described() -> Vec<Described> {
         ),
         entry(
             "shop counts",
-            "a shop render, counted: each page's `tabs` name each `Stash<n>` its links write — the tab's rank among the tabs the website lists — by the tab's own `name`, with how many `items` link to it; `posted` lists the first ten items on the pages and `posted_total` counts them all; `left_out` lists the first ten items left off for a reason, the blocked first, each with its `cell`, and `left_out_total` counts them all; `freshness`'s `uncovered`, `stale` and `position_before_listing` list ten each beside `uncovered_total`, `stale_total` and `position_before_listing_total`, `position_before_listing` the posted items fetched before the stash listing whose tab ranks their links use, so a tab reindexed between would move a link, which a refresh re-reads; `freshness.facts`, whatever the policy and absent when nothing is posted, is a status's `facts` over the posted items' locations, each once (`oldest_stale_seconds` is another set's: the oldest covered stale item's age, now minus its sighting, `oldest_stale_seconds_age` that age's words); `expand` lists every one; `counts` counts every item by its cell, the items nothing applies to in `off_page`; `policy` gives each cell's rule and count",
+            "a shop render, counted: each page's `tabs` name each `Stash<n>` its links write — the tab's rank among the tabs the website lists — by the tab's own `name`, with how many `items` link to it; `posted` lists the first ten items on the pages and `posted_total` counts them all; `left_out` lists the first ten items left off for a reason, the blocked first, each with its `cell`, and `left_out_total` counts them all; `freshness`'s `position_before_listing` lists ten beside `position_before_listing_total`: the posted items fetched before the stash listing whose tab ranks their links use, so a tab reindexed between would move a link, which a refresh re-reads; `freshness.facts`, absent when nothing is posted, is a status's `facts` over the posted items' locations, each once; `expand` lists every one; `counts` counts every item by its cell, the items nothing applies to in `off_page`; `policy` gives each cell's rule and count",
         ),
     ]
 }
