@@ -3730,6 +3730,38 @@ fn c18_a_count_another_route_taught_holds_every_route_on_its_policy() {
     assert_wait("its own", limiter.wait_for("r1@b", now), 60.0);
 }
 
+/// C18 (#605): one route's report that changes its policy's scopes moves
+/// every route of the account on that policy, not its own alone. The `Ip`
+/// rule goes, or comes: the route not heard from is on the lane the other
+/// is on, and waits for the window the other reported full.
+#[test]
+fn c18_a_policy_whose_scopes_change_keeps_its_routes_on_one_lane() {
+    let now = far_future();
+    for (before, after) in [("Account,Ip", "Account"), ("Account", "Account,Ip")] {
+        let mut limiter = Limiter::new();
+        let report = |limiter: &mut Limiter, route: &str, rules: &str, hits: &str| {
+            let policy = parse(&[
+                ("x-rate-limit-policy", "p"),
+                ("x-rate-limit-rules", rules),
+                ("x-rate-limit-ip", "10:10:60"),
+                ("x-rate-limit-ip-state", "1:10:0"),
+                ("x-rate-limit-account", "2:60:60"),
+                ("x-rate-limit-account-state", hits),
+            ]);
+            limiter
+                .observe(route, policy, serde_json::Value::Null, true, now)
+                .unwrap();
+        };
+        report(&mut limiter, "r1@a", before, "1:60:0");
+        report(&mut limiter, "r2@a", before, "1:60:0");
+        report(&mut limiter, "r1@a", after, "2:60:0");
+        let lane = limiter.lane("r2@a");
+        assert_eq!(lane.key, limiter.lane("r1@a").key, "{before} to {after}");
+        assert_eq!(lane.routes, ["r1@a", "r2@a"], "{before} to {after}");
+        assert_wait("the account's", limiter.wait_for("r2@a", now), 60.1);
+    }
+}
+
 /// A send with no account is always on the bare key.
 #[test]
 fn an_accountless_send_is_counted_under_the_bare_name() {
