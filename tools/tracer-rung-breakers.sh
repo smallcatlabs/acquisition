@@ -1,7 +1,8 @@
 #!/bin/bash
 # tracer-rung-breakers.sh — the tracer driver's promises about what a run
-# leaves behind, each staged against the mock and required: a run stores
-# no sync policy, and says each cycle in one sentence; a run of a request's
+# leaves behind, each staged against the mock and required: the driver
+# names no policy outside its comments, so no run, passed or failed,
+# changes a stored one; a run stores no sync policy, and says each cycle in one sentence; a run of a request's
 # words asks that one request at every compile, a map tab's pages among
 # what it fetches, and closes on an empty plan whose apply starts no
 # daemon; a selection outside those words, and among them an age, a
@@ -84,6 +85,17 @@ stopped_at() { printf '%s\n' "$OUT" | sed -n 's/^cycle \([0-9]*\): .*; [0-9]* se
 name="the verifier's self-test holds"
 OUT=$(python3 -I "$here/tools/tracer-verify.py" --self-test 2>&1)
 if [ "$(printf '%s\n' "$OUT" | tail -1)" = "self-test green" ]; then ok "$name"; else bad "$name"; fi
+
+# Read from the driver's text and not from a run's end, so it holds of a
+# run that fails as of one that passes, and of a policy stored before it.
+name="the driver names no policy verb"
+# policy_lines <file>: its lines that name a policy, comment lines aside.
+policy_lines() { grep -vE '^[[:space:]]*#' "$1" | grep -iE 'policy'; }
+OUT=$(policy_lines "$here/tools/tracer-rung.sh")
+if [ -s "$here/tools/tracer-rung.sh" ] && [ -z "$OUT" ]; then ok "$name"; else bad "$name"; fi
+drift '# ---- before any daemon ------------------------------------------------------' '"$ACQ" --account "$ACCOUNT" policy clear --if-revision 1'
+OUT=$(policy_lines "$copy")
+if [ "$(printf '%s\n' "$OUT" | grep -c 'policy clear')" = 1 ]; then ok "$name (the case tells a driver that clears one)"; else bad "$name (the case tells a driver that clears one)"; fi
 
 name="a run stores no sync policy"
 drift
