@@ -2,8 +2,10 @@
 //! clap parses them; `CLI-REFERENCE.md` is generated from it. Parsing
 //! only: `run.rs` dispatches what this parses.
 
+use acquisition_plan::{FacetWords, RequestWords};
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
+use acquisition_store::filter::{CharacterFilter, TabFilter, Words};
 use clap::{Parser, Subcommand};
 
 use crate::search_cmd;
@@ -132,9 +134,13 @@ pub(crate) enum Cmd {
     /// the counts first, then every tab with its type, items, age and id.
     /// A league of more than ten tabs is counted by type with its ten
     /// largest tabs instead; --limit lists more or fewer, --expand every
-    /// one. --type and
-    /// --never-fetched select the tabs listed — the never fetched of one
-    /// type by name, which a refresh takes — under the league's counts.
+    /// one. The filter words and an age choose the tabs listed, under the
+    /// league's counts: the tabs `acq refresh tabs` with the same words
+    /// selects in that league, so this is its dry run (an --older-than
+    /// there also fetches what a newer listing disputes). Several values
+    /// of one word are alternatives, different words all hold, and a --not-
+    /// word excludes last. Under any of them no folder is listed, and the
+    /// pages of the map and unique tabs chosen are counted apart.
     /// `--json` is the same document: the counts, `by_type`, and `rows`,
     /// the tabs listed, with `left_out` counting the rest.
     Tabs(TabsArgs),
@@ -197,8 +203,12 @@ pub(crate) enum Cmd {
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
     },
-    /// Refresh tabs and characters. `--tabs`, `--all` and `--characters`
-    /// name a selection, compiled into a plan, printed and applied at
+    /// Refresh tabs and characters. `acq refresh tabs` and `acq refresh
+    /// characters` fetch what a filter chooses by what the listing says
+    /// (type, name, folder, class) and by age, with no sync policy; every
+    /// flag stands after that word.
+    ///
+    /// `--tabs`, `--all` and `--characters` name a selection, compiled into a plan, printed and applied at
     /// once: each named tab or character fetched however fresh (under
     /// `--max-requests N`, the plan's first N requests, its listings counted first), under `--deep`
     /// a map or unique tab's pages on record with it; a page named by its
@@ -209,7 +219,11 @@ pub(crate) enum Cmd {
     /// then the pages of the map and unique tabs those revealed (known
     /// only once their tab is fetched); each apply ends by saying what is
     /// left.
-    #[command(after_long_help = "\
+    // a flag before the subcommand would be parsed and dropped, a budget
+    // with it, so clap refuses one
+    #[command(
+        args_conflicts_with_subcommands = true,
+        after_long_help = "\
 Reading a plan as an agent: the text is a function of the plan document, so count \
 with `jq` over `acq refresh --plan --json` rather than parsing prose; the envelope is its `plan` —
   jq '.plan.logical_requests'
@@ -218,8 +232,11 @@ with `jq` over `acq refresh --plan --json` rather than parsing prose; the envelo
   jq '[.plan.skipped_tabs[], .plan.skipped_characters[] | .reason.kind] | group_by(.) | map({(.[0]): length}) | add'   # skips by reason
 `acq refresh --apply --json` is the apply job's result as `acq result --json` gives it (its times, a failure's \
 `kind` and `offers`) with `store_changes` beside it; `acq store events --summary --json` is the per-location \
-summary.")]
+summary."
+    )]
     Refresh {
+        #[command(subcommand)]
+        cmd: Option<RefreshCmd>,
         /// Every tab in the league (folder children included, folders
         /// not), and no character: `--characters` names those.
         #[arg(long, conflicts_with = "tabs")]
@@ -525,6 +542,229 @@ summary.")]
     },
 }
 
+/// The two refresh requests: what each selects is told by what the
+/// listing carries and by age, and no sync policy is read.
+#[derive(Subcommand)]
+pub(crate) enum RefreshCmd {
+    /// Fetch the tabs chosen: those named by ID, or those the filter
+    /// words choose, or every tab of the league where neither is given.
+    /// `acq tabs` with the same words lists them and sends nothing.
+    ///
+    /// Several values of one word are alternatives, different words all
+    /// hold, and a --not- word excludes last: `acq refresh tabs --not-type
+    /// MapStash --not-type UniqueStash` is every tab but the map and unique
+    /// tabs, one listed later among them. A folder is chosen by nothing;
+    /// its tabs are, by --folder.
+    ///
+    /// The listing is fetched first, then each tab chosen, however fresh,
+    /// unless an age is given. The command prints its plan and applies it,
+    /// then plans the same request again as each apply lands, until
+    /// nothing is left that it has not sent. With --json it prints one
+    /// document at the end: `rounds`, each apply's own, and `total`, how
+    /// many. --plan prints the plan alone and sends nothing.
+    Tabs(RefreshTabsArgs),
+    /// Fetch the characters chosen: those named by ID, or those the
+    /// filter words choose, or every character of the league where neither
+    /// is given. `acq store characters` with the same words lists them and
+    /// sends nothing.
+    ///
+    /// Several values of one word are alternatives, different words all
+    /// hold, and a --not- word excludes last. A character of no known
+    /// class is chosen by no --class, and by any --not-class.
+    ///
+    /// The realm's listing is fetched first, then each character chosen,
+    /// however fresh, unless an age is given; rounds, --json and --plan
+    /// are as `acq refresh tabs` has them.
+    Characters(RefreshCharactersArgs),
+}
+
+impl RefreshCmd {
+    /// The request as its words give it, and how it is run.
+    pub(crate) fn asked(self) -> (RequestWords, RequestArgs) {
+        let named = |ids: Vec<String>| (!ids.is_empty()).then_some(ids);
+        let (tabs, characters, pages, run) = match self {
+            RefreshCmd::Tabs(args) => {
+                let filter = args.filter.filter();
+                let chosen = FacetWords {
+                    ids: named(args.ids),
+                    kind: filter.kind,
+                    name: filter.name,
+                    folder: filter.folder,
+                    not_type: filter.not_type,
+                    not_name: filter.not_name,
+                    not_folder: filter.not_folder,
+                    ..FacetWords::default()
+                };
+                (Some(chosen), None, args.pages, args.run)
+            }
+            RefreshCmd::Characters(args) => {
+                let filter = args.filter.filter();
+                let chosen = FacetWords {
+                    ids: named(args.ids),
+                    class: filter.class,
+                    name: filter.name,
+                    not_class: filter.not_class,
+                    not_name: filter.not_name,
+                    ..FacetWords::default()
+                };
+                (None, Some(chosen), false, args.run)
+            }
+        };
+        let words = RequestWords {
+            tabs,
+            characters,
+            pages,
+            older_than: run.older_than,
+            never_fetched: run.never_fetched,
+        };
+        (words, run)
+    }
+}
+
+/// What `acq refresh tabs` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct RefreshTabsArgs {
+    /// The tabs by id, as `acq tabs` lists them, in place of any filter
+    /// word; a page of a map or unique tab by its own id is fetched alone.
+    #[arg(value_name = "ID")]
+    pub ids: Vec<String>,
+    #[command(flatten)]
+    pub filter: TabWords,
+    /// With each map or unique tab chosen, its pages, each judged by its
+    /// own age. Without it the plan says which pages it leaves out and how
+    /// many items GGG counts in them.
+    #[arg(long)]
+    pub pages: bool,
+    #[command(flatten)]
+    pub run: RequestArgs,
+}
+
+/// What `acq refresh characters` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct RefreshCharactersArgs {
+    /// The characters by id, as `acq store characters` lists them, in
+    /// place of any filter word.
+    #[arg(value_name = "ID")]
+    pub ids: Vec<String>,
+    #[command(flatten)]
+    pub filter: CharacterWords,
+    #[command(flatten)]
+    pub run: RequestArgs,
+}
+
+// How a refresh request is judged by age and run, whichever facet it is of.
+#[derive(clap::Args)]
+pub(crate) struct RequestArgs {
+    /// Of what is chosen, only what was fetched longer ago than this, or
+    /// never, or what a newer listing disputes; the listing too only where
+    /// it is that old. A whole number and m, h or d (90m, 6h, 2d). Run
+    /// again at once, it sends nothing.
+    #[arg(long, value_name = "AGE", value_parser = acquisition_store::age::read_window)]
+    pub older_than: Option<u32>,
+    /// Of what is chosen, only what was never fetched; the listing only
+    /// where there is none.
+    #[arg(long)]
+    pub never_fetched: bool,
+    /// Print the plan and send nothing. A running daemon adds its
+    /// read-only quote. With --json, the plan document, which `acq refresh
+    /// --apply=FILE` applies exactly as it is, as one round.
+    #[arg(long)]
+    pub plan: bool,
+    /// With --plan: one line per action and every quote note, instead of
+    /// the grouped view (groups over ten entities are counted).
+    #[arg(long, requires = "plan")]
+    pub expand: bool,
+    /// Send at most N requests, over all the command's rounds, the
+    /// listings first and then the likeliest changed. With N spent it says
+    /// what is left and the command that goes on to it. An N the listings
+    /// alone would spend is refused. With --plan, the one plan is cut to
+    /// its first N.
+    #[arg(long, value_name = "N")]
+    pub max_requests: Option<std::num::NonZeroU64>,
+    /// The league. Without it, the only one the store holds a tab or a
+    /// fetched character in, whatever the sync policy names; what is named
+    /// by id narrows it. Over several, it is refused with a command for
+    /// each.
+    #[arg(long)]
+    pub league: Option<String>,
+    /// pc, xbox, sony, or poe2 (characters only). Without it, as --league
+    /// says.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Option<Realm>,
+}
+
+// The filter words a list of tabs and a refresh of tabs both take: one
+// set of flags, so a list is turned into its refresh by changing the verb.
+// Not a doc comment: clap would take it for the about of each command.
+#[derive(clap::Args)]
+pub(crate) struct TabWords {
+    /// Only tabs of this type, as GGG names it, whole and in any case
+    /// (UniqueStash, MapStash, PremiumStash …; the counts by type of `acq
+    /// tabs` list them). Repeated for several.
+    #[arg(long, value_name = "TYPE")]
+    pub r#type: Vec<String>,
+    /// Only tabs whose name contains this, in any case. Repeated for
+    /// several.
+    #[arg(long, value_name = "TEXT")]
+    pub name: Vec<String>,
+    /// Only tabs in a folder whose name contains this, in any case.
+    /// Repeated for several.
+    #[arg(long, value_name = "TEXT")]
+    pub folder: Vec<String>,
+    /// No tab of this type. Repeated for several.
+    #[arg(long, value_name = "TYPE")]
+    pub not_type: Vec<String>,
+    /// No tab whose name contains this. Repeated for several.
+    #[arg(long, value_name = "TEXT")]
+    pub not_name: Vec<String>,
+    /// No tab in a folder whose name contains this. Repeated for several.
+    #[arg(long, value_name = "TEXT")]
+    pub not_folder: Vec<String>,
+}
+
+impl TabWords {
+    pub(crate) fn filter(self) -> TabFilter {
+        TabFilter {
+            kind: Words::new(self.r#type),
+            name: Words::new(self.name),
+            folder: Words::new(self.folder),
+            not_type: Words::new(self.not_type),
+            not_name: Words::new(self.not_name),
+            not_folder: Words::new(self.not_folder),
+        }
+    }
+}
+
+// The same for characters.
+#[derive(clap::Args)]
+pub(crate) struct CharacterWords {
+    /// Only characters of this class, whole and in any case (Witch,
+    /// Necromancer …). Repeated for several.
+    #[arg(long, value_name = "CLASS")]
+    pub class: Vec<String>,
+    /// Only characters whose name contains this, in any case. Repeated
+    /// for several.
+    #[arg(long, value_name = "TEXT")]
+    pub name: Vec<String>,
+    /// No character of this class. Repeated for several.
+    #[arg(long, value_name = "CLASS")]
+    pub not_class: Vec<String>,
+    /// No character whose name contains this. Repeated for several.
+    #[arg(long, value_name = "TEXT")]
+    pub not_name: Vec<String>,
+}
+
+impl CharacterWords {
+    pub(crate) fn filter(self) -> CharacterFilter {
+        CharacterFilter {
+            class: Words::new(self.class),
+            name: Words::new(self.name),
+            not_class: Words::new(self.not_class),
+            not_name: Words::new(self.not_name),
+        }
+    }
+}
+
 /// What `acq tabs` was typed with.
 #[derive(clap::Args)]
 pub(crate) struct TabsArgs {
@@ -535,10 +775,12 @@ pub(crate) struct TabsArgs {
     /// List every tab of the league, or of the selection.
     #[arg(long)]
     pub expand: bool,
-    /// Only tabs of this type, as GGG names it (UniqueStash,
-    /// MapStash, PremiumStash …; the counts by type list them).
-    #[arg(long, value_name = "TYPE")]
-    pub r#type: Option<String>,
+    #[command(flatten)]
+    pub filter: TabWords,
+    /// Only tabs fetched longer ago than this, or never: a whole number
+    /// and m, h or d (90m, 6h, 2d).
+    #[arg(long, value_name = "AGE", value_parser = acquisition_store::age::read_window)]
+    pub older_than: Option<u32>,
     /// Only tabs never fetched.
     #[arg(long)]
     pub never_fetched: bool,
@@ -867,6 +1109,12 @@ pub(crate) enum StoreCmd {
     /// league; --limit lists more or fewer, --expand every one. `--json` is the same document: the counts, and `rows`, the
     /// characters listed, with `left_out` counting the rest. `acq
     /// characters` (the job) fetches the list anew.
+    ///
+    /// The filter words and an age choose the characters counted and
+    /// listed: in one league, those `acq refresh characters` with the same
+    /// words selects there, so this is its dry run (an --older-than there
+    /// also fetches what a newer listing disputes); a character of no
+    /// league is chosen by none.
     Characters(CharactersArgs),
     /// Item events (added/moved/changed/removed) from recent ingests, the
     /// newest ten (--limit more or fewer): by default one line per
@@ -946,6 +1194,15 @@ pub(crate) struct CharactersArgs {
     /// Restrict to one league; every league otherwise.
     #[arg(long)]
     pub league: Option<String>,
+    #[command(flatten)]
+    pub filter: CharacterWords,
+    /// Only characters fetched longer ago than this, or never: a whole
+    /// number and m, h or d (90m, 6h, 2d).
+    #[arg(long, value_name = "AGE", value_parser = acquisition_store::age::read_window)]
+    pub older_than: Option<u32>,
+    /// Only characters never fetched.
+    #[arg(long)]
+    pub never_fetched: bool,
     /// List this many characters in place of ten.
     #[arg(long)]
     pub limit: Option<usize>,
@@ -1305,6 +1562,90 @@ mod tests {
             Cmd::Refresh { apply, .. } => assert_eq!(apply.as_deref(), Some("")),
             other => panic!("parsed into the wrong command: {}", other_name(&other)),
         }
+    }
+
+    /// A refresh request's command takes its own words alone, and a flag
+    /// before it, which would be read as the old selection's and dropped, a
+    /// budget among them, is refused, a global one's too. The old command
+    /// lines parse as they did, a tab whose id is the command's name among
+    /// them.
+    #[test]
+    fn a_refresh_request_refuses_another_kinds_word_and_a_flag_before_it() {
+        for bad in [
+            &["refresh", "tabs", "--class", "Witch"][..],
+            &["refresh", "tabs", "--not-class", "Witch"],
+            &["refresh", "characters", "--pages"],
+            &["refresh", "characters", "--type", "MapStash"],
+            &["refresh", "characters", "--not-folder", "a"],
+            &["tabs", "--class", "Witch"],
+            &["store", "characters", "--folder", "a"],
+            &["refresh", "--max-requests", "5", "tabs"],
+            &["refresh", "--league", "L", "characters"],
+            &["refresh", "--all", "tabs"],
+            &["refresh", "--plan", "tabs"],
+            &["refresh", "--apply=f", "tabs"],
+            &["refresh", "--json", "tabs"],
+            &["refresh", "--account", "a", "tabs"],
+            &["refresh", "tabs", "--expand"],
+            &["refresh", "tabs", "--plan=f"],
+            &["refresh", "tabs", "--to-end"],
+            &["refresh", "tabs", "--max-requests", "0"],
+            &["refresh", "tabs", "--older-than", "1w"],
+        ] {
+            let args = ["acq"].iter().chain(bad);
+            assert!(Cli::try_parse_from(args).is_err(), "{bad:?} must not parse");
+        }
+        for good in [
+            &["refresh", "tabs"][..],
+            &["--json", "--account", "a", "refresh", "tabs"],
+            &["refresh", "tabs", "--json", "--account", "a", "a1", "b2"],
+            &["refresh", "characters", "--plan", "--expand"],
+        ] {
+            let read = Cli::try_parse_from(["acq"].iter().chain(good)).unwrap();
+            assert!(
+                matches!(read.cmd, Cmd::Refresh { cmd: Some(_), .. }),
+                "{good:?}"
+            );
+        }
+        let read = Cli::try_parse_from(["acq", "refresh", "--tabs", "tabs", "--json"]).unwrap();
+        match read.cmd {
+            Cmd::Refresh {
+                cmd: None, tabs, ..
+            } => assert_eq!((tabs, read.json), (vec!["tabs".to_string()], true)),
+            _ => panic!("the old selection's flag"),
+        }
+        let words = [
+            "acq",
+            "refresh",
+            "tabs",
+            "--name",
+            "a, b",
+            "--name",
+            "-c",
+            "--older-than=2d",
+        ];
+        assert!(
+            Cli::try_parse_from(words).is_err(),
+            "a value opening with -"
+        );
+        let words = [
+            "acq",
+            "refresh",
+            "tabs",
+            "--name",
+            "a, b",
+            "--name=-c",
+            "--older-than=2d",
+            "x",
+        ];
+        let Cmd::Refresh { cmd: Some(cmd), .. } = Cli::try_parse_from(words).unwrap().cmd else {
+            panic!("a request")
+        };
+        let (words, _) = cmd.asked();
+        let tabs = words.tabs.unwrap();
+        assert_eq!(tabs.name.values(), ["a, b", "-c"], "a comma is a name's");
+        assert_eq!(tabs.ids, Some(vec!["x".to_string()]));
+        assert_eq!(words.older_than, Some(172_800));
     }
 
     fn other_name(_: &Cmd) -> &'static str {

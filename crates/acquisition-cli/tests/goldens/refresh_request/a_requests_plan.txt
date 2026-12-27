@@ -1,0 +1,74 @@
+# golden refresh_request/a_requests_plan: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq refresh tabs --plan
+# holds "every tab"
+# holds "selected: 5, 1 never fetched"
+# holds "pages left out: 1 page"
+# holds "next: acq refresh tabs --account"
+--- stdout
+refresh Standard on mock as Alice#1234 — every tab
+facts: stash listed <age> before the plan; plan made <age> ago
+selected: 5, 1 never fetched, the oldest fetch <age> before the plan and the newest 3d
+pages left out: 1 page, 1 item by GGG's count, of 1 tab; `--pages` fetches them
+  Maps: 1 page, 1 item
+
+the listing is fetched first: the command goes on to what it newly lists and the request selects, and this plan applied alone does not
+6 requests:
+  list stashes          the selection is read from it
+  fetch 5 tabs          5 selected
+    t3  Never           selected
+    t1  Rings           selected
+    t2  Dump            selected
+    c1  ~price 3 chaos  selected
+    m1  Maps            selected
+
+quote: unavailable — no daemon running
+wire: 6–18 sends; plus first-contact HEADs and token refresh if needed
+next: acq refresh tabs --account 'Alice#1234' --realm pc --league Standard
+
+$ acq refresh tabs --type MapStash --pages --never-fetched --plan
+# holds "nothing to do in Standard"
+# holds "request: never-fetched MapStash tabs, with their pages"
+--- stdout
+nothing to do in Standard: all 2 tabs the request selects are fetched already
+facts: stash listed <age> before the plan; plan made <age> ago
+request: never-fetched MapStash tabs, with their pages
+selected: 2, fetched <age> before the plan
+
+quote: unavailable — no daemon running
+
+$ acq refresh tabs --not-type MapStash --max-requests 3 --plan --expand
+# holds "tabs, not MapStash"
+# holds "2 more left out"
+# holds "--not-type MapStash --max-requests 3"
+--- stdout
+refresh plan: Standard on mock as Alice#1234 — tabs, not MapStash
+basis: stash listed <age> before the plan (response 3), characters listed <age> before the plan (response 9); plan made <age> ago
+selected: 4, 1 never fetched, the oldest fetch <age> before the plan and the newest 3d
+
+3 requests, 3..9 wire sends (plus a HEAD on first contact with each route this daemon lifetime, and an OAuth token refresh if the access token has expired):
+  list stashes Standard                       the selection is read from it
+  fetch tab t3 "Never" (PremiumStash)          selected
+  fetch tab t1 "Rings" (PremiumStash)          selected
+budget: the first 3 requests kept, likeliest changed first; 2 more left out
+
+no quote: no daemon running (the plan needs none; a running daemon adds its ETA)
+next: acq refresh tabs --not-type MapStash --max-requests 3 --account 'Alice#1234' --realm pc --league Standard
+
+$ acq refresh characters --older-than 2d --plan
+# holds "characters fetched longer ago than 2d, or never"
+--- stdout
+refresh Standard on mock as Alice#1234 — characters fetched longer ago than 2d, or never
+facts: characters listed <age> before the plan; plan made <age> ago
+selected: 1, fetched <age> before the plan
+
+the listing is fetched first: the command goes on to what it newly lists and the request selects, and this plan applied alone does not
+2 requests:
+  list characters
+  fetch 1 character
+    ch1  Exile
+reason: all facts are 3d old
+
+quote: unavailable — no daemon running
+wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
+next: acq refresh characters --older-than 2d --account 'Alice#1234' --realm pc --league Standard

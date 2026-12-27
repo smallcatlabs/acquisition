@@ -10,6 +10,7 @@ use acquisition_store::age::ago;
 use acquisition_verbs::AccountRow;
 use acquisition_verbs::events::LocationChanges;
 use acquisition_verbs::frontend::Act;
+use acquisition_verbs::lists;
 use acquisition_verbs::onward::{self, Offered, Offers};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::{realm_prefix, tabs_head};
@@ -214,6 +215,7 @@ fn render_tabs_table(tabs: &[acquisition_store::TabRow], now: i64) -> String {
 /// whole where they fit (C53). The document is the search crate's, one maker for this
 /// text, `--json` and the MCP's `tabs` (C115).
 pub fn tabs(cx: &Ctx, args: TabsArgs, json: bool) -> Result<()> {
+    let select = lists::tabs_asked(args.filter.filter(), args.older_than, args.never_fetched)?;
     let account = cx.account()?;
     // what each printed command names the account by (#479)
     let selector = account.selector().clone();
@@ -229,15 +231,7 @@ pub fn tabs(cx: &Ctx, args: TabsArgs, json: bool) -> Result<()> {
         &store,
         realm.as_str(),
         league,
-        &acquisition_search::tabs::Selection {
-            filter: acquisition_store::filter::TabFilter {
-                kind: acquisition_store::filter::Words::new(args.r#type),
-                ..Default::default()
-            },
-            age: args
-                .never_fetched
-                .then_some(acquisition_store::age::Age::NeverFetched),
-        },
+        &select,
         args.limit,
         args.expand,
         now,
@@ -282,7 +276,11 @@ pub fn tabs(cx: &Ctx, args: TabsArgs, json: bool) -> Result<()> {
     // whole or the ten, and the command that lists the rest (else a
     // reader asks which never-fetched tabs of a type to refresh)
     if let (Some(selected), Some(selection)) = (listed.selected, &listed.selection) {
-        println!("{selected} {}", selection.words());
+        println!(
+            "{selected} {}{}",
+            selection.words(),
+            pages_apart_said(listed.selected_pages)
+        );
         if !listed.rows.is_empty() {
             print!("{}", render_tabs_table(&listed.rows, now));
         }
@@ -333,6 +331,18 @@ pub fn tabs(cx: &Ctx, args: TabsArgs, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// After a selection of tabs, the pages it chooses beside them, which no
+/// row is of; nothing where there is none.
+fn pages_apart_said(pages: Option<usize>) -> String {
+    match pages {
+        None | Some(0) => String::new(),
+        Some(n) => format!(
+            "; {} of map and unique tabs counted apart",
+            plural(n, "page", "pages")
+        ),
+    }
+}
+
 /// What GGG's ` (Remove-only)` mark on a name is, said once under the
 /// rows where a listed tab carries it (C117; unsaid, a reader never
 /// finds out what it means).
@@ -354,6 +364,8 @@ fn remove_only_said(rows: &[acquisition_store::TabRow]) -> &'static str {
 /// `--expand` every one (C53). The readable columns first; the full id
 /// last (policy ids match exactly, C55, so it is never cut).
 pub fn characters(cx: &Ctx, args: CharactersArgs, json: bool) -> Result<()> {
+    let select =
+        lists::characters_asked(args.filter.filter(), args.older_than, args.never_fetched)?;
     let (realm, league) = (args.realm, args.league.as_deref());
     let account = cx.account()?;
     let store = account.facts()?;
@@ -362,7 +374,7 @@ pub fn characters(cx: &Ctx, args: CharactersArgs, json: bool) -> Result<()> {
         realm.map(Realm::as_str),
         league,
         store.characters(realm.map(Realm::as_str), league)?,
-        &Default::default(),
+        &select,
         args.limit,
         args.expand,
         now,
@@ -375,7 +387,7 @@ pub fn characters(cx: &Ctx, args: CharactersArgs, json: bool) -> Result<()> {
     if listed.answer.counts.characters == 0 {
         println!(
             "{}",
-            no_characters_text(realm, league, &store, &listed.offers)?
+            no_characters_text(realm, league, &select, &store, &listed.offers)?
         );
         return Ok(());
     }
@@ -383,15 +395,18 @@ pub fn characters(cx: &Ctx, args: CharactersArgs, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// The line for a selection that holds no character: the league or realm
+/// The line for an answer that holds no character: the league or realm
 /// asked about, as a line about a league names it, or the file when the
-/// whole store holds none. Where a league holds none and its realm holds
-/// some, it says how many are known and in which leagues, so a listing that
-/// ran is not read as one that never did. The command in parentheses is
-/// the document's offer, the fetch in the realm asked.
+/// whole store holds none. Where the place holds some and `select` chooses
+/// none of them, it says that, and how many there are. Where a league holds
+/// none and its realm holds some, it says how many are known and in which
+/// leagues, so a listing that ran is not read as one that never did. The
+/// command in parentheses is the document's offer, the fetch in the realm
+/// asked.
 fn no_characters_text(
     realm: Option<Realm>,
     league: Option<&str>,
+    select: &acquisition_verbs::characters::Selection,
     store: &Store,
     offers: &Offers,
 ) -> Result<String> {
@@ -405,6 +420,16 @@ fn no_characters_text(
         }
         (Some(realm), None) => format!("realm {realm}"),
     };
+    if !select.is_empty() {
+        let known = store.characters(realm.map(Realm::as_str), league)?.len();
+        if known > 0 {
+            return Ok(format!(
+                "no {} in {place}: none of the {known} known there is chosen (run `{fetch}` \
+                 again for one made since)",
+                select.words()
+            ));
+        }
+    }
     let elsewhere = match league {
         Some(_) => store.characters(realm.map(Realm::as_str), None)?,
         None => Vec::new(),
@@ -457,7 +482,13 @@ pub(crate) fn characters_text(
     let league_w = widest(6, rows.iter().map(|c| c.league.as_deref().unwrap_or("-")));
     // The answer first (C53), as `tabs` has it: the counts over every
     // character, then the rows
-    let mut out = acquisition_search::words::facts::characters_counts_line(&listed.counts);
+    let mut out = match &listed.selection {
+        Some(selection) => format!("chosen: {}\n", selection.words()),
+        None => String::new(),
+    };
+    out.push_str(&acquisition_search::words::facts::characters_counts_line(
+        &listed.counts,
+    ));
     if !rows.is_empty() {
         out.push_str(&format!(
             "{:<name_w$} {:<5} {:<league_w$} {:>5} {:>6}  {:<9} {:<9} id\n",

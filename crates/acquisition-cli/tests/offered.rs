@@ -308,6 +308,26 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                     "acq store characters --account 'Alice#1234' --realm pc --league Wide",
                 ],
             ),
+            // a refresh request's plan: the same request applied, its place
+            // and its budget named
+            row(
+                &[
+                    "refresh",
+                    "tabs",
+                    "--type",
+                    "UniqueStash",
+                    "--not-name",
+                    "u0",
+                    "--max-requests",
+                    "2",
+                    "--plan",
+                    "--league",
+                    "Wide",
+                ],
+                &[
+                    "acq refresh tabs --type UniqueStash --not-name u0 --max-requests 2 --account 'Alice#1234' --realm pc --league Wide",
+                ],
+            ),
             row(
                 &["tabs", "--league", "Nowhere"],
                 &[

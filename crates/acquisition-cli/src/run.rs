@@ -290,7 +290,12 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             let at = (realm, Some(league));
             by_hand(cx, &account, "stash", at, params, cli.json).await
         }
+        Cmd::Refresh { cmd: Some(cmd), .. } => {
+            let (words, args) = cmd.asked();
+            plan_cmd::refresh_requested(cx, words, args, cli.json).await
+        }
         Cmd::Refresh {
+            cmd: None,
             all,
             tabs,
             characters,

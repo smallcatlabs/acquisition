@@ -251,6 +251,8 @@ acq characters [--realm R]   # character list
 acq character <name> [--realm R]   # equipment and inventory
 acq stashes [--league L] [--realm R]   # tab list (PoE1 only)
 acq stash <id> [--sub <id>] [--deep]   # one tab, optionally with substashes
+acq refresh tabs [ID…] [--type T] [--name TEXT] [--folder TEXT] [--not-type T] [--not-name TEXT] [--not-folder TEXT] [--pages] [--older-than 6h | --never-fetched] [--max-requests N] [--plan]   # fetch the tabs chosen by what the listing says, to the end, with no policy: `--not-type MapStash --not-type UniqueStash` is every tab but those; --plan prints the plan and sends nothing
+acq refresh characters [ID…] [--class C] [--name TEXT] [--not-class C] [--not-name TEXT] [--older-than 6h | --never-fetched] [--max-requests N] [--plan]   # the same for characters
 acq refresh --tabs a,b,c | --all [--deep] | --characters x,y [--max-requests N]   # a selection by id: compiled into a plan, printed, applied at once
 acq submit <kind> [--params JSON] [--detach]   # submit a job by kind
 acq jobs [--watch] [--all]   # every job counted, ten open and ten finished listed (--all every one)
@@ -276,8 +278,8 @@ acq shop render [--size N] [--template FILE] [--page N] [--expand]   # forum pag
 
 # the store: no daemon, no network
 acq leagues --stored [--expand]   # the league list last fetched, the newest start first, each league beside when it started, whether the policy names it and its tabs and characters on disk; then the leagues of other realms (poe2) known from what is on disk
-acq tabs [--league L] [--realm R] [--type T] [--never-fetched] [--limit N] [--expand]   # counts, then the ten tabs with the most items; --limit more, --expand all
-acq store characters [--realm R] [--league L] [--limit N] [--expand]   # counts, then ten characters: locations, ages and live items; --expand all
+acq tabs [--league L] [--realm R] [--type T] [--name TEXT] [--folder TEXT] [--not-type T] [--not-name TEXT] [--not-folder TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then the ten tabs with the most items; --limit more, --expand all; the filter and age words are `acq refresh tabs`'s, so the list is that refresh's dry run
+acq store characters [--realm R] [--league L] [--class C] [--name TEXT] [--not-class C] [--not-name TEXT] [--older-than 6h | --never-fetched] [--limit N] [--expand]   # counts, then ten characters: locations, ages and live items; --expand all; the filter and age words are `acq refresh characters`'s
 acq search [--realm R] ['<query>'] [--sort V [--desc]] [--value V …] [--limit N] [--fields icon,item] [--routes]   # item search, items as they lie in their place unless --sort names a value, a sum of several among them ('sum(pseudo.total_res, 2*"# to maximum Life")'), or an order word of a table's columns (--help names them, --describe answer says how each orders); a store of two realms needs --realm (pc, poe2, all)
 acq search --place P … ['<query>']   # search those places alone, each stash/LEAGUE/ID (a tab with its pages) or character/ID; every count is theirs
 acq search ['<query>'] --count KEY,… | --cross KEY,KEY [--sum V]   # the matches counted by key; line[:text,…] is the vocabulary

@@ -3,7 +3,9 @@
 //! compare-and-swap), `acq policy keep` adding one league to it;
 //! `acq refresh --plan` compiles it into a [`RefreshPlan`] — offline,
 //! spending nothing — and `--apply` runs one, or with `--to-end` one
-//! after another until nothing is left to send. A running
+//! after another until nothing is left to send. `acq refresh tabs` and
+//! `acq refresh characters` compile a request in the policy's place
+//! ([`refresh_requested`]) and go the same road. A running
 //! daemon enriches the plan with its read-only quote; the command never
 //! spawns one just to decorate output the planner computed with the
 //! daemon down.
@@ -45,29 +47,32 @@
 //!   shared layer (`acquisition_verbs::events::summary`) once the MCP, the
 //!   second consumer, asked for it.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU64;
 
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
-    FetchReason, LeagueNote, ListingReason, NotedList, PlanNotes, PolicyWrite, RefreshAction,
-    RefreshPlan, Spent,
+    After, Chosen, FetchReason, LeagueNote, ListingReason, NotedList, PlanNotes, PolicyWrite,
+    RefreshAction, RefreshPlan, RefreshRequest, RequestWords, Spent,
 };
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::Selector;
+use acquisition_store::filter::holds_pages;
 use acquisition_verbs::onward::{self, Offered, Offers, PlanFrom, Said};
-use acquisition_verbs::refresh::{PlanSpans, Sent};
+use acquisition_verbs::refresh::{PlanSpans, Requested, Sent};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::{
-    changes_line, dur, facts_line, render_nothing_to_do, render_skips, requests,
+    changes_line, dur, facts_line, head_said, pages_left_out_said, render_nothing_to_do,
+    render_skips, request_said, requests,
 };
 use acquisition_verbs::{Apply, Asks, At, Kept, Planned, PolicyStood, QuoteNote, UncoveredTabs};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::cli::{PolicyKeepArgs, PolicySetArgs};
+use crate::cli::{PolicyKeepArgs, PolicySetArgs, RequestArgs};
 use crate::run::Ctx;
 use crate::store_cmd::widest;
 use crate::terminal::{Terminal, emit, print_json, undo_said};
@@ -556,6 +561,44 @@ pub async fn refresh_selection(
     apply_plan(&mut opened, &planned.plan, noted, json).await
 }
 
+/// `acq refresh tabs` and `acq refresh characters` (C240, a refresh
+/// fetches what its request selects): the request's plan printed, and
+/// under `--plan` nothing more; else applied to its end, each round the
+/// same request compiled again less what the command has sent, under what
+/// is left of its budget. `--json` is the plan document under `--plan`,
+/// else the rounds' ([`to_the_end`]).
+pub async fn refresh_requested(
+    cx: &Ctx,
+    words: RequestWords,
+    args: RequestArgs,
+    json: bool,
+) -> Result<()> {
+    let account = cx.account()?;
+    let picked = PlanAccount::Picked(account.selector().clone());
+    let asked = account.requested(args.realm, args.league.as_deref(), words, args.max_requests)?;
+    let mut opened = account.open()?;
+    let planned = opened.plan_requested(&asked).await?;
+    let named = picked.selector();
+    let ways = match args.plan {
+        true => onward::planned(&planned.plan, &planned.notes, named, PlanFrom::Compiled),
+        // the plan is applied here, so its text offers no command for it
+        false => onward::noted(&planned.notes, named).into_iter().collect(),
+    };
+    let planned = Offered::with(planned, ways, &Terminal::this_command());
+    if args.plan || !json {
+        emit(&planned, json, |planned| {
+            render_plan(&planned.answer, args.expand, None, &picked, &planned.offers)
+        })?;
+    }
+    let plan = planned.answer.plan;
+    // the text has said why there is nothing to do; `--json` says it as the
+    // one round's document
+    if args.plan || (plan.actions.is_empty() && !json) {
+        return Ok(());
+    }
+    to_the_end(&mut opened, plan, Some(&asked), json).await
+}
+
 /// The one document of `acq refresh --apply --to-end`: each apply's own
 /// in the order they ran, and how many.
 #[derive(Serialize)]
@@ -575,12 +618,7 @@ struct Failed {
 }
 
 /// `acq refresh --apply --to-end`: the stored policy's plan applied, then
-/// the plan of what that revealed, until the verbs' one rule ([`Sent`])
-/// finds nothing left to send, or an apply submits nothing or does not
-/// succeed. The exit is the last apply's, and the last alone says what is
-/// left. A fault after a round has run is said after it: the text's as any
-/// failure's, and `--json`'s one failure document (C11), which holds the
-/// rounds too; a fault before any is the failure alone.
+/// the plan of what that revealed ([`to_the_end`]).
 pub async fn refresh_to_end(
     cx: &Ctx,
     realm: Option<Realm>,
@@ -597,7 +635,24 @@ pub async fn refresh_to_end(
     let mut opened = cx.account()?.open()?;
     let (realm, league) = opened.account.place(realm, league, &Asks::Policy)?;
     let first = opened.compile(realm, &league, acquisition_store::now(), None)?;
+    to_the_end(&mut opened, first, None, json).await
+}
+
+/// `first` applied, then each plan that follows it, the stored policy's or
+/// where one is given the request `asked`'s, until the verbs' one rule
+/// ([`Sent`]) finds nothing left to send, or an apply submits nothing or
+/// does not succeed. The exit is the last apply's, and the last alone says
+/// what is left. A fault after a round has run is said after it: the
+/// text's as any failure's, and `--json`'s one failure document (C11),
+/// which holds the rounds too; a fault before any is the failure alone.
+async fn to_the_end(
+    opened: &mut acquisition_verbs::Opened,
+    first: RefreshPlan,
+    asked: Option<&Requested>,
+    json: bool,
+) -> Result<()> {
     say_place(&first, json);
+    let (realm, league) = (first.realm, first.league.clone());
     let mut sent = Sent::default();
     let mut rounds = Vec::new();
     let mut next: Result<_, acquisition_verbs::Fault> = Ok(Some(first));
@@ -608,7 +663,11 @@ pub async fn refresh_to_end(
             Ok(None) => break None,
             Err(refused) => break Some(refused.into()),
         };
-        match apply_round(&mut opened, &plan, None, Some(&mut sent), json).await {
+        let of = match asked {
+            Some(asked) => ApplyOf::Request(asked, &mut sent),
+            None => ApplyOf::Policy(&mut sent),
+        };
+        match apply_round(opened, &plan, None, of, json).await {
             Ok(applied) => {
                 rounds.extend(applied.document);
                 succeeded = applied.succeeded;
@@ -680,13 +739,23 @@ async fn apply_plan(
     json: bool,
 ) -> Result<()> {
     say_place(plan, json);
-    let applied = apply_round(opened, plan, noted, None, json).await?;
+    let applied = apply_round(opened, plan, noted, ApplyOf::Alone, json).await?;
     match (applied.document, applied.submitted) {
         (None, _) => {}
         (Some(landed), true) => println!("{}", serde_json::to_string_pretty(&landed)?),
         (Some(nothing), false) => println!("{nothing}"),
     }
     ended(applied.succeeded)
+}
+
+/// What an apply is one of, which says what follows it.
+enum ApplyOf<'a> {
+    /// A plan applied alone: nothing.
+    Alone,
+    /// A refresh of the stored policy to its end, with what it has sent.
+    Policy(&'a mut Sent),
+    /// A refresh request's command, with what it has sent.
+    Request(&'a Requested, &'a mut Sent),
 }
 
 /// One apply, over: its text is printed as it goes, and its document,
@@ -717,32 +786,46 @@ impl Applied {
 /// A plan applied through the layer (C38, C44, C111) and what landed
 /// said: the one road every apply takes, a reviewed file's, the stored
 /// policy's compiled now, a selection's, whose compile's `noted` way on
-/// stands in its one document, and each of a refresh to its end, which
-/// passes what it has `sent`: one that another follows leaves what is
-/// left for that one to say.
+/// stands in its one document, and each of a refresh to its end, `of` a
+/// policy or a request: one that another follows leaves what is left for
+/// that one to say.
 async fn apply_round(
     opened: &mut acquisition_verbs::Opened,
     plan: &RefreshPlan,
     noted: Option<Said>,
-    mut sent: Option<&mut Sent>,
+    mut of: ApplyOf<'_>,
     json: bool,
 ) -> Result<Applied> {
     let plan = plan.clone();
+    // the request whose command an offer repeats: the one that runs here,
+    // whose budget a later round's plan no longer says, or a reviewed
+    // plan's own
+    let asked = match &of {
+        ApplyOf::Request(asked, _) => Some((*asked).clone()),
+        ApplyOf::Alone | ApplyOf::Policy(_) => Requested::of(&plan),
+    };
+    // what this plan's own budget left out
+    let cut = plan.budget.map(|b| b.left_out);
     // every printed next step names the account this apply runs as
     let account = opened.account.selector().clone();
     // what the apply offers next, after what its compile noted
     let onward = |spent: &[Spent], remaining: Option<u64>, changed: bool| {
         let mut ways: Vec<Said> = noted.iter().cloned().collect();
-        ways.extend(onward::applied(&plan, spent, remaining, &account));
+        ways.extend(match &asked {
+            Some(asked) => onward::requested(asked, remaining.unwrap_or(0), spent, &account),
+            None => onward::applied(&plan, spent, remaining, &account),
+        });
         if changed {
             ways.push(onward::landed_events(&account));
         }
         Offers::of(ways, &Terminal::writing())
     };
     let mut slot = None;
-    let applied = match sent.as_deref_mut() {
-        Some(sent) => opened.apply_next(&plan, &mut slot, sent).await,
-        None => opened.apply(&plan, &mut slot).await,
+    let applied = match &mut of {
+        ApplyOf::Policy(sent) | ApplyOf::Request(_, sent) => {
+            opened.apply_next(&plan, &mut slot, sent).await
+        }
+        ApplyOf::Alone => opened.apply(&plan, &mut slot).await,
     };
     if let Some(client) = &slot {
         crate::note_spawn(client);
@@ -758,7 +841,8 @@ async fn apply_round(
                     spent,
                     remaining_requests,
                     ..
-                } => (spent.as_slice(), *remaining_requests),
+                } if asked.is_none() => (spent.as_slice(), *remaining_requests),
+                Apply::Spent { spent, .. } => (spent.as_slice(), cut),
                 _ => (&[][..], None),
             };
             let offers = onward(spent, remaining, false);
@@ -779,6 +863,11 @@ async fn apply_round(
                 offers.line(|way| matches!(way, Way::RefreshPlan { .. })),
             );
             println!("{}", said.unwrap_or_default());
+            if let Some(line) =
+                asked.and_then(|asked| request_left_said(&asked, remaining, &offers))
+            {
+                println!("{line}");
+            }
             return Ok(Applied::nothing(None));
         }
     };
@@ -798,7 +887,7 @@ async fn apply_round(
     }
     let mut progress = crate::jobs_cmd::Progressor::new();
     let mut report = |p: &acquisition_verbs::Progress| progress.report(p);
-    let landed = opened
+    let mut landed = opened
         .landed(
             &mut client,
             &plan,
@@ -810,13 +899,33 @@ async fn apply_round(
         // C165 and C143: a failure's way on as this terminal's commands
         .offered(&crate::terminal::Terminal::writing());
     let succeeded = matches!(landed.result.outcome, Outcome::Success { .. });
+    // what a request's reviewed plan left out: it counts nothing itself
+    let mut left = None;
     // a plan that cannot be made is said after what this apply landed
-    let next = match sent {
-        Some(sent) if succeeded => opened.plan_after(&plan, sent),
-        _ => Ok(None),
+    let next = match of {
+        _ if !succeeded => Ok(None),
+        ApplyOf::Alone => {
+            if asked.is_some() {
+                left = cut;
+            }
+            Ok(None)
+        }
+        ApplyOf::Policy(sent) => opened.plan_after(&plan, sent),
+        ApplyOf::Request(asked, sent) => match opened.round_requested(asked, sent) {
+            Ok(After::Next(plan)) => Ok(Some(plan)),
+            Ok(After::Spent(rest)) => {
+                landed.remaining_requests = Some(rest.logical_requests);
+                Ok(None)
+            }
+            Ok(After::Done(_)) => {
+                landed.remaining_requests = Some(0);
+                Ok(None)
+            }
+            Err(fault) => Err(fault),
+        },
     };
     let remaining = match next {
-        Ok(None) if succeeded => landed.remaining_requests,
+        Ok(None) if succeeded => landed.remaining_requests.or(left),
         _ => None,
     };
     let offers = onward(
@@ -855,7 +964,11 @@ async fn apply_round(
     // ran as, the plan's place and its budget (C42), so it plans the
     // league just applied as printed
     let command = offers.line(|way| matches!(way, Way::RefreshPlan { .. }));
-    if let Some(line) = acquisition_verbs::words::remaining_said(remaining, &plan, command) {
+    let line = match &asked {
+        Some(asked) => request_left_said(asked, remaining, &offers),
+        None => acquisition_verbs::words::remaining_said(remaining, &plan, command),
+    };
+    if let Some(line) = line {
         println!("{line}");
     }
     if matches!(landed.result.outcome, Outcome::Failure { .. })
@@ -869,6 +982,13 @@ async fn apply_round(
         succeeded,
         next,
     })
+}
+
+/// What a request's budget left, `left` of its requests, and the same
+/// command again; none where it left nothing.
+fn request_left_said(asked: &Requested, left: Option<u64>, offers: &Offers) -> Option<String> {
+    let command = offers.line(|way| matches!(way, Way::Refresh { .. }));
+    acquisition_verbs::words::budget_spent_said(left?, asked.max_requests?, command)
 }
 
 /// The CLI's way to wait for the job holding a spent request, after the
@@ -934,8 +1054,11 @@ fn columns(rows: &[(usize, String, String)]) -> String {
 }
 
 /// What authorizes the plan (C44): the stored policy at a
-/// revision, or the selection itself.
+/// revision, the selection itself, or the request, in words.
 fn authority(plan: &RefreshPlan) -> String {
+    if let Some(request) = &plan.basis.request {
+        return request_said(request);
+    }
     match (&plan.basis.policy_revision, &plan.basis.selection) {
         (Some(revision), _) => format!("policy {revision}"),
         (None, Some(selection)) if selection.deep => {
@@ -951,7 +1074,12 @@ fn authority(plan: &RefreshPlan) -> String {
 /// says to apply and select again, which looped over a tab with none. Nor
 /// is it said of a plan whose budget left anything out (C42): a page on
 /// record the budget cut would read as none.
+///
+/// A request's lines are its own ([`request_awaiting`]).
 fn pages_awaiting(plan: &RefreshPlan) -> String {
+    if let Some(request) = &plan.basis.request {
+        return request_awaiting(plan, request);
+    }
     let mut out = String::new();
     // C76: the selection's listing is refreshed beside its fetches, and a
     // tab or character it newly lists takes the next plan
@@ -978,7 +1106,7 @@ fn pages_awaiting(plan: &RefreshPlan) -> String {
         if let RefreshAction::FetchTab {
             id, name, tab_type, ..
         } = action
-            && matches!(tab_type.as_str(), "MapStash" | "UniqueStash")
+            && holds_pages(tab_type)
             && !plan
                 .actions
                 .iter()
@@ -991,6 +1119,68 @@ fn pages_awaiting(plan: &RefreshPlan) -> String {
         }
     }
     out
+}
+
+/// What a request's plan cannot hold yet, which its command goes on to and
+/// one plan applied alone does not: what the listing it fetches newly
+/// lists, where a filter chooses, and the pages of the map and unique tabs
+/// it fetches with none on record, counted, since a filter may choose a
+/// hundred. Nothing under a budget that left anything out: no round
+/// follows, and a page on record the budget cut would read as none.
+fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
+    let filters = |action: &RefreshAction| match action {
+        RefreshAction::ListStashes { .. } => {
+            matches!(request.tabs(), Some(Chosen::Filter(_)))
+        }
+        RefreshAction::ListCharacters { .. } => {
+            matches!(request.characters(), Some(Chosen::Filter(_)))
+        }
+        _ => false,
+    };
+    let mut out = String::new();
+    if plan.budget.is_some_and(|b| b.left_out > 0) {
+        return out;
+    }
+    if plan.actions.iter().any(filters) {
+        out.push_str(
+            "the listing is fetched first: the command goes on to what it newly lists and the \
+             request selects, and this plan applied alone does not\n",
+        );
+    }
+    if !request.pages() {
+        return out;
+    }
+    let paged: BTreeSet<&str> = plan
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            RefreshAction::FetchSubstash { parent, .. } => Some(parent.as_str()),
+            _ => None,
+        })
+        .collect();
+    let unpaged = plan
+        .actions
+        .iter()
+        .filter(|action| {
+            matches!(action, RefreshAction::FetchTab { id, tab_type, .. }
+                if holds_pages(tab_type) && !paged.contains(id.as_str()))
+        })
+        .count();
+    if unpaged > 0 {
+        out.push_str(&format!(
+            "pages of {}: none to fetch on record; a tab's fetch lists any it has, and the \
+             command goes on to them\n",
+            plural(unpaged, "map or unique tab", "map and unique tabs")
+        ));
+    }
+    out
+}
+
+/// A request's plan of its whole selection: how old it is, and the pages
+/// left out of it. Nothing for any other plan.
+fn selection_lines(plan: &RefreshPlan, expand: bool) -> String {
+    let head = head_said(plan).map(|line| format!("{line}\n"));
+    head.unwrap_or_default() + &pages_left_out_said(plan, expand, Some("--pages"))
 }
 
 /// The audit header keeps every basis handle. The decision view keeps only
@@ -1012,6 +1202,7 @@ fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
         // the plan's age is the facts line's, beside the listings' it
         // measures from it
         out.push_str(&facts_line(plan, now));
+        out.push_str(&selection_lines(plan, audit));
         out.push('\n');
         return out;
     }
@@ -1035,9 +1226,11 @@ fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
         _ => "characters never listed".into(),
     };
     out.push_str(&format!(
-        "basis: {stash}, {characters}; plan made {}\n\n",
+        "basis: {stash}, {characters}; plan made {}\n",
         acquisition_store::age::span_ago(spans.plan)
     ));
+    out.push_str(&selection_lines(plan, audit));
+    out.push('\n');
     out
 }
 
@@ -1094,6 +1287,15 @@ fn render_plan(
     if plan.actions.is_empty() && expand {
         out.push_str(&render_nothing_to_do(plan, now, false));
     }
+    // a request's plan with nothing to send says all the same what was
+    // asked, which a header says of any other
+    if let Some(request) = plan.basis.request.as_ref()
+        && plan.actions.is_empty()
+        && !expand
+    {
+        out.push_str(&format!("request: {}\n", request_said(request)));
+        out.push_str(&selection_lines(plan, expand));
+    }
     if !plan.actions.is_empty() {
         out.push_str(&pages_awaiting(plan));
         if expand {
@@ -1148,7 +1350,8 @@ fn render_plan(
             return out;
         }
     }
-    if let Some(apply) = offers.line(|way| matches!(way, Way::RefreshApply { .. })) {
+    let applies = |way: &Way| matches!(way, Way::RefreshApply { .. } | Way::Refresh { .. });
+    if let Some(apply) = offers.line(applies) {
         out.push_str(&format!("next: {apply}\n"));
     } else if source == Some("-") {
         out.push_str(

@@ -962,7 +962,8 @@ mod tests {
 
     /// A refresh request's way is the one command that asks it, every word
     /// it has in the command's own spelling, an age as a person writes one;
-    /// a request no one command asks has no spelling here.
+    /// a request no one command asks has no spelling here. Each line parses
+    /// back to the request and the budget it spells.
     #[test]
     fn a_refresh_request_is_spelled_as_its_command() {
         use acquisition_verbs::refresh::Requested;
@@ -1038,6 +1039,18 @@ mod tests {
             ),
         ] {
             assert_eq!(line(request.clone(), max_requests, plan), said, "{request}");
+            if said.is_empty() {
+                continue;
+            }
+            let read = <Cli as clap::Parser>::try_parse_from(said.split(' ')).unwrap();
+            let crate::cli::Cmd::Refresh { cmd: Some(cmd), .. } = read.cmd else {
+                panic!("{said}")
+            };
+            let (words, run) = cmd.asked();
+            let read = acquisition_plan::RefreshRequest::read(words).unwrap();
+            assert_eq!(serde_json::to_value(read).unwrap(), request, "{said}");
+            assert_eq!(run.max_requests.map(|n| n.get()), max_requests, "{said}");
+            assert_eq!(run.plan, plan, "{said}");
         }
     }
 

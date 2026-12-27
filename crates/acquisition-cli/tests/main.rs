@@ -29,6 +29,7 @@ mod provider_default;
 mod readme_tour;
 mod realm_wire;
 mod reference_currency;
+mod refresh_request;
 mod saved_json;
 mod search_json;
 mod seat_faults;

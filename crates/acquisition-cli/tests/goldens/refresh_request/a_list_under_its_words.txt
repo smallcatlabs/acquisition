@@ -1,0 +1,49 @@
+# golden refresh_request/a_list_under_its_words: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq tabs --type mapstash --type PremiumStash
+# holds "1 page of map and unique tabs counted apart"
+--- stdout
+7 tabs in Standard: 5 fetched, 1 never fetched, 1 folder (never fetched); 9 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)
+facts: 6 tabs, 5 fetched (the oldest fetch <age> ago, pc · Standard / Rings; the newest <age> ago, pc · Standard / ~price 3 chaos); stash listing <age> ago
+leagues: Standard (this); none other
+5 mapstash or PremiumStash tabs; 1 page of map and unique tabs counted apart
+name             type          items  fetched      parent       id
+  ~price 3 chaos PremiumStash      2  <age> ago    f1           c1
+Maps             MapStash          0  <age> ago                 m1
+Rings            PremiumStash      2  <age> ago                 t1
+Dump             PremiumStash      4  <age> ago                 t2
+Never            PremiumStash      -  never                     t3
+
+$ acq tabs --folder sale --name price
+# holds "1 tabs, name containing \"price\", in a folder whose name contains \"sale\""
+--- stdout
+7 tabs in Standard: 5 fetched, 1 never fetched, 1 folder (never fetched); 9 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)
+facts: 6 tabs, 5 fetched (the oldest fetch <age> ago, pc · Standard / Rings; the newest <age> ago, pc · Standard / ~price 3 chaos); stash listing <age> ago
+leagues: Standard (this); none other
+1 tabs, name containing "price", in a folder whose name contains "sale"
+name             type          items  fetched      parent       id
+  ~price 3 chaos PremiumStash      2  <age> ago    f1           c1
+
+$ acq tabs --never-fetched
+# holds "1 never-fetched tabs\n"
+--- stdout
+7 tabs in Standard: 5 fetched, 1 never fetched, 1 folder (never fetched); 9 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)
+facts: 6 tabs, 5 fetched (the oldest fetch <age> ago, pc · Standard / Rings; the newest <age> ago, pc · Standard / ~price 3 chaos); stash listing <age> ago
+leagues: Standard (this); none other
+1 never-fetched tabs
+name  type          items  fetched      parent       id
+Never PremiumStash      -  never                     t3
+
+$ acq store characters --name exi --older-than 2d
+# holds "chosen: characters fetched longer ago than 2d, or never"
+--- stdout
+chosen: characters fetched longer ago than 2d, or never, name containing "exi"
+1 characters: 1 fetched; 1 items
+name  realm league   level  items  fetched   listed    id
+Exile pc    Standard            1  <age> ago <age> ago ch1
+
+$ acq store characters --class Nobody
+# holds "no Nobody characters in "
+# holds "none of the 1 known there is chosen"
+--- stdout
+no Nobody characters in <scratch>/mock/Alice_1234.db: none of the 1 known there is chosen (run `acq characters --account 'Alice#1234'` again for one made since)
