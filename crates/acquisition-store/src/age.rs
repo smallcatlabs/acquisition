@@ -30,6 +30,22 @@ pub fn span(seconds: i64) -> String {
     }
 }
 
+/// A window of seconds as a person writes one, exact where [`span`]
+/// rounds: `2d`, `6h` or `90m` in the largest unit it is a whole number
+/// of, and `45s` where it is no whole minute.
+pub fn window(seconds: u32) -> String {
+    let whole = |unit: u32| seconds >= unit && seconds.is_multiple_of(unit);
+    if whole(86_400) {
+        format!("{}d", seconds / 86_400)
+    } else if whole(3_600) {
+        format!("{}h", seconds / 3_600)
+    } else if whole(60) {
+        format!("{}m", seconds / 60)
+    } else {
+        format!("{seconds}s")
+    }
+}
+
 /// An epoch's age at `now`: `{span} ago`, or `never` where there is no
 /// epoch. An epoch after `now` (a clock set back) reads `0s ago`; the
 /// difference saturates, so no epoch a store holds overflows it (C47).

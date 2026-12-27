@@ -139,8 +139,14 @@ impl AcqMcp {
                 realm.as_str(),
                 league,
                 &acquisition_search::tabs::Selection {
-                    kind: p.r#type,
-                    never_fetched: p.never_fetched.unwrap_or(false),
+                    filter: acquisition_store::filter::TabFilter {
+                        kind: acquisition_store::filter::Words::new(p.r#type),
+                        ..Default::default()
+                    },
+                    age: p
+                        .never_fetched
+                        .unwrap_or(false)
+                        .then_some(acquisition_store::age::Age::NeverFetched),
                 },
                 p.limit,
                 expand,
@@ -168,6 +174,7 @@ impl AcqMcp {
                 realm,
                 p.league.as_deref(),
                 store.characters(realm, p.league.as_deref())?,
+                &Default::default(),
                 p.limit,
                 p.expand.unwrap_or(false),
                 acquisition_store::now(),

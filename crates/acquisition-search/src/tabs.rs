@@ -19,11 +19,17 @@
 //! A [`Selection`] narrows `rows`, so a reader learns which tabs a refresh
 //! should read; the counts stay the league's, so the selection is seen
 //! against the whole. The same listing rule cuts it (a never-fetched tab
-//! has no items, so the ten are by id).
+//! has no items, so the ten are by id). Its filter is the store's one
+//! ([`TabFilter`]), which a refresh request reads too, so what `selected`
+//! counts under a filter is what a refresh under it selects (C241).
+
+use std::collections::BTreeSet;
 
 use acquisition_store::TabRow;
+use acquisition_store::age::Age;
 use acquisition_store::bound::bounded;
 use acquisition_store::coverage::{FetchSpan, TabType, by_type};
+use acquisition_store::filter::TabFilter;
 use serde::Serialize;
 
 /// A league's tabs, counted and then listed.
@@ -40,6 +46,12 @@ pub struct Tabs {
     pub selection: Option<Selection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selected: Option<usize>,
+    /// Where the selection has a filter word: the pages on record of the
+    /// map and unique tabs its filter chooses, those its age takes, a page
+    /// judged apart from its tab. They are counted here alone, no part of
+    /// `selected` and never in `rows`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_pages: Option<usize>,
     /// Which of the selected tabs `rows` holds: `all`, in the listing's
     /// order, or `most_items`, those with the most items, as many as the
     /// request's `limit` or ten.
@@ -106,42 +118,57 @@ impl TabCounts {
     }
 }
 
-/// Which of a league's tabs `rows` may hold: of one type (GGG's,
-/// any case), the never fetched, or both; empty, every tab.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+/// Which of a league's tabs `rows` may hold: those a filter chooses, of
+/// an age, or both; empty, every tab. A filter with a word chooses tabs
+/// alone, no folder, no page and no row whose parent is off the record
+/// ([`TabFilter::choose`]); an age alone keeps every row of that age but a
+/// folder, which is never fetched.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Selection {
-    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub never_fetched: bool,
+    pub filter: TabFilter,
+    pub age: Option<Age>,
+}
+
+/// The filter's words and the age's two, as the request gives them, each
+/// absent where it is not given.
+impl Serialize for Selection {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        crate::chosen::Chosen::new(&self.filter, self.age).serialize(s)
+    }
 }
 
 impl Selection {
     pub fn is_empty(&self) -> bool {
-        self.kind.is_none() && !self.never_fetched
+        self.filter.is_empty() && self.age.is_none()
     }
 
-    fn holds(&self, tab: &TabRow) -> bool {
-        self.kind
-            .as_deref()
-            .is_none_or(|kind| kind.eq_ignore_ascii_case(&tab.r#type))
-            && (!self.never_fetched
-                || (tab.fetched_at.is_none() && !acquisition_store::is_folder_type(&tab.r#type)))
+    /// The rows it keeps of a league's rows whole, in their order, and how
+    /// many pages its filter chooses beside them, where it has a word.
+    fn keep(&self, rows: Vec<TabRow>, now: i64) -> (Vec<TabRow>, Option<usize>) {
+        let of_age = |tab: &TabRow| self.age.is_none_or(|age| age.takes(tab.fetched_at, now));
+        if self.filter.is_empty() {
+            let kept = |tab: &TabRow| {
+                self.age.is_none()
+                    || (of_age(tab) && !acquisition_store::is_folder_type(&tab.r#type))
+            };
+            return (rows.into_iter().filter(kept).collect(), None);
+        }
+        let chosen = self.filter.choose(&rows);
+        let pages = chosen.pages.iter().filter(|page| of_age(page)).count();
+        let tabs: BTreeSet<String> = chosen
+            .tabs
+            .iter()
+            .filter(|tab| of_age(tab))
+            .map(|tab| tab.id.clone())
+            .collect();
+        let kept = rows.into_iter().filter(|tab| tabs.contains(&tab.id));
+        (kept.collect(), Some(pages))
     }
 
     /// The selection in words, for a line of text: `never-fetched
     /// UniqueStash tabs`.
     pub fn words(&self) -> String {
-        format!(
-            "{}{} tabs",
-            if self.never_fetched {
-                "never-fetched "
-            } else {
-                ""
-            },
-            self.kind.as_deref().unwrap_or("")
-        )
-        .replace("  ", " ")
+        crate::chosen::tabs_said(&self.filter, self.age)
     }
 }
 
@@ -162,7 +189,7 @@ impl Tabs {
         now: i64,
     ) -> Tabs {
         let counts = TabCounts::of(&rows);
-        let rows: Vec<TabRow> = rows.into_iter().filter(|t| select.holds(t)).collect();
+        let (rows, selected_pages) = select.keep(rows, now);
         let selected = rows.len();
         // the most items first, then by id, cut by the one bound; where
         // nothing is cut, the listing's own order
@@ -184,6 +211,7 @@ impl Tabs {
             counts,
             selection: (!select.is_empty()).then(|| select.clone()),
             selected: (!select.is_empty()).then_some(selected),
+            selected_pages,
             listed: if whole { "all" } else { "most_items" },
             rows,
             left_out,

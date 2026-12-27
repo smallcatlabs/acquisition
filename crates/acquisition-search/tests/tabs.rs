@@ -13,8 +13,10 @@
 use crate::common;
 
 use acquisition_search::tabs::{Selection, Tabs};
+use acquisition_store::age::Age;
 use acquisition_store::bound::LISTED;
-use acquisition_store::{FactsWriter, Store};
+use acquisition_store::filter::{TabFilter, Words};
+use acquisition_store::{FactsWriter, Store, TabRow};
 use common::*;
 use serde_json::{Value, json};
 
@@ -69,6 +71,14 @@ fn league(kind: &str) -> FactsWriter {
 fn tabs_of(s: &Store, select: &Selection, expand: bool) -> Value {
     let rows = s.tabs("pc", "Standard").unwrap();
     serde_json::to_value(Tabs::of("pc", "Standard", rows, select, None, expand, NOW)).unwrap()
+}
+
+/// A filter of one type word.
+fn of_type(kind: &str) -> TabFilter {
+    TabFilter {
+        kind: Words::new([kind]),
+        ..TabFilter::default()
+    }
 }
 
 fn listed(doc: &Value) -> Vec<&str> {
@@ -254,8 +264,8 @@ fn a_league_of_thirty_or_fewer_lists_the_ten_with_the_most_items_and_limit_names
 fn a_selection_narrows_the_rows_under_the_leagues_counts() {
     let s = league("UniqueStash");
     let never = Selection {
-        kind: Some("UniqueStash".into()),
-        never_fetched: true,
+        filter: of_type("UniqueStash"),
+        age: Some(Age::NeverFetched),
     };
     let doc = tabs_of(&s, &never, false);
     assert_eq!(doc["tabs"], 41, "{doc}");
@@ -283,8 +293,8 @@ fn a_selection_narrows_the_rows_under_the_leagues_counts() {
 
     // a few selected are listed whole, whatever the league holds
     let premium = Selection {
-        kind: Some("premiumstash".into()),
-        never_fetched: false,
+        filter: of_type("premiumstash"),
+        age: None,
     };
     let doc = tabs_of(&s, &premium, false);
     assert_eq!(
@@ -297,13 +307,74 @@ fn a_selection_narrows_the_rows_under_the_leagues_counts() {
 
     // the never fetched alone: every type's
     let unfetched = Selection {
-        kind: None,
-        never_fetched: true,
+        filter: TabFilter::default(),
+        age: Some(Age::NeverFetched),
     };
     let doc = tabs_of(&s, &unfetched, true);
     assert_eq!(doc["selected"], 39, "{doc}");
     assert_eq!(unfetched.words(), "never-fetched tabs");
     assert_eq!(never.words(), "never-fetched UniqueStash tabs");
+}
+
+/// C241: under a filter word the rows are the tabs it chooses, `selected`
+/// counting them, and their pages are counted apart and never listed, each
+/// of an age on its own; the league's counts stay the league's. With an age
+/// alone every row of that age is listed, a page among them, a folder
+/// aside, and no page is counted apart.
+#[test]
+fn a_filter_lists_its_tabs_and_counts_their_pages_apart() {
+    let row = |id: &str, parent: Option<&str>, kind: &str, fetched_at: Option<i64>| TabRow {
+        realm: "pc".into(),
+        league: "Standard".into(),
+        id: id.into(),
+        parent: parent.map(str::to_string),
+        name: id.into(),
+        r#type: kind.into(),
+        idx: None,
+        listed_at: Some(0),
+        listed_at_age: None,
+        fetched_at,
+        fetched_at_age: None,
+        removed_at: None,
+        removed_at_age: None,
+        item_count: 0,
+        fetched_items: None,
+    };
+    let rows = [
+        row("sale", None, "Folder", None),
+        row("maps", Some("sale"), "MapStash", Some(NOW - 10)),
+        row("p1", Some("maps"), "MapStash", Some(NOW - 100)),
+        row("p2", Some("maps"), "MapStash", None),
+        row("lost", Some("gone"), "MapStash", None),
+        row("dump", None, "QuadStash", Some(NOW - 100)),
+    ];
+    let of = |filter: TabFilter, age: Option<Age>| {
+        let select = Selection { filter, age };
+        let rows = rows.to_vec();
+        let doc = Tabs::of("pc", "Standard", rows, &select, None, false, NOW);
+        assert_eq!(doc.counts.tabs, 6, "the league's");
+        let doc = serde_json::to_value(doc).unwrap();
+        let ids: Vec<String> = listed(&doc).into_iter().map(str::to_string).collect();
+        let said = doc["selection"].clone();
+        assert_eq!(doc["selected"], ids.len());
+        (ids, doc["selected_pages"].as_u64(), said)
+    };
+    let older = Some(Age::OlderThan(50));
+    let maps = || of_type("mapstash");
+    let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    let type_said = json!({ "type": "mapstash" });
+    assert_eq!(of(maps(), None), (ids(&["maps"]), Some(2), type_said));
+    let said = json!({ "type": "mapstash", "older_than": 50 });
+    assert_eq!(of(maps(), older), (ids(&[]), Some(2), said));
+    let said = json!({ "type": "mapstash", "never_fetched": true });
+    let never = Some(Age::NeverFetched);
+    assert_eq!(of(maps(), never), (ids(&[]), Some(1), said));
+    let said = json!({ "never_fetched": true });
+    let bare = TabFilter::default;
+    assert_eq!(of(bare(), never), (ids(&["p2", "lost"]), None, said));
+    let said = json!({ "older_than": 50 });
+    let old = ids(&["p1", "p2", "lost", "dump"]);
+    assert_eq!(of(bare(), older), (old, None, said));
 }
 
 /// A league's places (`src/places.rs`) over a folder, a map tab with

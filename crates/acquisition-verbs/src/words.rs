@@ -21,6 +21,7 @@ use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTim
 use acquisition_protocol::realm::Realm;
 use acquisition_protocol::status::{Closure, ClosureKind};
 use acquisition_search::words::plural;
+use acquisition_store::age::window;
 use acquisition_store::bound::bounded;
 use acquisition_store::{Store, TabRow};
 
@@ -85,18 +86,6 @@ pub fn dur(seconds: i64) -> String {
     acquisition_store::age::span(seconds)
 }
 
-fn policy_window(seconds: u32) -> String {
-    if seconds >= 86_400 && seconds.is_multiple_of(86_400) {
-        format!("{}d", seconds / 86_400)
-    } else if seconds >= 3_600 && seconds.is_multiple_of(3_600) {
-        format!("{}h", seconds / 3_600)
-    } else if seconds >= 60 && seconds.is_multiple_of(60) {
-        format!("{}m", seconds / 60)
-    } else {
-        format!("{seconds}s")
-    }
-}
-
 /// The sync policy as a player reads it, the one maker of its words
 /// (C46): a line for each league it names, in realm and league order —
 /// which stash tabs, which characters, and the age past which a refresh
@@ -131,7 +120,7 @@ pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> 
             lines.push(format!(
                 "{}: {tabs} and {characters}, when older than {}",
                 Place::at(*realm, Some(league)).said(),
-                policy_window(entry.max_age_seconds)
+                window(entry.max_age_seconds)
             ));
         }
         if left_out > 0 {
@@ -453,7 +442,7 @@ fn nothing_to_do(plan: &RefreshPlan, now: i64) -> String {
     let covered = !plan.skipped_tabs.is_empty() || !plan.skipped_characters.is_empty();
     let age = PlanSpans::of(plan, now).plan;
     let old = (age >= 90).then(|| format!("this {}-old plan", dur(age)));
-    let under = format!("(under {})", policy_window(plan.max_age_seconds));
+    let under = format!("(under {})", window(plan.max_age_seconds));
     let said = match (old, covered) {
         (Some(plan), _) if only_fresh => {
             format!("{plan} found {} fresh {under}", fresh.join(" and "))

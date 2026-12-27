@@ -35,6 +35,7 @@ pub mod frontend;
 pub mod jobs;
 pub mod keep;
 pub mod leagues;
+pub mod lists;
 pub mod login;
 pub mod onward;
 pub mod receipt;

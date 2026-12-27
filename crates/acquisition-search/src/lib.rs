@@ -170,6 +170,7 @@
 pub mod answer;
 pub mod bind;
 pub mod category;
+pub mod chosen;
 pub mod class;
 pub mod corpus;
 pub mod counts;

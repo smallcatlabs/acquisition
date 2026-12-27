@@ -230,8 +230,13 @@ pub fn tabs(cx: &Ctx, args: TabsArgs, json: bool) -> Result<()> {
         realm.as_str(),
         league,
         &acquisition_search::tabs::Selection {
-            kind: args.r#type,
-            never_fetched: args.never_fetched,
+            filter: acquisition_store::filter::TabFilter {
+                kind: acquisition_store::filter::Words::new(args.r#type),
+                ..Default::default()
+            },
+            age: args
+                .never_fetched
+                .then_some(acquisition_store::age::Age::NeverFetched),
         },
         args.limit,
         args.expand,
@@ -357,6 +362,7 @@ pub fn characters(cx: &Ctx, args: CharactersArgs, json: bool) -> Result<()> {
         realm.map(Realm::as_str),
         league,
         store.characters(realm.map(Realm::as_str), league)?,
+        &Default::default(),
         args.limit,
         args.expand,
         now,
