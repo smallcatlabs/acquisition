@@ -7928,7 +7928,9 @@ async fn a_click_on_a_league_of_a_first_run_that_is_over_starts_nothing() {
 
 /// C232: a first run offers each league a character of the player's is in,
 /// one GGG's list does not name too, and folds the other listed leagues
-/// away; with no character known those are offered as they are.
+/// away; with no character known those are offered as they are. What it
+/// says of a league's tabs, and of the pages a download leaves out, is
+/// said where a league offered has stash tabs.
 #[test]
 fn a_first_run_offers_the_leagues_of_the_players_characters() {
     let s = scratch();
@@ -7973,6 +7975,28 @@ fn a_first_run_offers_the_leagues_of_the_players_characters() {
     );
     assert_eq!(theirs.leagues[0].has, "2 characters: R1, R2");
     assert_eq!(names(&theirs.more), two);
+    assert!(theirs.says.contains("map and unique tabs"), "{theirs:?}");
+
+    let s = scratch();
+    let account = signed_in(&s.mock);
+    let poe2 = Endpoint::Characters {
+        realm: "poe2".into(),
+    };
+    let listed = json!({ "characters": [
+        { "id": "m1", "name": "Mage", "class": "Sorceress", "level": 1, "league": "Dawn" },
+    ] });
+    ingest(&account)
+        .record(&poe2, &json!({}), 200, &listed, 1_000)
+        .unwrap();
+    let first = account.first_run().unwrap().document(&Debugged);
+    let first = first.expect("it stands");
+    assert_eq!(names(&first.leagues), [(Realm::Poe2, "Dawn".to_string())]);
+    assert!(first.more.is_empty(), "{first:?}");
+    let says = &first.says;
+    assert!(
+        says.contains("every character") && !says.contains("tab"),
+        "{says}"
+    );
 }
 
 // ---- a refresh request (C240) and the lists under its filter (C241) -----

@@ -339,6 +339,7 @@ impl FirstRun {
             true => (more, Vec::new()),
             false => (leagues, more),
         };
+        let tabs = (leagues.iter().chain(&more)).any(|one| Family::Stashes.accepts(one.realm));
         let (says, look_up) = match (looking, leagues.is_empty()) {
             (true, _) => (
                 "Looking up your leagues and characters. This takes a moment, or longer where \
@@ -349,10 +350,18 @@ impl FirstRun {
                 "No league of this account is known here yet.",
                 Some("Look up my leagues"),
             ),
-            (false, false) => (
+            (false, false) if tabs => (
                 "Pick a league to download every tab and character you have in it. That can take \
                  a while: what has arrived shows as it comes, and the download goes on to its end \
-                 only while this window is open.",
+                 only while this window is open. It leaves out the pages inside map and unique \
+                 tabs: to fetch those, click \u{201c}Refresh with pages\u{2026}\u{201d} on the \
+                 tab's row in the list.",
+                Some("Look again"),
+            ),
+            (false, false) => (
+                "Pick a league to download every character you have in it. That can take a while: \
+                 what has arrived shows as it comes, and the download goes on to its end only \
+                 while this window is open.",
                 Some("Look again"),
             ),
         };

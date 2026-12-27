@@ -143,7 +143,8 @@ A new account needs no terminal: sign in, and the window looks up your
 leagues and characters, as `acq leagues` and `acq characters` do, and
 lists the leagues you have characters in, the others folded under them. Click
 one: that is `acq refresh` for the league, every tab and every character of
-it. A second league is chosen in the bar, once the store lists it, and
+it, less the pages of map and unique tabs. A second league is chosen in
+the bar, once the store lists it, and
 downloaded by Update. A large account can take a while; what has arrived is
 listed as it comes, and what has not says it is not updated yet. An account that
 signed in before with nothing fetched has a button for the look-up.
