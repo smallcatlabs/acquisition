@@ -1,5 +1,5 @@
 //! The header contract (N5): GGG's `X-Rate-Limit-*` and `Retry-After`
-//! headers read, as text, into policies and holds, the caps on what they
+//! headers read, as text, into policies and seconds, the caps on what they
 //! may say, and the words a log line says a header snapshot in. What reads
 //! an HTTP header map, and makes the snapshots, is the daemon's
 //! (`ratelimit/policy.rs`).
@@ -8,401 +8,169 @@
 
 use super::*;
 
-/// Product policy: longer server-requested pauses are contained as terminal
-/// failures rather than silently parking work for an unobserved duration.
+/// Product policy: a 429 that asks for a longer pause fails its job rather
+/// than parking the work for an unobserved duration (C26).
 pub const RETRY_AFTER_CAP_SECS: u64 = 900;
-/// The longest window period a header may name: a day, far above the
-/// largest observed (1,800 s, N23), so a known policy never meets it while
-/// what a header can ask stays bounded (N9).
-pub const MAX_POLICY_PERIOD_SECS: u64 = 24 * 60 * 60;
-/// The longest restriction, declared or active, by the same reason: the
-/// largest observed is 600 s (N23).
-pub const MAX_POLICY_RESTRICTION_SECS: u64 = 24 * 60 * 60;
+/// The longest period, and the longest restriction, a header may name: a
+/// day, far above the largest observed (1,800 s and 600 s, N23), so a known
+/// policy never meets it while what a header can ask stays bounded (N9).
+pub const MAX_POLICY_SECS: u64 = 24 * 60 * 60;
 
-// ---- the header contract (N5) ---------------------------------------------
-
-/// One `hits:period:restriction` triplet from `X-Rate-Limit-<rule>`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Window {
-    pub max_hits: u32,
-    pub period_secs: u64,
-    pub restriction_secs: u64,
-}
-
-/// One `current-hits:period:restricted-for` triplet from
-/// `X-Rate-Limit-<rule>-State`. Post-increment: includes the request that
+/// One report: its policy's name, and each rule's windows, a window's
+/// limit and its state as one value, the state counting the request that
 /// carried it (N25).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WindowState {
-    pub hits: u32,
-    pub period_secs: u64,
-    pub restricted_secs: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Rule {
-    pub name: String,
-    pub limits: Vec<Window>,
-    pub state: Vec<WindowState>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Policy {
     pub name: String,
-    pub rules: Vec<Rule>,
+    pub rules: Vec<RuleStatus>,
 }
+
+/// Why a report cannot be used, in the daemon's own words: GGG's text is
+/// the journal's alone.
+pub type Unusable = &'static str;
 
 impl Policy {
-    /// Parse one Full N5 header set. Every malformed or partial input is a
-    /// value-level error: callers never receive a policy that can only pace
-    /// part of the server's counter shape (N20).
-    pub fn parse(get: impl Fn(&str) -> Option<String>) -> Result<Policy, PolicyParseError> {
-        let name = required(&get, "x-rate-limit-policy")?;
+    /// Parse one full N5 header set. A malformed or partial one is refused
+    /// whole: callers never receive a policy that can only pace part of
+    /// the server's counter shape (N20).
+    pub fn parse(get: impl Fn(&str) -> Option<String>) -> Result<Policy, Unusable> {
+        let name = get("x-rate-limit-policy").ok_or("missing x-rate-limit-policy")?;
+        let names = get("x-rate-limit-rules").ok_or("missing x-rate-limit-rules")?;
         if name.trim().is_empty() {
-            return Err(PolicyParseError::EmptyPolicyName);
+            return Err("empty x-rate-limit-policy");
         }
-        let names = required(&get, "x-rate-limit-rules")?;
-        if names.trim().is_empty() {
-            return Err(PolicyParseError::EmptyRules);
-        }
-        let mut rules = Vec::new();
-        for raw_rule in names.split(',') {
-            let rule = raw_rule.trim();
-            if rule.is_empty() {
-                return Err(PolicyParseError::EmptyRuleName);
+        let rule = |raw: &str| {
+            let name = raw.trim();
+            if name.is_empty() {
+                return Err("an empty rule name");
             }
-            let key = rule.to_ascii_lowercase();
-            let limit_header = format!("x-rate-limit-{key}");
-            let state_header = format!("x-rate-limit-{key}-state");
-            let limits = parse_limits(&limit_header, &required(&get, &limit_header)?)?;
-            let state = parse_state(&state_header, &required(&get, &state_header)?)?;
-            if limits.len() != state.len() {
-                return Err(PolicyParseError::WindowCountMismatch {
-                    rule: rule.to_string(),
-                    limits: limits.len(),
-                    state: state.len(),
-                });
+            let header = format!("x-rate-limit-{}", name.to_ascii_lowercase());
+            let limits = get(&header).ok_or("a rule with no limits header")?;
+            let states = get(&format!("{header}-state")).ok_or("a rule with no state header")?;
+            let (limits, states) = (triplets(&limits)?, triplets(&states)?);
+            if limits.len() != states.len() {
+                return Err("a rule whose limits and state differ in number");
             }
-            for (index, (limit, status)) in limits.iter().zip(&state).enumerate() {
-                if limit.period_secs != status.period_secs {
-                    return Err(PolicyParseError::PeriodMismatch {
-                        rule: rule.to_string(),
-                        index,
-                        limit: limit.period_secs,
-                        state: status.period_secs,
-                    });
+            let windows = limits.into_iter().zip(states).map(|(limit, state)| {
+                if limit.0 == 0 || limit.1 != state.1 {
+                    return Err("a window that allows nothing, or whose two periods differ");
                 }
-            }
-            rules.push(Rule {
-                name: rule.to_string(),
-                limits,
-                state,
+                Ok(WindowStatus {
+                    hits: state.0,
+                    max_hits: limit.0,
+                    period_secs: limit.1,
+                    restriction_secs: limit.2,
+                    restricted_secs: state.2,
+                })
             });
-        }
+            Ok(RuleStatus {
+                name: name.to_string(),
+                windows: windows.collect::<Result<_, _>>()?,
+            })
+        };
         Ok(Policy {
             name: name.trim().to_string(),
-            rules,
+            rules: names.split(',').map(rule).collect::<Result<_, _>>()?,
         })
     }
-}
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PolicyParseError {
-    MissingHeader {
-        name: String,
-    },
-    EmptyPolicyName,
-    EmptyRules,
-    EmptyRuleName,
-    MalformedTriplet {
-        header: String,
-    },
-    OutOfRangeTriplet {
-        header: String,
-    },
-    WindowCountMismatch {
-        rule: String,
-        limits: usize,
-        state: usize,
-    },
-    PeriodMismatch {
-        rule: String,
-        index: usize,
-        limit: u64,
-        state: u64,
-    },
-}
+    pub(crate) fn windows(&self) -> impl Iterator<Item = &WindowStatus> {
+        self.rules.iter().flat_map(|rule| &rule.windows)
+    }
 
-/// A log line's words are values the daemon chose: a rule GGG
-/// names, as one of its documented scopes, else "a rule outside GGG's".
-/// The limiter keys on the name it accepted; the words never carry it.
-pub fn rule_label(rule: &str) -> &'static str {
-    match rule.trim() {
-        "Ip" => "Ip",
-        "Account" => "Account",
-        "Client" => "Client",
-        _ => "a rule outside GGG's",
+    /// The longest restriction the report shows, in seconds; 0 for none.
+    pub fn restricted_secs(&self) -> u64 {
+        let restricted = self.windows().map(|window| window.restricted_secs);
+        restricted.max().unwrap_or(0)
     }
 }
 
-/// A rate-limit header's name as words: the two fixed ones as they
-/// are, a rule's limits or state header by the rule's label, since its
-/// name embeds the rule GGG named.
-fn header_label(header: &str) -> String {
-    match header {
-        "x-rate-limit-policy" | "x-rate-limit-rules" => header.to_string(),
-        _ => {
-            let rule = header.strip_prefix("x-rate-limit-").unwrap_or(header);
-            match rule.strip_suffix("-state") {
-                Some(rule) => format!("the state header of rule {}", rule_label(&capitalise(rule))),
-                None => format!(
-                    "the limits header of rule {}",
-                    rule_label(&capitalise(rule))
-                ),
+/// Whole digits alone: no sign, and no space among them.
+fn integer(raw: &str) -> Option<u64> {
+    let digits = !raw.is_empty() && raw.bytes().all(|byte| byte.is_ascii_digit());
+    digits.then(|| raw.parse().ok()).flatten()
+}
+
+/// A header's `count:period:restriction` triplets, each within its range.
+fn triplets(raw: &str) -> Result<Vec<(u32, u64, u64)>, Unusable> {
+    let one = |raw: &str| {
+        let fields = raw.trim().split(':').map(|field| integer(field.trim()));
+        match fields.collect::<Option<Vec<u64>>>().as_deref() {
+            Some(&[count, period, restriction])
+                if (1..=MAX_POLICY_SECS).contains(&period) && restriction <= MAX_POLICY_SECS =>
+            {
+                u32::try_from(count)
+                    .ok()
+                    .map(|count| (count, period, restriction))
             }
+            _ => None,
         }
-    }
+    };
+    let triplets: Option<Vec<_>> = raw.split(',').map(one).collect();
+    triplets.ok_or("a malformed or out-of-range triplet")
 }
 
-/// A lowercased header key's rule back in GGG's spelling (`account` →
-/// `Account`), for [`rule_label`].
-fn capitalise(rule: &str) -> String {
-    let mut chars = rule.chars();
-    match chars.next() {
-        Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
-        None => String::new(),
-    }
-}
-
-impl fmt::Display for PolicyParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PolicyParseError::MissingHeader { name } => write!(f, "missing {}", header_label(name)),
-            PolicyParseError::EmptyPolicyName => write!(f, "empty X-Rate-Limit-Policy"),
-            PolicyParseError::EmptyRules => write!(f, "empty X-Rate-Limit-Rules"),
-            PolicyParseError::EmptyRuleName => write!(f, "empty rule name"),
-            // The triplet's text is not quoted; a log line carries only
-            // what the daemon parsed.
-            PolicyParseError::MalformedTriplet { header } => {
-                write!(f, "malformed triplet in {}", header_label(header))
-            }
-            PolicyParseError::OutOfRangeTriplet { header } => {
-                write!(f, "out-of-range triplet in {}", header_label(header))
-            }
-            PolicyParseError::WindowCountMismatch {
-                rule,
-                limits,
-                state,
-            } => write!(
-                f,
-                "rule {} has {limits} limit windows but {state} state windows",
-                rule_label(rule)
-            ),
-            PolicyParseError::PeriodMismatch {
-                rule,
-                index,
-                limit,
-                state,
-            } => write!(
-                f,
-                "rule {} window {index} has limit period {limit} but state period {state}",
-                rule_label(rule)
-            ),
-        }
-    }
-}
-
-impl std::error::Error for PolicyParseError {}
-
-fn required(get: &impl Fn(&str) -> Option<String>, name: &str) -> Result<String, PolicyParseError> {
-    get(name).ok_or_else(|| PolicyParseError::MissingHeader {
-        name: name.to_string(),
-    })
-}
-
-fn parse_integer(raw: &str) -> Option<u64> {
-    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    raw.parse().ok()
-}
-
-/// `Retry-After` is retry authority, not part of the Full policy grammar.
-/// Keeping this result total and separate lets a malformed policy still
-/// install the conservative hold required for a retryable 429.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RetryAfter {
-    Acceptable { seconds: u64 },
-    Missing,
-    Malformed { raw: String },
-    Negative { raw: String },
-    OverCap { raw: String },
-}
-
-impl RetryAfter {
-    /// The number of seconds the header itself carried, for the status
-    /// (invariant 2: report what the server said, never the hold's own
-    /// arithmetic). An over-cap value is reported as sent; a missing,
-    /// malformed or negative one, or one too large to count, carried none.
-    pub fn carried_secs(&self) -> Option<u64> {
-        match self {
-            RetryAfter::Acceptable { seconds } => Some(*seconds),
-            RetryAfter::OverCap { raw } => raw.trim().parse().ok(),
-            RetryAfter::Missing | RetryAfter::Malformed { .. } | RetryAfter::Negative { .. } => {
-                None
-            }
-        }
-    }
-
-    pub fn is_acceptable(&self) -> bool {
-        matches!(self, RetryAfter::Acceptable { .. })
-    }
-}
-
-impl fmt::Display for RetryAfter {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            RetryAfter::Acceptable { seconds } => write!(f, "{seconds}s"),
-            RetryAfter::Missing => write!(f, "missing Retry-After"),
-            // A log line never carries the header's text; a malformed,
-            // negative or over-cap value is named, not quoted.
-            // An over-cap value is all digits but need not fit a number
-            // (one past `u64` never parses); `carried_secs` reads it for
-            // the status alone.
-            RetryAfter::Malformed { .. } => write!(f, "malformed Retry-After"),
-            RetryAfter::Negative { .. } => write!(f, "negative Retry-After"),
-            RetryAfter::OverCap { .. } => write!(
-                f,
-                "a Retry-After over the {RETRY_AFTER_CAP_SECS}s product cap"
-            ),
-        }
-    }
+/// The seconds a `Retry-After` carried; `None` where there is none, or one
+/// that is no count of seconds. Apart from the policy, so a malformed
+/// report leaves a 429's wait standing.
+pub fn parse_retry_after(get: impl Fn(&str) -> Option<String>) -> Option<u64> {
+    integer(get("retry-after")?.trim())
 }
 
 /// What a header snapshot keeps for a field that is no text.
 pub const UNREADABLE: &str = "<non-utf8>";
 
-pub fn parse_retry_after(get: impl Fn(&str) -> Option<String>) -> RetryAfter {
-    let Some(raw) = get("retry-after") else {
-        return RetryAfter::Missing;
-    };
-    let value = raw.trim();
-    if value.starts_with('-') {
-        return RetryAfter::Negative { raw };
-    }
-    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return RetryAfter::Malformed { raw };
-    }
-    match value.parse::<u64>() {
-        Ok(seconds) if seconds <= RETRY_AFTER_CAP_SECS => RetryAfter::Acceptable { seconds },
-        Ok(_) | Err(_) => RetryAfter::OverCap { raw },
-    }
-}
-
-/// One triplet's count, period and restriction, each within its range.
-fn parse_triplet(header: &str, raw: &str) -> Result<(u32, u64, u64), PolicyParseError> {
-    let fields = raw.trim().split(':');
-    let fields: Option<Vec<u64>> = fields.map(|field| parse_integer(field.trim())).collect();
-    let Some(&[count, period_secs, restriction_secs]) = fields.as_deref() else {
-        return Err(PolicyParseError::MalformedTriplet {
-            header: header.to_string(),
-        });
-    };
-    match u32::try_from(count) {
-        Ok(count)
-            if (1..=MAX_POLICY_PERIOD_SECS).contains(&period_secs)
-                && restriction_secs <= MAX_POLICY_RESTRICTION_SECS =>
-        {
-            Ok((count, period_secs, restriction_secs))
-        }
-        _ => Err(out_of_range(header)),
-    }
-}
-
-fn out_of_range(header: &str) -> PolicyParseError {
-    PolicyParseError::OutOfRangeTriplet {
-        header: header.to_string(),
-    }
-}
-
-fn parse_limits(header: &str, raw: &str) -> Result<Vec<Window>, PolicyParseError> {
-    raw.split(',')
-        .map(|triplet| {
-            let (max_hits, period_secs, restriction_secs) = parse_triplet(header, triplet)?;
-            if max_hits == 0 {
-                return Err(out_of_range(header));
-            }
-            Ok(Window {
-                max_hits,
-                period_secs,
-                restriction_secs,
-            })
-        })
-        .collect()
-}
-
-fn parse_state(header: &str, raw: &str) -> Result<Vec<WindowState>, PolicyParseError> {
-    raw.split(',')
-        .map(|triplet| {
-            let (hits, period_secs, restricted_secs) = parse_triplet(header, triplet)?;
-            Ok(WindowState {
-                hits,
-                period_secs,
-                restricted_secs,
-            })
-        })
-        .collect()
-}
-
 /// The words a log or a refusal says a `rate_limit_snapshot` in: rule
 /// labels, window numbers and the `Retry-After`, values the daemon chose
-/// or parsed, never upstream text judged safe by its shape. Headers that
-/// do not parse are "unreadable rate headers", never their text; the raw
+/// or parsed, never upstream text judged safe by its shape. The raw
 /// snapshot stays the journal's and a job's payload.
 pub fn rate_words(rate: &serde_json::Value) -> String {
-    let get = |name: &str| rate.get(name).and_then(|v| v.as_str()).map(str::to_string);
-    // An unreadable field is missing to `Policy::parse` and malformed to
-    // `parse_retry_after`.
-    let text = |name: &str| get(name).filter(|value| value != UNREADABLE);
+    let get = |name: &str| {
+        let text = rate.get(name)?.as_str()?;
+        (text != UNREADABLE).then(|| text.to_string())
+    };
+    let window = |window: &WindowStatus| {
+        let held = match window.restricted_secs {
+            0 => String::new(),
+            secs => format!(", restricted {secs}s"),
+        };
+        let WindowStatus {
+            hits,
+            max_hits,
+            period_secs,
+            ..
+        } = window;
+        format!("{hits}/{max_hits} per {period_secs}s{held}")
+    };
+    let rule = |rule: &RuleStatus| {
+        // The scopes GGG documents, and no other name of its own.
+        let label = match rule.name.as_str() {
+            "Ip" => "Ip",
+            "Account" => "Account",
+            "Client" => "Client",
+            _ => "a rule outside GGG's",
+        };
+        let windows: Vec<String> = rule.windows.iter().map(window).collect();
+        format!("{label} {}", windows.join(", "))
+    };
     let has_rate = rate
         .as_object()
         .is_some_and(|map| map.keys().any(|name| name.starts_with("x-rate-limit")));
-    let mut words = if !has_rate {
-        "no rate headers".to_string()
-    } else {
-        match Policy::parse(text) {
-            Ok(policy) => {
-                let rules: Vec<String> = policy
-                    .rules
-                    .iter()
-                    .map(|rule| {
-                        let windows: Vec<String> = rule
-                            .limits
-                            .iter()
-                            .zip(&rule.state)
-                            .map(|(limit, state)| {
-                                let held = if state.restricted_secs > 0 {
-                                    format!(", restricted {}s", state.restricted_secs)
-                                } else {
-                                    String::new()
-                                };
-                                format!(
-                                    "{}/{} per {}s{held}",
-                                    state.hits, limit.max_hits, limit.period_secs
-                                )
-                            })
-                            .collect();
-                        format!("{} {}", rule_label(&rule.name), windows.join(", "))
-                    })
-                    .collect();
-                format!("rate {}", rules.join("; "))
-            }
-            Err(_) => "unreadable rate headers".to_string(),
+    let mut words = match Policy::parse(get) {
+        Ok(policy) => {
+            let rules: Vec<String> = policy.rules.iter().map(rule).collect();
+            format!("rate {}", rules.join("; "))
         }
+        Err(_) if has_rate => "unreadable rate headers".to_string(),
+        Err(_) => "no rate headers".to_string(),
     };
-    let retry_after = parse_retry_after(get);
-    if !matches!(retry_after, RetryAfter::Missing) {
-        words.push_str(&format!("; Retry-After {retry_after}"));
+    // One over the cap may be a token of digits, so it is not quoted.
+    match parse_retry_after(get) {
+        None => {}
+        Some(secs) if secs > RETRY_AFTER_CAP_SECS => words.push_str(&format!(
+            "; Retry-After over the {RETRY_AFTER_CAP_SECS}s product cap"
+        )),
+        Some(secs) => words.push_str(&format!("; Retry-After {secs}s")),
     }
     words
 }

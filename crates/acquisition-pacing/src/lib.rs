@@ -23,7 +23,6 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use std::collections::{HashMap, HashSet};
-use std::fmt;
 use std::time::{Duration, Instant};
 
 use acquisition_protocol::status::{PolicyStatus, RuleStatus, WindowStatus};

@@ -101,25 +101,10 @@ pub fn split_endpoint_key(key: &str) -> (&str, Option<&str>) {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PolicyObservationError {
-    Parse(PolicyParseError),
-    PolicyMismatch,
-}
-
-impl fmt::Display for PolicyObservationError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PolicyObservationError::Parse(error) => write!(f, "{error}"),
-            // The names are GGG's text, which the journal holds.
-            PolicyObservationError::PolicyMismatch => f.write_str(
-                "endpoint is established under one policy but the response reported another",
-            ),
-        }
-    }
-}
-
-impl std::error::Error for PolicyObservationError {}
+/// What the limiter says of a report that names another policy than its
+/// endpoint's last did. It is taken all the same.
+pub const POLICY_CHANGED: Unusable =
+    "endpoint is established under one policy but the response reported another";
 
 /// C219: what is counted under one key: a lane's rules, an account's own
 /// `Account` rules on a lane whose policy mixes scopes, or, with no
@@ -139,11 +124,6 @@ struct Count {
 }
 
 impl Count {
-    fn windows(&self) -> impl Iterator<Item = (&Window, &WindowState)> {
-        let rules = self.policy.iter().flat_map(|policy| &policy.rules);
-        rules.flat_map(|rule| rule.limits.iter().zip(&rule.state))
-    }
-
     /// When this count lets a send start: past the last of its full
     /// windows, or the minute of a count no report has reached. `None`:
     /// nothing is full.
@@ -152,14 +132,14 @@ impl Count {
             let held = (self.since > 0).then(|| self.basis.checked_add(UNREACHED_WAIT));
             return held.flatten();
         }
-        let full = |(limit, state): &(&Window, &WindowState)| {
-            state.hits.saturating_add(self.since) >= limit.max_hits
-        };
-        let frees = |(limit, _): (&Window, &WindowState)| {
-            let period = Duration::from_secs(limit.period_secs);
+        let full =
+            |window: &&WindowStatus| window.hits.saturating_add(self.since) >= window.max_hits;
+        let frees = |window: &WindowStatus| {
+            let period = Duration::from_secs(window.period_secs);
             self.basis.checked_add(period)?.checked_add(REPORT_MARGIN)
         };
-        self.windows().filter(full).filter_map(frees).max()
+        let windows = self.policy.iter().flat_map(Policy::windows);
+        windows.filter(full).filter_map(frees).max()
     }
 
     /// A counted send started at `t` and answered at once, for an
@@ -168,12 +148,12 @@ impl Count {
         let since = std::mem::take(&mut self.since);
         let basis = std::mem::replace(&mut self.basis, t);
         for rule in self.policy.iter_mut().flat_map(|policy| &mut policy.rules) {
-            for (limit, state) in rule.limits.iter().zip(&mut rule.state) {
-                let period = Duration::from_secs(limit.period_secs) + REPORT_MARGIN;
+            for window in &mut rule.windows {
+                let period = Duration::from_secs(window.period_secs) + REPORT_MARGIN;
                 let over = basis.checked_add(period).is_some_and(|ends| ends <= t);
-                state.hits = match over {
+                window.hits = match over {
                     true => 1,
-                    false => state.hits.saturating_add(since).saturating_add(1),
+                    false => window.hits.saturating_add(since).saturating_add(1),
                 };
             }
         }
@@ -372,10 +352,10 @@ impl Limiter {
     /// another policy than its route was on, which is taken all the same.
     pub fn end(
         &mut self,
-        heard: Option<(Result<Policy, PolicyParseError>, serde_json::Value)>,
+        heard: Option<(Result<Policy, Unusable>, serde_json::Value)>,
         opens: bool,
         now: Instant,
-    ) -> Result<(), PolicyObservationError> {
+    ) -> Result<(), Unusable> {
         let Some(Out { endpoint, counted }) = self.out.take() else {
             return Ok(());
         };
@@ -391,7 +371,7 @@ impl Limiter {
         let policy = match report {
             Ok(policy) => policy,
             // C32: no rate-limit header at all, on a route declared so.
-            Err(PolicyParseError::MissingHeader { .. })
+            Err(_)
                 if !self.on.contains_key(&endpoint)
                     && raw.as_object().is_some_and(|headers| headers.is_empty())
                     && self.policyless_routes.contains(route) =>
@@ -399,7 +379,7 @@ impl Limiter {
                 self.policyless.insert(endpoint);
                 return Ok(());
             }
-            Err(error) => return Err(PolicyObservationError::Parse(error)),
+            Err(why) => return Err(why),
         };
         let named = |count: &Count| count.policy.as_ref().map(|p| p.name != policy.name);
         let mismatch = self.counts_of(&endpoint).find_map(named) == Some(true);
@@ -433,7 +413,7 @@ impl Limiter {
         }
         self.on.insert(endpoint, on);
         if mismatch {
-            return Err(PolicyObservationError::PolicyMismatch);
+            return Err(POLICY_CHANGED);
         }
         Ok(())
     }
@@ -449,7 +429,7 @@ impl Limiter {
             Some(PolicyStatus {
                 policy: key.clone(),
                 endpoints,
-                rules: rule_statuses(policy),
+                rules: policy.rules.clone(),
                 next_safe_in_seconds: wait.unwrap_or_default().as_secs_f64(),
                 last_observed_seconds_ago: now
                     .saturating_duration_since(count.reported)
@@ -480,7 +460,7 @@ impl Limiter {
         let oldest = reports().map(|(_, at)| at).min();
         ScopeProjection {
             rules: reports()
-                .flat_map(|(policy, _)| rule_statuses(policy))
+                .flat_map(|(policy, _)| policy.rules.clone())
                 .collect(),
             observed_seconds_ago: oldest.map(|at| now.saturating_duration_since(at).as_secs()),
             eta: (state != EndpointState::Unknown).then(|| self.eta_for(endpoint, ahead, now)),
@@ -514,11 +494,11 @@ impl Limiter {
     pub fn observe(
         &mut self,
         endpoint: &str,
-        observation: Result<Policy, PolicyParseError>,
+        observation: Result<Policy, Unusable>,
         raw: serde_json::Value,
         counted: bool,
         now: Instant,
-    ) -> Result<(), PolicyObservationError> {
+    ) -> Result<(), Unusable> {
         self.issue(endpoint, counted, now);
         self.end(Some((observation, raw)), true, now)
     }
@@ -559,21 +539,4 @@ pub struct ScopeProjection {
     /// Forward-simulated wait for a request with `ahead` others before
     /// it; `None` while `state` is `Unknown`.
     pub eta: Option<Duration>,
-}
-
-/// A policy's rules and window states as `RuleStatus` rows — the one
-/// renderer, shared by the dashboard's `statuses` and a quote's scopes.
-fn rule_statuses(policy: &Policy) -> Vec<RuleStatus> {
-    let window = |(limit, state): (&Window, &WindowState)| WindowStatus {
-        hits: state.hits,
-        max_hits: limit.max_hits,
-        period_secs: limit.period_secs,
-        restriction_secs: limit.restriction_secs,
-        restricted_secs: state.restricted_secs,
-    };
-    let rule = |rule: &Rule| RuleStatus {
-        name: rule.name.clone(),
-        windows: rule.limits.iter().zip(&rule.state).map(window).collect(),
-    };
-    policy.rules.iter().map(rule).collect()
 }

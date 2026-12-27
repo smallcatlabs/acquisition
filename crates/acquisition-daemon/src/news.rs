@@ -116,7 +116,7 @@ impl News {
 /// into its own types, never upstream text judged safe by its shape (a
 /// token can be a lowercase word, a string of digits, or sit in a
 /// header).
-/// Each renderer says how (`ratelimit::rate_words` and `rule_label`,
+/// Each renderer says how (`ratelimit::rate_words`,
 /// `auth::oauth_error_words`); a refusal's or a failure's body is its code
 /// or its size.
 ///

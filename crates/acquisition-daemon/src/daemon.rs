@@ -102,7 +102,7 @@ use crate::provider::{CALLBACK_PATH, Provider, SCOPES};
 use crate::rails::{BlockShape, Rails, RailsConfig, Verdict, read_state};
 use crate::ratelimit::{
     Bearer, ChokePoint, Clock, CompletedResponse, EndpointState, Lanes, Leaving, REQUEST_TIMEOUT,
-    RetryAfter, SendError, Step, SystemClock, UNRECORDED, url_path,
+    RETRY_AFTER_CAP_SECS, SendError, Step, SystemClock, UNRECORDED, url_path,
 };
 use crate::ratelimit::{Expired, endpoint_key, split_endpoint_key, within_on};
 use acquisition_protocol::artifact::Artifact;

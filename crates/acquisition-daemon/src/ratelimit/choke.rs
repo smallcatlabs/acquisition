@@ -108,7 +108,7 @@ pub struct CompletedResponse {
     pub method: &'static str,
     pub status: http::StatusCode,
     pub rate: serde_json::Value,
-    pub retry_after: RetryAfter,
+    pub retry_after: Option<u64>,
     pub body: Result<String, String>,
     /// C129: for a non-2xx, the choke point's one judgement of what it
     /// was — its body's shape, and whether Cloudflare answered in GGG's
@@ -116,7 +116,7 @@ pub struct CompletedResponse {
     pub verdict: Option<Verdict>,
     /// C220: the 2xx's pacing headers were unusable; the send is
     /// journaled as this failure, and its body is the server's.
-    pub protocol: Option<PolicyObservationError>,
+    pub protocol: Option<Unusable>,
     /// C216: the words of each closure this answer made or closed again
     /// (the ladder's `answer`); its job's failure says them.
     pub closed: Vec<String>,
@@ -752,9 +752,10 @@ impl ChokePoint {
         result: Result<Answer, String>,
     ) -> Result<CompletedResponse, SendError> {
         let method = if started.head { "HEAD" } else { method };
-        let retry_after = result.as_ref().map_or(RetryAfter::Missing, |answer| {
-            retry_after_from_headers(&answer.headers)
-        });
+        let retry_after = result
+            .as_ref()
+            .ok()
+            .and_then(|answer| retry_after_from_headers(&answer.headers));
         started.heard = result.is_ok().then(|| self.wall());
         let report = result
             .as_ref()
@@ -807,7 +808,7 @@ impl ChokePoint {
             &rate,
             &headers,
             verdict,
-            &retry_after,
+            retry_after,
             restricted,
             session_set,
             ended_at,
@@ -852,15 +853,15 @@ impl ChokePoint {
         method: &'static str,
         url: &str,
         result: &Result<(http::StatusCode, Result<String, String>), String>,
-        report: Option<Result<Policy, PolicyParseError>>,
+        report: Option<Result<Policy, Unusable>>,
         rate: &serde_json::Value,
         headers: &serde_json::Value,
         verdict: Option<Verdict>,
-        retry_after: &RetryAfter,
+        retry_after: Option<u64>,
         restricted: Option<u64>,
         session_set: bool,
         ended: Instant,
-    ) -> (Option<PolicyObservationError>, Vec<String>) {
+    ) -> (Option<Unusable>, Vec<String>) {
         let endpoint = started.route.as_str();
         let status = result.as_ref().ok().map(|(status, _)| status.as_u16());
         if status == Some(401)
@@ -1179,7 +1180,7 @@ impl Lanes<'_> {
 pub(crate) fn heard_of(
     result: &Result<(http::StatusCode, Result<String, String>), String>,
     verdict: Option<Verdict>,
-    retry_after: &RetryAfter,
+    retry_after: Option<u64>,
     restricted: Option<u64>,
 ) -> Heard {
     let status = match result {
@@ -1190,7 +1191,7 @@ pub(crate) fn heard_of(
         status,
         verdict.is_some_and(|verdict| verdict.block),
         verdict.is_some_and(|verdict| verdict.unreachable),
-        retry_after.carried_secs(),
+        retry_after,
         restricted,
     )
 }
@@ -1202,17 +1203,10 @@ fn keeps_unopened(status: Option<u16>, verdict: Option<Verdict>) -> bool {
     verdict.is_some_and(|verdict| verdict.block) || status == Some(401)
 }
 
-/// The longest restriction a parsed report shows, in seconds; `None` for
-/// a report that did not parse.
-pub(crate) fn restricted_of(policy: &Result<Policy, PolicyParseError>) -> Option<u64> {
-    policy
-        .as_ref()
-        .ok()?
-        .rules
-        .iter()
-        .flat_map(|rule| rule.state.iter())
-        .map(|state| state.restricted_secs)
-        .max()
+/// The longest restriction a report shows, in seconds; `None` for one that
+/// did not parse.
+pub(crate) fn restricted_of(policy: &Result<Policy, Unusable>) -> Option<u64> {
+    policy.as_ref().ok().map(Policy::restricted_secs)
 }
 
 /// C129: the verdict on a landed non-2xx, from its status, its headers (the

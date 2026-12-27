@@ -44,7 +44,7 @@ mod seeds;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
-use acquisition_pacing::{Admission, Limiter, Policy, PolicyObservationError, endpoint_key};
+use acquisition_pacing::{Admission, Limiter, POLICY_CHANGED, Policy, endpoint_key};
 
 use crate::model::{Answer, CounterId, Method, Ms, Request, Rule, Server, World};
 use crate::timeline;
@@ -794,8 +794,8 @@ impl Sim {
         let taken = self.limiter.end(heard, true, now);
         let said = match &taken {
             Ok(()) => "taken",
-            Err(PolicyObservationError::PolicyMismatch) => "a mismatch",
-            Err(PolicyObservationError::Parse(_)) => "unusable",
+            Err(POLICY_CHANGED) => "a mismatch",
+            Err(_) => "unusable",
         };
         // Nothing else was out, so `taught` at its start is its route's
         // policy still.

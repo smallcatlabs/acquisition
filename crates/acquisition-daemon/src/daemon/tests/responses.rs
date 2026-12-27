@@ -42,7 +42,7 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
     let error = classify_api_body(
         "GET",
         reqwest::StatusCode::TOO_MANY_REQUESTS,
-        &RetryAfter::Acceptable { seconds: 1 },
+        Some(1),
         "/character",
         rate(),
         Ok("slow down".into()),
@@ -56,7 +56,7 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
     let error = classify_api_body(
         "GET",
         reqwest::StatusCode::TOO_MANY_REQUESTS,
-        &RetryAfter::Acceptable { seconds: 30 },
+        Some(30),
         "/character",
         rate(),
         Ok("{}".into()),
@@ -82,17 +82,12 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
         "{message}"
     );
 
-    let terminal = [
-        RetryAfter::Missing,
-        RetryAfter::Malformed { raw: "soon".into() },
-        RetryAfter::Negative { raw: "-1".into() },
-        RetryAfter::OverCap { raw: "901".into() },
-    ];
+    let terminal = [None, Some(901)];
     for retry_after in terminal {
         let error = classify_api_body(
             "GET",
             reqwest::StatusCode::TOO_MANY_REQUESTS,
-            &retry_after,
+            retry_after,
             "/character",
             rate(),
             Ok("slow down".into()),
@@ -101,7 +96,7 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
         )
         .unwrap_err();
         let ApiError::Other(FailureKind::RateLimited, message) = error else {
-            panic!("{retry_after} entered the retryable arm: {error:?}")
+            panic!("{retry_after:?} entered the retryable arm: {error:?}")
         };
         assert!(message.contains("terminal rate limit"));
         assert!(message.contains("NOT retrying"));
@@ -119,7 +114,7 @@ fn a_cloudflare_5xx_fails_as_upstream_and_says_the_closure_it_made() {
     let error = classify_api_body(
         "GET",
         reqwest::StatusCode::BAD_GATEWAY,
-        &RetryAfter::Missing,
+        None,
         "/stash/Standard",
         Value::Null,
         Ok(page.into()),
@@ -143,7 +138,7 @@ fn a_cloudflare_5xx_fails_as_upstream_and_says_the_closure_it_made() {
     let error = classify_api_body(
         "GET",
         reqwest::StatusCode::TOO_MANY_REQUESTS,
-        &RetryAfter::Acceptable { seconds: 30 },
+        Some(30),
         "/character",
         Value::Null,
         Ok("{}".into()),
@@ -162,7 +157,7 @@ fn body_read_transport_failure_is_not_recast_as_bad_json() {
     let error = classify_api_body(
         "GET",
         reqwest::StatusCode::OK,
-        &RetryAfter::Missing,
+        None,
         "/character",
         Value::Null,
         Err("connection closed before message completed".into()),
@@ -186,7 +181,7 @@ fn http_status_keeps_precedence_over_error_body_transport_failure() {
         let error = classify_api_body(
             "GET",
             reqwest::StatusCode::INTERNAL_SERVER_ERROR,
-            &RetryAfter::Missing,
+            None,
             "/character",
             Value::Null,
             Err(cause.clone()),
@@ -213,7 +208,7 @@ fn malformed_success_body_remains_a_json_failure() {
     let error = classify_api_body(
         "GET",
         reqwest::StatusCode::OK,
-        &RetryAfter::Missing,
+        None,
         "/character",
         Value::Null,
         Ok("not json".into()),
@@ -249,7 +244,7 @@ fn c165_a_failed_responses_kind_is_read_from_its_status() {
         let error = classify_api_body(
             "GET",
             status,
-            &RetryAfter::Missing,
+            None,
             "/stash/Standard/t9",
             Value::Null,
             Ok(r#"{"error":{"code":1,"message":"Resource not found"}}"#.into()),

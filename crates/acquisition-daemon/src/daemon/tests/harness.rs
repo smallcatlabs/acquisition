@@ -1178,7 +1178,7 @@ fn heard_of_line(send: &Value) -> crate::ladder::Heard {
     crate::ratelimit::heard_of(
         &result,
         verdict,
-        &crate::ratelimit::retry_after_from_headers(&rate),
+        crate::ratelimit::retry_after_from_headers(&rate),
         crate::ratelimit::restricted_of(&policy_from_headers(&rate)),
     )
 }

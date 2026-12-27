@@ -8,25 +8,19 @@
 
 use super::*;
 
-/// [`Policy::parse`] over an HTTP header map.
-pub fn policy_from_headers(headers: &http::header::HeaderMap) -> Result<Policy, PolicyParseError> {
-    Policy::parse(|name| {
-        headers
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_string)
-    })
+/// A header's first field, where it is text.
+fn text<'h>(headers: &'h http::header::HeaderMap) -> impl Fn(&str) -> Option<String> + 'h {
+    |name| Some(headers.get(name)?.to_str().ok()?.to_string())
 }
 
-pub fn retry_after_from_headers(headers: &http::header::HeaderMap) -> RetryAfter {
-    parse_retry_after(|name| {
-        headers.get(name).map(|value| {
-            value
-                .to_str()
-                .map(str::to_string)
-                .unwrap_or_else(|_| UNREADABLE.into())
-        })
-    })
+/// [`Policy::parse`] over an HTTP header map.
+pub fn policy_from_headers(headers: &http::header::HeaderMap) -> Result<Policy, Unusable> {
+    Policy::parse(text(headers))
+}
+
+/// [`parse_retry_after`] over an HTTP header map.
+pub fn retry_after_from_headers(headers: &http::header::HeaderMap) -> Option<u64> {
+    parse_retry_after(text(headers))
 }
 
 /// The response headers worth keeping from a non-2xx: everything the rate

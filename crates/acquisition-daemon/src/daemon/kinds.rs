@@ -912,7 +912,7 @@ impl Daemon {
         let classified = classify_api_body(
             method,
             status,
-            &retry_after,
+            retry_after,
             &path,
             rate,
             response.body,
@@ -1065,7 +1065,7 @@ fn cloudflare_failure(
 pub(super) fn classify_api_body(
     method: &str,
     status: http::StatusCode,
-    retry_after: &RetryAfter,
+    retry_after: Option<u64>,
     path: &str,
     rate: Value,
     body: Result<String, String>,
@@ -1100,10 +1100,14 @@ pub(super) fn classify_api_body(
         // any other fails it at once, the closure standing all the same.
         // C165: the failure's kind from the status, the way on it leaves
         return Err(match status.as_u16() {
-            429 if retry_after.is_acceptable() => ApiError::RateLimited(evidence),
+            429 if retry_after.is_some_and(|secs| secs <= RETRY_AFTER_CAP_SECS) => {
+                ApiError::RateLimited(evidence)
+            }
             429 => ApiError::Other(
                 FailureKind::RateLimited,
-                format!("terminal rate limit: {evidence}; {retry_after}; NOT retrying"),
+                format!(
+                    "terminal rate limit: {evidence}; no Retry-After of at most {RETRY_AFTER_CAP_SECS} s; NOT retrying"
+                ),
             ),
             // never retried (invariant 3), so nothing offered sends; no
             // block, which is the verdict's alone (above), and sets none

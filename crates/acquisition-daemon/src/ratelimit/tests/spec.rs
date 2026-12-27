@@ -18,6 +18,7 @@ use super::*;
 use crate::provider::Provider;
 use crate::testing::{HANG, ParkingClock};
 use crate::transport::{self, BASE, Hold, InProcess, Reply};
+use acquisition_protocol::status::WindowStatus;
 use std::collections::HashMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -163,7 +164,7 @@ fn with_state(
     v
 }
 
-fn parse(headers: &[(&str, &str)]) -> Result<Policy, PolicyParseError> {
+fn parse(headers: &[(&str, &str)]) -> Result<Policy, Unusable> {
     Policy::parse(|k| {
         headers
             .iter()
@@ -177,7 +178,7 @@ fn parse_single_window(
     limit_restriction: u64,
     state_period: u64,
     active_restriction: u64,
-) -> Result<Policy, PolicyParseError> {
+) -> Result<Policy, Unusable> {
     let limit = format!("1:{limit_period}:{limit_restriction}");
     let state = format!("1:{state_period}:{active_restriction}");
     Policy::parse(|key| match key {
@@ -189,7 +190,7 @@ fn parse_single_window(
     })
 }
 
-fn retry(raw: Option<&str>) -> RetryAfter {
+fn retry(raw: Option<&str>) -> Option<u64> {
     parse_retry_after(|key| {
         (key == "retry-after")
             .then(|| raw.map(str::to_string))
@@ -273,36 +274,14 @@ fn n5_header_contract_parses() {
     assert_eq!(p.rules.len(), 1);
     let r = &p.rules[0];
     assert_eq!(r.name, "Account");
-    assert_eq!(
-        r.limits,
-        vec![
-            Window {
-                max_hits: 2,
-                period_secs: 10,
-                restriction_secs: 60
-            },
-            Window {
-                max_hits: 5,
-                period_secs: 300,
-                restriction_secs: 300
-            },
-        ]
-    );
-    assert_eq!(
-        r.state,
-        vec![
-            WindowState {
-                hits: 1,
-                period_secs: 10,
-                restricted_secs: 0
-            },
-            WindowState {
-                hits: 1,
-                period_secs: 300,
-                restricted_secs: 0
-            },
-        ]
-    );
+    let window = |hits, max_hits, period_secs, restriction_secs| WindowStatus {
+        hits,
+        max_hits,
+        period_secs,
+        restriction_secs,
+        restricted_secs: 0,
+    };
+    assert_eq!(r.windows, [window(1, 2, 10, 60), window(1, 5, 300, 300)]);
 }
 
 #[test]
@@ -315,9 +294,7 @@ fn retry_after_is_independent_of_full_policy_validity() {
             .iter()
             .find(|(name, _)| *name == key)
             .map(|(_, value)| value.to_string())),
-        RetryAfter::Malformed {
-            raw: "not-a-number".into()
-        }
+        None
     );
 }
 
@@ -340,36 +317,29 @@ const TRADE_SHAPE: &[(&str, &str)] = &[
 #[test]
 fn full_policy_accepts_observed_one_and_three_window_shapes() {
     let token = parse(TOKEN_SHAPE).unwrap();
-    assert_eq!(token.rules[0].limits.len(), 1, "N33");
+    assert_eq!(token.rules[0].windows.len(), 1, "N33");
 
     let trade = parse(TRADE_SHAPE).unwrap();
-    assert_eq!(trade.rules[0].limits.len(), 3, "N30");
+    assert_eq!(trade.rules[0].windows.len(), 3, "N30");
 }
 
 /// A log line names a rule by the scope GGG documents, `Client` among
-/// them, and anything else as outside GGG's. Kills the mutant `delete
-/// match arm "Client" in rule_label`, which says "a rule outside GGG's"
-/// for a `Client` rule.
+/// them, and anything else as outside GGG's, never by its own text.
 #[test]
-fn a_documented_scope_is_labelled_by_its_name() {
+fn a_rate_line_names_a_documented_scope_and_no_other() {
+    let words = |rule: &str| {
+        let key = rule.to_ascii_lowercase();
+        rate_words(&serde_json::json!({
+            "x-rate-limit-policy": "p",
+            "x-rate-limit-rules": rule,
+            format!("x-rate-limit-{key}"): "60:30:30",
+            format!("x-rate-limit-{key}-state"): "2:30:0",
+        }))
+    };
     for scope in ["Ip", "Account", "Client"] {
-        assert_eq!(rule_label(scope), scope);
+        assert_eq!(words(scope), format!("rate {scope} 2/60 per 30s"));
     }
-    assert_eq!(rule_label("Realm"), "a rule outside GGG's");
-}
-
-/// A missing rule header is named by its rule in GGG's spelling, read
-/// back from the lowercased header key. Kills the mutants `replace
-/// capitalise -> String with String::new()` and `with "xyzzy".into()`,
-/// each of which names the rule as outside GGG's.
-#[test]
-fn a_missing_rule_header_names_its_rule_in_gggs_spelling() {
-    let error = parse(&[
-        ("x-rate-limit-policy", "token-request-limit"),
-        ("x-rate-limit-rules", "Ip"),
-    ])
-    .unwrap_err();
-    assert_eq!(error.to_string(), "missing the limits header of rule Ip");
+    assert_eq!(words("Realm"), "rate a rule outside GGG's 2/60 per 30s");
 }
 
 /// A rate line says a window is restricted only while its restriction
@@ -570,16 +540,14 @@ fn policy_deadline_fields_reject_one_above_the_operational_bounds() {
     ];
     for (name, limit_period, limit_restriction, state_period, active_restriction) in cases {
         assert!(
-            matches!(
-                parse_single_window(
-                    limit_period,
-                    limit_restriction,
-                    state_period,
-                    active_restriction,
-                ),
-                Err(PolicyParseError::OutOfRangeTriplet { .. })
-            ),
-            "{name} one-above value did not return PolicyParseError"
+            parse_single_window(
+                limit_period,
+                limit_restriction,
+                state_period,
+                active_restriction,
+            )
+            .is_err(),
+            "{name} one-above value was taken"
         );
     }
 }
@@ -591,12 +559,7 @@ fn observe_and_wait_for_are_total_at_and_above_deadline_bounds() {
     limiter
         .observe(
             "/max-period",
-            parse_single_window(
-                MAX_POLICY_PERIOD_SECS,
-                MAX_POLICY_RESTRICTION_SECS,
-                MAX_POLICY_PERIOD_SECS,
-                0,
-            ),
+            parse_single_window(MAX_POLICY_SECS, MAX_POLICY_SECS, MAX_POLICY_SECS, 0),
             serde_json::Value::Null,
             true,
             now,
@@ -607,12 +570,7 @@ fn observe_and_wait_for_are_total_at_and_above_deadline_bounds() {
     limiter
         .observe(
             "/max-restriction",
-            parse_single_window(
-                1,
-                MAX_POLICY_RESTRICTION_SECS,
-                1,
-                MAX_POLICY_RESTRICTION_SECS,
-            ),
+            parse_single_window(1, MAX_POLICY_SECS, 1, MAX_POLICY_SECS),
             serde_json::Value::Null,
             true,
             now,
@@ -623,21 +581,16 @@ fn observe_and_wait_for_are_total_at_and_above_deadline_bounds() {
     let rejected = limiter.observe(
         "/rejected",
         parse_single_window(
-            MAX_POLICY_PERIOD_SECS + 1,
-            MAX_POLICY_RESTRICTION_SECS + 1,
-            MAX_POLICY_PERIOD_SECS + 1,
-            MAX_POLICY_RESTRICTION_SECS + 1,
+            MAX_POLICY_SECS + 1,
+            MAX_POLICY_SECS + 1,
+            MAX_POLICY_SECS + 1,
+            MAX_POLICY_SECS + 1,
         ),
         serde_json::Value::Null,
         true,
         now,
     );
-    assert!(matches!(
-        rejected,
-        Err(PolicyObservationError::Parse(
-            PolicyParseError::OutOfRangeTriplet { .. }
-        ))
-    ));
+    assert!(rejected.is_err());
     // A counted send whose report was refused, on a lane no report has
     // reached: a minute (C219).
     assert_eq!(limiter.wait_for("/rejected", now), UNREACHED_WAIT);
@@ -1158,7 +1111,7 @@ fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where
             true,
             now,
         ),
-        Err(PolicyObservationError::PolicyMismatch)
+        Err(POLICY_CHANGED)
     ));
 
     assert_eq!(
@@ -1182,20 +1135,15 @@ fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where
 }
 
 #[test]
-fn retry_after_product_vectors_are_total_and_capped() {
+fn retry_after_vectors_are_total() {
     let cases = [
-        (None, RetryAfter::Missing),
-        (Some("0"), RetryAfter::Acceptable { seconds: 0 }),
-        (Some(" 900 "), RetryAfter::Acceptable { seconds: 900 }),
-        (Some("soon"), RetryAfter::Malformed { raw: "soon".into() }),
-        (Some("-1"), RetryAfter::Negative { raw: "-1".into() }),
-        (Some("901"), RetryAfter::OverCap { raw: "901".into() }),
-        (
-            Some("18446744073709551616"),
-            RetryAfter::OverCap {
-                raw: "18446744073709551616".into(),
-            },
-        ),
+        (None, None),
+        (Some("0"), Some(0)),
+        (Some(" 900 "), Some(900)),
+        (Some("901"), Some(901)),
+        (Some("soon"), None),
+        (Some("-1"), None),
+        (Some("18446744073709551616"), None),
     ];
     for (raw, expected) in cases {
         assert_eq!(retry(raw), expected, "Retry-After vector {raw:?}");
@@ -1290,7 +1238,7 @@ fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
         );
         assert!(observation.is_err());
         assert!(!verdict.block);
-        assert!(!retry_after.is_acceptable());
+        assert!(retry_after.is_none_or(|secs| secs > RETRY_AFTER_CAP_SECS));
         assert_eq!(limiter.statuses(now)[0].sends_since, 1);
     }
 }
@@ -2544,10 +2492,7 @@ async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure()
         .expect("the 2xx comes back");
     assert_eq!(completed.status, http::StatusCode::OK);
     assert_eq!(completed.body.as_deref(), Ok(body));
-    assert!(
-        matches!(completed.protocol, Some(PolicyObservationError::Parse(_))),
-        "the failure is named"
-    );
+    assert!(completed.protocol.is_some(), "the failure is named");
     let send = record_of(&choke, "headerless-get");
     assert!(!send.ok, "{send:?}");
     assert!(send.outcome.contains("protocol failure"), "{send:?}");
@@ -4306,23 +4251,15 @@ mod generated_headers {
         assert!(!policy.rules.is_empty(), "an accepted policy has a rule");
         for rule in &policy.rules {
             assert!(!rule.name.is_empty(), "an accepted rule has a name");
-            assert!(!rule.limits.is_empty(), "rule {} has no window", rule.name);
-            assert_eq!(rule.limits.len(), rule.state.len(), "rule {}", rule.name);
-            for (limit, state) in rule.limits.iter().zip(&rule.state) {
-                assert!(limit.max_hits > 0, "{limit:?}");
+            assert!(!rule.windows.is_empty(), "rule {} has no window", rule.name);
+            for window in &rule.windows {
+                assert!(window.max_hits > 0, "{window:?}");
                 assert!(
-                    (1..=MAX_POLICY_PERIOD_SECS).contains(&limit.period_secs),
-                    "{limit:?}"
+                    (1..=MAX_POLICY_SECS).contains(&window.period_secs),
+                    "{window:?}"
                 );
-                assert!(
-                    limit.restriction_secs <= MAX_POLICY_RESTRICTION_SECS,
-                    "{limit:?}"
-                );
-                assert_eq!(limit.period_secs, state.period_secs, "{state:?}");
-                assert!(
-                    state.restricted_secs <= MAX_POLICY_RESTRICTION_SECS,
-                    "{state:?}"
-                );
+                assert!(window.restriction_secs <= MAX_POLICY_SECS, "{window:?}");
+                assert!(window.restricted_secs <= MAX_POLICY_SECS, "{window:?}");
             }
         }
     }
@@ -4357,7 +4294,7 @@ mod generated_headers {
             history in prop::collection::vec((0u64..=4_000, any::<bool>()), 0..=8),
             counted in any::<bool>(),
             ahead in 0u32..=48,
-            later in 0u64..=3 * MAX_POLICY_PERIOD_SECS,
+            later in 0u64..=3 * MAX_POLICY_SECS,
         ) {
             let now = far_future();
             let mut limiter = Limiter::new();
@@ -4377,8 +4314,7 @@ mod generated_headers {
                     now - Duration::from_secs(ago),
                 );
             }
-            let retry_after = parse_retry_after(get(&second));
-            let _ = retry_after.carried_secs();
+            let _ = parse_retry_after(get(&second));
             let _ = limiter.observe(
                 "/ep",
                 second_policy.clone(),

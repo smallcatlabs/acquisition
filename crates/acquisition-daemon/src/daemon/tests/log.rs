@@ -408,9 +408,8 @@ async fn a_heads_answer_echoing_a_token_logs_none_of_its_text() {
 
 /// The names GGG gives: a token sent as the policy's
 /// name on an answer the limiter accepts, and one sent as a rule's name
-/// with none of its windows, which the parser refuses as missing that
-/// rule's header. Neither name reaches the log: the policy is named by
-/// its route, the rule by a label.
+/// with none of its windows, which the parser refuses. Neither name
+/// reaches the log: the policy is named by its route, the rule not at all.
 #[tokio::test]
 async fn names_a_provider_gives_its_policy_and_rules_log_none_of_their_text() {
     let (log, _) = refresh_answered_by_headers(
@@ -441,19 +440,18 @@ async fn names_a_provider_gives_its_policy_and_rules_log_none_of_their_text() {
         !log.contains("rt_rules_x9") && !log.contains("x-rate-limit-rt_rules_x9"),
         "the rule's name is in the log:\n{log}"
     );
-    assert!(log.contains("a rule outside GGG's"), "{log}");
+    assert!(log.contains("a rule with no limits header"), "{log}");
 }
 
-/// A `Retry-After` over the cap is all digits but
-/// need not fit a number, so a token of digits could ride in one. A GET
-/// carrying one past `u64` logs the cap's words, never the digits.
+/// A `Retry-After` over the cap is all digits, so a token of digits could
+/// ride in one. A GET carrying one logs the cap's words, never the digits.
 #[tokio::test]
 async fn an_over_cap_retry_after_logs_none_of_its_digits() {
-    const DIGITS: &str = "18446744073709551616000123456789";
+    const DIGITS: &str = "1844674407370955161";
     let (log, _) = api_answered_by(
         "",
         "200 OK",
-        "X-Rate-Limit-Policy: log-policy\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 1:1:0\r\nRetry-After: 18446744073709551616000123456789\r\n",
+        "X-Rate-Limit-Policy: log-policy\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 1:1:0\r\nRetry-After: 1844674407370955161\r\n",
         r#"{"characters":[]}"#,
     )
     .await;
@@ -462,7 +460,7 @@ async fn an_over_cap_retry_after_logs_none_of_its_digits() {
         "the header's digits are in the log:\n{log}"
     );
     assert!(
-        log.contains("a Retry-After over the 900s product cap"),
+        log.contains("Retry-After over the 900s product cap"),
         "{log}"
     );
 }
