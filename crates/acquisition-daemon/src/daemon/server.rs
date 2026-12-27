@@ -1031,7 +1031,7 @@ impl InFlight {
             .auth
             .by_id
             .iter()
-            .filter(|(_, session)| session.refresh_flight.is_some())
+            .filter(|(_, session)| session.refresh.is_some())
             .map(|(_, session)| session.username.clone().unwrap_or_default())
             .collect();
         refreshes.sort();

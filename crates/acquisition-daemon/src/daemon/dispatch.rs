@@ -29,20 +29,16 @@ pub(super) enum Task {
     /// C227: a stash job the store has not been asked about, which is
     /// asked first, with no lock held; the job is waiting.
     Judge,
-    /// C226: its own request, handed off in the pass that wrote its row
-    /// running, and polled once since.
-    Sent(kinds::Sending, Carried),
-    /// C223: its route's opening HEAD, the lane's; the job is waiting.
-    Head(kinds::Sending, Carried),
+    /// C226: the send the pass's step started: its own request, its row
+    /// written running, or its route's opening HEAD, the job waiting
+    /// (C223).
+    Send(kinds::Sending, Box<Leaving>),
 }
 
 /// What one pass came to ([`Daemon::pass`]).
 #[derive(Default)]
 pub(super) struct Pass {
-    /// C226: the send this pass handed off, which ended it: carried
-    /// before anything else is done with the pass.
-    go: Option<(JobId, kinds::Sending, Box<Leaving>)>,
-    /// The tasks it made that carry no send of the job's.
+    /// The tasks it made.
     tasks: Vec<(JobId, Task)>,
     /// The waiting jobs it found could not be sent, each with its end.
     failed: Vec<(JobId, Outcome)>,
@@ -54,7 +50,7 @@ impl Pass {
     /// Whether the pass started nothing and ended nothing: the
     /// dispatcher then waits.
     fn idle(&self) -> bool {
-        self.go.is_none() && self.tasks.is_empty() && self.failed.is_empty()
+        self.tasks.is_empty() && self.failed.is_empty()
     }
 
     /// A test's reading: the jobs this pass failed unsent, each with
@@ -67,14 +63,13 @@ impl Pass {
     /// A test's reading: the jobs this pass gave a task, in its order.
     #[cfg(test)]
     pub(super) fn started(&self) -> Vec<JobId> {
-        let tasks = self.tasks.iter().map(|(id, _)| *id);
-        tasks.chain(self.go.iter().map(|(id, ..)| *id)).collect()
+        self.tasks.iter().map(|(id, _)| *id).collect()
     }
 }
 
 /// What the pass made of one job ([`Daemon::take`]).
 enum Taken {
-    /// Its lane is busy: a report or an end wakes the dispatcher.
+    /// Another send is out: its end wakes the dispatcher.
     Nothing,
     /// Its lane answered a wait.
     Wait(Duration),
@@ -82,13 +77,12 @@ enum Taken {
     Halted,
     Task(Task),
     Failed(Outcome),
-    Go(kinds::Sending, Box<Leaving>),
 }
 
 tokio::task_local! {
     /// C134: the job being worked on, set by a job's task for its whole
     /// run ([`Daemon::run`]), by the dispatcher around each job's work in
-    /// its pass and its send's handoff, and by `spawn_landing` on the
+    /// its pass, and by `spawn_landing` on the
     /// blocking thread a job hands a landing (C148). The panic hook reads
     /// it on the thread that panicked (`try_with`), so its fault marker
     /// names the job. The tasks hyper-util spawns to read GGG's bytes do
@@ -195,43 +189,19 @@ impl Daemon {
     }
 
     /// Pass until a pass starts nothing and ends nothing; the shortest
-    /// wait that last pass was answered. C226, invariant 1: a pass ends
-    /// at its first handoff, and the first thing done once its locks are
-    /// let go is that send's carry ([`Leaving::carry`]: the transport
-    /// called and polled once, here, on the dispatcher's own thread,
-    /// under the job's mark as its work in the pass is, C134), with no
-    /// `.await`, no spawn and no I/O before it; the task that carries
-    /// the rest is spawned after.
+    /// wait that last pass was answered.
     pub(super) fn dispatch(self: &Arc<Self>) -> Option<Duration> {
         loop {
             let pass = self.pass();
             let idle = pass.idle();
-            let Pass {
-                go,
-                tasks,
-                failed,
-                wait,
-            } = pass;
-            let carried = go.map(|(id, sending, leaving)| {
-                let head = leaving.head();
-                let carried = RUNNING_JOB.sync_scope(id, || leaving.carry());
-                (id, sending, head, carried)
-            });
-            if let Some((id, sending, head, carried)) = carried {
-                let task = match head {
-                    true => Task::Head(sending, carried),
-                    false => Task::Sent(sending, carried),
-                };
+            for (id, task) in pass.tasks {
                 tokio::spawn(self.clone().run(id, task));
             }
-            for (id, task) in tasks {
-                tokio::spawn(self.clone().run(id, task));
-            }
-            for (id, outcome) in failed {
+            for (id, outcome) in pass.failed {
                 self.conclude_open(id, outcome);
             }
             if idle {
-                return wait;
+                return pass.wait;
             }
         }
     }
@@ -245,8 +215,7 @@ impl Daemon {
     /// account's refresh, one that sends nothing), and so is every job
     /// behind a lane's first waiting job: a lane takes its waiting job of
     /// the highest priority. That job is then taken ([`Self::take`]),
-    /// its work under [`RUNNING_JOB`] (C134). A pass ends at its first
-    /// handoff.
+    /// its work under [`RUNNING_JOB`] (C134).
     ///
     /// C133: an exiting daemon starts nothing, of any kind; the queue is
     /// the next daemon's. Asked before the lock: the exit wakes the
@@ -310,11 +279,6 @@ impl Daemon {
                     pass.tasks.push((id, task));
                 }
                 Taken::Failed(outcome) => pass.failed.push((id, outcome)),
-                Taken::Go(sending, leaving) => {
-                    s.active_jobs.insert(id);
-                    pass.go = Some((id, sending, leaving));
-                    break;
-                }
             }
         }
         pass
@@ -332,7 +296,7 @@ impl Daemon {
     /// - otherwise the choke point's step is taken with the token just
     ///   read ([`Lanes::get`]): on go the row is written running inside
     ///   the step and the send is the job's, or it is its route's opening
-    ///   HEAD, no row written and the job waiting (C223); a busy lane or
+    ///   HEAD, no row written and the job waiting (C223); a send out or
     ///   a wait leaves it waiting, with no task.
     fn take(
         self: &Arc<Self>,
@@ -399,7 +363,7 @@ impl Daemon {
                 if let Some(entry) = s.jobs.get_mut(&id) {
                     entry.left();
                 }
-                Taken::Go(sending, leaving)
+                Taken::Task(Task::Send(sending, leaving))
             }
             Ok(Step::Busy) => Taken::Nothing,
             Ok(Step::Wait(wait)) => Taken::Wait(wait),
@@ -441,32 +405,24 @@ impl Daemon {
                 self.judge_listed_job(id);
                 None
             }
-            // C223: a block or a 401 on its route's opening HEAD fails
-            // the job as a GET's would; any other answer, or none, leaves
-            // the job waiting for its own send, which the dispatcher,
-            // woken as this task ends, takes up.
-            Task::Head(sending, carried) => {
-                let sent = carried.await;
-                match &sent {
-                    Ok(response) if response.ends_its_job() => {
-                        match self.answered(&sending, sent).await {
-                            Err(ApiError::Other(kind, error)) => {
-                                Some(Outcome::failure(kind, error))
-                            }
-                            Err(ApiError::RateLimited(evidence)) => {
-                                Some(Outcome::failure(FailureKind::RateLimited, evidence))
-                            }
-                            Ok(_) => None,
-                        }
-                    }
-                    _ => None,
+            Task::Send(sending, leaving) => {
+                let head = leaving.head();
+                let sent = leaving.carry().await;
+                // C223: a block or a 401 on its route's opening HEAD fails
+                // the job as a GET's would; any other answer, or none,
+                // leaves the job waiting for its own send, which the
+                // dispatcher, woken as this task ends, takes up.
+                if head && !matches!(&sent, Ok(response) if response.ends_its_job()) {
+                    return;
                 }
-            }
-            Task::Sent(sending, carried) => {
-                let sent = carried.await;
                 match self.answered(&sending, sent).await {
+                    // An opening HEAD that ends its job is never a success.
+                    Ok(_) if head => None,
                     Ok((body, rate)) => Some(self.land(id, &sending, body, rate)),
                     Err(ApiError::Other(kind, error)) => Some(Outcome::failure(kind, error)),
+                    Err(ApiError::RateLimited(evidence)) if head => {
+                        Some(Outcome::failure(FailureKind::RateLimited, evidence))
+                    }
                     Err(ApiError::RateLimited(evidence)) => {
                         self.requeue_429(id, &sending.kind, evidence)
                     }

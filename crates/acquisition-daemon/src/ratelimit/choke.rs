@@ -285,14 +285,12 @@ pub(crate) enum Step {
     Halted(String),
 }
 
-/// C226 — a send the step handed off, with the request it leaves as:
-/// all [`Lanes::step`] gives its caller, and all that can reach the
-/// transport. Its caller lets go of every lock and calls
-/// [`Leaving::carry`] with no `.await`, no spawn and no I/O between
-/// (invariant 1: the spacing counts from the handoff, so the transport
-/// must hear of the request then). Dropped uncarried, its send is an
-/// answer of nothing ([`Started`]).
-#[must_use = "a send handed off is carried at once"]
+/// C226 — a send the step started, with the request it leaves as: all
+/// [`Lanes::step`] gives its caller, and all that can reach the
+/// transport. Nothing else starts until it ends, so it may leave when its
+/// caller's task is run ([`Leaving::carry`]). Dropped uncarried, its send
+/// is an answer of nothing ([`Started`]).
+#[must_use = "a send started is carried"]
 pub(crate) struct Leaving {
     started: Started,
     request: Prepared,
@@ -309,43 +307,27 @@ impl Leaving {
         self.started.head
     }
 
-    /// The request given to the transport, and its send polled once,
-    /// here, on the caller's thread: the transport's first poll is the
-    /// handoff's own, whenever the task that carries the rest is next
-    /// run. What comes back is the send from that poll on, to its
-    /// record ([`ChokePoint::finish_send`]): a task awaits it. The poll
-    /// takes no waker: whoever awaits [`Carried`] polls it again with
-    /// its own, and it waits for no budget of the caller's task.
-    pub(crate) fn carry(self) -> Carried {
+    /// The request given to the transport, and its send from there to its
+    /// record ([`ChokePoint::finish_send`]). Its start is read here, as it
+    /// leaves: what its deadline, its journal line and the next send's
+    /// spacing count from (invariant 1).
+    pub(crate) async fn carry(self) -> Result<CompletedResponse, SendError> {
         let Leaving {
-            started,
+            mut started,
             request,
             method,
             url,
         } = self;
         let choke = started.choke.clone();
-        let mut send: Carried = Box::pin(async move {
-            let result = choke.carry(&started, request).await;
-            choke.finish_send(started, method, &url, result).await
-        });
-        let mut first = std::task::Context::from_waker(std::task::Waker::noop());
-        // Outside the caller's cooperative budget: with it spent, the
-        // deadline's select would answer pending before it polled the
-        // transport, and the request would leave whenever its task ran.
-        let polled = std::pin::pin!(tokio::task::unconstrained(send.as_mut())).poll(&mut first);
-        match polled {
-            std::task::Poll::Ready(sent) => Box::pin(std::future::ready(sent)),
-            std::task::Poll::Pending => send,
-        }
+        let at = choke.now();
+        choke.limiter.lock().unwrap().left(at);
+        started.wait += at.saturating_duration_since(started.at);
+        started.at = at;
+        started.start = choke.wall();
+        let result = choke.carry(&started, request).await;
+        choke.finish_send(started, method, &url, result).await
     }
 }
-
-/// What a send comes to: its completed response, or why none.
-type Sent = Result<CompletedResponse, SendError>;
-
-/// A send on the wire, polled once at its handoff ([`Leaving::carry`]):
-/// the send still out, or what that poll answered.
-pub(crate) type Carried = Pin<Box<dyn Future<Output = Sent> + Send>>;
 
 impl ChokePoint {
     /// The daemon's choke point. The one production transport is built
@@ -1097,14 +1079,11 @@ impl Lanes<'_> {
     /// which writes a job's row running (C225) and is never asked for a
     /// route's opening HEAD, which is its lane's (C223); and on go the
     /// handoff ([`Limiter::hand_off`]), its instant read after those
-    /// writes, so the spacing counts from the request's leaving. The
-    /// send starts as the route's opening HEAD where a GET's route is
+    /// writes. The send starts as the route's opening HEAD where a GET's route is
     /// due one ([`Limiter::head_due`]), uncounted (N24), the request's
     /// method then HEAD; a POST is never one. `request` is whole as it
     /// comes: its bearer's token read and attached by the caller under
-    /// the hold it takes this step in. Nothing after the handoff can
-    /// fail before the transport is called ([`Leaving::carry`]), so no
-    /// send the step handed off is withdrawn.
+    /// the hold it takes this step in.
     ///
     /// `begin` answering `false` hands nothing off: the ticket drops
     /// here, a trial's as an answer of nothing (C217), and the lane's

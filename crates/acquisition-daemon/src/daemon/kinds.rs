@@ -73,10 +73,10 @@ account's items, so this login was not kept; repair that file, then log in again
 pub(super) struct SessionBearer {
     daemon: Arc<Daemon>,
     /// Set when `rejected` cleared the session's token, to the session's
-    /// key and its generations then: the job's error says so, and the job
+    /// key and its generation then: the job's error says so, and the job
     /// lands the clear in the keyring entry (C135,
     /// [`Daemon::land_rejection`]).
-    cleared: Mutex<Option<(String, AuthGenerations)>>,
+    cleared: Mutex<Option<(String, u64)>>,
 }
 
 impl SessionBearer {
@@ -87,9 +87,9 @@ impl SessionBearer {
         }
     }
 
-    /// The session's key and its generations when `rejected` cleared its
+    /// The session's key and its generation when `rejected` cleared its
     /// token.
-    fn cleared_at(&self) -> Option<(String, AuthGenerations)> {
+    fn cleared_at(&self) -> Option<(String, u64)> {
         self.cleared.lock().unwrap().clone()
     }
 }
@@ -887,8 +887,8 @@ impl Daemon {
             .session
             .as_ref()
             .and_then(|bearer| bearer.cleared_at());
-        if let Some((key, generations)) = &cleared {
-            self.land_rejection(key, *generations).await;
+        if let Some((key, generation)) = &cleared {
+            self.land_rejection(key, *generation).await;
         }
         let response = sent.map_err(|error| {
             ApiError::Other(FailureKind::Upstream, format!("GET {url} failed: {error}"))

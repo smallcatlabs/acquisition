@@ -642,7 +642,7 @@ async fn a_bare_harness_daemon_saves_a_rotated_token_into_the_test_store() {
         s.auth.identify("u-1", "test-user");
     }
 
-    let (token, _) = daemon.valid_access_token(None, false, None).await.unwrap();
+    let (token, _) = daemon.valid_access_token(None, true, None).await.unwrap();
     assert_eq!(token, "at-new");
     assert_eq!(
         saved_refresh_tokens(&credentials.saves.lock().unwrap()),
@@ -1287,7 +1287,7 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
         }));
     }
 
-    daemon.valid_access_token(None, false, None).await.unwrap();
+    daemon.valid_access_token(None, true, None).await.unwrap();
     let refusal = logout
         .lock()
         .unwrap()

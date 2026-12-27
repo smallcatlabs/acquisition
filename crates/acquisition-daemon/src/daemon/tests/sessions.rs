@@ -1,4 +1,4 @@
-//! The session layer: account selection, the single-flight refresh, and
+//! The session layer: account selection, the one refresh a session has, and
 //! logout or re-login during a refresh.
 //!
 //! C158, a scenario crosses the daemon's frontend boundary only: a
@@ -21,12 +21,10 @@
 //! (fabricated live tokens, their expiries from the clock's wall);
 //! `a_response_is_filed_under_the_job_account_not_the_session`
 //! (`record` as a function);
-//! `authentication_completes_before_the_api_send_takes_a_gate_slot`
+//! `c222_a_send_out_holds_a_jobs_refresh_and_its_send`
 //! (the choke point called directly, beside the dispatcher);
-//! `abandoned_refresh_owner_completes_all_waiters_and_allows_retry` and
-//! `abandoned_refresh_owner_without_waiters_allows_retry` (a refresh
-//! owner aborted by the test, which production never does: the guard's
-//! property); and
+//! `a_refresh_outlives_the_caller_that_began_it` (the caller aborted by
+//! the test); and
 //! `reauthentication_during_refresh_keeps_new_session_and_rejects_old_completion`
 //! (a re-login as the same account while its refresh is held: the
 //! exchange's POST would wait behind the held refresh on the token's
@@ -37,12 +35,12 @@
 
 use super::door::*;
 use super::harness::*;
-use crate::daemon::refresh::{REFRESH_OWNER_ABANDONED, SESSION_CHANGED_DURING_REFRESH};
+use crate::daemon::refresh::SESSION_CHANGED_DURING_REFRESH;
 use crate::daemon::*;
 use crate::transport::{Reply, reply};
 use tokio::sync::oneshot;
 
-struct AbandonThenSuccessTokenResponses {
+struct HeldTokenResponse {
     first_arrived: oneshot::Receiver<()>,
     release_first: oneshot::Sender<()>,
     requests: Arc<Mutex<Vec<String>>>,
@@ -54,9 +52,7 @@ struct AbandonThenSuccessTokenResponses {
 /// dropped); the second answered at once. Each request's form is
 /// recorded; a request that is not a `POST /token` is a fault that fails
 /// it. In-process (C161).
-fn abandon_then_success_token_responses(
-    success_body: String,
-) -> (InProcess, AbandonThenSuccessTokenResponses) {
+fn held_token_response(success_body: String) -> (InProcess, HeldTokenResponse) {
     let (first_arrived_tx, first_arrived) = oneshot::channel();
     let (release_first, release_first_rx) = oneshot::channel();
     let first = Mutex::new(Some(first_arrived_tx));
@@ -88,7 +84,7 @@ fn abandon_then_success_token_responses(
             answer
         }
     });
-    let responses = AbandonThenSuccessTokenResponses {
+    let responses = HeldTokenResponse {
         first_arrived,
         release_first,
         requests,
@@ -171,12 +167,7 @@ fn session_daemon_on(
             refresh_token: Some("rt-old".into()),
             username: Some("old-user".into()),
             keyring: "ok".into(),
-            generations: AuthGenerations {
-                session: 7,
-                access_token: 11,
-                refresh_token: 13,
-            },
-            next_refresh_flight: 1,
+            generation: 7,
             ..AuthSession::of(OLD_ID)
         }),
         ..Daemon::builder(Provider::mock(base), credentials.clone(), news)
@@ -452,9 +443,9 @@ async fn wait_for_refresh_waiters(daemon: &Daemon, waiters: usize) {
                 .unwrap()
                 .auth
                 .one()
-                .refresh_flight
+                .refresh
                 .as_ref()
-                .map_or(0, |flight| flight.result.receiver_count());
+                .map_or(0, |refresh| refresh.receiver_count());
             if receivers == waiters {
                 return;
             }
@@ -604,157 +595,43 @@ async fn c222_a_send_out_holds_a_jobs_refresh_and_its_send() {
     );
 }
 
-/// N2, an owner that leaves without publishing: a refresh owner aborted
-/// while its POST is held completes every waiter with the abandonment,
-/// leaves the session's tokens and generations as they were, and a retry
-/// refreshes. A component test: the owner is aborted by the test, which
-/// production never does (`RefreshOwnerGuard`'s property); the waiters
-/// joined are read from the flight's receiver count.
+/// A refresh is no caller's: the caller that began it is aborted while
+/// its POST is held, as a client's connection may close, and the refresh
+/// goes on. An asker that joined it reads its token, nothing is sent
+/// twice, and the rotated token is saved. A component test: the caller is
+/// aborted by the test.
 #[tokio::test]
-async fn abandoned_refresh_owner_completes_all_waiters_and_allows_retry() {
+async fn a_refresh_outlives_the_caller_that_began_it() {
     let (transport, responses) =
-        abandon_then_success_token_responses(token_body("at-retried", "rt-retried", "retry-user"));
+        held_token_response(token_body("at-new", "rt-rotated", "old-user"));
     let clock = Arc::new(ParkingClock::new());
-    let (daemon, store, log_path) = session_daemon_on(clock.clone(), BASE, transport, None, true);
-    let before = daemon.shared.lock().unwrap().auth.one().generations;
-
-    let owner_daemon = daemon.clone();
-    let owner =
-        tokio::spawn(async move { owner_daemon.valid_access_token(None, false, None).await });
+    let (daemon, store, log_path) = session_daemon_on(clock, BASE, transport, None, true);
+    let ask = || {
+        let daemon = daemon.clone();
+        tokio::spawn(async move { daemon.valid_access_token(None, false, None).await })
+    };
+    let first = ask();
     responses.first_arrived.await.unwrap();
-
-    let mut waiters = Vec::new();
-    for _ in 0..3 {
-        let waiter_daemon = daemon.clone();
-        waiters.push(tokio::spawn(async move {
-            waiter_daemon.valid_access_token(None, false, None).await
-        }));
-    }
-    wait_for_refresh_waiters(&daemon, waiters.len()).await;
-
-    owner.abort();
-    assert!(owner.await.unwrap_err().is_cancelled());
-    let mut waiter_errors = Vec::new();
-    for waiter in waiters {
-        waiter_errors.push(
-            tokio::time::timeout(HANG, waiter)
-                .await
-                .expect("abandoned refresh waiter completed")
-                .unwrap()
-                .unwrap_err(),
-        );
-    }
-    let said: Vec<_> = waiter_errors.iter().map(|e| e.message.as_str()).collect();
-    assert_eq!(said, vec![REFRESH_OWNER_ABANDONED; 3]);
-    assert!(waiter_errors.iter().all(|e| e.kind == ErrorKind::Internal));
-    {
-        let s = daemon.shared.lock().unwrap();
-        assert!(s.auth.one().refresh_flight.is_none());
-        assert_eq!(s.auth.one().generations, before);
-        assert_eq!(
-            s.auth
-                .one()
-                .refresh_token
-                .as_ref()
-                .map(auth::Secret::exposed_for_test),
-            Some("rt-old")
-        );
-        assert_eq!(
-            s.auth
-                .one()
-                .access_token
-                .as_ref()
-                .map(auth::Secret::exposed_for_test),
-            Some("at-expired")
-        );
-    }
-    assert!(store.saves.lock().unwrap().is_empty());
+    let joined = ask();
+    wait_for_refresh_waiters(&daemon, 2).await;
+    first.abort();
+    assert!(first.await.unwrap_err().is_cancelled());
 
     responses.release_first.send(()).unwrap();
-    // The abandoned POST may have been counted, and no report has reached
-    // the token route: the retry goes a minute after it (C219).
-    clock.advance(crate::ratelimit::UNREACHED_WAIT);
-    let retry = tokio::time::timeout(HANG, daemon.valid_access_token(None, false, None))
+    let token = tokio::time::timeout(HANG, joined)
         .await
-        .expect("retry after owner abandonment completed")
+        .expect("the joined asker is answered")
         .unwrap();
-    assert_eq!(retry, ("at-retried".into(), "retry-user".into()));
-    let requests = responses.requests.lock().unwrap();
-    assert_eq!(requests.len(), 2);
-    assert!(
-        requests
-            .iter()
-            .all(|body| body.contains("refresh_token=rt-old"))
-    );
-    assert_eq!(store.saves.lock().unwrap().len(), 1);
-    finish_harness(None, &log_path);
-}
-
-/// N2 with no waiter: an aborted refresh owner closes its flight, so a
-/// retry refreshes, and that successful refresh keeps the session's
-/// generation and advances both token generations. A component test:
-/// the owner is aborted by the test, as above, and the generations have
-/// no boundary read.
-#[tokio::test]
-async fn abandoned_refresh_owner_without_waiters_allows_retry() {
-    let (transport, responses) =
-        abandon_then_success_token_responses(token_body("at-retried", "rt-retried", "retry-user"));
-    let clock = Arc::new(ParkingClock::new());
-    let (daemon, store, log_path) = session_daemon_on(clock.clone(), BASE, transport, None, true);
-    let before = daemon.shared.lock().unwrap().auth.one().generations;
-
-    let owner_daemon = daemon.clone();
-    let owner =
-        tokio::spawn(async move { owner_daemon.valid_access_token(None, false, None).await });
-    responses.first_arrived.await.unwrap();
-    owner.abort();
-    assert!(owner.await.unwrap_err().is_cancelled());
-    {
-        let s = daemon.shared.lock().unwrap();
-        assert!(s.auth.one().refresh_flight.is_none());
-        assert_eq!(s.auth.one().generations, before);
-        assert_eq!(
-            s.auth
-                .one()
-                .refresh_token
-                .as_ref()
-                .map(auth::Secret::exposed_for_test),
-            Some("rt-old")
-        );
-        assert_eq!(
-            s.auth
-                .one()
-                .access_token
-                .as_ref()
-                .map(auth::Secret::exposed_for_test),
-            Some("at-expired")
-        );
-    }
-    assert!(store.saves.lock().unwrap().is_empty());
-
-    responses.release_first.send(()).unwrap();
-    // The abandoned POST may have been counted, and no report has reached
-    // the token route: the retry goes a minute after it (C219).
-    clock.advance(crate::ratelimit::UNREACHED_WAIT);
-    let retry = tokio::time::timeout(HANG, daemon.valid_access_token(None, false, None))
-        .await
-        .expect("retry after owner abandonment completed")
-        .unwrap();
-    assert_eq!(retry, ("at-retried".into(), "retry-user".into()));
-    // A successful refresh rotates the tokens within the session: the
-    // session's generation stays, both token generations advance (the
-    // property `successful_refresh_rotation_…`'s scenario cannot read).
-    let after = daemon.shared.lock().unwrap().auth.one().generations;
-    assert_eq!(after.session, before.session);
-    assert_ne!(after.access_token, before.access_token);
-    assert_ne!(after.refresh_token, before.refresh_token);
-    let requests = responses.requests.lock().unwrap();
-    assert_eq!(requests.len(), 2);
-    assert!(
-        requests
-            .iter()
-            .all(|body| body.contains("refresh_token=rt-old"))
-    );
+    assert_eq!(token.unwrap(), ("at-new".into(), "old-user".into()));
+    // A forced ask would wait for the landing; this one waits here.
+    tokio::time::timeout(HANG, async {
+        while daemon.shared.lock().unwrap().auth.one().keyring != "ok" {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the save landed");
+    assert_eq!(responses.requests.lock().unwrap().len(), 1);
     assert_eq!(store.saves.lock().unwrap().len(), 1);
     finish_harness(None, &log_path);
 }
@@ -933,7 +810,7 @@ fn logout_during_refresh_rejects_stale_completion_in_memory_and_keyring() {
 #[tokio::test]
 async fn reauthentication_during_refresh_keeps_new_session_and_rejects_old_completion() {
     // A re-login as the *same* account while its refresh is in flight:
-    // the new session replaces the old one (generations advance), and
+    // the new session replaces the old one (its generation advances), and
     // the stale completion is rejected. Another account's login would
     // not touch this session at all (see the two-session tests).
     let (transport, record) = crate::transport::delayed_token(
@@ -943,7 +820,7 @@ async fn reauthentication_during_refresh_keeps_new_session_and_rejects_old_compl
     );
     let (arrived, release, ends) = (record.arrived, record.release, record.ends);
     let (daemon, store, log_path) = session_daemon(BASE, transport, None, true);
-    let before = daemon.shared.lock().unwrap().auth.one().generations;
+    let before = daemon.shared.lock().unwrap().auth.one().generation;
 
     let refresh_daemon = daemon.clone();
     let refresh =
@@ -987,7 +864,7 @@ async fn reauthentication_during_refresh_keeps_new_session_and_rejects_old_compl
             Some("rt-reauth")
         );
         assert_eq!(s.auth.one().username.as_deref(), Some("old-user"));
-        assert_ne!(s.auth.one().generations.session, before.session);
+        assert_ne!(s.auth.one().generation, before);
     }
     assert_eq!(
         saved_refresh_tokens(&store.saves.lock().unwrap()),
@@ -1344,10 +1221,10 @@ fn a_session_is_keyed_by_its_id_so_a_login_under_a_new_name_replaces_it() {
         refresh_token: Some("rt-a".into()),
         ..AuthSession::of("u-a")
     });
-    let before = sessions.find("u-a").unwrap().generations;
+    let before = sessions.find("u-a").unwrap().generation;
     assert!(sessions.find("A#1").is_none(), "no session is under a name");
     // A login as the same account, renamed: the one session is replaced
-    // (generations advance), never left beside a stale twin.
+    // (its generation advances), never left beside a stale twin.
     sessions.replace(AuthSession {
         username: Some("B#2".into()),
         refresh_token: Some("rt-b".into()),
@@ -1363,7 +1240,7 @@ fn a_session_is_keyed_by_its_id_so_a_login_under_a_new_name_replaces_it() {
             .map(auth::Secret::exposed_for_test),
         Some("rt-b")
     );
-    assert_ne!(after.generations.session, before.session);
+    assert_ne!(after.generation, before);
     // Another account under the same name is another session.
     sessions.replace(AuthSession {
         username: Some("B#2".into()),

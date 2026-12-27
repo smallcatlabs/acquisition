@@ -20,7 +20,7 @@
 //! - `kinds.rs`: what each job kind does and what it records.
 //! - `login.rs`: the login flow, logout and forget.
 //! - `held.rs`: the credentials lock as a type.
-//! - `refresh.rs`: the single-flight refresh and the dead bearer.
+//! - `refresh.rs`: the token refresh and the dead bearer.
 //! - `quote.rs`: the quote.
 //! - `life.rs`: the lifecycle as a machine (C157): serving, the drain, the leave.
 //! - `server.rs`: the connection, the requests, the idle verdict and the
@@ -101,8 +101,8 @@ use crate::news::{News, write_log_line};
 use crate::provider::{CALLBACK_PATH, Provider, SCOPES};
 use crate::rails::{BlockShape, Rails, RailsConfig, Verdict, read_state};
 use crate::ratelimit::{
-    Bearer, Carried, ChokePoint, Clock, CompletedResponse, EndpointState, Lanes, Leaving,
-    REQUEST_TIMEOUT, RetryAfter, SendError, Step, SystemClock, UNRECORDED, url_path,
+    Bearer, ChokePoint, Clock, CompletedResponse, EndpointState, Lanes, Leaving, REQUEST_TIMEOUT,
+    RetryAfter, SendError, Step, SystemClock, UNRECORDED, url_path,
 };
 use crate::ratelimit::{Expired, endpoint_key, split_endpoint_key, within_on};
 use acquisition_protocol::artifact::Artifact;
@@ -146,6 +146,7 @@ use queue::{
     APPLY_MAX_ACTIONS, DAEMON_SUBMITTER, admit_client, admit_client_submitter, admit_realm,
     admit_segments, bounded_message, check_sleep, describe, describe_str, judge_listed, tally,
 };
+#[cfg(test)]
 use refresh::AccessTokenResult;
 use routes::why_no_url;
 use start::idle_shutdown_from_env;
@@ -409,19 +410,6 @@ impl From<Refusal> for Response {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct AuthGenerations {
-    session: u64,
-    access_token: u64,
-    refresh_token: u64,
-}
-
-struct RefreshFlight {
-    id: u64,
-    generations: AuthGenerations,
-    result: watch::Sender<Option<AccessTokenResult>>,
-}
-
 /// A login whose token exchange succeeded but whose profile fetch has not
 /// landed the uuid yet (C50). Held *outside* the session map: the account's
 /// live session keeps serving its jobs untouched. C144 — the staged access
@@ -466,9 +454,11 @@ struct AuthSession {
     uuid: String,
     /// "ok" or an error description shown in `auth status`.
     keyring: String,
-    generations: AuthGenerations,
-    refresh_flight: Option<RefreshFlight>,
-    next_refresh_flight: u64,
+    /// Moves on with every change of the session's tokens, a login's or a
+    /// refresh's, so what was begun on the ones before is known as stale.
+    generation: u64,
+    /// The refresh under way, for an asker to join.
+    refresh: Option<refresh::RefreshResult>,
 }
 
 /// The account a login registered, as `AuthStatus` answers it: its id, and
@@ -557,7 +547,7 @@ impl Sessions {
     /// session touched is the one still holding *this* token, so a 401
     /// that lands after a refresh already replaced it changes nothing
     /// (`None`), and no code outside the session layer names an account
-    /// (C49). The refresh token and the generations are untouched — a
+    /// (C49). The refresh token and the generation are left alone — a
     /// refresh already in flight installs over the cleared slot as it
     /// would have. Returns the key of the session whose token was cleared.
     fn reject_access_token(&mut self, token: &auth::Secret) -> Option<String> {
@@ -611,18 +601,13 @@ impl Sessions {
     }
 
     /// Insert or replace an account's session, under its id. Replacing
-    /// advances the old session's generations so an in-flight refresh for
+    /// advances the old session's generation so an in-flight refresh for
     /// it lands stale. C201: an id nothing bound to a facts file yet takes
     /// what the session's username gives.
     fn replace(&mut self, mut session: AuthSession) -> &mut AuthSession {
         let key = session.uuid.clone();
         if let Some(old) = self.by_id.remove(&key) {
-            session.generations = AuthGenerations {
-                session: old.generations.session.wrapping_add(1),
-                access_token: old.generations.access_token.wrapping_add(1),
-                refresh_token: old.generations.refresh_token.wrapping_add(1),
-            };
-            session.next_refresh_flight = old.next_refresh_flight;
+            session.generation = old.generation + 1;
         }
         if let Some(username) = &session.username {
             self.facts.bind_unbound(&session.uuid, username);
@@ -682,9 +667,8 @@ impl AuthSession {
             username: None,
             uuid: id.to_string(),
             keyring: String::new(),
-            generations: AuthGenerations::default(),
-            refresh_flight: None,
-            next_refresh_flight: 0,
+            generation: 0,
+            refresh: None,
         }
     }
 
@@ -701,14 +685,6 @@ impl AuthSession {
     fn expires_in(&self, wall: SystemTime) -> Option<u64> {
         self.access_expires_at
             .map(|at| at.duration_since(wall).unwrap_or_default().as_secs())
-    }
-
-    fn advance_access_token(&mut self) {
-        self.generations.access_token = self.generations.access_token.wrapping_add(1);
-    }
-
-    fn advance_refresh_token(&mut self) {
-        self.generations.refresh_token = self.generations.refresh_token.wrapping_add(1);
     }
 }
 

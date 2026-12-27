@@ -1331,21 +1331,14 @@ fn c226_a_lid_closed_past_a_closures_end_lets_its_trial_go_on_waking() {
     });
 }
 
-/// C226 with invariant 1: a send reaches the transport inside the
-/// dispatcher's pass that hands it off, at the instant the limiter read
-/// as its start, so the spacing is between two requests' reaching the
-/// transport. A component test (C158): the dispatcher's own loop body is
-/// called by hand, with the runtime never yielded to between its calls,
-/// so no task the dispatcher spawned has been polled when the transport
-/// is read: a transport reached from a task would be reached by none of
-/// the two jobs. Two lanes' first sends: the second reaches the
-/// transport the spacing after the first reached it, to the millisecond.
-/// Breaker: leave the transport's first poll to the task that carries
-/// the send, and the transport has seen nothing when the pass returns;
-/// or make that poll under the dispatcher's cooperative budget, which is
-/// spent here, and the deadline's select answers pending unpolled.
+/// C226 with invariant 1: the spacing is between two requests' reaching
+/// the transport, however late a send's task is run after the pass that
+/// started it. A component test (C158): the dispatcher's own loop body is
+/// called by hand, and the clock moves on 50 ms before the runtime runs
+/// the job's task: its HEAD, then its GET. Breaker: leave the start at the step's instant,
+/// and the second request comes 150 ms after the first.
 #[tokio::test]
-async fn c226_a_send_reaches_the_transport_in_the_pass_that_hands_it_off() {
+async fn c226_the_spacing_counts_from_a_request_reaching_the_transport() {
     let clock = Arc::new(ParkingClock::new());
     let reached: Arc<Mutex<Vec<(String, Instant)>>> = Arc::default();
     let transport = {
@@ -1372,59 +1365,47 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
         test_log_path(),
         live_sessions(&clock),
     );
-    for (kind, params) in [
-        ("characters", json!({})),
-        ("stashes", json!({ "league": "Standard" })),
-    ] {
-        daemon
-            .submit(kind.into(), params, 0, "test".into(), Some(ALICE_ID.into()))
-            .unwrap();
-    }
+    daemon
+        .submit(
+            "characters".into(),
+            json!({}),
+            0,
+            "test".into(),
+            Some(ALICE_ID.into()),
+        )
+        .unwrap();
     let first = clock.now();
     let spacing = crate::ratelimit::SPACING;
     let short = Duration::from_millis(1);
+    let late = Duration::from_millis(50);
 
-    // The dispatcher's task has spent its cooperative budget when the
-    // pass hands off, as a busy one can: the transport's first poll is
-    // the handoff's all the same, and waits for no budget. Spent here by
-    // receiving until the runtime answers pending with messages left.
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    for n in 0..1_000 {
-        tx.send(n).unwrap();
-    }
-    let mut idle = std::task::Context::from_waker(std::task::Waker::noop());
-    while rx.poll_recv(&mut idle).is_ready() {}
-    assert!(!rx.is_empty(), "the task's budget is spent");
-
-    assert_eq!(daemon.dispatch(), Some(spacing), "the next lane's wait");
-    assert_eq!(
-        *reached.lock().unwrap(),
-        [("HEAD /character".to_string(), first)],
-        "reached inside the pass, at its start's instant"
-    );
+    assert_eq!(daemon.dispatch(), None, "a send is out");
+    clock.advance(late);
+    let ended = || async {
+        tokio::time::timeout(HANG, async {
+            while !daemon.shared.lock().unwrap().active_jobs.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the send ends");
+    };
+    ended().await;
+    assert_eq!(daemon.dispatch(), Some(spacing));
     clock.advance(spacing - short);
     assert_eq!(daemon.dispatch(), Some(short));
-    assert_eq!(reached.lock().unwrap().len(), 1, "not within the spacing");
     clock.advance(short);
     daemon.dispatch();
+    ended().await;
     assert_eq!(
         *reached.lock().unwrap(),
         [
-            ("HEAD /character".to_string(), first),
-            ("HEAD /stash/Standard".to_string(), first + spacing),
+            ("HEAD /character".to_string(), first + late),
+            ("GET /character".to_string(), first + late + spacing),
         ],
         "the spacing after the first reached the transport"
     );
-
-    // The two sends' tasks, polled only now, land their answers.
-    tokio::time::timeout(HANG, async {
-        while !daemon.shared.lock().unwrap().active_jobs.is_empty() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("the two sends end");
-    assert_journal_matches_wire(&log_path, &["HEAD".to_string(), "HEAD".to_string()]);
+    assert_journal_matches_wire(&log_path, &["HEAD".to_string(), "GET".to_string()]);
     finish_harness(None, &log_path);
 }
 

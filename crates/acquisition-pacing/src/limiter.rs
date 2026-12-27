@@ -314,6 +314,12 @@ impl Limiter {
         }
     }
 
+    /// The send out left at `now`, later than its handoff: the spacing
+    /// counts from here.
+    pub fn left(&mut self, now: Instant) {
+        self.last_start = Some(now);
+    }
+
     /// C222: a send on `endpoint` goes to the transport now. `counted`:
     /// the server counts it, as it does all but a HEAD (N24).
     pub fn hand_off(&mut self, endpoint: &str, counted: bool, now: Instant) {

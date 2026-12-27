@@ -328,7 +328,7 @@ impl Daemon {
                 Err(error) => Err(error.clone()),
                 Ok(()) => {
                     // A re-login replaces the account's old session here
-                    // — not before — so generations advance and an
+                    // — not before — so its generation advances and an
                     // in-flight refresh for it lands stale. The session
                     // is the id's (C210): a login under a name GGG
                     // changed replaces the account's one session.
@@ -340,8 +340,6 @@ impl Daemon {
                     session.access_token = Some(staging.access_token);
                     session.access_expires_at = Some(staging.access_expires_at);
                     session.refresh_token = Some(staging.refresh_token);
-                    session.advance_access_token();
-                    session.advance_refresh_token();
                     Ok(LoggedIn {
                         uuid: uuid.to_string(),
                         username: username.to_string(),

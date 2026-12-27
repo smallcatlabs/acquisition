@@ -24,9 +24,9 @@ fn refresh_waiters(daemon: &Daemon) -> usize {
         .unwrap()
         .auth
         .one()
-        .refresh_flight
+        .refresh
         .as_ref()
-        .map_or(0, |flight| flight.result.receiver_count())
+        .map_or(0, |refresh| refresh.receiver_count())
 }
 
 /// N6, the integration stress: mixed policies, a refresh rotation and a
@@ -193,7 +193,7 @@ fn n6_integration_stress_mixes_policies_refresh_rotation_and_cancellation_under_
             (
                 shared.auth.one().refresh_token.clone().unwrap(),
                 shared.auth.one().access_token.clone().unwrap(),
-                shared.auth.one().refresh_flight.is_some(),
+                shared.auth.one().refresh.is_some(),
             )
         };
         assert_eq!(refresh_token, "rt-rotated");

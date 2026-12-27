@@ -1,5 +1,5 @@
-//! The single-flight token refresh and the dead bearer: tokens installed, a
-//! rejected access token forgotten, and the refresh every waiter shares.
+//! The token refresh and the dead bearer: tokens installed, a rejected
+//! access token forgotten, and the one refresh every asker shares.
 //! C148: a refresh lands on a blocking thread, its tokens installed and
 //! published under `shared`, its keyring save and index writes under
 //! `credentials` alone, its keyring mark written under `shared` after.
@@ -43,71 +43,27 @@ pub(super) type AccessTokenResult = Result<(auth::Secret, String), Refusal>;
 
 pub(super) const SESSION_CHANGED_DURING_REFRESH: &str =
     "authentication session changed while token refresh was in progress";
-pub(super) const REFRESH_OWNER_ABANDONED: &str =
-    "token refresh owner was abandoned before producing a result";
 pub(super) const REFRESH_CALLED_OFF: &str =
     "token refresh called off before it was sent: the job that asked for it was cancelled";
 
-struct RefreshOwnerGuard<'a> {
-    daemon: &'a Arc<Daemon>,
-    /// The session's key: its account's id (C210).
-    account: String,
-    id: u64,
-    generations: AuthGenerations,
-    result: Option<watch::Sender<Option<AccessTokenResult>>>,
-}
+/// Where a refresh says what it came to: once, at its install or its
+/// failure ([`Daemon::finish_refresh`]). The session holds one while the
+/// refresh is out, for another asker to join, and the refresh's own task
+/// one until its landing has ended, so a reader finds it closed once the
+/// keyring save is done.
+pub(super) type RefreshResult = watch::Sender<Option<AccessTokenResult>>;
 
-impl RefreshOwnerGuard<'_> {
-    /// Hand the flight's sender to its landing. A refresh that failed
-    /// lands where it is: it writes nothing but the session table. One
-    /// that brought tokens lands on a blocking thread (C148), which runs
-    /// to its end whether or not this owner is still awaiting it, so from
-    /// here the guard has nothing to publish on drop: the landing does.
-    async fn finish(mut self, refresh: Result<auth::TokenResponse, Refusal>) -> AccessTokenResult {
-        let sender = self.result.take().expect("refresh owner result exists");
-        let (account, id, generations) = (self.account.clone(), self.id, self.generations);
-        if refresh.is_err() {
-            return self
-                .daemon
-                .finish_refresh(&account, id, generations, refresh, &sender);
-        }
-        self.daemon
-            .spawn_landing(move |daemon| {
-                daemon.finish_refresh(&account, id, generations, refresh, &sender)
-            })
-            .await
-            .unwrap_or_else(|_| Err(Refusal::new(ErrorKind::Internal, REFRESH_OWNER_ABANDONED)))
-    }
-}
-
-impl Drop for RefreshOwnerGuard<'_> {
-    fn drop(&mut self) {
-        let Some(result) = self.result.take() else {
-            return;
-        };
-        {
-            let mut s = self.daemon.shared.lock().unwrap();
-            if let Some(session) = s.auth.find_mut(&self.account) {
-                let owns_current_flight = session.generations == self.generations
-                    && session.refresh_flight.as_ref().is_some_and(|flight| {
-                        flight.id == self.id && flight.generations == self.generations
-                    });
-                if owns_current_flight {
-                    session.refresh_flight = None;
-                }
-            }
-        }
-        result.send_replace(Some(Err(Refusal::new(
-            ErrorKind::Internal,
-            REFRESH_OWNER_ABANDONED,
-        ))));
-    }
+/// What an ask for a token found ([`Daemon::token_or_refresh`]).
+enum Asked {
+    Held(auth::Secret, String),
+    /// The refresh under way, begun by this ask or joined by it.
+    Refreshing(watch::Receiver<Option<AccessTokenResult>>),
 }
 
 impl Daemon {
     /// Install fresh tokens in a session, under the caller's hold of
     /// `shared`: the access token and its expiry, the refresh token the
-    /// provider rotated, the username, the generations advanced. Nothing
+    /// provider rotated, the username, the generation advanced. Nothing
     /// is persisted here (C148): the landing saves the session's tokens
     /// under `credentials` alone ([`Self::persist_credentials`]).
     pub(super) fn install_tokens_locked(
@@ -122,8 +78,7 @@ impl Daemon {
             Some(self.choke.wall() + Duration::from_secs(tokens.expires_in));
         session.refresh_token = Some(tokens.refresh_token);
         session.username = Some(tokens.username);
-        session.advance_access_token();
-        session.advance_refresh_token();
+        session.generation += 1;
     }
 
     /// C144 — the one persist of a keyring entry, login's and refresh's
@@ -196,49 +151,42 @@ impl Daemon {
     /// forgets it and the log says so. Reached from the choke point through
     /// `Bearer::rejected`, before the rejecting send ends, so a send its
     /// lane held reads the cleared session at its next try. Returns the
-    /// key of the session whose token was cleared and its generations
+    /// key of the session whose token was cleared and its generation
     /// then, for the job to land the clear in the keyring entry
     /// ([`Self::land_rejection`]), or `None` when no session held it any
     /// more.
-    pub(super) fn reject_access_token(
-        &self,
-        token: &auth::Secret,
-    ) -> Option<(String, AuthGenerations)> {
-        let (key, username, generations) = {
+    pub(super) fn reject_access_token(&self, token: &auth::Secret) -> Option<(String, u64)> {
+        let (key, username, generation) = {
             let mut s = self.shared.lock().unwrap();
             let key = s.auth.reject_access_token(token)?;
             let session = s.auth.find(&key)?;
             let username = session.username.clone().unwrap_or_default();
-            (key, username, session.generations)
+            (key, username, session.generation)
         };
         // C158: the session's expiry cleared.
         self.auth_changed.notify_one();
         self.log(&format!(
             "access token for {username} rejected (401); forgotten — the next send refreshes first"
         ));
-        Some((key, generations))
+        Some((key, generation))
     }
 
     /// C135 with C87 — a rejected access token leaves the keyring entry as
     /// it leaves the session, so no restart restores a bearer GGG already
     /// rejected. The job whose send met the 401 lands it, after the send,
     /// as a landing (C148): [`Self::persist_rejection`].
-    pub(super) async fn land_rejection(
-        self: &Arc<Self>,
-        account: &str,
-        generations: AuthGenerations,
-    ) {
+    pub(super) async fn land_rejection(self: &Arc<Self>, account: &str, generation: u64) {
         let account = account.to_string();
         // A landing that panics aborts the daemon (C134); there is no
         // other way for it to end without returning.
         let _ = self
-            .spawn_landing(move |daemon| daemon.persist_rejection(&account, generations))
+            .spawn_landing(move |daemon| daemon.persist_rejection(&account, generation))
             .await;
     }
 
     /// [`Self::land_rejection`]'s body, on the landing's thread: the entry
     /// of `account`, the session's key, rewritten with the refresh token
-    /// alone, only while the session's generations are those of the clear
+    /// alone, only while the session's generation is that of the clear
     /// (a refresh, a re-login or a logout in the gap landed its own entry,
     /// or none) and only where its keyring holds its entry (`ok`).
     ///
@@ -249,14 +197,14 @@ impl Daemon {
     /// fails leaves the entry and warns: its refresh token is still the
     /// live grant, and clearing it would trade one 401 after a restart for
     /// a login.
-    fn persist_rejection(&self, account: &str, generations: AuthGenerations) {
+    fn persist_rejection(&self, account: &str, generation: u64) {
         let credentials = self.hold_credentials();
         let (entry, username) = {
             let s = self.shared.lock().unwrap();
             let Some(session) = s.auth.find(account) else {
                 return;
             };
-            if session.generations != generations
+            if session.generation != generation
                 || session.keyring != "ok"
                 || session.access_token.is_some()
             {
@@ -273,7 +221,7 @@ impl Daemon {
         if let Err(e) = &saved {
             let mut s = self.shared.lock().unwrap();
             if let Some(session) = s.auth.find_mut(account)
-                && session.generations == generations
+                && session.generation == generation
             {
                 session.keyring = format!("unavailable: {e}");
             }
@@ -290,7 +238,7 @@ impl Daemon {
 
     /// C226 — a waiting job's ask for its account's refresh, as the task
     /// the pass gave it: the job's token was none or due, so the refresh
-    /// goes first ([`Self::valid_access_token`], the single flight every
+    /// goes first ([`Self::valid_access_token`], the one refresh every
     /// asker shares) and the job waits, with nothing of its own sent.
     /// `None` leaves it waiting, for the pass this task's end wakes: the
     /// token is installed; or a halt refused the refresh (C25: no send
@@ -342,12 +290,17 @@ impl Daemon {
     /// fails the job here, before any send. `None` is the sole session
     /// (auth verbs), refused when several are live.
     ///
+    /// The refresh is a task of its own, one at a time a session, so no
+    /// caller that leaves takes it along, and every asker reads its one
+    /// answer. A forced ask waits for its landing too, so that what
+    /// `auth check` answers with has the save's own word.
+    ///
     /// `party` is the job that asks, or `None` for a caller that is no
-    /// job (C25). The flight's owner carries its POST to the choke point
-    /// with its own job's cancel check, so a cancel of the owner turns the
-    /// POST away unsent and the flight ends `cancelled`; every waiter that
-    /// still wants the token asks again, the first as the owner of a fresh
-    /// flight, whose POST is the one the called-off flight did not make.
+    /// job (C25). The refresh carries its POST to the choke point with the
+    /// cancel check of the job that began it, so a cancel of that job turns
+    /// the POST away unsent and the refresh ends `cancelled`; every other
+    /// asker asks again, the first beginning a fresh one, whose POST is the
+    /// one the called-off refresh did not make.
     pub(super) async fn valid_access_token(
         self: &Arc<Self>,
         account: Option<&str>,
@@ -355,155 +308,153 @@ impl Daemon {
         party: Option<JobId>,
     ) -> AccessTokenResult {
         loop {
-            let result = self
-                .valid_access_token_once(account, force_refresh, party)
-                .await;
+            let mut refresh = match self.token_or_refresh(account, force_refresh, party)? {
+                Asked::Held(token, username) => return Ok((token, username)),
+                Asked::Refreshing(refresh) => refresh,
+            };
+            let result = match refresh.wait_for(Option::is_some).await {
+                Ok(result) => result.clone().expect("waited for"),
+                // Its task ended unpublished: it panicked, which ends the
+                // process (C134), or the runtime is going.
+                Err(_) => Err(Refusal::new(
+                    ErrorKind::Internal,
+                    "the token refresh ended with no result",
+                )),
+            };
             match &result {
                 Err(refusal)
                     if refusal.cancelled && party.is_none_or(|job| !self.cancelled(job)) => {}
-                _ => return result,
+                _ => {
+                    while force_refresh && refresh.changed().await.is_ok() {}
+                    return result;
+                }
             }
         }
     }
 
-    async fn valid_access_token_once(
+    /// The token held, or the refresh that brings one: the one under way,
+    /// or one begun here, on a task under the mark of the job that asks
+    /// (C134).
+    fn token_or_refresh(
         self: &Arc<Self>,
         account: Option<&str>,
         force_refresh: bool,
         party: Option<JobId>,
-    ) -> AccessTokenResult {
-        enum Decision {
-            Owner {
-                id: u64,
-                generations: AuthGenerations,
-                refresh_token: auth::Secret,
-                result: watch::Sender<Option<AccessTokenResult>>,
-            },
-            Waiter(watch::Receiver<Option<AccessTokenResult>>),
+    ) -> Result<Asked, Refusal> {
+        let mut s = self.shared.lock().unwrap();
+        let wall = self.choke.wall();
+        let session = s.auth.get_mut(account)?;
+        let username = session.username.clone().unwrap_or_default();
+        if !force_refresh && let Some(token) = live_token(session, wall) {
+            return Ok(Asked::Held(token.clone(), username));
         }
+        let Some(refresh_token) = session.refresh_token.clone() else {
+            return Err(Refusal::new(
+                ErrorKind::NotLoggedIn,
+                format!("no refresh token for {username} — run `acq auth`"),
+            ));
+        };
+        // A grant the provider already rejected is terminal (C24): it is
+        // not sent again until login or logout replaces it. The mark is
+        // filed under the account's id (C211).
+        if let Some(cause) = self.rails().refresh_failed(&session.uuid) {
+            return Err(Refusal::new(
+                ErrorKind::NotLoggedIn,
+                format!("token refresh disabled for {username}: {cause}; run `acq auth`"),
+            ));
+        }
+        if let Some(refresh) = &session.refresh {
+            return Ok(Asked::Refreshing(refresh.subscribe()));
+        }
+        let (result, asked) = watch::channel(None);
+        session.refresh = Some(result.clone());
+        let task = self.clone().refresh(
+            session.uuid.clone(),
+            username,
+            session.generation,
+            refresh_token,
+            party,
+            result,
+        );
+        match RUNNING_JOB.try_with(|id| *id) {
+            Ok(id) => tokio::spawn(RUNNING_JOB.scope(id, task)),
+            Err(_) => tokio::spawn(task),
+        };
+        Ok(Asked::Refreshing(asked))
+    }
 
-        let (key, username, decision) = {
-            let mut s = self.shared.lock().unwrap();
-            let wall = self.choke.wall();
-            let session = s.auth.get_mut(account)?;
-            let key = session.uuid.clone();
-            let username = session.username.clone().unwrap_or_default();
-            if !force_refresh && let Some(token) = live_token(session, wall) {
-                return Ok((token.clone(), username));
-            }
-            let refresh_token = match &session.refresh_token {
-                Some(rt) => rt.clone(),
-                None => {
-                    return Err(Refusal::new(
-                        ErrorKind::NotLoggedIn,
-                        format!("no refresh token for {username} — run `acq auth`"),
-                    ));
-                }
+    /// One refresh of `account`'s session (its key), from its POST to the
+    /// end of its landing.
+    async fn refresh(
+        self: Arc<Self>,
+        account: String,
+        username: String,
+        generation: u64,
+        refresh_token: auth::Secret,
+        party: Option<JobId>,
+        result: RefreshResult,
+    ) {
+        let wanted = || party.is_none_or(|job| !self.cancelled(job));
+        let refresh = auth::refresh(&self.choke, &self.provider, &refresh_token, &wanted).await;
+        // The dead-token stop (C24): mark a rejected grant before the
+        // refresh is closed, so no caller can re-send the dead token in
+        // between; and only while the session is the one it was sent for,
+        // so it cannot disable one that re-authenticated meanwhile. The
+        // persisted cause is the status plus a fixed reason, never the
+        // response body.
+        if let Some((error, status)) = refresh
+            .as_ref()
+            .err()
+            .and_then(|e| Some((e, e.rejected()?)))
+        {
+            let current = {
+                let s = self.shared.lock().unwrap();
+                let session = s.auth.find(&account);
+                session.is_some_and(|session| session.generation == generation)
             };
-            // A grant the provider already rejected is terminal (C24):
-            // it is not sent again until login or logout replaces it. The
-            // mark is filed under the account's id (C211).
-            if let Some(cause) = self.rails().refresh_failed(&key) {
-                return Err(Refusal::new(
-                    ErrorKind::NotLoggedIn,
-                    format!("token refresh disabled for {username}: {cause}; run `acq auth`"),
+            let cause = format!("refresh token rejected with HTTP {status}");
+            if current && self.rails().mark_refresh_failed(&account, &cause) {
+                self.note_error(&format!(
+                    "AUTH: {username}: {cause}; further refreshes disabled until `acq auth` ({error})"
                 ));
             }
-            let generations = session.generations;
-            let decision = if let Some(flight) = &session.refresh_flight
-                && flight.generations == generations
-            {
-                Decision::Waiter(flight.result.subscribe())
-            } else {
-                let id = session.next_refresh_flight;
-                session.next_refresh_flight = session.next_refresh_flight.wrapping_add(1);
-                let (result, _) = watch::channel(None);
-                session.refresh_flight = Some(RefreshFlight {
-                    id,
-                    generations,
-                    result: result.clone(),
-                });
-                Decision::Owner {
-                    id,
-                    generations,
-                    refresh_token,
-                    result,
-                }
-            };
-            (key, username, decision)
-        };
-        match decision {
-            Decision::Waiter(result) => wait_for_refresh(result).await,
-            Decision::Owner {
-                id,
-                generations,
-                refresh_token,
-                result,
-            } => {
-                let owner = RefreshOwnerGuard {
-                    daemon: self,
-                    account: key.clone(),
-                    id,
-                    generations,
-                    result: Some(result),
+        }
+        // A rejected grant is a dead session (`not_logged_in`: the remedy
+        // is login); a Cloudflare block (C129: no rejected grant, and no
+        // dead-grant mark above) fails its job for good (`blocked`,
+        // invariant 3); anything else — transport, a 5xx, exhausted 429s —
+        // is the provider not answering (`upstream`), with the session
+        // still standing. A halt's refusal carries the mark that turns a
+        // job away (C25): every job that asked returns to waiting.
+        let refresh = refresh.map_err(|e| {
+            if e.cause == auth::TokenFault::Cancelled {
+                return Refusal {
+                    cancelled: true,
+                    ..Refusal::new(ErrorKind::Upstream, REFRESH_CALLED_OFF)
                 };
-                // May wait on the token endpoint's limiter; the shared lock is
-                // not held here, so every concurrent caller can join this owner.
-                let wanted = || party.is_none_or(|job| !self.cancelled(job));
-                let refresh =
-                    auth::refresh(&self.choke, &self.provider, &refresh_token, &wanted).await;
-                // The dead-token stop (C24): mark a rejected grant before
-                // the flight is closed, so no caller can pass the fast path
-                // and re-send the dead token in between; and only while
-                // this flight is still the current one, so a stale flight
-                // cannot disable a session that re-authenticated meanwhile. The persisted cause is the
-                // status plus a fixed reason, never the response body.
-                if let Some((error, status)) = refresh
-                    .as_ref()
-                    .err()
-                    .and_then(|e| Some((e, e.rejected()?)))
-                {
-                    let current = {
-                        let s = self.shared.lock().unwrap();
-                        s.auth.find(&key).is_some_and(|session| {
-                            session.generations == generations
-                                && session.refresh_flight.as_ref().is_some_and(|f| f.id == id)
-                        })
-                    };
-                    let cause = format!("refresh token rejected with HTTP {status}");
-                    if current && self.rails().mark_refresh_failed(&key, &cause) {
-                        self.note_error(&format!(
-                            "AUTH: {username}: {cause}; further refreshes disabled until `acq auth` ({error})"
-                        ));
-                    }
-                }
-                // A rejected grant is a dead session (`not_logged_in`: the
-                // remedy is login); a Cloudflare block (C129: no rejected
-                // grant, and no dead-grant mark above) fails its job for
-                // good (`blocked`, invariant 3); anything else — transport,
-                // a 5xx, exhausted 429s — is the provider not answering
-                // (`upstream`), with the session still standing. A halt's
-                // refusal carries the mark that turns a job away (C25): the
-                // job and every waiter on this flight return to waiting.
-                let refresh = refresh.map_err(|e| {
-                    if e.cause == auth::TokenFault::Cancelled {
-                        return Refusal {
-                            cancelled: true,
-                            ..Refusal::new(ErrorKind::Upstream, REFRESH_CALLED_OFF)
-                        };
-                    }
-                    let kind = if e.rejected().is_some() {
-                        ErrorKind::NotLoggedIn
-                    } else {
-                        ErrorKind::Upstream
-                    };
-                    Refusal {
-                        halted: e.cause == auth::TokenFault::Halted,
-                        failure: Some(e.failure()),
-                        ..Refusal::new(kind, format!("token refresh failed: {e}"))
-                    }
-                });
-                owner.finish(refresh).await
+            }
+            let kind = if e.rejected().is_some() {
+                ErrorKind::NotLoggedIn
+            } else {
+                ErrorKind::Upstream
+            };
+            Refusal {
+                halted: e.cause == auth::TokenFault::Halted,
+                failure: Some(e.failure()),
+                ..Refusal::new(kind, format!("token refresh failed: {e}"))
+            }
+        });
+        match refresh {
+            // It writes nothing but the session table.
+            Err(_) => self.finish_refresh(&account, generation, refresh, &result),
+            // C148: a landing blocks, and runs on a blocking thread. One
+            // that panics aborts the daemon (C134).
+            Ok(_) => {
+                let _ = self
+                    .spawn_landing(move |daemon| {
+                        daemon.finish_refresh(&account, generation, refresh, &result);
+                    })
+                    .await;
             }
         }
     }
@@ -511,22 +462,21 @@ impl Daemon {
     /// The refresh's landing (C144, C148), `account` the session's key.
     /// One that brought tokens holds `credentials` throughout, which
     /// orders it with logout, forget and login, and takes `shared` twice,
-    /// never across the I/O: to install the tokens and publish them to the
-    /// flight's waiters, and, after the keyring and the index
+    /// never across the I/O: to install the tokens and publish them to
+    /// every asker, and, after the keyring and the index
     /// ([`Self::persist_credentials`]), to write the keyring mark. A
     /// caller that finds no valid token in the gap starts a refresh of its
     /// own, whose landing waits for this one; a logout lands wholly before
     /// it (the refresh is stale) or wholly after (its not-persisted mark
-    /// stands). It blocks when it brings tokens: the owner runs it on a
-    /// blocking thread. A refresh that failed only closes its flight.
+    /// stands). It blocks when it brings tokens. A refresh that failed only
+    /// closes itself.
     pub(super) fn finish_refresh(
         &self,
         account: &str,
-        id: u64,
-        generations: AuthGenerations,
+        generation: u64,
         refresh: Result<auth::TokenResponse, Refusal>,
-        sender: &watch::Sender<Option<AccessTokenResult>>,
-    ) -> AccessTokenResult {
+        result: &RefreshResult,
+    ) {
         // Held only for a refresh that succeeded: the landing below is
         // only then, and it takes this hold.
         let credentials = refresh.is_ok().then(|| self.hold_credentials());
@@ -535,16 +485,13 @@ impl Daemon {
         let mut installed = None;
         let outcome = {
             let mut s = self.shared.lock().unwrap();
-            let Some(session) = s.auth.find_mut(account) else {
-                return finish_stale(sender);
-            };
-            let owns_current_flight = session
-                .refresh_flight
-                .as_ref()
-                .is_some_and(|flight| flight.id == id && flight.generations == generations);
-            if !owns_current_flight || session.generations != generations {
-                Err(session_changed())
-            } else {
+            let session = s.auth.find_mut(account);
+            if let Some(session) = session.filter(|session| session.generation == generation) {
+                // Closed here: what it publishes serves the askers it
+                // already had, never one that comes after the token may
+                // have left the session (a 401, C87). The save in flight is
+                // the drain's through `landings`.
+                session.refresh = None;
                 match refresh {
                     Ok(tokens) => {
                         // GGG returns the same account on a refresh; if the
@@ -557,7 +504,7 @@ impl Daemon {
                         if tokens.username != was {
                             renamed = Some((was.clone(), tokens.username.clone()));
                         }
-                        let result = (tokens.access_token.clone(), tokens.username.clone());
+                        let granted = (tokens.access_token.clone(), tokens.username.clone());
                         let username = tokens.username.clone();
                         self.install_tokens_locked(session, tokens);
                         // C135: what is saved is what the session holds,
@@ -569,23 +516,16 @@ impl Daemon {
                         // C144: `auth status` says no `ok` for a save that
                         // has not landed.
                         session.keyring = "saving".into();
-                        // The flight closes at the install: its published
-                        // token serves only the waiters it already had,
-                        // never one that comes after the token may have
-                        // left the session (a 401, C87). The save in flight
-                        // is the drain's through `landings`.
-                        session.refresh_flight = None;
-                        installed = Some(session.generations);
-                        Ok(result)
+                        installed = Some(session.generation);
+                        Ok(granted)
                     }
-                    Err(error) => {
-                        session.refresh_flight = None;
-                        Err(error)
-                    }
+                    Err(error) => Err(error),
                 }
+            } else {
+                Err(session_changed())
             }
         };
-        sender.send_replace(Some(outcome.clone()));
+        result.send_replace(Some(outcome.clone()));
         if installed.is_some() {
             // C158: the installed expiry, the `saving` keyring word and a
             // rename published.
@@ -605,12 +545,12 @@ impl Daemon {
             }
             warning = (!warnings.is_empty()).then(|| warnings.join("; "));
             let mut s = self.shared.lock().unwrap();
-            // Only the session this landing installed, by its generations:
+            // Only the session this landing installed, by its generation:
             // no other landing ran meanwhile (`credentials`), so it is
             // still there, and a refresh that began in the gap installs
             // only after this landing releases.
             if let Some(session) = s.auth.find_mut(account)
-                && Some(session.generations) == installed
+                && Some(session.generation) == installed
             {
                 session.keyring = persisted.keyring;
             }
@@ -633,7 +573,6 @@ impl Daemon {
         if let Some(warning) = warning {
             self.note_error(&warning);
         }
-        outcome
     }
 
     /// The test's pause where a refresh's landing releases `credentials`,
@@ -668,23 +607,4 @@ pub(super) struct Persisted {
 /// it has no session to use — `not_logged_in`.
 fn session_changed() -> Refusal {
     Refusal::new(ErrorKind::NotLoggedIn, SESSION_CHANGED_DURING_REFRESH)
-}
-
-fn finish_stale(sender: &watch::Sender<Option<AccessTokenResult>>) -> AccessTokenResult {
-    let outcome: AccessTokenResult = Err(session_changed());
-    sender.send_replace(Some(outcome.clone()));
-    outcome
-}
-
-async fn wait_for_refresh(
-    mut result: watch::Receiver<Option<AccessTokenResult>>,
-) -> AccessTokenResult {
-    loop {
-        if let Some(outcome) = result.borrow().clone() {
-            return outcome;
-        }
-        if result.changed().await.is_err() {
-            return Err(Refusal::new(ErrorKind::Internal, REFRESH_OWNER_ABANDONED));
-        }
-    }
 }
