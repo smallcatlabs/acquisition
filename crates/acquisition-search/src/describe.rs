@@ -244,7 +244,7 @@ pub fn answer_keys() -> Vec<Named> {
         ),
         key(
             "scope.never_fetched_leagues",
-            "`never_fetched_leagues` names the leagues holding a never-fetched tab, the most first; characters never fetched are counted by type under `never_fetched_by_type`",
+            "`never_fetched_leagues` names the leagues holding a never-fetched tab or page of a map or unique tab, the most of both first; characters never fetched are counted by type under `never_fetched_by_type`",
         ),
         key(
             "scope.tables_game",

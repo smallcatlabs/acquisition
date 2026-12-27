@@ -489,7 +489,8 @@ pub fn head_said(plan: &RefreshPlan) -> Option<String> {
 /// asked for none: a line for them all with the items GGG counts in them,
 /// then one a tab, the most items first, ten and the rest counted, every
 /// one under `expand` (C53). `pages`, where given, is the surface's own
-/// word that fetches them (C143). Empty where none is left out.
+/// word that fetches them (C143), under the plan's own budget where it has
+/// one. Empty where none is left out.
 pub fn pages_left_out_said(plan: &RefreshPlan, expand: bool, pages: Option<&str>) -> String {
     if plan.pages_left_out.is_empty() {
         return String::new();
@@ -511,7 +512,10 @@ pub fn pages_left_out_said(plan: &RefreshPlan, expand: bool, pages: Option<&str>
         )
     });
     let fetches = pages
-        .map(|word| format!("; `{word}` fetches them"))
+        .map(|word| match plan.budget {
+            Some(_) => format!("; `{word}` fetches them as far as its budget goes"),
+            None => format!("; `{word}` fetches them"),
+        })
         .unwrap_or_default();
     let mut out = format!(
         "pages left out: {} by GGG's count, of {}{fetches}\n",

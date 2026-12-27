@@ -825,7 +825,19 @@ fn a_refresh_of_a_tab_with_no_pages_on_record_promises_none() {
     let line = "pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it \
                 has: the command goes on to them, unless another job already holds that fetch, and \
                 this plan applied alone does not";
+    // a budget the first plan fits in whole can be spent by it
+    let budgeted = "the command goes on to them as far as its budget goes, unless another job";
     let mut t = Transcript::new(&base);
+    let bounded = [
+        "refresh",
+        "tabs",
+        "mape",
+        "--pages",
+        "--max-requests",
+        "2",
+        "--plan",
+    ];
+    assert!(t.run(&bounded, &[budgeted]).status.success());
     for _ in 0..2 {
         let out = t.run(&["refresh", "tabs", "mape", "--pages"], &[line]);
         assert!(out.status.success(), "{}", text(&out));

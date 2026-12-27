@@ -86,17 +86,6 @@ name="the verifier's self-test holds"
 OUT=$(python3 -I "$here/tools/tracer-verify.py" --self-test 2>&1)
 if [ "$(printf '%s\n' "$OUT" | tail -1)" = "self-test green" ]; then ok "$name"; else bad "$name"; fi
 
-# Read from the driver's text and not from a run's end, so it holds of a
-# run that fails as of one that passes, and of a policy stored before it.
-name="the driver names no policy verb"
-# policy_lines <file>: its lines that name a policy, comment lines aside.
-policy_lines() { grep -vE '^[[:space:]]*#' "$1" | grep -iE 'policy'; }
-OUT=$(policy_lines "$here/tools/tracer-rung.sh")
-if [ -s "$here/tools/tracer-rung.sh" ] && [ -z "$OUT" ]; then ok "$name"; else bad "$name"; fi
-drift '# ---- before any daemon ------------------------------------------------------' '"$ACQ" --account "$ACCOUNT" policy clear --if-revision 1'
-OUT=$(policy_lines "$copy")
-if [ "$(printf '%s\n' "$OUT" | grep -c 'policy clear')" = 1 ]; then ok "$name (the case tells a driver that clears one)"; else bad "$name (the case tells a driver that clears one)"; fi
-
 name="a run stores no sync policy"
 drift
 run

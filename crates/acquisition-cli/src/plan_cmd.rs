@@ -983,10 +983,14 @@ fn request_awaiting(plan: &RefreshPlan, request: &RefreshRequest) -> String {
         _ => false,
     };
     // what another job holds is not the command's to wait on, so it goes on
-    // to nothing that fetch reveals
+    // to nothing that fetch reveals; a budget can end before it goes on
+    let budget = match plan.budget {
+        Some(_) => " as far as its budget goes",
+        None => "",
+    };
     let goes_on = |to: &str, held: &str| {
         format!(
-            "the command goes on to {to}, unless another job already holds {held}, and this plan \
+            "the command goes on to {to}{budget}, unless another job already holds {held}, and this plan \
              applied alone does not\n"
         )
     };

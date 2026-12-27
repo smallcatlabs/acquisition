@@ -5694,7 +5694,10 @@ async fn a_click_on_a_league_of_a_first_run_downloads_it_and_ends_the_run() {
     assert_eq!(shown.document(&Plain).offer, None);
 
     assert!(shown.stop(job).await);
+    let deadline = Instant::now() + harness::HANG;
     while shown.document(&Plain).again.is_some() {
+        let said = shown.document(&Plain);
+        assert!(Instant::now() < deadline, "it did not stop: {said:?}");
         shown.read().await;
         tokio::time::sleep(Duration::from_millis(20)).await;
     }

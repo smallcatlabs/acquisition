@@ -589,6 +589,11 @@ refuse_words 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    opens a
 listen_words='TcpListener|UnixListener|UdpSocket|NamedPipeServer|axum::serve|hyper::server|hyper_util::server|into_make_service'
 refuse_words 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    binds or serves a listener of its own — a page is served through the listener'"'"'s crate alone, behind its one guard (C207)' \
   "$listen_words" "$COMMENT" crates/acquisition-{cli,mcp,desktop,window}/src || edge_bad=1
+# C240, a refresh is its request: the live-run driver reads and writes no
+# stored sync policy, so a run that passes or fails leaves the owner's as it
+# was. Its text and the preflight's it sources name none, comments aside.
+refuse_words "EDGE    the live-run driver names a sync policy — a run is one refresh request, and leaves stored intent alone (C240)" \
+  '[Pp]olicy' '^[^:]+:[0-9]+:[[:space:]]*#' -H tools/tracer-rung.sh tools/preflight.sh || edge_bad=1
 # C208: a window's rules read no clock. The time of an ask is an argument
 # the program gives, so a document is the same for the same ask, store and
 # time, and nothing kept between asks can hold a word of the time it was

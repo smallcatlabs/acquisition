@@ -89,7 +89,8 @@ pub struct Coverage {
     /// names (C204), never narrowed by the query, since what a
     /// never-fetched location holds is unknown: the words are C146's.
     pub never_fetched_by_type: Vec<TabType>,
-    /// The leagues holding a tab never fetched, the most first: names
+    /// The leagues holding a tab never fetched, a page of a map or unique
+    /// tab counted as one, the most first: names
     /// alone, so the league a `tabs` pointer names and how many others
     /// there are follow from the answer (C118).
     pub never_fetched_leagues: Vec<String>,

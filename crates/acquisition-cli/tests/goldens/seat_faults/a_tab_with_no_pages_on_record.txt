@@ -1,5 +1,25 @@
 # golden seat_faults/a_tab_with_no_pages_on_record: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
+$ acq refresh tabs mape --pages --max-requests 2 --plan
+# holds "the command goes on to them as far as its budget goes, unless another job"
+--- stdout
+refresh Standard on mock as alice — 1 tab named by id, with their pages
+facts: stash listed <age> before the plan; plan made <age> ago
+selected: 1, 1 never fetched
+
+pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has: the command goes on to them as far as its budget goes, unless another job already holds that fetch, and this plan applied alone does not
+2 requests:
+  list stashes          the selection is read from it
+  fetch 1 tab           1 selected
+    mape  Maps (empty)  selected
+budget: up to 2 requests; nothing left out
+
+quote (<age> ago):
+  stash-list-request-limit  1 request — ready
+  stash                     1 request — ETA unavailable (unlearned)
+wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
+next: acq refresh tabs --pages --max-requests 2 --account alice --realm pc --league Standard mape
+
 $ acq refresh tabs mape --pages
 # holds "pages of 1 map or unique tab: none to fetch on record; a tab's fetch lists any it has: the command goes on to them, unless another job already holds that fetch, and this plan applied alone does not"
 --- stdout

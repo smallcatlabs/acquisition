@@ -107,7 +107,7 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
        .cargo/mutants.toml crates/acquisition-pacing/src/limiter.rs crates/acquisition-pacing/Cargo.toml crates/acquisition-loopback/Cargo.toml
        crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml crates/acquisition-cli/src/main.rs
-       crates/acquisition-mcp/src/main.rs crates/acquisition-desktop/src/main.rs tools/mock-world.json tools/window-bar.py)
+       crates/acquisition-mcp/src/main.rs crates/acquisition-desktop/src/main.rs tools/mock-world.json tools/window-bar.py tools/tracer-rung.sh)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -404,6 +404,8 @@ run_case 'the intent API named in client/src'                    refuse 'names t
 
 echo '== the code: a frontend opens a door only the verbs crate opens (C46)'
 DR='opens a door only the verbs crate opens'
+driver_policy() { printf '"$ACQ" --account "$ACCOUNT" policy clear --if-revision 1\n' >>tools/tracer-rung.sh; }
+run_case 'the live-run driver clears a sync policy'              refuse 'the live-run driver names a sync policy' driver_policy
 door_in() { printf '// breaker: a frontend opening a door itself\nfn f() { let _ = %s; }\n' "$2" >"crates/$1/src/zz_breaker.rs"; }   # <frontend> <expression>
 door_use() { printf '// breaker: a frontend importing a door\nuse %s;\n' "$2" >"crates/$1/src/zz_breaker.rs"; }   # <frontend> <import>
 run_case 'the CLI loads the account index'                       refuse "$DR" door_in acquisition-cli 'Index::load(dir)'
