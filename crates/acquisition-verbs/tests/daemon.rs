@@ -4806,7 +4806,7 @@ mod kept {
 
     /// C201 — the store-backup rehearsal: a seeded world backed up, its three
     /// files removed with their logs, then restored, holds what it held, as
-    /// documents: the prices and the policy, the saved searches, every item
+    /// documents: the prices and an old sync policy, the saved searches, every item
     /// with its first-seen time and the items since removed, and every event.
     #[test]
     fn c201_a_backup_puts_back_the_facts_history_with_the_intent() {
@@ -5228,8 +5228,8 @@ mod kept {
 
     /// C146, C151 — a row the verbs cannot read is in the backup, so it is
     /// in the manifest's count, said apart from the readable ones, and never
-    /// read as absence: a price, the policy and a saved search whose stored
-    /// values no longer parse are counted, the policy is still there, and a
+    /// read as absence: a price, an old sync policy and a saved search whose stored
+    /// values no longer parse are counted, that policy is still there, and a
     /// restore's check, reading the same counts, passes.
     #[test]
     fn a_row_the_verbs_cannot_read_is_counted_apart_never_as_absence() {
