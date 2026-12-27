@@ -27,7 +27,7 @@ Every mutant missed after falls in one of three lists:
 - a listed exclusion whose line drifted: an `exclude_re` pattern of the
   config at REV (default HEAD) matches its name once the pattern's line
   is read as any line (its column kept: an edit above moves a line, not
-  a column, and two listed lines of one function differ by column);
+  a column, and one that fits two listed lines is named with both);
 - a baseline survivor: its pair was missed before too;
 - a survivor the change introduced: anything else, with what its pair's
   outcome was before, or "added".
@@ -265,10 +265,8 @@ def main():
         was = b["outcome"] if b else "added"
         hits = [p for p, rx in listed if rx.search(a["name"])]
         exact = [p for p in hits if re.search(p, a["name"])]
-        if len(hits) > 1:
-            sys.exit(f"mutants-compare: {a['name']} matches {len(hits)} listed patterns once their lines are loosened")
         if hits and not exact:
-            lists["listed, line drifted"].append((a, b, was, hits[0]))
+            lists["listed, line drifted"].append((a, b, was, " or ".join(hits)))
         elif hits:
             sys.exit(f"mutants-compare: {a['name']} is missed though a pattern at --config-rev lists it exactly: was the run on another config?")
         elif was == "missed":

@@ -64,9 +64,9 @@ listed = []
 if plain:
     m = re.match(r"^(\w+)\\\.rs:(\d+):(\d+): (.*)\$$", plain[0])
     assert m, plain[0]
-    listed_desc = m.group(4).replace("\\(", "(").replace("\\)", ")").replace("\\.", ".")
+    listed_desc = re.sub(r"\\(.)", r"\1", m.group(4))
     listed_fn = listed_desc.rsplit(" in ", 1)[1]
-    listed_file = DAEMON + ("ratelimit/" if m.group(1) != "gate" else "") + m.group(1) + ".rs"
+    listed_file = DAEMON + {"gate": "", "kinds": "daemon/"}.get(m.group(1), "ratelimit/") + m.group(1) + ".rs"
     listed = [(mutant(listed_file, int(m.group(2)) + 100, int(m.group(3)), listed_desc, listed_fn), "MissedMutant", "MissedMutant")]
 
 # (mutant, outcome before, outcome after)
