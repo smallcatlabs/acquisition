@@ -1949,6 +1949,15 @@ async fn an_offers_click_starts_it_and_an_open_refresh_answers_every_click() {
         assert_eq!(said.round.and_then(|round| round.job_id), Some(own));
         assert_eq!((said.offers, said.others), (vec![], vec![]));
     }
+
+    // stopped, it names the button on the tab's row, its offer gone
+    assert!(shown.stop(own).await);
+    let said = shown.document(&Plain);
+    assert_eq!(said.offers, vec![]);
+    assert_eq!(
+        said.round.and_then(|round| round.says).as_deref(),
+        Some("Stopped: 0 of 2 done. What arrived is kept: click Refresh on its row to go on.")
+    );
 }
 
 /// C232 and C233: with the daemon stopped under the window's own round and
