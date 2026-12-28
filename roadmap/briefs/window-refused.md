@@ -43,9 +43,11 @@ and they see nothing (#654). It holds the next release.
    list of kinds.
 2. **One button, Try again**, shown while such a refusal stands and
    hidden otherwise. Its click is a POST of its own under the token. It
-   runs the start again: where the standing refusal is `Fault::Held`,
-   `Frontend::connect` first, whose client is dropped at once; then
-   `window_opens` with the same `--account`. Success stands the window as
+   runs the start again, `window_opens` with the same `--account`; where
+   that answers `Fault::Held`, `Frontend::connect`, whose client is
+   dropped at once, and `window_opens` once more. It reads the store at
+   each click and never the refusal shown, which may be a door's that
+   failed a moment ago. Success stands the window as
    a login's success does, by the same code. Failure replaces the reason
    shown, a door's failure included: where a command and no daemon holds
    the store, the new daemon cannot start, nothing is ended, and the words
@@ -86,8 +88,11 @@ and they see nothing (#654). It holds the next release.
   untouched, and the try-again verb replaces it and opens the account,
   the file migrated.
 - A test holds the store by a lock and no daemon: the try-again click ends
-  nothing, changes no file, says the refusal, and opens once the lock is
+  nothing, leaves the facts and the prices as they were (the daemon that
+  could not start may log that), says the refusal, and opens once the lock is
   let go.
+- A click whose door failed (a daemon that does not answer) shows that,
+  and the next click, the daemon answering, replaces it and opens.
 - One row each for a facts file a newer build wrote, a file of prices that
   does not open, and an account not held: the window opens and says it,
   and no daemon is contacted, before or after a click.
