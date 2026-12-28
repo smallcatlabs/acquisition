@@ -51,7 +51,7 @@ No arguments.
 
 ### `describe`
 
-What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 8 KB, daemon 7 KB, the rest under 4 KB. A pattern ("~resist") reads the language's names and definitions alone. An unknown name is refused with every name it knows.
+What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 12 KB, store 8 KB, daemon 7 KB, the rest under 4 KB. A pattern ("~resist") reads the language's names and definitions alone. An unknown name is refused with every name it knows.
 
 - `names` (array | null) — Omitted: the index, an entry a line. A name answers whole: a section (fields, computed, answer, trade, pricing, daemon and store), an entry (league, ages), a category's id; all, everything. "~resist": the language's entries whose name or definition matches, whole if ten or fewer, else their lines.
 
@@ -218,7 +218,7 @@ The forum shop pages for one league, for a person to paste by hand; this server 
 
 ### `show`
 
-One item as the search derives it, live or removed (no daemon): its place, its fields, class, category and price, and every line with its kind, template and numbers. A line's `value` and each `number_fields` key are values to sort by. `against` adds why the item does or does not match a query, each node's outcome (`describe` with names ["against"]); `body` adds the stored body, verbatim. `basis` is what the answer was read at, its `intent` the revision of your prices (`describe` with names ["answer"]). Each age is in words beside its time (`describe` with names ["ages"]).
+One item as the search derives it, live or removed (no daemon): its place, fields, class, category and price, and each line's kind, template and numbers. A line's `value` and each `number_fields` key are values to sort by. `against` adds why it matches a query or does not, node by node (`describe` with names ["against"]); `body` the stored body. `more_like_this.request` searches for more like it: edit, then send. `basis` is what the answer was read at, its `intent` your prices' revision (`describe` with names ["answer"]). Each age is in words beside its time (`describe` with names ["ages"]).
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `against` (object) — Why the item does or does not match a query: `{"text": …}`, `{"tree": …}` or `{"trade": …}`, as a request's `query`.

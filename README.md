@@ -115,7 +115,10 @@ that reads an account's store or submits a job need `--account`.
 
 `acq-desktop` shows one account's items in a window of their own, laid
 out as acquisition-qt lays them out: the search form, the items listed
-by tab or by item, and the picked item's card. It reads what has been
+by tab or by item, and the picked item's card, whose "Find more like
+this" button puts in the query box, in place of what was there, a search
+for the item's base and lines, each number a minimum, and a unique's
+name, for you to edit. It reads what has been
 fetched into the store on this computer. What it writes there is what
 `acq` writes to read it: a file the account lacks, and a file an older
 release wrote brought to this release's format, which the older release
@@ -308,7 +311,7 @@ acq search --trade <URL|ID> | --trade-file <FILE|->   # a search of the PoE1 tra
 acq saved list | show <ID|NAME> | clear <ID> [--if-revision N]   # saved searches (list the default): the world's, not an account's, each by its id
 acq saved set [--id ID [--if-revision N]] [--name NAME] ['<query>' | --trade URL | --trade-file F] [--realm R] [--membership M]   # save a search or a trade site search, kept as given, or change one by its id, with undo
 acq search --saved <ID|NAME> [--limit N]   # run a saved search, its query and scope the row's
-acq show <id> [--body]   # one item as the search derives it; the stored body on request
+acq show <id> [--body]   # one item as the search derives it, with the search that finds more like it, to edit and run; the stored body on request
 acq store status | events [--hours N] | refused [id]   # path and counts; ingest events; malformed bodies
 acq store rebuild   # re-extract derived columns from each item's own JSON, and drop what searches kept of the items, no daemon running
 acq store backup <dir> | restore <dir>   # the facts with their history, the prices and the saved searches, kept in a directory; put back where the store lacks them, no daemon running

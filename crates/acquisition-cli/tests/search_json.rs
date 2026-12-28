@@ -326,6 +326,21 @@ fn rule_5_every_command_printed_runs_with_a_second_account_known() {
             ran += 1;
         }
     }
+    // an item shown: why its price, and the search that finds more like
+    // it, which finds it; a name with an apostrophe is quoted for the shell
+    for id in ["r2", "kaom"] {
+        let shown = text(&acq(&base, &["--account", USER, "show", id]));
+        let commands = printed_commands(&shown);
+        let [why, more] = &commands[..] else {
+            panic!("two commands: {shown}");
+        };
+        assert!(run_printed(&base, why).status.success(), "{why}");
+        let found = sole_json(&run_printed(&base, more));
+        assert_eq!(found["scope"]["account"]["selector"], USER, "{found}");
+        let rows = found["rows"].as_array().unwrap();
+        assert!(rows.iter().any(|row| row["id"] == id), "{more}: {found}");
+        ran += 2;
+    }
     // what `show` offers when the id is a tab's
     let refused = sole_json(&acq(&base, &["--account", USER, "--json", "show", "t1"]));
     for offered in refused["offers"].as_array().unwrap() {
@@ -1521,14 +1536,19 @@ fn oq6_a_price_set_by_hand_is_found_shown_and_named_in_the_basis() {
             &json!({ "stash": { "id": "s1", "name": "Sale", "type": "PremiumStash", "items": [
                 { "id": "odd", "name": "Numbered Loop", "typeLine": "Two-Stone Ring", "baseType": "Two-Stone Ring",
                   "rarity": "Rare", "frameTypeId": "Rare", "identified": true, "ilvl": 84, "x": 0, "y": 0,
-                  "note": 5 } ] } }),
+                  "omenMods": ["A line of a source the search has no word for"], "note": 5 } ] } }),
             41,
         )
         .unwrap();
     drop(store);
     t.run(
         &["show", "odd"],
-        &["price   undecided: the note cannot be read"],
+        &[
+            "price   undecided: the note cannot be read",
+            // a line the search takes no term for is left out of the search
+            // for more like it, and said to be
+            "1 part of this item is left out: the search does not match the item by it",
+        ],
     );
     golden(file!(), "a_price_set_by_hand", &t);
 }

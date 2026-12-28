@@ -202,6 +202,7 @@ lines   explicit              +16 to Strength
         implicit              +22 to maximum Life
                               "# to maximum Life"   arg1 22
 unread  nothing
+more like this: acq search --account ExileTester --realm pc 'base="Coral Ring" line("# to Strength" source=explicit arg1>=16) line("# to maximum Life" source=explicit arg1>=78) line("# to maximum Mana" source=explicit arg1>=66) line("#% to all Elemental Resistances" source=explicit arg1>=15) line("#% to Cold and Chaos Resistances" source=explicit arg1>=15) line("# to maximum Life" source=implicit arg1>=22)'
 basis   store <store> · build <build> · snapshot 19 · facts v11 · prices revision 0 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq price set item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682 exact 5 chaos
@@ -237,6 +238,7 @@ lines   explicit              +16 to Strength
         implicit              +22 to maximum Life
                               "# to maximum Life"   arg1 22
 unread  nothing
+more like this: acq search --account ExileTester --realm pc 'base="Coral Ring" line("# to Strength" source=explicit arg1>=16) line("# to maximum Life" source=explicit arg1>=78) line("# to maximum Mana" source=explicit arg1>=66) line("#% to all Elemental Resistances" source=explicit arg1>=15) line("#% to Cold and Chaos Resistances" source=explicit arg1>=15) line("# to maximum Life" source=implicit arg1>=22)'
 basis   store <store> · build <build> · snapshot 19 · facts v11 · prices revision 1 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq shop render

@@ -298,6 +298,10 @@ pub fn answer_keys() -> Vec<Named> {
             "what the answer was computed from: its `intent` is the revision of the account's hand-written prices, which every write to one moves",
         ),
         key(
+            "more_like_this",
+            "in `show`'s answer alone: `request` is a search over the item's realm that finds the live items like it, to edit and send: the item's base, a unique's name, and one `line( … )` for each of its lines, by template and source, with the line's own number as a minimum. `left_out`, where it is not zero, counts what of the item's name, base and lines the query is without, since the search does not match the item by it. Absent where nothing of them can be asked",
+        ),
+        key(
             "snapshot_at_age",
             "when the facts the answer read were last written (`basis.snapshot.at`), in words at the answer's time: the basis is the answer's identity and carries none, nor does the copy `view.rows.next` sends back, whose time this is",
         ),

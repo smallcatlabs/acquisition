@@ -55,6 +55,7 @@ category monster.beast
 price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/crab
 is      identified
 unread  nothing
+more like this: acq search --account 'Alice#1234' --realm pc 'base="Bleached Crustacean"'
 basis   store <store> · build <build> · snapshot 11 · facts v11 · prices revision 4 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq show hellion
@@ -69,6 +70,7 @@ category monster.yellowbeast
 price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/hellion
 is      identified
 unread  nothing
+more like this: acq search --account 'Alice#1234' --realm pc 'base="Dune Hellion"'
 basis   store <store> · build <build> · snapshot 11 · facts v11 · prices revision 4 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq show fire
@@ -85,6 +87,7 @@ is      identified
 lines   explicit              Deals 9 to 14 Fire Damage
                               "Deals # to # Fire Damage"   low 9 · high 14 · avg 11.5 · arg1 9 · arg2 14
 unread  nothing
+more like this: acq search --account 'Alice#1234' --realm pc 'base=Fireball line("Deals # to # Fire Damage" source=explicit avg>=11.5)'
 basis   store <store> · build <build> · snapshot 11 · facts v11 · prices revision 4 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq search --count category --routes

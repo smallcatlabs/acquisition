@@ -41,6 +41,7 @@ lines   explicit              +95 to maximum Life
         explicit              +65% to Fire Resistance
                               "#% to Fire Resistance"   arg1 65
 unread  nothing
+more like this: acq search --account 'Alice#1234' --realm pc 'base="Two-Stone Ring" line("# to maximum Life" source=explicit arg1>=95) line("#% to Fire Resistance" source=explicit arg1>=65)'
 basis   store <store> · build <build> · snapshot 10 · facts v11 · prices revision 5 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq show r2
@@ -62,6 +63,7 @@ lines   explicit              +75 to maximum Life
         implicit              +20 to maximum Life
                               "# to maximum Life"   arg1 20
 unread  nothing
+more like this: acq search --account 'Alice#1234' --realm pc 'base="Two-Stone Ring" line("# to maximum Life" source=explicit arg1>=75) line("#% to Fire Resistance" source=explicit arg1>=40) line("# to maximum Life" source=implicit arg1>=20)'
 basis   store <store> · build <build> · snapshot 10 · facts v11 · prices revision 5 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq show r2
@@ -83,10 +85,12 @@ lines   explicit              +75 to maximum Life
         implicit              +20 to maximum Life
                               "# to maximum Life"   arg1 20
 unread  nothing
+more like this: acq search --account 'Alice#1234' --realm pc 'base="Two-Stone Ring" line("# to maximum Life" source=explicit arg1>=75) line("#% to Fire Resistance" source=explicit arg1>=40) line("# to maximum Life" source=implicit arg1>=20)'
 basis   store <store> · build <build> · snapshot 10 · facts v11 · prices revision 6 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq show odd
 # holds "price   undecided: the note cannot be read"
+# holds "1 part of this item is left out: the search does not match the item by it"
 --- stdout
 Numbered Loop Two-Stone Ring · rare · frame rare
 id      odd
@@ -97,5 +101,9 @@ category accessory.ring
 price   undecided: the note cannot be read: it is no string, and a note would decide · why: acq price show --account 'Alice#1234' --realm pc item/odd
 is      identified
 shown   Item Level: 84
+lines   omen                  A line of a source the search has no word for
+                              "A line of a source the search has no word for"
 unread  `note` is a number, not a string
+more like this: acq search --account 'Alice#1234' --realm pc 'base="Two-Stone Ring"'
+        1 part of this item is left out: the search does not match the item by it
 basis   store <store> · build <build> · snapshot 12 · facts v11 · prices revision 6 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2

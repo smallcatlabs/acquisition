@@ -157,8 +157,10 @@ pub(crate) enum Cmd {
     /// this build refuses by name.
     Search(Box<search_cmd::SearchArgs>),
     /// One item as the search derives it, live or removed (no daemon): its fields, its
-    /// place, every line with its kind, template and numbers, and what
-    /// could not be read; `--json` the same, structured. `--body` adds the
+    /// place, every line with its kind, template and numbers, what could
+    /// not be read, and the search that finds more like it, to edit and
+    /// run: its base, a unique's name, and each line with its number as a
+    /// minimum; `--json` the same, structured. `--body` adds the
     /// body as the store holds it, which is still there when deriving
     /// could not read it.
     Show(search_cmd::ShowArgs),

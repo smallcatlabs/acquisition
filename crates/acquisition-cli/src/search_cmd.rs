@@ -71,13 +71,13 @@ use acquisition_search::words::{
     CONTEXT_OFFER, EXPLAIN_OFFERS, Line, RowPiece, TRADE_OVER, basis_text, before_words,
     carried_words, category_words, class_words, clause_note, clauses_listed, counted,
     cross_head_words, cross_tally_words, fetched_words, fidelity_words, forced_words, label_text,
-    line_kind_words, line_row_slots_words, line_slots_words, line_template_quoted, link_words,
-    never_fetched_sentence, never_fetched_words, node_shows_words, nothing_words, open_words,
-    order_words, outcome_words, pattern_said, places_not_held_words, places_words, plural,
-    price_words, query_words, realm_not_held_words, removed_words, row_shows, rows_shown_words,
-    scope_words, shown_place_words, shown_title, slots_words, sockets_words, sum_of_text,
-    sum_words, table_head_words, tally_words, terms_words, together_words, total_words, trade_said,
-    undecided_words, unmatched_words,
+    left_out_words, line_kind_words, line_row_slots_words, line_slots_words, line_template_quoted,
+    link_words, never_fetched_sentence, never_fetched_words, node_shows_words, nothing_words,
+    open_words, order_words, outcome_words, pattern_said, places_not_held_words, places_words,
+    plural, price_words, query_words, realm_not_held_words, removed_words, row_shows,
+    rows_shown_words, scope_words, shown_place_words, shown_title, slots_words, sockets_words,
+    sum_of_text, sum_words, table_head_words, tally_words, terms_words, together_words,
+    total_words, trade_said, undecided_words, unmatched_words,
 };
 
 /// `--sort`'s help: a value, with examples, then the order words as the
@@ -1567,6 +1567,16 @@ pub(crate) fn shown_text(s: &Shown, account: &str) -> String {
         shown_place_words(&s.place, acquisition_store::now())
     ));
     out.push_str(&item_text(&s.shown, &s.place.realm, account));
+    // the search that finds more like it, naming the account as every
+    // command printed here does
+    if let Some(more) = &s.more_like_this {
+        let mut request = more.request.clone();
+        request.scope.account = Some(account.to_string());
+        out.push_str(&format!("more like this: {}\n", request.command()));
+        if more.left_out > 0 {
+            out.push_str(&format!("        {}\n", left_out_words(more.left_out)));
+        }
+    }
     // why the item does or does not match a query: the root's outcome,
     // then each node's, a term with what it touched or why it is open
     if let Some(against) = &s.against {

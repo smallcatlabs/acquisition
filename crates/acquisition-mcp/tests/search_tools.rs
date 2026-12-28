@@ -235,6 +235,17 @@ fn aq4_show_with_its_body_is_the_clis() {
     assert_eq!(with_body, cli(&seat.base, &["show", "kaom", "--body"]).0);
 }
 
+/// `show`'s `more_like_this.request` is sent back as given through
+/// `search`, and finds the item it was made from.
+#[test]
+fn show_gives_the_search_that_finds_more_like_its_item() {
+    let mut seat = Seat::new();
+    let (shown, refused) = seat.call("show", &json!({ "id": "r2" }));
+    assert!(!refused, "{shown}");
+    let found = seat.answer(&shown["more_like_this"]["request"]);
+    assert!(ids(&found).contains(&"r2"), "{shown}\n{found}");
+}
+
 /// C109, C47: four hundred nested parentheses would abort the server,
 /// which is resident — a stack overflow, every later call unanswered. A query
 /// nested past the limit is an authoring error like any other, the tree
@@ -672,7 +683,7 @@ fn describe_is_as_large_as_its_text_says() {
         (Some("fields"), "fields 26 KB"),
         (Some("categories"), "categories 12 KB"),
         (Some("pricing"), "pricing 9 KB"),
-        (Some("answer"), "answer 11 KB"),
+        (Some("answer"), "answer 12 KB"),
         (Some("store"), "store 8 KB"),
         (Some("daemon"), "daemon 7 KB"),
     ];

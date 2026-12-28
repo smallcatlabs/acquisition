@@ -71,6 +71,7 @@ lines   explicit              +75 to maximum Life
         implicit              +20 to maximum Life
                               "# to maximum Life"   arg1 20
 unread  nothing
+more like this: acq search --account 'Alice#1234' --realm pc 'base="Two-Stone Ring" line("# to maximum Life" source=explicit arg1>=75) line("#% to Fire Resistance" source=explicit arg1>=40) line("# to maximum Life" source=implicit arg1>=20)'
 basis   store <store> · build <build> · snapshot 11 · facts v11 · prices revision 4 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq search --realm pc --membership all id:t3

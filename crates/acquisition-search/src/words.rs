@@ -25,6 +25,16 @@ pub fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// What the query an item gives is without (`like.rs`), for a person who
+/// reads it beside the item.
+pub fn left_out_words(n: usize) -> String {
+    let (parts, them) = match n {
+        1 => ("part of this item is", "it"),
+        _ => ("parts of this item are", "them"),
+    };
+    format!("{n} {parts} left out: the search does not match the item by {them}")
+}
+
 /// A league as the desktop window names it, everywhere it does: its name,
 /// with the game it is of, or the platform on a console. `realm` is as the
 /// store spells it; a word it never writes is said as it is.
