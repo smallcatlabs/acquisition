@@ -12,6 +12,7 @@
 
 use crate::common;
 
+use acquisition_search::places::{Kind, Place, every};
 use acquisition_search::tabs::{Selection, Tabs};
 use acquisition_store::age::Age;
 use acquisition_store::bound::LISTED;
@@ -379,118 +380,59 @@ fn a_filter_lists_its_tabs_and_counts_their_pages_apart() {
     assert_eq!((doc.rows.len(), doc.selected_pages), (6, None));
 }
 
-/// A league's places (`src/places.rs`) over a folder, a map tab with
-/// pages, a page whose tab the store does not hold, a tab fetched empty
-/// and one never fetched: the tree in stash order, each place's kind,
-/// each parent's counts of what it holds, the league's counts as `tabs`
-/// counts them; and each place's request answers the items the store
-/// counts there, a map tab's with its pages', a folder none.
-#[test]
-fn the_places_are_the_stash_tree_in_order_and_each_request_lists_its_items() {
-    use acquisition_search::places::Kind;
-    let s = stash_tree();
-    let places = places(&s, Listed::Tabs, "pc", "Standard", None, NOW).unwrap();
-    let doc = serde_json::to_value(&places).unwrap();
-
-    // the tree, in stash order, each place's kind
-    fn shape(places: &[acquisition_search::places::Place]) -> Vec<(String, Kind, Vec<String>)> {
-        places
-            .iter()
-            .map(|p| {
-                (
-                    p.id().to_string(),
-                    p.place,
-                    p.places.iter().map(|c| c.id().to_string()).collect(),
-                )
-            })
-            .collect()
-    }
-    let id = |s: &str| s.to_string();
-    assert_eq!(
-        shape(&places.places),
-        [
-            (id("t1"), Kind::Tab, vec![]),
-            (id("f1"), Kind::Folder, vec![id("c1"), id("c2")]),
-            (id("m1"), Kind::Tab, vec![id("s1"), id("s2")]),
-            (id("e1"), Kind::Tab, vec![]),
-            (id("p1"), Kind::Page, vec![]),
-        ],
-        "{doc}"
-    );
-    let every = places.every();
-    let at = |id: &str| *every.iter().find(|p| p.id() == id).unwrap();
-    assert_eq!(at("s1").place, Kind::Page);
-    assert_eq!(at("c1").place, Kind::Tab);
-    // each parent counts what it holds and those of them never fetched;
-    // a place that holds none carries no `holds`
-    let holds = |id: &str| doc_place(&doc, id).get("holds").cloned();
-    assert_eq!(
-        holds("f1"),
-        Some(json!({ "places": 2, "never_fetched": 1 }))
-    );
-    assert_eq!(
-        holds("m1"),
-        Some(json!({ "places": 2, "never_fetched": 1 }))
-    );
-    for none in ["t1", "e1", "p1", "s1", "c1"] {
-        assert_eq!(holds(none), None, "{none}");
-    }
-    // the row whole, aged: never fetched and fetched-empty read apart
-    assert_eq!(doc_place(&doc, "c2")["fetched_at_age"], "never");
-    assert_eq!(doc_place(&doc, "e1")["fetched_items"], 0);
-    assert!(doc_place(&doc, "c2")["fetched_items"].is_null());
-    // the league's counts, once, as `tabs` counts them
-    let (tabs, _) =
-        Tabs::read(&s, "pc", "Standard", &Selection::default(), None, true, NOW).unwrap();
-    let tabs = serde_json::to_value(tabs).unwrap();
-    for key in [
-        "tabs",
-        "fetched",
-        "never_fetched",
-        "folders",
-        "items",
-        "by_type",
-        "list_seen",
-        "oldest_fetch",
-        "newest_fetch_location",
-    ] {
-        assert_eq!(doc[key], tabs[key], "{key}");
-    }
-
-    // each place's request lists the items the store counts there: a tab
-    // its own, a map tab its pages' too, a page its own; a folder none
-    assert!(doc_place(&doc, "f1").get("request").is_none());
-    let corpus = load(&s, Some("pc"));
-    for (place, held) in [
-        ("t1", &["r1", "r2"][..]),
-        ("c1", &["o1"]),
-        ("c2", &[]),
-        ("e1", &[]),
-        ("m1", &["map1", "map2"]),
-        ("s1", &["map1", "map2"]),
-        ("s2", &[]),
-        ("p1", &["lost1"]),
-    ] {
-        let mut request = doc_place(&doc, place)["request"].clone();
-        assert_eq!(request["scope"]["realm"], "pc", "{place}");
-        request["view"] = json!({ "rows": { "limit": 100 } });
-        let request: acquisition_search::Request = serde_json::from_value(request).unwrap();
-        let answered = as_json(&answer(&corpus, &request).unwrap());
-        assert_eq!(ids(&answered), held, "{place}");
-    }
-    // a store row's count is the place's own items: the map tab's are its
-    // pages'
-    assert_eq!(at("s1").item_count(), 2);
-    assert_eq!(at("t1").item_count(), 2);
+/// Every place, each before those it holds: its id, its own count and
+/// whether it is listed.
+fn counted(places: &[Place]) -> Vec<(&str, usize, bool)> {
+    let every = every(places).into_iter();
+    every.map(|p| (p.id(), p.own, p.listed)).collect()
 }
 
-/// A league's characters as places: the store's order, each its request
-/// over its realm, no league term, the counts as `characters` counts
-/// them.
+/// A league's places (`src/places.rs`) over a folder, a map tab with
+/// pages, a page whose tab the store does not hold, a tab fetched empty
+/// and one never fetched: the tree in stash order, each place's kind and
+/// the items the store holds in the place itself, every one listed.
 #[test]
-fn a_leagues_characters_are_places_each_with_its_request() {
-    use acquisition_search::places::Kind;
+fn the_places_are_the_stash_tree_in_order_each_counting_its_own_items() {
+    let places = places(&stash_tree(), "pc", "Standard", None);
+    let shape: Vec<(&str, Kind, Vec<&str>)> = places
+        .iter()
+        .map(|p| (p.id(), p.place, p.places.iter().map(Place::id).collect()))
+        .collect();
+    assert_eq!(
+        shape,
+        [
+            ("t1", Kind::Tab, vec![]),
+            ("f1", Kind::Folder, vec!["c1", "c2"]),
+            ("m1", Kind::Tab, vec!["s1", "s2"]),
+            ("e1", Kind::Tab, vec![]),
+            ("p1", Kind::Page, vec![]),
+        ]
+    );
+    let held = |at: usize| places[at].places.iter().map(|p| p.place);
+    assert!(held(1).all(|kind| kind == Kind::Tab), "a folder's");
+    assert!(held(2).all(|kind| kind == Kind::Page), "a map tab's");
+    assert_eq!(
+        counted(&places),
+        [
+            ("t1", 2, true),
+            ("f1", 0, true),
+            ("c1", 1, true),
+            ("c2", 0, true),
+            ("m1", 0, true),
+            ("s1", 2, true),
+            ("s2", 0, true),
+            ("e1", 0, true),
+            ("p1", 1, true),
+        ]
+    );
+}
+
+/// A league's characters are places after its tabs, in the store's order,
+/// another league's not among them, each counting what it holds.
+#[test]
+fn a_leagues_characters_are_places_after_its_tabs() {
     let mut s = store();
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "Rings")]), 10);
     list_characters(
         &mut s,
         "pc",
@@ -508,40 +450,18 @@ fn a_leagues_characters_are_places_each_with_its_request() {
                 "inventory": [item("bag", "Doom Loop", "Iron Ring", "Rare", json!({}))], "equipment": [] }),
         20,
     );
-    let places = places(&s, Listed::Characters, "pc", "Standard", None, NOW).unwrap();
-    let doc = serde_json::to_value(&places).unwrap();
-    let order: Vec<&str> = places.places.iter().map(|p| p.id()).collect();
-    assert_eq!(order, ["ch2", "ch1"], "the store's order: level first");
-    assert!(places.places.iter().all(|p| p.place == Kind::Character));
+    let of = |query| places(&s, "pc", "Standard", query);
+    let kinds: Vec<Kind> = of(None).iter().map(|p| p.place).collect();
+    assert_eq!(kinds, [Kind::Tab, Kind::Character, Kind::Character]);
     assert_eq!(
-        (
-            &doc["characters"],
-            &doc["fetched"],
-            &doc["never_fetched"],
-            &doc["items"]
-        ),
-        (&json!(2), &json!(1), &json!(1), &json!(1)),
-        "{doc}"
+        counted(&of(None)),
+        [("t1", 0, true), ("ch2", 1, true), ("ch1", 0, true)],
+        "the store's order: level first"
     );
-    assert_eq!(doc_place(&doc, "ch2")["request"]["query"]["text"], "id:ch2");
-    let corpus = load(&s, Some("pc"));
-    let mut request = doc_place(&doc, "ch2")["request"].clone();
-    request["view"] = json!({ "rows": { "limit": 100 } });
-    let request: acquisition_search::Request = serde_json::from_value(request).unwrap();
-    let a = as_json(&answer(&corpus, &request).unwrap());
-    assert_eq!(ids(&a), ["bag"]);
-}
-
-/// A place of a places document by its id, anywhere in the tree.
-fn doc_place<'a>(doc: &'a Value, id: &str) -> &'a Value {
-    fn find<'a>(places: &'a Value, id: &str) -> Option<&'a Value> {
-        places.as_array()?.iter().find_map(|p| {
-            (p["id"] == id)
-                .then_some(p)
-                .or_else(|| find(&p["places"], id))
-        })
-    }
-    find(&doc["places"], id).unwrap_or_else(|| panic!("no place {id}: {doc}"))
+    assert_eq!(
+        counted(&of(Some("rarity=rare"))),
+        [("t1", 0, false), ("ch2", 1, true), ("ch1", 0, false)]
+    );
 }
 
 /// The stash tree: a folder, a map tab with pages, a page whose tab the
@@ -624,56 +544,12 @@ fn stash_tree() -> FactsWriter {
     s
 }
 
-/// Each place's `matched` held to its own request: a place with a
-/// request, that request's `total.matched`; a folder, its places' sum;
-/// the top level's sum the document's `query.matched`; and the query's
-/// own `total` its request's. Returns the document.
-fn held_to_their_requests(s: &Store, league: &str, query: &str) -> Value {
-    let places = places(s, Listed::Tabs, "pc", league, Some(query), NOW).unwrap();
-    let doc = serde_json::to_value(&places).unwrap();
-    let corpus = load(s, Some("pc"));
-    let queried = places.query.as_ref().expect("a query");
-    let own = answer(&corpus, &queried.request).unwrap();
-    assert_eq!(queried.total.matched, own.total.matched, "{doc}");
-    assert_eq!(places.basis.as_ref(), Some(&corpus.basis));
-    for place in places.every() {
-        let matched = place
-            .matched
-            .unwrap_or_else(|| panic!("{}: {doc}", place.id()));
-        match &place.request {
-            Some(request) => {
-                let answered = answer(&corpus, request).unwrap();
-                assert_eq!(answered.total.matched, matched, "{}: {doc}", place.id());
-            }
-            None => assert_eq!(
-                place
-                    .places
-                    .iter()
-                    .map(|p| p.matched.unwrap())
-                    .sum::<usize>(),
-                matched,
-                "{}",
-                place.id()
-            ),
-        }
-    }
-    let top: usize = places.places.iter().map(|p| p.matched.unwrap()).sum();
-    assert_eq!(queried.matched, top, "{doc}");
-    // the matches this league's places do not hold are said where they
-    // stand, so the document's count and the rest make the query's whole
-    let elsewhere: usize = queried.elsewhere.iter().map(|e| e.matched).sum();
-    assert_eq!(queried.matched + elsewhere, queried.total.matched, "{doc}");
-    doc
-}
-
-/// Under a query: each place's matches are its request's, a folder's
-/// its places' sum, the top level's the document's, over the stash
-/// tree's fixture with a map tab holding an item of its own beside its
-/// pages, which says it as `own`; and over one tab id listed under two spellings of
-/// a league (`seat_faults.rs`), each spelling's place its own match
-/// alone.
+/// Under a query each place counts the matches lying in the place itself,
+/// a map tab's own beside its pages', and is listed where it holds a match
+/// or a listed place; and one tab id listed under two spellings of a
+/// league (`seat_faults.rs`) counts, in each, that spelling's alone.
 #[test]
-fn under_a_query_each_place_counts_what_its_request_matches() {
+fn under_a_query_a_place_counts_its_own_matches_and_is_listed_by_what_it_holds() {
     use acquisition_store::Endpoint;
     let mut s = stash_tree();
     s.record(
@@ -692,27 +568,22 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
         40,
     )
     .unwrap();
-    let doc = held_to_their_requests(&s, "Standard", "rarity=normal");
-    let place = |id: &str| doc_place(&doc, id).clone();
+    let listed = |query: &str| -> Vec<(String, usize)> {
+        let places = places(&s, "pc", "Standard", Some(query));
+        let counted = counted(&places).into_iter();
+        let listed = counted.filter(|(_, _, listed)| *listed);
+        listed.map(|(id, own, _)| (id.to_string(), own)).collect()
+    };
+    let held = |places: &[(&str, usize)]| -> Vec<(String, usize)> {
+        places.iter().map(|(id, n)| (id.to_string(), *n)).collect()
+    };
+    assert_eq!(listed("rarity=normal"), held(&[("m1", 1), ("s1", 2)]));
+    // a folder is listed for its tab's match, and holds none itself
     assert_eq!(
-        (&place("m1")["matched"], &place("m1")["own"]),
-        (&json!(3), &json!(1)),
-        "the map tab's own item beside its pages': {doc}"
+        listed("rarity=rare"),
+        held(&[("t1", 2), ("f1", 0), ("c1", 1)])
     );
-    assert_eq!(place("s1")["matched"], 2);
-    // `own` is a tab's with pages alone
-    for none in ["t1", "s1", "p1", "c1"] {
-        assert!(place(none).get("own").is_none(), "{none}");
-    }
-    assert_eq!(doc["query"]["text"], "rarity=normal");
-    assert_eq!(doc["query"]["matched"], 3);
-    let doc = held_to_their_requests(&s, "Standard", "rarity=rare");
-    assert_eq!(
-        doc_place(&doc, "f1")["matched"],
-        1,
-        "a folder, its tabs' sum"
-    );
-    assert_eq!(doc_place(&doc, "t1")["matched"], 2);
+    assert_eq!(listed("rarity=unique"), held(&[("p1", 1)]));
     // one tab id under two spellings of a league
     let mut s = store();
     for (league, id, at) in [("Standard", "a", 10), ("standard", "b", 11)] {
@@ -728,111 +599,29 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
         );
     }
     for league in ["Standard", "standard"] {
-        let doc = held_to_their_requests(&s, league, "rarity=rare");
-        assert_eq!(doc_place(&doc, "d1")["matched"], 1, "{league}: {doc}");
-        assert_eq!(doc["query"]["total"]["matched"], 2, "every league's");
-        let other = if league == "Standard" {
-            "standard"
-        } else {
-            "Standard"
-        };
-        assert_eq!(
-            doc["query"]["elsewhere"],
-            json!([{ "place": "stash", "league": other, "matched": 1 }]),
-            "the other spelling's: {doc}"
-        );
+        let places = places(&s, "pc", league, Some("rarity=rare"));
+        assert_eq!(counted(&places), [("d1", 1, true)], "{league}");
     }
-
-    // an `id:` holds on an item whose own id it names: an item called
-    // `t2` lying in `t1` is a match of `t2`'s request, and counted there
-    let mut s = store();
-    list_tabs(
-        &mut s,
-        "pc",
-        "Standard",
-        json!([tab("t1", "Rings"), tab("t2", "Dump")]),
-        10,
-    );
-    fetch_tab(
-        &mut s,
-        "pc",
-        "Standard",
-        "t1",
-        "Rings",
-        vec![item("t2", "Doom Loop", "Iron Ring", "Rare", json!({}))],
-        20,
-    );
-    fetch_tab(&mut s, "pc", "Standard", "t2", "Dump", vec![], 20);
-    let places = places(&s, Listed::Tabs, "pc", "Standard", Some("rarity=rare"), NOW).unwrap();
-    let corpus = load(&s, Some("pc"));
-    for (id, matched) in [("t1", 1), ("t2", 1)] {
-        let place = places.every().into_iter().find(|p| p.id() == id).unwrap();
-        assert_eq!(place.matched, Some(matched), "{id}");
-        let request = place.request.as_ref().unwrap();
-        assert_eq!(
-            answer(&corpus, request).unwrap().total.matched,
-            matched,
-            "{id}"
-        );
-    }
-    // the one item, counted at both places that select it
-    assert_eq!(places.query.as_ref().unwrap().matched, 2);
 }
 
-/// A league's places held ([`HeldPlaces::asked`]) say their ages at the
-/// time they are asked, whatever the time they were read, unasked and
-/// under a query; a corpus of another basis, realm or membership is
-/// refused, and so is a query the search refuses, as it refuses it.
-///
-/// [`HeldPlaces::asked`]: acquisition_search::places::HeldPlaces::asked
+/// A league's places held are asked over the corpus they were read beside:
+/// one of another basis, realm or membership is refused, and so is a query
+/// the search refuses, as it refuses it.
 #[test]
-fn a_leagues_held_places_age_as_asked_and_refuse_another_corpus() {
+fn a_leagues_held_places_refuse_another_corpus() {
     use acquisition_search::answer::Membership;
     let mut s = stash_tree();
-    list_characters(
-        &mut s,
-        "pc",
-        json!([
-            { "id": "ch1", "name": "Low", "league": "Standard", "level": 10 },
-            { "id": "ch2", "name": "High", "league": "Standard", "level": 90 },
-        ]),
-        10,
-    );
-    fetch_character(
-        &mut s,
-        "pc",
-        json!({ "id": "ch2", "name": "High", "league": "Standard", "level": 90,
-                "inventory": [item("bag", "Doom Loop", "Iron Ring", "Rare", json!({}))], "equipment": [] }),
-        20,
-    );
-    let (held, corpus) = held_places(&s, "pc", "Standard", NOW - 86_400);
+    let (held, corpus) = held_places(&s, "pc", "Standard");
     assert_eq!(held.basis(), &corpus.basis);
-    for query in [None, Some("rarity=rare"), Some("rarity=normal")] {
-        let league = held.asked(&corpus, query, NOW).unwrap();
-        for (listed, counted) in [
-            (Listed::Tabs, &league.tabs),
-            (Listed::Characters, &league.characters),
-        ] {
-            let read_now = places(&s, listed, "pc", "Standard", query, NOW).unwrap();
-            assert_eq!(
-                serde_json::to_value(counted).unwrap(),
-                serde_json::to_value(&read_now).unwrap(),
-                "{query:?}"
-            );
-        }
-    }
     let search = ask(&corpus, "rarity=").unwrap_err().kind();
     assert_eq!(
-        held.asked(&corpus, Some("rarity="), NOW)
-            .unwrap_err()
-            .kind(),
+        held.asked(&corpus, Some("rarity=")).unwrap_err().kind(),
         search
     );
 
     // the corpus refused: another membership, another realm, another basis
-    let (held, _) = held_places(&s, "pc", "Standard", NOW);
     let refused =
-        |corpus: &acquisition_search::Corpus| held.asked(corpus, None, NOW).unwrap_err().kind();
+        |corpus: &acquisition_search::Corpus| held.asked(corpus, None).unwrap_err().kind();
     let intent = intent(&s);
     let all = held_to_fresh(
         acquisition_search::Corpus::load_of(
@@ -851,32 +640,11 @@ fn a_leagues_held_places_age_as_asked_and_refuse_another_corpus() {
     assert_eq!(refused(&load(&s, Some("pc"))), "basis_changed");
 }
 
-/// Which places a document lists, in order, and the folds: the top
-/// level's, then each parent's, by its id.
-fn folds(doc: &Value) -> (Vec<String>, Value, Vec<(String, Value)>) {
-    let mut listed = Vec::new();
-    let mut parents = Vec::new();
-    fn walk(places: &Value, listed: &mut Vec<String>, parents: &mut Vec<(String, Value)>) {
-        for p in places.as_array().into_iter().flatten() {
-            let id = p["id"].as_str().unwrap().to_string();
-            if p["listed"] == true {
-                listed.push(id.clone());
-            }
-            if let Some(folded) = p.get("folded") {
-                parents.push((id, folded.clone()));
-            }
-            walk(&p["places"], listed, parents);
-        }
-    }
-    walk(&doc["places"], &mut listed, &mut parents);
-    (listed, doc["folded"].clone(), parents)
-}
-
 /// What a place holds is still to come by the store's one reading, over
 /// the count its listing entry stored: a page listed empty is not, one
 /// listed with items or with no count is, and so are a tab in a folder and
 /// a character never fetched, but not one GGG lists as deleted or expired,
-/// which no fetch fills. No key of the document says it.
+/// which no fetch fills.
 #[test]
 fn a_place_is_still_to_come_by_the_stores_reading_of_its_listing() {
     let mut s = stash_tree();
@@ -911,53 +679,12 @@ fn a_place_is_still_to_come_by_the_stores_reading_of_its_listing() {
             { "id": "ch3", "name": "Old", "league": "Standard", "expired": true } ]),
         40,
     );
-    let to_come = |listed: Listed| {
-        let places = places(&s, listed, "pc", "Standard", None, NOW).unwrap();
-        assert!(!serde_json::to_string(&places).unwrap().contains("to_come"));
-        let every = places.every();
-        let of = every.iter().filter(|place| place.still_to_come);
-        of.map(|place| place.id().to_string()).collect::<Vec<_>>()
-    };
-    let mut tabs = to_come(Listed::Tabs);
-    tabs.sort();
-    assert_eq!(tabs, ["c2", "false", "odd", "s2", "uncounted", "vast"]);
-    assert_eq!(to_come(Listed::Characters), ["ch1"]);
-}
-
-/// A query folds: a place is listed where it holds a match, or where it
-/// holds a listed place; each level counts what it folds and of that the
-/// never fetched. Unasked, or asked a blank query, no key of the fold
-/// stands.
-#[test]
-fn a_query_folds_the_places_that_hold_no_match() {
-    let s = stash_tree();
-    let doc = |query: Option<&str>| {
-        serde_json::to_value(places(&s, Listed::Tabs, "pc", "Standard", query, NOW).unwrap())
-            .unwrap()
-    };
-    let unasked = doc(None);
-    assert_eq!(doc(Some(" ")), unasked);
-    for key in ["query", "basis", "folded"] {
-        assert!(unasked.get(key).is_none(), "{key}: {unasked}");
-    }
-    for place in places(&s, Listed::Tabs, "pc", "Standard", None, NOW)
-        .unwrap()
-        .every()
-    {
-        let place = serde_json::to_value(place).unwrap();
-        for key in ["listed", "folded", "matched", "own"] {
-            assert!(place.get(key).is_none(), "{key}: {place}");
-        }
-    }
-    let id = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let n = |places: usize, never: usize| json!({ "places": places, "never_fetched": never });
-    // a query: the places that hold a match, the never fetched counted
-    // where they fold
-    let (listed, top, parents) = folds(&doc(Some("rarity=rare")));
-    assert_eq!(listed, id(&["t1", "f1", "c1"]));
-    assert_eq!(top, n(3, 0), "m1, e1, p1");
+    let places = places(&s, "pc", "Standard", None);
+    let every = every(&places).into_iter();
+    let mut to_come: Vec<_> = every.filter(|p| p.still_to_come).map(Place::id).collect();
+    to_come.sort();
     assert_eq!(
-        parents,
-        [("f1".to_string(), n(1, 1)), ("m1".to_string(), n(2, 1))]
+        to_come,
+        ["c2", "ch1", "false", "odd", "s2", "uncounted", "vast"]
     );
 }

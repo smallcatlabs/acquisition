@@ -4,8 +4,7 @@
 //! selection holds, then the rows the request asked for — ten, more or
 //! fewer on `limit`, every one on `expand` — and how many it left out.
 //! One maker for `acq store characters` (its text and `--json`), the
-//! MCP's `characters` (C46); its counts are the places document's too
-//! (`acquisition_search::places`).
+//! MCP's `characters` (C46).
 //!
 //! The rows are the store's own (`CharacterRow`), in the store's order
 //! (by realm, then league, then level, highest first, then name), so the
@@ -19,7 +18,7 @@
 //! request reads too, so what is counted under a filter is what a refresh
 //! under it selects (C241).
 
-use acquisition_search::places::CharacterCounts;
+use acquisition_search::words::facts::CharacterCounts;
 use std::collections::BTreeSet;
 
 use acquisition_store::CharacterRow;
@@ -89,8 +88,7 @@ pub struct Characters {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<Selection>,
     /// The counts, over every character the selection holds
-    /// (`acquisition_search::places::CharacterCounts`, the places
-    /// document's counter too).
+    /// ([`CharacterCounts`]).
     #[serde(flatten)]
     pub counts: CharacterCounts,
     /// The characters listed: ten, the request's `limit`, or every one

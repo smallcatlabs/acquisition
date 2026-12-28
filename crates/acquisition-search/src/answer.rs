@@ -2329,16 +2329,6 @@ pub struct Suggestion {
 
 // ---- answering -----------------------------------------------------------------------------------
 
-/// Whether `query` is true of `held`, as an answer counts a match: every
-/// term over the item, then the tree at its root. The places document
-/// tries a place's own terms by it against a match whose id is the
-/// place's (`places.rs`); a query is evaluated by [`matched_at`].
-pub(crate) fn is_true(query: &Query, held: ItemRef<'_>) -> bool {
-    let mut outcomes = Vec::with_capacity(query.terms.len());
-    eval::asked(&query.terms, held, &mut Readings::afresh(), &mut outcomes);
-    eval::truth(&query.bound, &outcomes) == Truth::True
-}
-
 /// Answer a request from a held corpus. The corpus is the scope: a
 /// request naming another realm than it holds is refused, and one naming
 /// another account is the door's to refuse before it asks (#479).
@@ -2795,7 +2785,7 @@ struct Matching {
 #[cfg(test)]
 thread_local! {
     /// How many times this thread has evaluated a query over a corpus
-    /// ([`matching`]): what a test counts a places document's
+    /// ([`matching`]): what a test counts a league's places'
     /// evaluations by (`places.rs`).
     pub(crate) static EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -3277,8 +3267,8 @@ pub(crate) fn unaged(corpus: &Corpus, request: &Request) -> Result<Answer, Searc
 
 /// The answer to `request` and where its matches lie: each match's index
 /// in the corpus, in the corpus's order, from the one matching the answer
-/// counts its total by. The places document tallies its places from
-/// these (`places.rs`), so it evaluates the query nowhere else.
+/// counts its total by. A league's places are counted from these
+/// (`places.rs`), so the query is evaluated nowhere else for them.
 pub(crate) fn matched_at(
     corpus: &Corpus,
     request: &Request,

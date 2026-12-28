@@ -20,7 +20,7 @@
 mod harness;
 
 /// The seeded world (C122, the process tests share one harness), for the
-/// backup tests' worlds and the places document's counts over an
+/// backup tests' worlds and the counts of a league's places over an
 /// owner-shaped store.
 #[path = "../../acquisition-client/tests/harness/seeded.rs"]
 mod seeded;
@@ -5334,24 +5334,20 @@ mod kept {
     }
 }
 
-// ---- the places document over the seeded world ---------------------------
+// ---- a league's places over the seeded world -----------------------------
 
-/// Over the seeded world, for each query of a table and both documents
-/// of each league it holds: a place's `matched` is its own request's
-/// `total.matched`, a folder's its places' sum; a tab's `own` is the
-/// count of the query's matches lying in the tab itself; `listed` is
-/// whether it holds a match or a listed place (`places.rs`); the
-/// matches the league's places hold and those `elsewhere` make the
-/// query's total.
+/// Over the seeded world, for each query of a table and each league it
+/// holds: each place counts as its own the query's matches the search
+/// answers there, each answered match of the league is counted at one
+/// place, and a place is listed where it holds a match or a listed place
+/// (`places.rs`).
 #[test]
-fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
-    use acquisition_search::Holder;
-    use acquisition_search::Realm;
+fn over_the_seeded_world_each_place_counts_the_matches_lying_in_it() {
     use acquisition_search::answer::{Request, Rows, Scope, Shape, View};
-    use acquisition_search::places::{HeldPlaces, Kind, Place, Reading};
+    use acquisition_search::places::{HeldPlaces, Kind, Reading, every};
+    use acquisition_search::{Holder, Realm};
     use acquisition_store::index::account_path;
     use acquisition_store::{Annotations, FactsWriter};
-    use serde_json::Value;
     let root = tempfile::tempdir().unwrap();
     let mock = seeded::Seeded::owner().write(root.path(), 1_000_000);
     let store = FactsWriter::open(&account_path(&mock, seeded::ALICE)).unwrap();
@@ -5362,7 +5358,6 @@ fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
         intent: &intent,
         holder: &holder,
     };
-    let now = 1_000_100;
     let queries = [
         "rarity=rare",
         "rarity=unique",
@@ -5376,92 +5371,44 @@ fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
         (seeded::PC, seeded::HARDCORE),
         (seeded::POE2, seeded::STANDARD),
     ];
-    // every match of the query's own request, with where it lies
-    let lying = |request: &Request, corpus: &acquisition_search::Corpus| -> Vec<Value> {
-        let mut every = request.clone();
-        every.view = View::from(Shape::Rows(Rows {
-            limit: Some(10_000),
-            ..Rows::default()
-        }));
-        let answered = acquisition_search::answer(corpus, &every).unwrap();
-        serde_json::to_value(&answered.rows)
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|row| row["place"].clone())
-            .collect()
-    };
-    fn walk(
-        places: &[Place],
-        corpus: &acquisition_search::Corpus,
-        lying: &[Value],
-        checked: &mut usize,
-    ) {
-        for place in places {
-            walk(&place.places, corpus, lying, checked);
-            let matched = place.matched.expect("a count under a query");
-            match &place.request {
-                Some(request) => {
-                    let answered = acquisition_search::answer(corpus, request).unwrap();
-                    assert_eq!(answered.total.matched, matched, "{}", place.id());
-                }
-                None => assert_eq!(
-                    place
-                        .places
-                        .iter()
-                        .map(|p| p.matched.unwrap())
-                        .sum::<usize>(),
-                    matched,
-                    "a folder, its places' sum: {}",
-                    place.id()
-                ),
-            }
-            if let (Kind::Tab, Some(_), acquisition_search::places::Row::Tab(tab)) =
-                (place.place, &place.holds, &place.row)
-            {
-                let own = lying
-                    .iter()
-                    .filter(|at| {
-                        at["kind"] == "stash" && at["id"] == tab.id && at["league"] == tab.league
-                    })
-                    .count();
-                assert_eq!(place.own, Some(own), "{}", place.id());
-            } else {
-                assert_eq!(place.own, None, "{}", place.id());
-            }
-            let listed = matched > 0 || place.places.iter().any(Place::is_listed);
-            assert_eq!(place.listed, Some(listed), "{}", place.id());
-            *checked += 1;
-        }
-    }
     let mut checked = 0;
     for (realm, league) in leagues {
-        let held = HeldPlaces::read(at, realm, league, now).unwrap();
-        let live = Request {
+        let held = HeldPlaces::read(at, realm, league).unwrap();
+        let mut request = Request {
             scope: Scope {
                 realm: Some(Realm::One(realm.to_string())),
                 ..Scope::default()
             },
+            view: View::from(Shape::Rows(Rows {
+                limit: Some(10_000),
+                ..Rows::default()
+            })),
             ..Request::default()
         };
-        let corpus = holder.corpus(&live, &store, &intent).unwrap();
+        let corpus = holder.corpus(&request, &store, &intent).unwrap();
         for query in queries {
-            let league_held = held.asked(&corpus, Some(query), now).unwrap();
-            for whole in [&league_held.tabs, &league_held.characters] {
-                let queried = whole.query.as_ref().unwrap();
-                let lying = lying(&queried.request, &corpus);
-                assert_eq!(lying.len(), queried.total.matched);
-                walk(&whole.places, &corpus, &lying, &mut checked);
-                let top: usize = whole.places.iter().map(|p| p.matched.unwrap()).sum();
-                let elsewhere: usize = queried.elsewhere.iter().map(|e| e.matched).sum();
-                assert_eq!(queried.matched, top, "{realm} {league} {query}");
-                assert_eq!(
-                    top + elsewhere,
-                    queried.total.matched,
-                    "{realm} {league} {query}"
-                );
+            request.query.text = Some(query.to_string());
+            let answered = acquisition_search::answer(&corpus, &request).unwrap();
+            assert_eq!(answered.rows.len(), answered.total.matched);
+            let mut lying: Vec<_> = answered.rows.iter().map(|row| &row.place).collect();
+            lying.retain(|at| at.league.as_deref() == Some(league));
+            let places = held.asked(&corpus, Some(query)).unwrap();
+            let every = every(&places);
+            for place in &every {
+                let kind = match place.place {
+                    Kind::Character => "character",
+                    Kind::Folder | Kind::Tab | Kind::Page => "stash",
+                };
+                let here = lying.iter().filter(|at| at.kind == kind);
+                let own = here.filter(|at| at.id == place.id()).count();
+                let said = format!("{realm} {league} {query} {}", place.id());
+                assert_eq!(place.own, own, "{said}");
+                let listed = own > 0 || place.places.iter().any(|held| held.listed);
+                assert_eq!(place.listed, listed, "{said}");
+                checked += 1;
             }
+            let own: usize = every.iter().map(|place| place.own).sum();
+            assert_eq!(own, lying.len(), "{realm} {league} {query}");
         }
     }
     assert!(

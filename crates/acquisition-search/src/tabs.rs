@@ -37,7 +37,7 @@ use serde::Serialize;
 pub struct Tabs {
     pub realm: String,
     pub league: String,
-    /// The league's counts, the places document's too (`places.rs`).
+    /// The league's counts.
     #[serde(flatten)]
     pub counts: TabCounts,
     /// The selection `rows` is cut from, where one was asked, and how
@@ -67,8 +67,6 @@ pub struct Tabs {
 
 /// A league's tabs counted: how many, how many fetched and never, its
 /// folders and items, how old its facts are, and the same by tab type.
-/// One counter for `tabs` and the places document (`places.rs`), so the
-/// two say one thing.
 #[derive(Debug, Clone, Serialize)]
 pub struct TabCounts {
     /// Every live tab the league's listing names, its substashes among
@@ -85,9 +83,8 @@ pub struct TabCounts {
     /// derivation): the oldest and newest fetch of its tabs with their
     /// locations, and when its stash listing was seen, each age in words
     /// at the answer's time, under the keys a search's scope names them
-    /// by. Filled where the store is read ([`Tabs::read`],
-    /// [`crate::places::HeldPlaces::read`]); none on a document made from
-    /// rows alone.
+    /// by. Filled where the store is read ([`Tabs::read`]); none on a
+    /// document made from rows alone.
     #[serde(flatten)]
     pub span: FetchSpan,
     /// The same counts by GGG's tab type, the most items first.
@@ -219,8 +216,7 @@ impl Tabs {
     /// facts block over them, and what the store holds of each of
     /// the realm's leagues, for the wrapper beside it (`leagues_held`),
     /// all from one read snapshot (`Store::tabs_document`): the one read
-    /// `acq tabs` and the MCP's `tabs` make, and the places document
-    /// (`places.rs`) makes the same.
+    /// `acq tabs` and the MCP's `tabs` make.
     pub fn read(
         store: &acquisition_store::Store,
         realm: &str,

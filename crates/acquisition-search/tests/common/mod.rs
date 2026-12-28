@@ -910,27 +910,13 @@ pub fn stats_moved_at_330() -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-/// The request the places document (`places.rs`) gives a place of a
-/// league's stash tabs, by its id, as JSON.
-pub fn place_request(s: &Store, realm: &str, league: &str, id: &str) -> Value {
-    let places = places(s, Listed::Tabs, realm, league, None, 0).unwrap();
-    let place = places
-        .every()
-        .into_iter()
-        .find(|p| p.id() == id)
-        .unwrap_or_else(|| panic!("no place {id} in {realm} {league}"));
-    serde_json::to_value(&place.request).unwrap()
-}
-
 /// A league's places held ([`acquisition_search::places::HeldPlaces`]),
-/// its tabs and its characters, read at `now` over a holder of its own
-/// and an empty intent file, and the corpus it was read beside: the
-/// holder's.
+/// its tabs and its characters, read over a holder of its own and an
+/// empty intent file, and the corpus they were read beside: the holder's.
 pub fn held_places(
     s: &Store,
     realm: &str,
     league: &str,
-    now: i64,
 ) -> (
     acquisition_search::places::HeldPlaces,
     std::sync::Arc<Corpus>,
@@ -943,7 +929,7 @@ pub fn held_places(
         intent: &intent,
         holder: &holder,
     };
-    let held = HeldPlaces::read(at, realm, league, now).unwrap();
+    let held = HeldPlaces::read(at, realm, league).unwrap();
     let corpus = held_to_fresh(
         holder.corpus(&request_in(realm), s, &intent).unwrap(),
         s,
@@ -964,27 +950,14 @@ pub fn request_in(realm: &str) -> Request {
     }
 }
 
-/// Which places a places document lists.
-#[derive(Clone, Copy)]
-pub enum Listed {
-    Tabs,
-    Characters,
-}
-
-/// A league's places document (`places.rs`) asked `query`, read and
-/// asked at `now` ([`held_places`]).
+/// A league's places (`places.rs`) asked `query`, over a holder of their
+/// own ([`held_places`]).
 pub fn places(
     s: &Store,
-    listed: Listed,
     realm: &str,
     league: &str,
     query: Option<&str>,
-    now: i64,
-) -> Result<acquisition_search::places::Places, SearchError> {
-    let (held, corpus) = held_places(s, realm, league, now);
-    let asked = held.asked(&corpus, query, now)?;
-    Ok(match listed {
-        Listed::Tabs => asked.tabs,
-        Listed::Characters => asked.characters,
-    })
+) -> Vec<acquisition_search::places::Place> {
+    let (held, corpus) = held_places(s, realm, league);
+    held.asked(&corpus, query).unwrap()
 }

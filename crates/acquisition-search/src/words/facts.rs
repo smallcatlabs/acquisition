@@ -1,8 +1,11 @@
 //! A facts line's words: the counts and the fetch span every facts line
 //! says (C162), `price status`'s, a shop render's, `store status`'s and
-//! `tabs`' alike, and a table's items cell.
+//! `tabs`' alike; a table's items cell; and the characters counted, with
+//! their line.
 
+use acquisition_store::CharacterRow;
 use acquisition_store::age::ago;
+use serde::Serialize;
 
 /// A facts line's fetched part (C162): how many places were fetched and
 /// the extremes of their last fetches, each with its own age, the
@@ -66,8 +69,43 @@ pub fn items_cell(fetched_at: Option<i64>, item_count: i64) -> String {
     }
 }
 
+/// Characters counted (C146, each count says what it counts): the
+/// characters document's counts (`acquisition_verbs::Characters`).
+#[derive(Debug, Clone, Serialize)]
+pub struct CharacterCounts {
+    /// Every character the selection holds.
+    pub characters: usize,
+    /// Of them, those a full fetch (equipment and inventory) has filled.
+    pub fetched: usize,
+    /// Of the fetched, those whose last full fetch carried no items
+    /// (`fetched_items` 0): fetched, and empty.
+    pub empty_bodies: usize,
+    /// Of them, those listed and never fetched: no answer says what they
+    /// hold.
+    pub never_fetched: usize,
+    /// The live items the store holds at every one of them.
+    pub items: i64,
+}
+
+impl CharacterCounts {
+    pub fn of(rows: &[CharacterRow]) -> CharacterCounts {
+        let characters = rows.len();
+        let fetched = rows.iter().filter(|c| c.fetched_at.is_some()).count();
+        CharacterCounts {
+            characters,
+            fetched,
+            empty_bodies: rows
+                .iter()
+                .filter(|c| c.fetched_at.is_some() && c.fetched_items == Some(0))
+                .count(),
+            never_fetched: characters - fetched,
+            items: rows.iter().map(|c| c.item_count).sum(),
+        }
+    }
+}
+
 /// `store characters`' footer: the counts, in words (C146).
-pub fn characters_counts_line(counts: &crate::places::CharacterCounts) -> String {
+pub fn characters_counts_line(counts: &CharacterCounts) -> String {
     let mut summary = format!("{} fetched", counts.fetched);
     if counts.empty_bodies > 0 {
         summary.push_str(&format!(" ({} with empty bodies)", counts.empty_bodies));

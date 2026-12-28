@@ -1078,11 +1078,6 @@ fn review_a_tabs_route_selects_its_leagues_spelling_where_two_differ_by_case() {
         assert_eq!(b["count"], 1);
         assert!(b["term"].as_str().unwrap().contains("league~"), "{b}");
         members(&s, b);
-        // the places document reads the twin from the realm's leagues and
-        // names the spelling too: the bucket's route and the place's
-        // request over one realm are one text
-        let place = common::place_request(&s, "pc", b["league"].as_str().unwrap(), "d1");
-        assert_eq!(place["query"]["text"], b["request"]["query"]["text"]);
     }
     // one league alone: the plain term, as before
     let mut s = store();
@@ -1099,25 +1094,13 @@ fn review_a_tabs_route_selects_its_leagues_spelling_where_two_differ_by_case() {
     let table = &view(&s, "pc", "", json!({ "counts": { "keys": ["tab"] } }))["view"]["counts"]["tables"]
         [0];
     assert_eq!(table["buckets"][0]["term"], "id:d1 league=Standard");
-    // a second spelling listed and holding no item: the bucket reads twins
-    // from the items and the place from the listings, so the texts differ,
-    // and each selects the same items, since the spelling the place sets
-    // apart holds none
+    // a second spelling listed and holding no item: a bucket reads twins
+    // from the items, so the plain term stands and selects the one
     list_tabs(&mut s, "pc", "standard", json!([tab("d1", "Dump")]), 30);
     let table = &view(&s, "pc", "", json!({ "counts": { "keys": ["tab"] } }))["view"]["counts"]["tables"]
         [0];
     let bucket = &table["buckets"][0];
     assert_eq!(bucket["term"], "id:d1 league=Standard");
-    let place = common::place_request(&s, "pc", "Standard", "d1");
-    assert!(
-        place["query"]["text"].as_str().unwrap().contains("league~"),
-        "{place}"
-    );
-    let mut asked = place.clone();
-    asked["view"] = json!({ "rows": { "limit": 100 } });
-    let asked: Request = serde_json::from_value(asked).unwrap();
-    let placed = common::as_json(&answer(&load(&s, Some("pc")), &asked).unwrap());
-    assert_eq!(ids(&placed), ["a"]);
     assert_eq!(members(&s, bucket), BTreeSet::from(["a".to_string()]));
 }
 

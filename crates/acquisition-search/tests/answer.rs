@@ -15,7 +15,7 @@ use crate::common;
 use acquisition_search::answer::{Membership, Request, ScopePlace};
 use acquisition_search::corpus::Basis;
 use acquisition_search::{Corpus, Realm};
-use acquisition_store::{FactsWriter, Store};
+use acquisition_store::FactsWriter;
 use common::answer;
 use common::routes::{members, partitioned, set};
 use common::*;
@@ -1942,19 +1942,14 @@ fn scoped(realm: &str, places: &[Value], query: &str, sort: Option<(&str, bool)>
     .unwrap()
 }
 
-/// A place's terms, as the places document of its realm and league
-/// spells them (`counts::place_terms`, whose twins are the realm's
-/// listings): a tab's or a page's request unasked, a character's `id:`.
-fn terms_of(s: &Store, realm: &str, place: &Value) -> Option<String> {
+/// The terms that select what lies in a place and in its pages: a
+/// character's `id:`, a stash place's with its league in its own spelling
+/// alone, another of which folds to it in the fixture.
+fn terms_of(place: &Value) -> String {
     let id = place["id"].as_str().unwrap();
-    match place["kind"].as_str().unwrap() {
-        "character" => Some(format!("id:{id}")),
-        _ => {
-            let league = place["league"].as_str().unwrap();
-            let doc = places(s, Listed::Tabs, realm, league, None, 0).ok()?;
-            let place = doc.every().into_iter().find(|p| p.id() == id)?;
-            place.request.as_ref()?.query.text.clone()
-        }
+    match place["league"].as_str() {
+        Some(league) => format!("id:{id} league~\"(?-i)^{league}$\""),
+        None => format!("id:{id}"),
     }
 }
 
@@ -2017,8 +2012,7 @@ fn c204_a_scope_of_places_answers_what_their_terms_select_before_the_query() {
     let reference = |realm: &str, places: &[Value], query: &str, sort| {
         let terms: Vec<String> = places
             .iter()
-            .filter_map(|p| terms_of(&s, realm, p))
-            .map(|t| format!("({t})"))
+            .map(|p| format!("({})", terms_of(p)))
             .collect();
         let text = match (terms.is_empty(), query.is_empty()) {
             (true, _) => return None,
@@ -2035,21 +2029,16 @@ fn c204_a_scope_of_places_answers_what_their_terms_select_before_the_query() {
             for sort in sorts {
                 let asked = as_json(&answer(&pc, &scoped("pc", places, query, sort)).unwrap());
                 let said = format!("{places:?} {query:?} {sort:?}");
-                match reference("pc", places, query, sort) {
-                    Some(expected) => {
-                        assert_eq!(in_order(&asked), in_order(&expected), "{said}");
-                        assert_eq!(
-                            asked["total"]["matched"], expected["total"]["matched"],
-                            "{said}"
-                        );
-                        assert_eq!(
-                            asked["total"]["undecided"]["count"],
-                            expected["total"]["undecided"]["count"],
-                            "{said}"
-                        );
-                    }
-                    None => assert_eq!(asked["total"]["matched"], 0, "{said}"),
-                }
+                let expected = reference("pc", places, query, sort).expect("places of pc");
+                assert_eq!(in_order(&asked), in_order(&expected), "{said}");
+                assert_eq!(
+                    asked["total"]["matched"], expected["total"]["matched"],
+                    "{said}"
+                );
+                assert_eq!(
+                    asked["total"]["undecided"]["count"], expected["total"]["undecided"]["count"],
+                    "{said}"
+                );
             }
         }
     }

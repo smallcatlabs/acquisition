@@ -715,16 +715,11 @@ fn spelled_as(field: &str, text: &str, twinned: bool) -> Node {
     }
 }
 
-/// The terms that select one place's items, a `tab` bucket's and the
-/// places document's (`places.rs`) alike: `id:<id>`, which an item in
-/// the place or in a page of it holds, and for a tab or a page the
-/// league it is listed under, in this spelling alone where another folds to
-/// it (`twinned`), else each spelling's route returns both. The twins are the
-/// caller's: a bucket reads them from the items its corpus holds, a place
-/// from its realm's listings. Where a spelling is listed and holds no item,
-/// the two texts differ and select the same items, since the spelling the
-/// place sets apart holds none (`seat_faults.rs` pins it).
-pub(crate) fn place_terms(id: &str, league: Option<&str>, twinned: bool) -> Vec<Node> {
+/// The terms that select a `tab` bucket's items: `id:<id>`, which an item
+/// in the tab or in a page of it holds, and the league it is listed under,
+/// in this spelling alone where another the corpus holds an item in folds
+/// to it (`twinned`), else each spelling's route returns both.
+fn place_terms(id: &str, league: Option<&str>, twinned: bool) -> Vec<Node> {
     let mut terms = vec![Node::Test {
         field: "id".to_string(),
         op: Op::Contains,

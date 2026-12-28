@@ -60,11 +60,10 @@ impl Listing {
     /// The listing of `league`, read through `stood`. Where the store moved
     /// since the corpus was read this fails as a moving store does
     /// (`corpus::moved`), so a listing is never kept under a basis it was
-    /// not read at. It is read at the basis's own time: a listing holds no
-    /// word of when it was read (C206).
+    /// not read at. A listing holds no word of when it was read (C206).
     pub(crate) fn read((stood, league): (Stood<'_>, &League)) -> Result<Listing, SearchError> {
         let basis = &stood.corpus.basis;
-        let places = HeldPlaces::read(stood.at, &league.realm, &league.name, basis.snapshot.at)?;
+        let places = HeldPlaces::read(stood.at, &league.realm, &league.name)?;
         if places.basis() != basis {
             return Err(acquisition_search::corpus::moved());
         }
@@ -152,24 +151,12 @@ pub struct Spot {
 }
 
 impl Spot {
-    /// The spot of a place the documents list, none where they do not. Its
-    /// own is the store's count of the items lying in it, or under a query
-    /// (`queried`) the matches lying in it, a tab's beside its pages' apart
-    /// (`Place::own`).
-    fn of(place: &Place, queried: bool) -> Option<Spot> {
-        if !place.is_listed() {
+    /// The spot of a place that is listed, none of one that is not.
+    fn of(place: &Place) -> Option<Spot> {
+        if !place.listed {
             return None;
         }
-        let holds: Vec<Spot> = place
-            .places
-            .iter()
-            .filter_map(|held| Spot::of(held, queried))
-            .collect();
-        let own = match place.place {
-            Kind::Folder => 0,
-            _ if queried => place.own.or(place.matched).unwrap_or(0),
-            _ => usize::try_from(place.item_count()).unwrap_or(0),
-        };
+        let holds: Vec<Spot> = place.places.iter().filter_map(Spot::of).collect();
         Some(Spot {
             id: place.id().to_string(),
             // the store's one rule, so a place has one name on every line
@@ -177,8 +164,8 @@ impl Spot {
             name: location_name(place.name()).unwrap_or_else(|| place.id().to_string()),
             kind: place.place,
             place: scope_place(place),
-            own,
-            all: own + holds.iter().map(|spot| spot.all).sum::<usize>(),
+            own: place.own,
+            all: place.own + holds.iter().map(|spot| spot.all).sum::<usize>(),
             never_fetched: place.still_to_come,
             to_come: ToCome::of(&place.places),
             fetch: fetch(place),
@@ -237,36 +224,23 @@ fn filled(place: &Place) -> bool {
 impl Counted {
     /// The places of `listing` counted under `meant` over `corpus`, by one
     /// evaluation (`HeldPlaces::asked`), the stash's and then the
-    /// characters. The time they are asked at is the basis's own, and none
-    /// of their ages is read.
+    /// characters.
     pub(crate) fn of(
         (corpus, listing, meant): (&Corpus, &Listing, &Meant),
     ) -> Result<Counted, SearchError> {
         let query = meant.filters().then(|| meant.text());
-        let league = listing
-            .places
-            .asked(corpus, query, corpus.basis.snapshot.at)?;
-        let places = [league.tabs.places, league.characters.places];
-        let spots: Vec<Spot> = places
-            .iter()
-            .flatten()
-            .filter_map(|place| Spot::of(place, meant.filters()))
-            .collect();
+        let places = listing.places.asked(corpus, query)?;
+        let spots: Vec<Spot> = places.iter().filter_map(Spot::of).collect();
         let every = places
             .iter()
-            .flatten()
             .flat_map(|place| match place.place {
                 Kind::Folder => place.places.iter().filter_map(scope_place).collect(),
                 _ => scope_place(place).into_iter().collect::<Vec<_>>(),
             })
             .collect();
-        let [stash, characters] = [&places[0], &places[1]].map(|places| ToCome::of(places));
         Ok(Counted {
-            to_come: ToCome {
-                characters: characters.characters,
-                ..stash
-            },
-            filled: places.iter().flatten().any(filled),
+            to_come: ToCome::of(&places),
+            filled: places.iter().any(filled),
             key: (corpus, listing, meant).key(),
             items: spots.iter().map(|spot| spot.all).sum(),
             spots,
