@@ -3141,6 +3141,109 @@ fn after_answer(page: &mut Page, asked: Value) -> Value {
         .eval(&format!("[{UPDATE}.textContent, {UPDATE}.disabled]"))
 }
 
+/// What is one league's stands in it alone, named: a refresh that is over,
+/// an offer and a refusal of a click each go as another league is chosen
+/// and are back in their own, by the page alone, no reading answered
+/// meanwhile. A refresh that is open stands in both with its Stop. On the
+/// leagues to choose from Update is not clickable, and what a click was
+/// refused for there, that it wants a league, goes once one is chosen.
+#[test]
+fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
+    let scratch = harness::scratch("leaguelines");
+    let base = scratch.0.clone();
+    // the setup's sends: the login's three and a listing of each league
+    let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "5")]);
+    harness::logged_in(&base, "alice");
+    harness::acq(
+        &base,
+        &["stashes", "--account", "alice", "--league", "Hardcore"],
+    );
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
+    let mut page = Page::blank_holding(&harness::profile_of(&scratch));
+    size(&mut page, 1000, 600);
+    page.navigate(&desk.url);
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    let standing = address(&mut page);
+    const LINES: &str = "[Array.from(document.querySelectorAll('#refresh > div'), (l) => l.dataset.key), \
+         document.querySelector('#offer:not([hidden]) .says')?.textContent ?? '']";
+    let to = |page: &mut Page, letter: char, league: &str| {
+        choose_league(page, letter);
+        page.cdp.until(&format!(
+            "Asker.current() && Asker.league()?.name === '{league}'"
+        ));
+    };
+    let headed = "document.querySelector('#refresh > div:first-child').textContent";
+
+    page.cdp.click(UPDATE);
+    page.cdp.until(&format!(
+        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
+    ));
+    let named = json!(["Standard (Path of Exile 1)", "Stop", false]);
+    let open = format!("[{headed}, {UPDATE}.textContent, {UPDATE}.disabled]");
+    assert_eq!(page.cdp.eval(&open), named);
+    to(&mut page, 'h', "Hardcore");
+    assert_eq!(page.cdp.eval(&open), named, "open, it stands in another");
+
+    // over, it is gone there and back in its own
+    page.cdp.click(UPDATE);
+    page.cdp
+        .until(&format!("{UPDATE}.textContent === 'Update'"));
+    assert_eq!(page.cdp.eval(LINES), json!([[], ""]));
+    // each thing said next is read once, and no reading is answered as the
+    // league changes
+    let gone_and_back = |page: &mut Page, what: &str| {
+        page.cdp.hold("*/update");
+        let held = held_round(page, &desk, "GET", "update");
+        let there = page.cdp.eval(LINES);
+        to(page, 'h', "Hardcore");
+        assert_eq!(page.cdp.eval(LINES), json!([[], ""]), "{what}, elsewhere");
+        to(page, 's', "Standard");
+        assert_eq!(page.cdp.eval(LINES), there, "{what}, back");
+        page.cdp.hold_no_more();
+        page.cdp.let_go(&held);
+        there
+    };
+    to(&mut page, 's', "Standard");
+    let over = gone_and_back(&mut page, "a refresh that is over");
+    assert!(
+        over[0].as_array().unwrap().contains(&json!("report")),
+        "{over}"
+    );
+
+    desk.post(
+        "update",
+        &json!({ "address": standing, "place": "maps", "fetch": "pages" }).to_string(),
+    );
+    page.cdp.until(&format!("{LINES}[1] !== ''"));
+    let offered = gone_and_back(&mut page, "an offer");
+    let says = offered[1].as_str().unwrap();
+    assert!(says.contains("Standard (Path of Exile 1)"), "{offered}");
+
+    refuse(&mut page, &desk);
+    page.cdp.until(&format!(
+        "{LINES}[0].includes('refused') && {LINES}[1] === ''"
+    ));
+    gone_and_back(&mut page, "a refusal");
+
+    // in no league: that refusal is not said, Update is off, and a click
+    // made all the same is refused for want of a league until one is chosen
+    page.navigate(&desk.root());
+    let hardcore = "document.querySelector('#choose [data-name=\"Hardcore\"]')";
+    page.cdp
+        .until(&format!("{hardcore} !== null && !{SIGN_IN}.disabled"));
+    let chooser = format!("[{UPDATE}.textContent, {UPDATE}.disabled, {LINES}]");
+    assert_eq!(
+        page.cdp.eval(&chooser),
+        json!(["Update", true, [[], ""]]),
+        "on the leagues to choose from"
+    );
+    desk.post("update", r#"{"address": ""}"#);
+    page.cdp.until(&format!("{LINES}[0].includes('refused')"));
+    page.cdp.click(hardcore);
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    assert_eq!(page.cdp.eval(LINES), json!([[], ""]));
+}
+
 /// C232 and C187: a click on Update refreshes the league the page shows,
 /// so Update is clickable only while the page shows what its address
 /// holds. A league chosen, its ask unanswered: the button is not
@@ -3876,7 +3979,7 @@ fn a_refresh_started_elsewhere_is_drawn_with_a_button_of_its_own() {
 /// was, a selection in it kept. It is the program's to keep, so a page loaded again draws it.
 #[test]
 fn a_clicks_refusal_stands_through_readings_that_complete_no_login() {
-    let (_scratch, desk, mut page) = opened_holding("refusal", &[], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("refusal", &harness::PC_STANDARD, 1000, 600);
     page.cdp.until(&format!("!{UPDATE}.disabled"));
     page.cdp.hold("*/update");
     page.expects_wrong("ERR_CONNECTION_RESET");
@@ -3913,6 +4016,13 @@ fn a_clicks_refusal_stands_through_readings_that_complete_no_login() {
     page.loaded_again();
     page.cdp.until(&format!("{REFRESH_DRAWN}.length === 1"));
     assert_eq!(page.cdp.eval(REFRESH_DRAWN), refused);
+}
+
+/// A click refused in the league the page shows: on an offer that does not
+/// stand.
+fn refuse(page: &mut Page, desk: &Desktop) {
+    let click = json!({ "address": address(page), "offer": 0 });
+    desk.post("update", &click.to_string());
 }
 
 /// The bar is the program's last answer whatever request is lost: that
@@ -3982,7 +4092,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
 
     page.cdp.click(UPDATE);
     let click = held_click(&mut page);
-    desk.post("update", r#"{"address": ""}"#);
+    refuse(&mut page, &desk);
     page.cdp.fail(&click, "ConnectionReset");
     unanswered(&mut page, &none, ["Update", "disabled"]);
     let (refused, _) = answers(&mut page, &desk);
@@ -4097,7 +4207,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     let login = draws_login(&mut page, &body);
     page.cdp.click(UPDATE);
     let click = held_click(&mut page);
-    desk.post("update", r#"{"address": ""}"#);
+    refuse(&mut page, &desk);
     page.cdp.fail(&click, "ConnectionReset");
     unanswered(&mut page, &end, ["Update", "disabled"]);
     let (refused, body) = answers(&mut page, &desk);

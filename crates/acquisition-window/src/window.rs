@@ -169,6 +169,7 @@ impl Window {
         Ok(Document {
             address: state.address(),
             basis,
+            league: state.league().cloned(),
             leagues,
             notice,
             updated,

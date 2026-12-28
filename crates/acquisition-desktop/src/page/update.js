@@ -22,10 +22,16 @@
 // says what the program recorded, which misses a job the daemon took as
 // the connection fell.
 //
+// What is one league's is shown in it alone: the last document says the
+// league shown (`Asker.league`), the answer the league each thing is of, and
+// the page compares the two, so a change of league waits for no reading. A
+// refresh that is open stands everywhere, since Stop is its button. What
+// is not shown is held by the program, and shown again back in its league.
+//
 // Update and the heads' controls are clickable, and a click on one is sent,
 // only while what the page shows is what its address holds
-// (`Asker.current`), and the controls only while no refresh of the window's
-// own is open. An answer is drawn
+// (`Asker.current`) and that is a league, and the controls only while no
+// refresh of the window's own is open. An answer is drawn
 // only where it was asked after the answer last drawn was asked and no
 // click was made since it was asked.
 'use strict';
@@ -57,11 +63,24 @@
   let sent = 0;
   let passed = 0;
 
-  // the last answer drawn, and, where the last ask got none (`lost`) and
-  // a person waits, that
-  function draw(lost) {
-    const texts = textsOf(said.round ?? {});
-    if (said.refused) texts.push(['refused', said.refused.error]);
+  // whether what is `of` a league is shown: in that league, or where it is
+  // null in none; undefined is of no league, and shown everywhere
+  const here = (of) => {
+    if (of === undefined) return true;
+    const league = Asker.league();
+    if (of === null || !league) return of === league;
+    return of.realm === league.realm && of.name === league.name;
+  };
+
+  // the last ask got no answer
+  let lost = false;
+
+  // the last answer drawn, and, where the last ask got none and a person
+  // waits, that
+  function draw() {
+    const round = said.round && (said.round.open || here(said.round.league)) ? said.round : {};
+    const texts = textsOf(round);
+    if (said.refused && here(said.refused.league)) texts.push(['refused', said.refused.error]);
     if (lost && (unanswered || said.again !== undefined)) texts.push(['unanswered', Asker.NOT_ANSWERING]);
     write(lines, texts);
     lines.hidden = texts.length === 0;
@@ -73,7 +92,8 @@
     const name = said.account ?? '';
     if (account.textContent !== name) account.textContent = name;
     document.body.classList.toggle('nobody', said.account === null);
-    offered(said.offer);
+    const { offer: made } = said;
+    offered(made && here({ realm: made.realm, name: made.league }) ? made : undefined);
     elsewhere(said.others ?? []);
     pickable(said.first);
     clickable();
@@ -172,7 +192,8 @@
         said = answer;
         unanswered = false;
       }
-      draw(!answer);
+      lost = !answer;
+      draw();
       if (click && !answer) read();
       else timer = setTimeout(read, (said.again ?? IDLE) * 1000);
       if (click && answer?.league) Asker.act({ league: answer.league });
@@ -181,11 +202,12 @@
   }
 
   // every button whenever they wait on no answer; Sign in while no login
-  // waits; Update only where the page shows what its address holds, and a
-  // head's control there while no refresh of the window's own is open
-  const fetchable = () => !unanswered && !said.round?.open && Asker.current();
+  // waits; Update, where it is not Stop, and a head's control only while no
+  // refresh of the window's own is open, in a league the page shows as its
+  // address holds it
+  const fetchable = () => !unanswered && !said.round?.open && Asker.current() && !!Asker.league();
   function clickable() {
-    button.disabled = unanswered || (!said.round?.open && !Asker.current());
+    button.disabled = !said.round?.open ? !fetchable() : unanswered;
     signin.disabled = unanswered || said.login?.pending === true;
     for (const at of [offer, others, first]) {
       for (const act of at.querySelectorAll('button')) act.disabled = unanswered;
@@ -207,7 +229,7 @@
   }
 
   button.addEventListener('click', () => {
-    if (unanswered || (!said.round?.open && !Asker.current())) return;
+    if (button.disabled) return;
     if (said.round?.open) click('update/stop', { job_id: said.round.job_id });
     else click('update', { address: Asker.address() });
   });
@@ -225,7 +247,7 @@
 
   offer.addEventListener('click', (event) => {
     const act = event.target.closest('button');
-    if (act && !unanswered) click('update', { offer: Number(act.dataset.offer) });
+    if (act && !unanswered) click('update', { address: Asker.address(), offer: Number(act.dataset.offer) });
   });
 
   others.addEventListener('click', (event) => {
@@ -244,6 +266,6 @@
     else click('update', { realm, name: league });
   });
 
-  Asker.watch(clickable);
+  Asker.watch(draw);
   read();
 })();

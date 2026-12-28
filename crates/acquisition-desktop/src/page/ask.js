@@ -56,6 +56,10 @@ const Asker = (() => {
   // a search is made on
   let shown = null;
 
+  // the league the last document drawn stands in, null for none; undefined
+  // before the first
+  let league;
+
   // an act's edit, where it is an edit made on a search
   const editOf = (act) => (act.on && act.on.act.edit ? act.on : null);
 
@@ -129,6 +133,7 @@ const Asker = (() => {
         address = body.address;
         basis = JSON.stringify(body.basis);
         shown = body.search;
+        league = body.league ?? null;
         keep();
         try {
           Drawer.failed(null);
@@ -232,6 +237,9 @@ const Asker = (() => {
     },
     unfind,
     current,
+    // the league the page shows, null in none and undefined before the
+    // first answer
+    league: () => league,
     // `told` is called each time what the page shows may have changed
     watch(told) {
       watching.push(told);

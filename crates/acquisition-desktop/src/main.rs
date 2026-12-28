@@ -322,8 +322,9 @@ struct Shared {
 /// an answer, or is loaded again, reads the same.
 struct Bar {
     login: SignIn,
-    /// What the last click was refused for: its `kind` and its text,
-    /// `error`; none once a click is accepted or a login succeeds.
+    /// What the last click was refused for: its `kind`, its text, `error`,
+    /// and where it is shown ([`Bar::refuse`]); none once a click is
+    /// accepted or a login succeeds.
     refused: Option<serde_json::Value>,
     /// Why no account stands, said while none does and no login waits;
     /// none where the window opened in one.
@@ -536,7 +537,7 @@ async fn login(State(desk): State<Desk>) -> Response {
             .await;
         match started {
             Ok(()) => bar.refused = None,
-            Err(fault) => bar.refuse_for(&fault),
+            Err(fault) => bar.refuse_for(&fault, Shown::Everywhere),
         }
         answered(&desk, &bar).await
     })
@@ -558,8 +559,8 @@ enum Clicked {
     },
     /// A league of the first run.
     League { realm: String, name: String },
-    /// The offer standing, by its number.
-    Offer { offer: u64 },
+    /// The offer standing, by its number, and the window's address.
+    Offer { address: String, offer: u64 },
 }
 
 /// `POST /update`, a click that asks for a refresh ([`Clicked`]), which
@@ -572,15 +573,15 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
     let Ok(clicked) = serde_json::from_slice::<Clicked>(&body) else {
         return no_click(
             "a refresh",
-            "a league, an offer's number, or the window's address, with a place and what to fetch \
-             of it or",
+            "a league, or the window's address, with an offer's number, a place and what to \
+             fetch of it, or",
         );
     };
     whole(async move {
         let mut bar = desk.bar.lock().await;
         let Some(stood) = desk.stood.get() else {
             let nobody = bar.nobody_words().unwrap_or_default();
-            bar.refuse("not_logged_in", &nobody);
+            bar.refuse("not_logged_in", &nobody, Shown::Everywhere);
             return answered(&desk, &bar).await;
         };
         let mut refreshes = stood.refreshes.lock().await;
@@ -618,10 +619,25 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
                 }
                 taken
             }
-            Clicked::Offer { offer } => refreshes.click(Ok(Click::Offer(*offer))).await,
+            Clicked::Offer { offer, .. } => refreshes.click(Ok(Click::Offer(*offer))).await,
         };
         drop(refreshes);
-        bar.answers(&taken);
+        // a click made in a league is that league's; one that wants a league
+        // is said while there is none; a league of the first run is picked
+        // in none, and is said wherever the page stands
+        let shown = match &clicked {
+            Clicked::Update { address } | Clicked::Place { address, .. } => {
+                match acquisition_window::State::read(address).league() {
+                    Some(league) => Shown::In(league.clone()),
+                    None => Shown::InNone,
+                }
+            }
+            Clicked::Offer { address, .. } => acquisition_window::State::read(address)
+                .league()
+                .map_or(Shown::Everywhere, |league| Shown::In(league.clone())),
+            Clicked::League { .. } => Shown::Everywhere,
+        };
+        bar.answers(&taken, shown);
         let mut said = answered(&desk, &bar).await;
         if let Some(league) = stands {
             said["league"] = serde_json::json!(league);
@@ -699,6 +715,7 @@ async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
             bar.refuse(
                 "refused",
                 &format!("this window shows no refresh as job {job}: nothing was stopped"),
+                Shown::Everywhere,
             );
         }
         answered(&desk, &bar).await
@@ -733,27 +750,46 @@ fn field(body: &[u8], name: &str) -> Option<serde_json::Value> {
     }
 }
 
+/// Where a page shows what a click was refused for.
+enum Shown {
+    /// In the league the click was made in, and in no other.
+    In(League),
+    /// While the window stands in no league: what was refused is a click
+    /// that wants one.
+    InNone,
+    Everywhere,
+}
+
 impl Bar {
-    /// A click refused: what the bar shows is left as it stands.
-    fn refuse(&mut self, kind: &str, words: &str) {
-        self.refused = Some(serde_json::json!({ "error": words, "kind": kind }));
+    /// A click refused: what the bar shows is left as it stands. `league`
+    /// says where it is shown: that league, null for none, and absent for
+    /// everywhere.
+    fn refuse(&mut self, kind: &str, words: &str, shown: Shown) {
+        let mut refused = serde_json::json!({ "error": words, "kind": kind });
+        match shown {
+            Shown::In(league) => refused["league"] = serde_json::json!(league),
+            Shown::InNone => refused["league"] = serde_json::Value::Null,
+            Shown::Everywhere => {}
+        }
+        self.refused = Some(refused);
     }
 
-    fn refuse_for(&mut self, fault: &Fault) {
+    fn refuse_for(&mut self, fault: &Fault, shown: Shown) {
         self.refuse(
             fault.kind(),
             &acquisition_verbs::ways::fault_words(fault, &Spelled::Window),
+            shown,
         );
     }
 
     /// What came of a click that asks for a refresh, recorded.
-    fn answers(&mut self, clicked: &Result<bool, Fault>) {
+    fn answers(&mut self, clicked: &Result<bool, Fault>, shown: Shown) {
         match clicked {
             Ok(_) => {
                 self.refused = None;
                 self.login.clear();
             }
-            Err(fault) => self.refuse_for(fault),
+            Err(fault) => self.refuse_for(fault, shown),
         }
     }
 
@@ -773,7 +809,8 @@ impl Bar {
 /// to say of one; `nobody`, why no account stands, while none does and no
 /// login waits; `first`, the account's first run while it stands
 /// ([`acquisition_verbs::FirstRunDocument`]); and `refused`, what the last click was
-/// refused for, absent once a click is accepted or a login succeeds. The
+/// refused for and where that is shown ([`Bar::refuse`]), absent once a
+/// click is accepted or a login succeeds. The
 /// window's own round says while it is open that it can take a while
 /// ([`MEANWHILE`]). `again` is the soonest of the login's, the first run's
 /// and the refreshes'. And `basis`, the one the store stands at,

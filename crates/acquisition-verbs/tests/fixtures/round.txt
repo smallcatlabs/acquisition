@@ -2,6 +2,11 @@
 {
   "job_id": 3,
   "open": true,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 3",
   "again": 1
 }
@@ -9,6 +14,11 @@
 {
   "job_id": 3,
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 3",
   "progress": "job 3 (00000000-0000-4000-8000-000005899680): 7/7 done; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
@@ -18,6 +28,11 @@
 {
   "job_id": 3,
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "job 3: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 3 (00000000-0000-4000-8000-000005899680): 7/7 done; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
@@ -27,6 +42,11 @@
 {
   "job_id": 11,
   "open": true,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 11",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "again": 1
@@ -35,6 +55,11 @@
 {
   "job_id": 11,
   "open": true,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "job 11: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "again": 1
@@ -42,12 +67,22 @@
 == spent ==
 {
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "nothing to do: every request of this plan is spent — 7 waiting or running in job 11"
 }
 == stopped ==
 {
   "job_id": 11,
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 11",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 11 was cancelled",
@@ -57,6 +92,11 @@
 {
   "job_id": 11,
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "job 11: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 11 was cancelled"
@@ -65,6 +105,11 @@
 {
   "job_id": 19,
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 19",
   "progress": "job 19 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "fault": "the daemon halted (ceiling: 12 of 12 sends used this daemon lifetime), and nothing sends until the next daemon: job 19 waits on disk for it"
@@ -73,6 +118,11 @@
 {
   "job_id": 27,
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 27",
   "progress": "job 27 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "fault": "Acquisition was updated since this window opened: close it and open it again"
@@ -81,6 +131,11 @@
 {
   "job_id": 35,
   "open": true,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 35",
   "progress": "job 35 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "fault": "job 35 is recorded running on disk and the daemon is not running: a daemon started resumes it",
@@ -90,6 +145,11 @@
 {
   "job_id": 35,
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "job 35: 7 requests in Standard, submitted by test:<pid>",
   "fault": "the daemon stopped before job 35 ended: to refresh what is left, choose Standard (Path of Exile 1) and click Update"
 }
@@ -104,6 +164,11 @@
 {
   "job_id": 35,
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 35",
   "progress": "job 35 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 failed; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 35 failed: 7 of 7 child jobs failed, 0 done\n  job 36  stash Standard/uniq/u001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 37  stash Standard/uniq/u002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 38  stash Standard/uniq/u003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 39  stash Standard/maps/m001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 40  stash Standard/maps/m002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 41  stash Standard/maps/m003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 42  stash Standard/maps/m004  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  its children failed; each failed child's own result says why",
@@ -112,5 +177,10 @@
 == nothing to do ==
 {
   "open": false,
+  "league": {
+    "realm": "pc",
+    "name": "Standard"
+  },
+  "headed": "Standard (Path of Exile 1)",
   "applied": "nothing to do in Standard: the one tab the request selects is fresh (under 1h)\nfacts: stash listed 0s before the plan; plan made 0s ago"
 }

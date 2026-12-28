@@ -62,7 +62,8 @@ pub use jobs::{
 pub use leagues::{At, Held, LeagueListShown, LeaguesHeld};
 pub use login::{NoAccount, Opens, SignIn, SignInDocument, WindowAccount};
 pub use refresh::{
-    Apply, Landed, Planned, QuoteNote, Round, RoundDocument, Skipped, StoreChanges, Submitted,
+    Apply, Landed, Planned, QuoteNote, Round, RoundDocument, RoundLeague, Skipped, StoreChanges,
+    Submitted,
 };
 pub use refreshes::{Click, Command, Fetch, OfferDocument, Refreshes, RefreshesDocument};
 pub use refused::RefusedBodies;

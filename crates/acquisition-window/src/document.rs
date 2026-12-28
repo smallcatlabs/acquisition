@@ -23,7 +23,7 @@ use acquisition_search::places::Kind;
 use serde::Serialize;
 
 use crate::form::{Refusal, Told};
-use crate::state::By;
+use crate::state::{By, League};
 
 /// The answer to one ask.
 #[derive(Debug, Clone, Serialize)]
@@ -34,6 +34,10 @@ pub struct Document {
     /// The basis everything here was made at: the corpus's where the body
     /// is a league's, else the store's as it stood.
     pub basis: Basis,
+    /// The league the window stands in, listed by the store or not; absent
+    /// in none. What a page shows a league's own lines by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub league: Option<League>,
     /// The leagues the store lists, a realm's after another's, each in
     /// name order (`Store::leagues_held`): what a person chooses where
     /// the window stands from.

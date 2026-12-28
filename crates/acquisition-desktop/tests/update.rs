@@ -376,7 +376,7 @@ fn a_window_never_clicked_reaches_no_daemon() {
             "update",
             r#"{"realm": "pc", "name": "Standard", "revision": 0}"#,
         ),
-        ("update", r#"{"offer": "1"}"#),
+        ("update", r#"{"address": "", "offer": "1"}"#),
         ("update/stop", r#"{"job_id": "1"}"#),
         ("update/stop", "not json"),
         ("update/dismiss", "{}"),
@@ -563,7 +563,7 @@ fn every_click_shows_a_refresh_started_elsewhere_whatever_it_is_refused_for() {
     row(
         "an offer that stands no more",
         &window(exe, "alice"),
-        &json!({ "offer": 1 }),
+        &json!({ "address": address_of(&alice), "offer": 1 }),
         Some("refused"),
         &mine,
     );

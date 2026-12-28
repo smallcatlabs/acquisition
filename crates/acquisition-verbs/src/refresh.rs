@@ -989,6 +989,9 @@ impl Opened {
 /// only its submitter knows.
 pub struct Round {
     frontend: Frontend,
+    /// The league it refreshes; none of one found that names several or
+    /// none.
+    league: Option<RoundLeague>,
     /// What the terminal prints before it waits; of a refresh found, the
     /// job it is ([`crate::words::found_line`]).
     applied: String,
@@ -1078,6 +1081,14 @@ const AGAIN: u64 = 1;
 /// daemon, another daemon, a stalled peer.
 const AGAIN_AFTER_A_FAULT: u64 = 5;
 
+/// The one league a round is of, as a window's address holds the league it
+/// stands in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RoundLeague {
+    pub realm: Realm,
+    pub name: String,
+}
+
 /// All a page is handed of a [`Round`] ([`Round::document`]): each key
 /// absent where it has nothing to say, the texts in the order a page
 /// draws them.
@@ -1088,6 +1099,14 @@ pub struct RoundDocument {
     pub job_id: Option<u64>,
     /// Whether the round still watches its job.
     pub open: bool,
+    /// The league it is of, where it is of one: what a page shows a round
+    /// that is over by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub league: Option<RoundLeague>,
+    /// That league's name, the window's one
+    /// (`acquisition_search::words::league_named`), over the other texts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headed: Option<String>,
     /// What the terminal prints before it waits: the line of the job
     /// submitted, a spent plan's note, or the empty plan's words.
     pub applied: String,
@@ -1121,6 +1140,10 @@ impl Opened {
     /// this returns.
     pub async fn begin(mut self, asked: Requested, plan: &RefreshPlan) -> Result<Round, Fault> {
         let frontend = self.account.frontend.clone();
+        let league = Some(RoundLeague {
+            realm: asked.realm,
+            name: asked.league.clone(),
+        });
         let mut slot = None;
         let mut sent = Sent::default();
         let applied = self.apply_next(plan, &mut slot, &mut sent).await?;
@@ -1128,7 +1151,8 @@ impl Opened {
         let now = acquisition_store::now();
         let unsubmitted = crate::words::unsubmitted_said(&applied, plan, now, "");
         let Apply::Submitted(submitted) = applied else {
-            return Ok(Round::of(frontend, unsubmitted.unwrap_or_default(), None));
+            let said = unsubmitted.unwrap_or_default();
+            return Ok(Round::of(frontend, league, said, None));
         };
         let said = crate::words::applying_line(&submitted, plan, now, "");
         let watched = Watched {
@@ -1143,14 +1167,20 @@ impl Opened {
                 goes_on: true,
             })),
         };
-        Ok(Round::of(frontend, said, Some(watched)))
+        Ok(Round::of(frontend, league, said, Some(watched)))
     }
 }
 
 impl Round {
-    fn of(frontend: Frontend, applied: String, watched: Option<Watched>) -> Round {
+    fn of(
+        frontend: Frontend,
+        league: Option<RoundLeague>,
+        applied: String,
+        watched: Option<Watched>,
+    ) -> Round {
         Round {
             frontend,
+            league,
             applied,
             job_id: watched.as_ref().map(|w| w.job_id),
             earlier: Vec::new(),
@@ -1171,10 +1201,16 @@ impl Round {
     /// round says none of them.
     pub fn found(account: &crate::frontend::Account, job: &JobInfo) -> Round {
         let leagues = crate::words::leagues_of(job);
-        let left = match leagues.as_slice() {
-            [(realm, league)] => Some(way_to_what_is_left(account, *realm, league)),
+        let league = match leagues.as_slice() {
+            [(realm, league)] => Some(RoundLeague {
+                realm: *realm,
+                name: league.clone(),
+            }),
             _ => None,
         };
+        let left = league
+            .as_ref()
+            .map(|of| way_to_what_is_left(account, of.realm, &of.name));
         let watched = Watched {
             job_id: job.id,
             watch: Watch::default(),
@@ -1183,6 +1219,7 @@ impl Round {
         };
         Round::of(
             account.frontend.clone(),
+            league,
             crate::words::found_line(job),
             Some(watched),
         )
@@ -1448,6 +1485,11 @@ impl Round {
         RoundDocument {
             job_id: self.job_id,
             open,
+            league: self.league.clone(),
+            headed: self
+                .league
+                .as_ref()
+                .map(|of| acquisition_search::words::league_named(of.realm.as_str(), &of.name)),
             applied: self.applied.clone(),
             progress: self.progress.clone(),
             fault: self
