@@ -4,7 +4,7 @@
 //! dispatcher or a clock — the jobs are concluded by hand, as the
 //! dispatcher's `finish` and `conclude` would.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::harness::*;
 use crate::daemon::queue::LIST_PAGE;

@@ -12,7 +12,7 @@
 //! with an internal reached through its daemon, an opening HEAD's 429
 //! under a private login, a blocked HEAD (the pick) and the mark on disk.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use super::door::*;
 use super::harness::*;

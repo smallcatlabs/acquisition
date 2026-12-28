@@ -28,7 +28,7 @@
 //! the file that failed, is said as it happens, under the ladder's lock,
 //! in the daemon's news ([`News`]), whose locks are innermost.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

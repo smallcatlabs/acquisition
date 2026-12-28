@@ -87,7 +87,7 @@ that says "door" says which it means.
   test-shape group (t1 to t7), whose close is one `HISTORY.md` line.
 - **home**: the one place a kind of record belongs: a ruling in its
   area file, a finding in its test or commit, a refresh token in the
-  keyring (`AGENTS.md`, "Where things live").
+  keyring (the session-close skill, "Where things live").
 - **journal**: the daemon's one JSON line per real send to GGG (method,
   route, status, rate-limit headers, never a token or a body); the
   surface tests read for what was sent.

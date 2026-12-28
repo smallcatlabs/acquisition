@@ -4,7 +4,7 @@
 //! session-table changes under `shared` and their keyring and index I/O
 //! under `credentials` alone; a login being recorded refuses a second.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::*;
 use acquisition_protocol::protocol::KeyringOutcome;

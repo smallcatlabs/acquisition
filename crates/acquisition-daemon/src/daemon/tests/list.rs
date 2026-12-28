@@ -4,7 +4,7 @@
 //! page of one state, newest first, cut by its row limit and its bytes,
 //! beside the counts of the whole list.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::harness::*;
 use crate::daemon::*;

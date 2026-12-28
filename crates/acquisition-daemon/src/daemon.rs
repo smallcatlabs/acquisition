@@ -29,7 +29,7 @@
 //!
 //! The tests are `tests.rs` and the files under `tests/`.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 //!
 //! # Rulings held here
 //!

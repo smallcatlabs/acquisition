@@ -7,7 +7,7 @@
 //! inside a verb.
 //!
 //! Rulings: `decisions/frontends.md`, `decisions/plans.md`,
-//! `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s. C1
+//! `decisions/daemon.md`. C1
 //! places the crate: it links the client, the protocol crate, the store,
 //! the planner and the search, never the daemon, and nothing below it
 //! links it (`tools/arch-check.sh`). A verb whose semantics is one

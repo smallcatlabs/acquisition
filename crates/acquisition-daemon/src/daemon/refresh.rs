@@ -8,7 +8,7 @@
 //! restores a session that refreshes only once that token has no more
 //! life than a send's deadline ([`live_token`], C226).
 //!
-//! Rulings: `decisions/daemon.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`, `decisions/network.md`.
 
 use super::*;
 

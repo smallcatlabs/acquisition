@@ -11,7 +11,7 @@
 //! log's, never both at once, and neither is held while anything else is
 //! taken.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use std::collections::VecDeque;
 use std::io::Write as _;

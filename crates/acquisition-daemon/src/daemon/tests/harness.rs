@@ -2,7 +2,7 @@
 //! credential stores, the scripted servers, the test daemons, the journal
 //! readers and the four journal oracles.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use crate::daemon::life::{Effect, Event as LifeEvent, Life};
 use crate::daemon::server::{InFlight, Leave};

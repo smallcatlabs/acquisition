@@ -4,6 +4,8 @@ One line per closed slice: what it was, its commit range, when it
 closed, and the commit at which its full record was last whole.
 Everything else is `git log`. A review finding's story is the fixing
 commit's message; a shape that came back is `REVIEW-CHECKLIST.md`'s.
+A file's history before the root swap is
+`git log playground-end -- spikes/rust-playground/<path>`.
 
 | Slice | Range | Closed | Record whole at |
 | --- | --- | --- | --- |

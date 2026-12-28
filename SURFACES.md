@@ -1,6 +1,6 @@
 # Governed surfaces — the register under C79
 
-C79 (`AGENTS.md`, "Cross-cutting rulings"): surfaces GGG does not sanction — the trade site, the
+C79 (`decisions/trade.md`): surfaces GGG does not sanction — the trade site, the
 forums, third-party feeds — are governed inputs, never runtime
 dependencies, and permission attaches to the access method. This file
 is the register that ruling names. One row per surface: its status,

@@ -33,8 +33,7 @@
 //! Every transport answers at [`BASE`]; a request to another origin is
 //! refused as a connect nothing answers would be, recorded nowhere.
 //!
-//! Rulings: `decisions/network.md`, `decisions/daemon.md`; the
-//! cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`, `decisions/daemon.md`.
 
 use crate::mockggg::{self, HttpRequest};
 use crate::ratelimit::Clock;

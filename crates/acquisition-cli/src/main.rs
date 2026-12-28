@@ -6,7 +6,7 @@
 //! dispatch, `terminal.rs` how a failure is said; each verb's module
 //! renders its own answers.
 //!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/frontends.md`.
 
 /// `print!` for every module below, over the standard library's: a
 /// reader that closed stdout ends the command quietly, with the status a

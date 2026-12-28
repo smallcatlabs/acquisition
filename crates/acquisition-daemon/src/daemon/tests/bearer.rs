@@ -17,7 +17,7 @@
 //! scenario reads is the protocol's answers, the journal, its server's
 //! record and its own credential store.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use super::door::*;
 use super::harness::*;

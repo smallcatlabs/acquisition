@@ -11,7 +11,7 @@
 //! fails the marker's job once. C134, the listener: an accept error is
 //! served through, logged with a backoff.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::door::*;
 use super::harness::*;

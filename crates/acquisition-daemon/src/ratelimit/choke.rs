@@ -11,7 +11,7 @@
 //! ([`ChokePoint::start`]). Both wait at a start by one wait
 //! ([`ChokePoint::wait_to_start`]).
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 //!
 //! # Rulings held here
 //!

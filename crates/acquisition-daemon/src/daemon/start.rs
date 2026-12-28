@@ -1,7 +1,7 @@
 //! The daemon's start: the world and its locks, the log, the knobs read at
 //! start, the bound on the diagnostic files, and the accept loop.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::*;
 

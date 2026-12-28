@@ -13,7 +13,7 @@
 //! asks the daemon while one answers, and reads the table through
 //! [`Persisted`] only when none does.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 //!
 //! # Rulings held here
 //!

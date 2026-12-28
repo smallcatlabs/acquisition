@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # docs-check-breakers.sh — proves docs-check.sh refuses what it claims to,
 # by breaking a document and watching it refuse: the road's shape
-# (§1), the registry's count of cross-cutting rulings, its uncited
+# (§1), the registry's uncited
 # scan and its retired lines (§2), the registry's history scan (§2) and the cited commits (§2b), which read a commit written as
 # history through one matcher, and the history citations (§2b), each
 # path as it was at its commit, the document paths (§6), and the stale
 # identifiers (§3) as they read the skills and the glossary, a path
 # matched whole, the knob
-# table (§4), the goldens (§7), the gate's stage list (§8) and the
-# working papers (§9). The
+# table (§4), the goldens (§7) and the
+# working papers (§8). The
 # dependency guard's cases and the group rule's are with
 # their checks in `arch-check-breakers.sh`; the two suites do not cross.
 #
@@ -126,18 +126,9 @@ run_case 'words after an issue'"'"'s number'                         refuse 'is 
 run_case 'an issue named twice in the road'                      refuse 'names #999999 a second time' road_lines '- #999999' '- #999999'
 run_case 'a line above the road'"'"'s head'                          refuse "is not the head's"       road_head
 
-echo '== the registry: the count of cross-cutting rulings, and a ruling a workflow cites'
+echo '== the registry: a ruling a workflow cites'
 # The ids are built here, so the citation scan of tools/ never reads them.
 NEW=C; NEW+=9990
-cross_entry() {  # one more cross-cutting ruling than the count allows
-  python3 - "$NEW" <<'PY'
-import pathlib, sys
-p = pathlib.Path('AGENTS.md'); s = p.read_text(); a = '\n## Principles\n'
-assert s.count(a) == 1, 'no one Principles heading'
-p.write_text(s.replace(a, f'- **{sys.argv[1]} — A breaker\'s ruling.** *Why:* it is one too many. *Pinned:* nothing yet.\n' + a))
-PY
-}
-run_case 'one cross-cutting ruling over the count'                refuse 'always-loaded decisions >' cross_entry
 area_entry() {  # one more plans ruling, above its "Not doing"
   python3 - "$NEW" <<'PY'
 import pathlib, sys
@@ -247,33 +238,6 @@ echo '== a golden is named by its test file (C122)'
 orphan() { printf '# an orphan\n' >"$golden_breaker"; }
 run_case 'a golden no golden( call names'                        refuse "GOLDEN  $golden_breaker" orphan
 run_case 'every golden named'                                    pass   'goldens, each named by its test file' none
-
-echo '== the gate'"'"'s stage list in AGENTS.md is the script'"'"'s, in order'
-agents_stages() {  # agents_stages <old> <new>: an exact-once substitution in the sentence
-  python3 - "$1" "$2" <<'PY'
-import pathlib, re, sys
-p = pathlib.Path('AGENTS.md'); s = p.read_text()
-m = re.search(r"Its stages, in order:[^.]*\.", s)
-assert m and m.group(0).count(sys.argv[1]) == 1, 'edit anchor not found once in the sentence: ' + sys.argv[1]
-p.write_text(s[:m.start()] + m.group(0).replace(sys.argv[1], sys.argv[2]) + s[m.end():])
-PY
-}
-swapped() { agents_stages '`fmt` `diff`' '`diff` `fmt`'; }
-gate_gains() {
-  python3 - <<'PY'
-import pathlib, re
-p = pathlib.Path('tools/gate.sh'); s = p.read_text()
-line = re.compile(r'(?m)^names=\((.*) tree\)$')
-assert len(line.findall(s)) == 1, 'no one names=( line ending in tree'
-p.write_text(line.sub(lambda m: 'names=(' + m.group(1) + ' zzbreaker tree)', s))
-PY
-}
-# The refusal's words are read from the script's own list, `fmt` and
-# `diff` swapped, so a stage added to the gate never leaves this case
-# expecting the list as it was.
-said_swapped=$(sed -nE 's/^names=\((.*)\)$/\1/p' tools/gate.sh | sed 's/ fmt diff / diff fmt /')
-run_case 'AGENTS.md names two stages out of order'               refuse "AGENTS.md says the stages are $said_swapped;" swapped
-run_case 'the script gains a stage AGENTS.md does not name'      refuse 'artifacts zzbreaker tree: make the sentence' gate_gains
 
 echo '== a brief and a saved review leave the tree at their step'"'"'s close (C178)'
 run_case 'a closed step'"'"'s brief'                                 refuse "$closed_brief: its step closed in 6d87ee6ed" paper "$closed_brief"

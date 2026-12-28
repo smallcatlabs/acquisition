@@ -4,7 +4,7 @@
 //! point's sends against a local server. What a seeded run reaches is
 //! judged by the pacing crate's simulation (`acquisition-pacing/tests/sim/`).
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 // ---- the spec: test tables -------------------------------------------------
 //

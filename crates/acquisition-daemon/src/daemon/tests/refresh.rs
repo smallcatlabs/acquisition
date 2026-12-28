@@ -31,8 +31,7 @@
 //! (`restore_sessions` as a function); and `a_token_3xx_keeps_its_target_out_of_the_daemon_log`
 //! (the daemon log, which the door does not read).
 //!
-//! Rulings: `decisions/network.md`, `decisions/daemon.md`; the
-//! cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`, `decisions/daemon.md`.
 
 use super::door::*;
 use super::harness::*;

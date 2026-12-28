@@ -31,7 +31,7 @@
 //! lane, so no boundary interleaving lands before the
 //! release). They run on the harness's daemon and the manual clock.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::door::*;
 use super::harness::*;

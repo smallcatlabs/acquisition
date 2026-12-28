@@ -4,8 +4,7 @@
 //! its documents and draws them.
 //!
 //! Rulings: `decisions/frontends.md` (C16, C202, C206, C208, C209),
-//! `decisions/search.md` (C98, C204); the cross-cutting ones are
-//! `AGENTS.md`'s.
+//! `decisions/search.md` (C98, C204).
 //!
 //! # The shape
 //!

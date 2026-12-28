@@ -33,7 +33,7 @@
 //! network). Its failures are reqwest's own words; a cut's are the
 //! daemon's.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use http::header::{HeaderMap, HeaderValue, USER_AGENT};
 use http::{Method, StatusCode};

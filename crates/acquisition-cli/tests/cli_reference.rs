@@ -1,6 +1,6 @@
 //! `CLI-REFERENCE.md` is generated from the binary's own help — every
 //! subcommand's `--help`, walked from the root — and this test keeps the
-//! committed copy equal to it. A golden file, not a frozen one (P5):
+//! committed copy equal to it. A golden file, not a frozen one:
 //! drift fails here, and
 //! `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-cli --test main cli_reference`
 //! rewrites it. The reader — an agent, a Codex session, an outside

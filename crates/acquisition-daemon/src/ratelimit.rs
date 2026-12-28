@@ -29,7 +29,7 @@
 //! (N24), so server-side residue and other tools' hits are known before
 //! we add to them.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use std::collections::VecDeque;
 use std::fmt;

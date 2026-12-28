@@ -1,7 +1,7 @@
 //! The routes a job sends on, and the per-route knowledge headers cannot
 //! teach.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 //!
 //! # Rulings held here
 //!

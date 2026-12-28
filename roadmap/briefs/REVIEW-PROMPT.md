@@ -43,7 +43,8 @@ was named:
    than X held.
 11. History outside the records: a date, a step, a round, a seat or a
    review written into code, a comment or a current document
-   (`AGENTS.md`, "Where things live", names the records).
+   (`.claude/skills/session-close/SKILL.md`, "Where things live",
+   names the records).
 
 Then whether the brief's "done when" lines are actually met by what
 landed; a line that needs execution to check is reported as "not

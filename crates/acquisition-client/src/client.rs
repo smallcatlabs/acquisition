@@ -45,7 +45,7 @@
 //! [`Unresponsive`], one that misses the second [`Stalled`], and neither
 //! is ever absence, so nothing spawns or replaces over it.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 //!
 //! # Rulings held here
 //!

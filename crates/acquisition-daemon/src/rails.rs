@@ -37,7 +37,7 @@
 //!   that halted on an answer, set at all, is logged the same way: it
 //!   arms nothing ([`RETIRED_KNOB`]).
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 //!
 //! # Rulings held here
 //!

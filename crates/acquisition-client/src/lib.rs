@@ -2,7 +2,7 @@
 //! frontend reaches it), which every frontend links: the IPC over tokio,
 //! the policy doors, the `acqd` locator and the identity comparison.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 //!
 //! A crate of its own because a client or locator edit must not recompile
 //! the daemon, and the GUI and the MCP server need typed failures rather

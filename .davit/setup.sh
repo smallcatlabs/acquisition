@@ -2,8 +2,20 @@
 # The setup of this repository's davit project image: what `tools/gate.sh`
 # needs on Ubuntu, and a warm target directory, so a new box starts
 # compiled. davit (https://github.com/jayleaton/davit) runs a worktree's
-# commands in a VM on a machine of your own; `AGENTS.md`, "Quality gate",
-# has the commands. davit runs this file in the synced tree when the image
+# commands in a VM on a machine of your own. Where `davit box ls` answers,
+# the gate or any build may run in a box instead of on the machine:
+#
+#   davit box image build --cpus 4 --memory 9GiB --disk 60GiB   # once; runs this file
+#   davit box run --cpus 8 --memory 14GiB --git full -- tools/gate.sh
+#
+# A box is one branch's, and keeps its disk and its build between runs.
+# Without `--git full` it holds no history, and the docs check fails. A
+# file deleted or renamed on the machine stays in the box: `davit box rm
+# --yes` clears it, and the next run starts from the image. `davit box
+# image update` follows a moved toolchain or lockfile. A green gate there
+# is Linux's: it runs no macOS code.
+#
+# davit runs this file in the synced tree when the image
 # is built, and again on top of it at `davit box image update`, so every
 # step here can be repeated.
 set -euo pipefail

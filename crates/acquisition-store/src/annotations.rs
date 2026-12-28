@@ -30,8 +30,7 @@
 //! Backup is store-managed: [`Annotations::export`] writes a consistent
 //! snapshot via `VACUUM INTO` — a raw file copy under WAL is not a backup.
 //!
-//! Rulings: `decisions/store.md` and `decisions/pricing.md`; the
-//! cross-cutting ones (C35 among them) are `AGENTS.md`'s.
+//! Rulings: `decisions/store.md` and `decisions/pricing.md`.
 //!
 //! # Rulings held here
 //!

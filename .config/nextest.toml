@@ -1,4 +1,4 @@
-# The gate's test runner (C122, AGENTS.md "Quality gate"): a process per
+# The gate's test runner (C122): a process per
 # test, so the files that set the process environment and the client
 # contract's one lock cost nothing, and `cargo test` stays the supported
 # fallback. Read by cargo-nextest; `cargo test` ignores it.

@@ -6,7 +6,7 @@
 //! observer's once its door's run has returned (C45). The component
 //! tests each say in their doc which boundary they need.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::door::*;
 use super::harness::*;

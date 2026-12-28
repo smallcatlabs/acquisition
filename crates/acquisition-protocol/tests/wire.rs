@@ -2,7 +2,7 @@
 //! TESTING-NOTES item 3): one JSON document per
 //! `Request`, `Response` and `Outcome` variant, the bootstrap frames, the closed
 //! error-kind set and the frame bound, under `tests/fixtures/wire/`. A
-//! golden file, not a frozen one (P5): a wire change fails here as a diff
+//! golden file, not a frozen one: a wire change fails here as a diff
 //! a reviewer reads, and
 //! `ACQ_UPDATE_FIXTURES=1 cargo test -p acquisition-protocol --test main wire`
 //! rewrites the fixtures. The matches over the enums are exhaustive, so

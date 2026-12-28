@@ -5,7 +5,7 @@
 //! `a_500_cut_short_keeps_its_status_and_names_the_body_read_failure` and
 //! `a_200_whose_body_is_not_json_is_bad_json`.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use crate::daemon::dispatch::may_requeue_429;
 use crate::daemon::kinds::{classify_api_body, token_failure};

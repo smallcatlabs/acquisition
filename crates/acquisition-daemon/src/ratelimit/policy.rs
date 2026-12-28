@@ -4,7 +4,7 @@
 //! payloads and the dashboard. The grammar that reads a string is the
 //! pacing crate's (`acquisition-pacing`, `policy.rs`).
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use super::*;
 

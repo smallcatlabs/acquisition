@@ -4,7 +4,7 @@
 //! account in an index there and move the copy to the path that index
 //! names, under the mock provider's directory — so that
 //! `ACQ_PROVIDER=mock ACQ_STORE_DIR=<dir> acq search …` reads the copy and
-//! can never reach the owner's store (`AGENTS.md`, "Hard rules"). Never in the
+//! can never reach the owner's store (C88). Never in the
 //! gate: the input is a track's `raw/`.
 
 use acquisition_store::corpus::RealmScope;

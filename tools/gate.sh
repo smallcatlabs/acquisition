@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gate.sh — the quality gate (`AGENTS.md`, "Quality gate") as one command.
+# gate.sh — the quality gate as one command.
 #
 #   tools/gate.sh                 every stage, in the gate's order
 #   tools/gate.sh --docs          the five stages that build no Rust, for a
@@ -14,6 +14,11 @@
 # name the script does not know fails. The table at the end,
 # `stage  rc  seconds`, is the verdict, and the script exits 1 when any
 # stage failed, so a commit is gated on this script's exit alone.
+#
+# No stage runs the breaker scripts under `tools/`. CI runs most of them
+# weekly, and on a push to `main` or a pull request that touches a path
+# `.github/workflows/breakers.yml` lists. A change to a check, a hook or a
+# tool that has one runs it before its push.
 #
 # A skip is no pass (C198). A stage that passes without running a check it
 # holds, because what the check reads is absent here (`trade`'s four
@@ -57,8 +62,7 @@ VERDICTS=runs/gate/verdicts.tsv
 # compiled anything or any hash moved. A `--workspace` test run writes them
 # as the plain build does (one feature graph for both, and an integration
 # test in every binary's crate, so cargo writes each binary on a test run),
-# so the build order owes no build after a test run (`AGENTS.md`, "Hard
-# rules"), and this holds it at what the test run leaves on disk. It still
+# so the build order owes no build after a test run (`AGENTS.md`), and this holds it at what the test run leaves on disk. It still
 # performs the build, unless an executable could not be hashed before it,
 # so a failing gate leaves the plain artifacts behind for any daemon
 # started after it (C84, the artifact mismatch).

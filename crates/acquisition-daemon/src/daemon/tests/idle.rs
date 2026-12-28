@@ -1,7 +1,7 @@
 //! The idle verdict: the clock, the connections, the queue and the
 //! limiter's history.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::harness::*;
 use crate::daemon::*;

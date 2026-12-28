@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # docs-check.sh — the documentation half of the quality gate: mechanical
-# checks (P4 and P5, `AGENTS.md`, "Principles"), each told at its section.
+# checks, each told at its section.
 #
 #   1   the road's shape (C180)
 #   2   the decision registry
@@ -10,8 +10,7 @@
 #   5   the clone's hooks (C184): a note, never a failure
 #   6   document paths, in 2b's walk
 #   7   goldens (C122)
-#   8   the gate's stages
-#   9   working papers (C178)
+#   8   working papers (C178)
 #
 # Exit 1 on any failure; the report names each offender.
 set -euo pipefail
@@ -24,8 +23,7 @@ if ! road=$(python3 -I tools/road.py check); then fail=1; fi
 printf '%s\n' "$road"
 
 # ---- 2. the decision registry ------------------------------------------
-# Every decision is one bullet, `AGENTS.md` holds a capped count of them,
-# and every `C<n>` cited anywhere is an entry of the registry or a retired
+# Every decision is one bullet in its area's file, and every `C<n>` cited anywhere is an entry of the registry or a retired
 # line, one bullet under an area file's "Retired", since a retired id stays
 # cited by the holder its reason moved to. A decision nothing cites is
 # reported. The registry's own cross-references are no citation: they are
@@ -47,23 +45,15 @@ SKIP_ROADMAP=(--exclude-dir=reviews --exclude='STATE-*.md')
 AT_HASH='\bat(?:\s|//[!/]?|#)+`?[0-9a-f]{7,40}\b\^?`?'
 reg=$(mktemp)
 # entries are single lines in the registry (one bullet, no continuation),
-# spread over AGENTS.md (cross-cutting only) and decisions/*.md (per area);
+# one file per area (an entry in AGENTS.md is `tools/bothy.py`'s to refuse);
 # a retired line has an entry's opening and is not one, so the area files
 # are read section by section, each file's from its top.
 retired_section='FNR == 1 { r = 0 } /^## / { r = ($0 == "## Retired") }'
-grep -hE '^- \*\*C[0-9]+ ' AGENTS.md >"$reg"
-awk "$retired_section"' !r && /^- \*\*C[0-9]+ /' decisions/*.md >>"$reg"
+awk "$retired_section"' !r && /^- \*\*C[0-9]+ /' decisions/*.md >"$reg"
 retired=$(awk "$retired_section"' r && /^- \*\*C[0-9]+ /' decisions/*.md | grep -oE '^- \*\*C[0-9]+' | sed 's/^- \*\*//' | sort -u || true)
 nretired=$(printf '%s\n' "$retired" | grep -c . || true)
 dups=$(grep -oE '^- \*\*C[0-9]+' "$reg" | sort | uniq -d | sed 's/^- \*\*//' | tr '\n' ' ')
 if [[ -n $dups ]]; then echo "DUPLICATE decision id across registry files: $dups"; fail=1; fi
-CROSS_LIMIT=18
-cross=$(grep -cE '^- \*\*C[0-9]+ ' AGENTS.md)
-if ((cross > CROSS_LIMIT)); then
-  printf 'CROSS   %-18s %5d always-loaded decisions > %d — move area rulings to decisions/<area>.md\n' AGENTS.md "$cross" "$CROSS_LIMIT"; fail=1
-else
-  printf 'ok      %-18s %5d always-loaded decisions (limit %d)\n' AGENTS.md "$cross" "$CROSS_LIMIT"
-fi
 ids=$(grep -oE '^- \*\*C[0-9]+' "$reg" | sed 's/^- \*\*//' | sort -u)
 count=$(printf '%s\n' "$ids" | grep -c .)
 # An entry carries no history (the entry rule, `tools/bothy.py`'s
@@ -101,11 +91,9 @@ for line in open(sys.argv[1], encoding="utf-8"):
 PY
 ) || { echo "HISTORY the scan itself failed"; fail=1; }
 if [[ -n $history ]]; then printf '%s\n' "$history"; fail=1; else printf 'ok      %-18s %5d decisions and %d retired, none carrying a history marker\n' registry "$count" "$nretired"; fi
-# AGENTS.md is read without its entry lines: it holds the cross-cutting
-# entries, and an entry is not a citation of itself.
 cited=$( { grep -rhoE '\bC[0-9]+\b' crates tools README.md GLOSSARY.md search/DIGEST.md RUN-LEDGER.md SEAT-LEDGER.md TESTING-NOTES.md SURFACES.md search/MEASUREMENTS.md search/LEDGER.md REVIEW-CHECKLIST.md HISTORY.md roadmap .claude/skills .github 2>/dev/null \
   --include='*.rs' --include='*.sh' --include='*.py' --include='*.md' --include='*.yml' "${SKIP_ROADMAP[@]}"
-  grep -vE '^- \*\*C[0-9]+ ' AGENTS.md | grep -oE '\bC[0-9]+\b' || true; } | sort -u)
+  grep -oE '\bC[0-9]+\b' AGENTS.md || true; } | sort -u)
 unknown=$(comm -13 <(printf '%s\n' $ids $retired | sort -u) <(printf '%s\n' "$cited") | grep . || true)
 if [[ -n $unknown ]]; then
   printf 'UNKNOWN decision id cited outside the registry, neither an entry nor a retired line: %s\n' "$unknown" | tr '\n' ' '; echo
@@ -304,7 +292,7 @@ fi
 if [[ $(git config --get core.hooksPath || true) == .githooks ]]; then
   printf 'ok      %-13s core.hooksPath is .githooks: the hooks write the trailer and refuse an agent'"'"'s commit that names no assistant\n' hooks
 else
-  echo "note    hooks         core.hooksPath is not .githooks, so the commit hooks do not run: git config core.hooksPath .githooks (AGENTS.md)"
+  echo "note    hooks         core.hooksPath is not .githooks, so the commit hooks do not run: git config core.hooksPath .githooks (CONTRIBUTING.md)"
 fi
 
 # ---- 7. goldens ------------------------------------------------------------
@@ -328,29 +316,7 @@ PY
 ); then fail=1; fi
 printf '%s\n' "$goldens"
 
-# ---- 8. the gate's stages --------------------------------------------------
-# The names `AGENTS.md`, "Quality gate", ticks after "Its stages, in
-# order:", to the sentence's full stop, are `tools/gate.sh`'s one
-# `names=(…)` line, in its order: a stage added to the script alone is a
-# stage no session knows it runs.
-if ! stages=$(python3 -I - <<'PY'
-import re, sys
-agents, gate = open("AGENTS.md", encoding="utf-8").read(), open("tools/gate.sh", encoding="utf-8").read()
-said = re.findall(r"Its stages, in order:([^.]*)\.", agents)
-ran = re.findall(r"(?m)^names=\(([^)]*)\)$", gate)
-if len(said) != 1 or len(ran) != 1:
-    print(f'STAGES  AGENTS.md has {len(said)} sentences beginning "Its stages, in order:", and tools/gate.sh {len(ran)} names=(…) lines: each has one, so the two can be compared')
-    sys.exit(1)
-said, ran = re.findall(r"`([^`]+)`", said[0]), ran[0].split()
-if said != ran:
-    print(f"STAGES  AGENTS.md says the stages are {' '.join(said)}; tools/gate.sh runs {' '.join(ran)}: make the sentence after \"Its stages, in order:\" name the script's names=(…), in its order")
-    sys.exit(1)
-print(f"ok      {'stages':<13} {len(ran)} stages, AGENTS.md naming the gate's own, in its order")
-PY
-); then fail=1; fi
-printf '%s\n' "$stages"
-
-# ---- 9. working papers -----------------------------------------------------
+# ---- 8. working papers -----------------------------------------------------
 # A step's brief and its saved reviews stand until its close, a commit
 # whose message holds the line `Step: <id>`, deletes them (C178, the close
 # commit).

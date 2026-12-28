@@ -8,7 +8,7 @@
 //! kinds on the domain failures a client can stage.
 //!
 //! The daemon is the `acqd` the quality gate built (`cargo build
-//! --workspace` before the tests, AGENTS.md): this crate has no binary of
+//! --workspace` before the tests): this crate has no binary of
 //! its own and may not link the daemon, so the tests start the one Cargo
 //! uplifts above `deps/`, `target/<profile>/acqd` (C82's rule for a test
 //! executable, which has no sibling: it names the `acqd` its build

@@ -12,7 +12,7 @@
 //! serde and serde_json and nothing else, and `tools/arch-check.sh`
 //! refuses more.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 // The lint ratchet (C47, "Panics are for broken internal invariants
 // only"): the wire crate's production code panics on nothing external — a

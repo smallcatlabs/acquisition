@@ -8,7 +8,7 @@ ruling packet, not a build brief. It is brought to the owner when the
 build's trigger fires (below), not before: he rules on the questions,
 the entry lands in `decisions/store.md` with his words, and a build
 brief follows from `briefs/TEMPLATE.md`. Deleting from his store is his
-ruling (`AGENTS.md`, "Rulings first").
+ruling (C170, who decides).
 
 ## The rule
 

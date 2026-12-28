@@ -1,6 +1,6 @@
 //! The quote: its projection per scope and the queued jobs ahead.
 //!
-//! Rulings: `decisions/plans.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/plans.md`.
 
 use super::door::*;
 use super::harness::*;

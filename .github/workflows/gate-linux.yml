@@ -1,7 +1,6 @@
 name: Gate (Linux)
 
-# The quality gate on Linux (AGENTS.md,
-# "Quality gate"), plus the one check only a Linux box can make: the
+# The quality gate on Linux (`tools/gate.sh`), plus the one check only a Linux box can make: the
 # daemon's keyring round trip against a real Secret Service
 # (acquisition-daemon/src/auth.rs, `keyring_round_trip_survives_a_fresh_entry`).
 # The runner has no desktop session, so gnome-keyring is started unlocked
@@ -52,8 +51,8 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install
 
-      # The gate's test runner (AGENTS.md, "Quality gate"; `.config/
-      # nextest.toml`, its `ci` profile), pinned.
+      # The gate's test runner (`.config/nextest.toml`,
+      # its `ci` profile), pinned.
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.149
@@ -132,7 +131,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
 
-      # The gate's four checks beyond cargo (AGENTS.md, "Quality gate"):
+      # The gate's four checks beyond cargo (`tools/gate.sh`):
       # without these, a tree that broke one would pass here unless a
       # session had run the gate. The docs check notes, never fails on,
       # the clone's hooks; the architecture check reads the dependency

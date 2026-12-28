@@ -15,7 +15,7 @@
 //! `tests/daemon.rs`. The queue, dispatcher, priorities, ETAs and events
 //! already work per job, so children get them free.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::door::*;
 use super::harness::*;

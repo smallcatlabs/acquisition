@@ -9,7 +9,7 @@
 //! every duty an ending has. Adding a site that sets a terminal state or
 //! an outcome by hand fails to build.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::*;
 

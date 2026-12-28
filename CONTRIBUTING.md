@@ -36,8 +36,19 @@ the same path. Where this file and `AGENTS.md` ever disagree about how
 code is changed, `AGENTS.md` is right.
 
 Every change keeps the quality gate green: `tools/gate.sh` exits 0.
-"Quality gate" in `AGENTS.md` lists what it runs and what it needs
-installed.
+It names its stages, and it needs, once per clone:
+
+- `git config core.hooksPath .githooks`: the commit hooks write
+  Claude's trailer as `Assisted-by:`, and refuse a commit from an
+  agent's shell that names no assistant; the pre-push hook refuses a
+  push to `main` carrying a commit whose committer is Claude. A Claude
+  session's start hook in `.claude/settings.json` sets it.
+- `cargo install cargo-nextest --locked`, the gate's test runner.
+- A Chromium-family browser (Chrome, Brave, Edge or Chromium), which the
+  browser tests drive headless; `ACQ_TEST_BROWSER` names one the tests
+  cannot find.
+
+`.davit/setup.sh` says how to run the gate in a Linux box on a Mac.
 
 ## AI-assisted changes
 
@@ -49,13 +60,14 @@ is held to the same rule:
 - The assistance is disclosed with an `Assisted-by:` trailer on the
   commits. This repository's commit hooks write Claude's trailer that
   way, and refuse a commit from Claude Code's shell that names no
-  assistant; `AGENTS.md` says how to turn them on.
+  assistant; "How the code is changed", above, turns them on.
 - The gate decides, for an assisted change as for any other.
 
 ## The backlog
 
 The backlog is this repository's GitHub issues, each labelled `area:*`
 (the file under `decisions/` it belongs to) and `trigger:*` (what would
-start it; `AGENTS.md`, "Where things live", lists them). What I have
+start it; `.claude/skills/session-close/SKILL.md`, "Where things live", lists
+them). What I have
 chosen not to do is a "Not doing" line at the foot of the area's file
 in `decisions/`, with the trigger that would reopen it.

@@ -9,7 +9,7 @@
 //! is the protocol crate's type, and each reader makes its own from this
 //! one (C1: this crate links neither).
 //!
-//! Rulings: `decisions/store.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/store.md`, `decisions/network.md`.
 
 use std::path::Path;
 

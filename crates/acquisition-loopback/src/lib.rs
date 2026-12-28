@@ -10,7 +10,7 @@
 //! guard: no `axum::Router` or socket comes out of [`Listener`], [`Routes`]
 //! or [`Guarded`], since axum's layer does not reach a route added after it.
 //!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/frontends.md`.
 //!
 //! # As built
 //!

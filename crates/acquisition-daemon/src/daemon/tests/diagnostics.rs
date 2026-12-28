@@ -1,6 +1,6 @@
 //! The bound on the daemon's diagnostic files.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 #[cfg(unix)]
 use super::harness::with_mode;

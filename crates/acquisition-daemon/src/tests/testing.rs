@@ -3,7 +3,7 @@
 //! daemon test runs on, and the one hang ceiling, visible to the
 //! daemon's tests and to the limiter's spec alike.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use crate::ratelimit::Clock;
 use std::collections::{HashMap, HashSet};

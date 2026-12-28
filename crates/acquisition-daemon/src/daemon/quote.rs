@@ -1,7 +1,7 @@
 //! The quote: a read-only projection of what quoted work would meet at the
 //! choke point now.
 //!
-//! Rulings: `decisions/plans.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/plans.md`.
 
 use super::*;
 

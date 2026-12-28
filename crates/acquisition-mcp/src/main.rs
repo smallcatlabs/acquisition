@@ -1,6 +1,6 @@
 //! `acq-mcp` — MCP server frontend.
 //!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/frontends.md`.
 //!
 //! This file is the entry and its wiring. `server.rs` holds the tool
 //! table and the handler, `params.rs` every tool's arguments, `told.rs`

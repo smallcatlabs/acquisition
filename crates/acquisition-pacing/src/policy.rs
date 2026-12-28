@@ -4,7 +4,7 @@
 //! an HTTP header map, and makes the snapshots, is the daemon's
 //! (`ratelimit/policy.rs`).
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use super::*;
 

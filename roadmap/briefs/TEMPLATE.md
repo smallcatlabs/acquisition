@@ -43,7 +43,7 @@ the fakes that answer a protocol exchange it changes, the callers of
 what it moves, the instances of a class it sweeps. The brief gives the
 command and never its hits; the builder's report gives the hits. A
 claim about a file's history also reads the tree before the root swap
-(`AGENTS.md`'s first paragraph gives the command).
+(`HISTORY.md`'s head gives the command).
 
 ## Done when
 Checkable sentences, each from the commit alone, its tree or its
@@ -65,7 +65,7 @@ What the builder will be tempted to do and must not, with where it
 lives instead.
 
 ## Rules
-`AGENTS.md`'s hard rules, `decisions/process.md` and the session-close
+`AGENTS.md`, `decisions/process.md` and the session-close
 skill apply. What a builder adds:
 - Your own scratch subdirectory, named at launch. Kill only the
   processes you started.

@@ -1,7 +1,7 @@
 # Where each part of today's entry file goes
 
-Beside the draft, `draft-entry-file.md` (#538). "Today" is `AGENTS.md` at
-`d348dc85d`. Nothing here is done until the owner has read the draft.
+"Today" is `AGENTS.md` at `d348dc85d`; the draft is `AGENTS.md` as the
+owner accepted it (#538).
 
 | Today | Goes to |
 |---|---|
@@ -35,5 +35,5 @@ owner's, which C170 no longer says, so the draft leaves it out; and five of the 
 (C12, C34, C46, C47, C48) are partly words that no check holds.
 
 What the change then takes, in one step with its review: `tools/bothy.py`
-and `tools/docs-check.sh` with their breaker scripts, the 68 files under
-`crates/` that name `AGENTS.md`, and every pointer to a section that goes.
+and `tools/docs-check.sh` with their breaker scripts, the files under
+`crates/` that sent a reader to `AGENTS.md` for rulings, and every pointer to a section that goes.

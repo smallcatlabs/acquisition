@@ -77,7 +77,7 @@
 //! failure with no status, a send that stays counted (C219); cut during its
 //! body, its status kept and the body's failure named.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::harness::*;
 use crate::daemon::server::InFlight;

@@ -1,7 +1,7 @@
 //! The N6 stress: mixed policies, refresh rotation and cancellation under
 //! the limit.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use super::door::*;
 use super::harness::*;

@@ -8,7 +8,7 @@
 //! answer arrives while the save is still held, which the test releases
 //! only after it has looked.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::harness::*;
 use crate::daemon::kinds::SessionBearer;

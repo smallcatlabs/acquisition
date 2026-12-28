@@ -6,7 +6,7 @@
 //! sorts, filters and composes nothing (C16, C46).
 //!
 //! Rulings: `decisions/frontends.md` (C16, C202, C206, C207, C208,
-//! C209); the cross-cutting ones are `AGENTS.md`'s.
+//! C209).
 //!
 //! # As built
 //!

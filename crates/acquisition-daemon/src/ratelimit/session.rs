@@ -1,7 +1,7 @@
 //! Where a send goes, as the credentials it may carry see it, and the
 //! one session GGG issued that the daemon sends back.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use std::sync::Mutex;
 

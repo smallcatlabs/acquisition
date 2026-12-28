@@ -2,7 +2,7 @@
 //! dispatcher's pass makes it and its answer as its task lands it, the
 //! bearers, and apply's admission.
 //!
-//! Rulings: `decisions/daemon.md`, `decisions/plans.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`, `decisions/plans.md`, `decisions/network.md`.
 //!
 //! # Rulings held here
 //!

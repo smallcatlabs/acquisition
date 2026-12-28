@@ -12,7 +12,7 @@ ids() { sed 's/@\([0-9]\)/C\1/g'; }
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-fixture() {  # a clean registry: AGENTS.md, one area, one module doc
+fixture() {  # a clean registry: AGENTS.md, two areas, one module doc
   rm -rf "$tmp"/*; mkdir -p "$tmp/decisions" "$tmp/crates/acquisition-store/src" "$tmp/tools"
   ids >"$tmp/AGENTS.md" <<'CTX'
 # Test — agent entry point
@@ -26,15 +26,16 @@ A test registry.
 1. **Nothing leaves
    the tree.** *Pinned:*
    nothing yet.
-
-## Cross-cutting rulings
-
-- **@1 — Every rule has one home.** *Why:* two homes rot (P1). *Pinned:* nothing yet.
-
-## Principles
-
-- **Structure over discipline.** A rule is a check (P1, P2).
 CTX
+  ids >"$tmp/decisions/process.md" <<'PRO'
+# Decisions — Process
+
+The rulings that bind how the work runs.
+
+## Every session
+
+- **@1 — Every rule has one home.** *Why:* two homes rot. *Pinned:* nothing yet.
+PRO
   ids >"$tmp/decisions/store.md" <<'STO'
 # Decisions — Store
 
@@ -82,9 +83,7 @@ PY
 expect duplicate 'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("@3 —", "@2 —"))'
 expect grammar   'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("- **@3 — The store sends nothing.**", "- **@3 The store sends nothing**"))'
 expect cite      'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("(@1)", "(@7)"))'
-expect cite      'p=root/"AGENTS.md"; p.write_text(p.read_text().replace("(P1)", "(P4)"))'
-expect cite      'p=root/"AGENTS.md"; p.write_text(p.read_text().replace("(P1, P2)", "(P2)"))'
-expect principle 'p=root/"AGENTS.md"; p.write_text(p.read_text().replace(" (P1, P2).", "."))'
+expect root      'p=root/"AGENTS.md"; p.write_text(p.read_text() + "\n## Cross-cutting rulings\n\n- **@4 — A ruling for everyone.** *Why:* all must know. *Pinned:* nothing yet.\n")' "stands in its area's file"
 expect missing   '(root/"AGENTS.md").unlink()'
 expect cite      'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("not until the owner asks.", "not until the owner asks (@8)."))'
 expect entry     'p=root/"decisions/store.md"; p.write_text(p.read_text().replace(" *Why:* a read observes.", ""))'
@@ -130,7 +129,7 @@ expect baseline  "$LONG; $BASE('@3 170 1\\n')" 'tab-separated'
 # a *Pinned:* names at most three files, and every name it ticks exists
 expect pinned    'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("*Pinned:* `tests/read.rs`.", "*Pinned:* `tests/read.rs`, `acquisition-store/src/lib.rs`, `crates/acquisition-store/tests/read.rs`, `crates/acquisition-store/src/lib.rs`."))' 'names 4 files'
 expect pinned    'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("`store::record`", "`store::recorded`"))' 'no file it names holds'
-expect pinned    'p=root/"AGENTS.md"; p.write_text(p.read_text().replace("(P1). *Pinned:* nothing yet.", "(P1). *Pinned:* the `c1_` tests."))' 'nothing under crates/, tools/ or .github/ holds'
+expect pinned    'p=root/"decisions/process.md"; p.write_text(p.read_text().replace("rot. *Pinned:* nothing yet.", "rot. *Pinned:* the `c1_` tests."))' 'nothing under crates/, tools/ or .github/ holds'
 expect pinned    'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("*Pinned:* `tests/read.rs`.", "*Pinned:* the tests of `gone.rs`."))' 'is no file'
 expect invariant 'p=root/"AGENTS.md"; p.write_text(p.read_text().replace(" *Pinned:*\n   nothing yet.", ""))' 'has no *Pinned:*'
 expect pinned    'p=root/"AGENTS.md"; p.write_text(p.read_text().replace("   nothing yet.", "   `tests/read.rs`, `no_such_test`."))' 'invariant 1'

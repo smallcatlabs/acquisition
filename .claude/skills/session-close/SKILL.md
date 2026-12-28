@@ -53,8 +53,8 @@ The message ends with `Co-Authored-By: Claude <model>
 retired to them). A hook that refuses a commit prints the line to add;
 a revert takes `--no-commit`, then `git commit` with the line.
 
-What else a session writes back, and where, is `AGENTS.md`, "Where
-things live": a ruling to its area file, a finding to a test or the
+What else a session writes back, and where, is "Where things live", at
+the foot of this skill: a ruling to its area file, a finding to a test or the
 message, work not done to an issue, a user-facing change to the help
 and the regenerated references. Nothing else needs a home.
 
@@ -100,3 +100,17 @@ holds, and retire each with its `retired X; held by Y` line (C182).
 Then `cargo clean` in each checkout whose work the phase folded, after
 its last gate: cargo never collects a target directory, so one grows
 without bound.
+
+## Where things live
+
+- **A ruling**: `decisions/<area>.md`, in the entry rule's form, recorded before the code that depends on it; a new entry's id is the highest that `python3 -I tools/bothy.py list` prints, plus one. Its mechanism is a doc comment on the code, headed by the id; its property is a test that cites the id; an entry retires to one line under its file's "Retired", its reason moved to a comment under the id at the holder (`tools/bothy.py`, the retired rule).
+- **A finding**: the test named for the fault, or the commit message. A comment beside the code names that test or the fault's issue and does not retell its story. A fault that comes back has its holding test strengthened; `REVIEW-CHECKLIST.md` is the reviewer's record of the shapes that came back, and takes no new row (C182, structure before a rule).
+- **Work not done yet**: a GitHub issue, labelled `area:*` (its area file) and `trigger:*` (`user`, a user's report; `seat`, a seat run; `consumer`, a second consumer; `gui`, phase 4; `live`, a live run, a sitting or a game event; `ci`, a red CI run; `ruling`, the owner's word; `step`, the next step in its area). An issue is a step: work one builder would take up whole, open while a session could start it or while it waits on an event that is coming (a league's start, a sitting, the owner's word). What an audit, a seat or a review finds is grouped into such steps before it is filed, one issue a step, and a finding nobody is likely to meet stays in the record that found it. A feature nobody has asked for, and a fault worth its fix only once someone reports it, is no issue: it is a "Not doing" line at the foot of the area's file, naming the report or the event that reopens it. A pin not written is its ruling's `nothing yet`, and becomes an issue only where someone names the edit that would break the property.
+- **A decision waiting on the owner**: an open issue labelled `trigger:ruling` (C179, what reaches him).
+- **A fact about GGG**: a numbered claim in `docs/design/network-ground-truth.md` (the trade appendix beside it); `acquisition-qt` takes copies, never the reverse.
+- **A live run**: one `RUN-LEDGER.md` row, read by its tail; evidence under gitignored `runs/`. A seat: one `SEAT-LEDGER.md` row.
+- **What a user meets** (a verb, a flag, a knob, an install step): clap help or the MCP tool text, regenerated into the references with `ACQ_UPDATE_FIXTURES=1`, and one README tour line or knob row; `readme_tour.rs` runs the tour. A refusal's or an answer's words: the type that renders them, found by `git grep` of a phrase, held by one golden (C153, one golden per wording) and regenerated with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p <crate> --test main <filter>`, whose diff is read before the commit.
+- **History**: `HISTORY.md`, one line per slice; the rest is `git log`. History lives there and in the records (the ledgers, `roadmap/`, `audits/`, `search/`, `docs/design/`); code, its comments and the current documents say what is and why, and point at a ruling, a claim, an issue or a cited text, never at a date, a step, a seat or a review. A closed step's record is its close commit, `git log --grep='^Step: '`. A deleted text is cited as `<path>` at `<commit>`.
+- **The road**: `roadmap/README.md`, the open issues that are next, in order, by number alone; read first by a session that orders work, and by a builder only to close a step.
+- **A step's working papers**: its brief under `roadmap/briefs/`, its reviews' answers under `roadmap/reviews/`, both until its close deletes them (C178, the close commit). A seat's or an audit's record: `audits/<slice>/`. None is on a reading path; a brief or an issue points into one when it is needed.
+- **A working noun** (door, world, seat): `GLOSSARY.md`.

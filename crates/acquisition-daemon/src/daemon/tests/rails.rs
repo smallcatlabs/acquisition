@@ -8,7 +8,7 @@
 //! held); the queue on disk through the store's observer read once the
 //! door's run has returned and no daemon answers (C45).
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 use super::door::*;
 use super::harness::*;

@@ -1,7 +1,7 @@
 //! The daemon's endpoint on each platform: the stream, the listener and the
 //! bound socket of a Unix socket or a Windows named pipe.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::*;
 

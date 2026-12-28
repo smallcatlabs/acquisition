@@ -2,7 +2,7 @@
 //! count, and the arithmetic that turns a lane's last report and its sends
 //! since into a wait.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 //!
 //! # Rulings held here
 //!

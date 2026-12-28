@@ -1,7 +1,7 @@
 //! The daemon log holds no token: every credential is an
 //! `auth::Secret`, and the log has one writer.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::door::*;
 use super::harness::*;

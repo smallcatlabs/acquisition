@@ -31,7 +31,7 @@
 //! store hook calling back into the daemon); and
 //! `the_retry_word_is_quoted_for_the_declared_shell` (a table).
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::door::*;
 use super::harness::*;

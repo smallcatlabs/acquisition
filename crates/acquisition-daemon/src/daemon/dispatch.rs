@@ -4,7 +4,7 @@
 //! restore lands (the fifth landing), which wakes the dispatcher for the
 //! jobs the queue restored.
 //!
-//! Rulings: `decisions/daemon.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`, `decisions/network.md`.
 //!
 //! # Rulings held here
 //!

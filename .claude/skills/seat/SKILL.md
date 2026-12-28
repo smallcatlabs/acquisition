@@ -10,7 +10,7 @@ nothing else. The runner is a headless session started in its world,
 told to read its brief and the tour and no other file; every command goes through one door that logs
 it; the report cites calls by number. The tool is under test, never
 the runner. It has run more than twice and repeats the traps below,
-so it is a skill (P6).
+so it is a skill.
 
 ## Before the run
 
@@ -26,7 +26,7 @@ so it is a skill (P6).
    (`git show d1a10dd4:audits/rehome-2026-10/seat/BRIEF.md`). It says:
    - what the tool is, in the words a person handing it over would use;
    - the two things the runner may read (the brief, README's tour) and
-     that `AGENTS.md`'s reading list does not apply to this run;
+     that `AGENTS.md` does not apply to this run;
    - the door's commands, and that nothing else touches the tool or its
      store: no `acq` by path, no `sqlite3`, `cargo`, `curl`;
    - that every output is read as printed (no pipe, no filter), and
@@ -99,7 +99,7 @@ so it is a skill (P6).
    for the fault. A
    fault that is a ruling's consequence is kept and made visible, or
    the ruling is brought to the owner; one that waits is an issue
-   labelled with its trigger (`AGENTS.md`, "Where things live"). Regenerate the references after help
+   labelled with its trigger (the session-close skill, "Where things live"). Regenerate the references after help
    changes (`ACQ_UPDATE_FIXTURES=1`).
 9. The rerun, when the round changed what an agent meets: rename the
    first run's files (`REPORT-1.md`, `calls-1.csv`), move its world

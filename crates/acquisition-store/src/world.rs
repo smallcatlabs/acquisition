@@ -10,7 +10,7 @@
 //! with its own and to read the log after a failed spawn, the frontends
 //! to print them.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 //!
 //! # Rulings held here
 //!

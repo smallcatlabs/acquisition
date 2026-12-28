@@ -7,7 +7,7 @@
 //! not a legal segment value — so every pc URL is byte-identical to what
 //! was sent before realms existed.
 //!
-//! Rulings: `decisions/store.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/store.md`.
 //!
 //! # Rulings held here
 //!

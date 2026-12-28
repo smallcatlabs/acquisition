@@ -1,7 +1,7 @@
 //! The daemon's tests, one file per theme under `tests/`, and the harness
 //! most of them share.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 mod bearer;
 mod credentials;

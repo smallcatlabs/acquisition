@@ -13,7 +13,7 @@ the done-when and what is out of scope (`roadmap/briefs/TEMPLATE.md`).
 Review it in this order:
 
 1. Does it contradict a ruling? Read the registry entries it names
-   (`AGENTS.md`, `decisions/<area>.md`) and the invariants in
+   (`decisions/<area>.md`) and the invariants in
    `AGENTS.md`. A step that would break an invariant, cross a
    dependency edge the registry forbids, or move a boundary without
    the owner's ruling is the most serious finding there is.

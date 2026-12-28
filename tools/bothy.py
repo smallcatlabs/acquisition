@@ -8,13 +8,11 @@
     python3 -I tools/bothy.py pack --path FILE...    the rulings the files cite, first, each once
     python3 -I tools/bothy.py --root DIR ...        the tree to read (default: the script's parent directory)
 
-The registry is the root file, `AGENTS.md` (the one file every session
-loads), and `decisions/<area>.md`, one file per area: its rulings, then
-"Not doing", then "Retired". From the root this script reads
-"Invariants" (numbered items, each to the next), "Cross-cutting rulings"
-(the entries every area must know) and "Principles": three bullets, each
-ending with the `P<n>` ids it folds, so a citation of P3 resolves to the
-bullet that carries it. The areas are the files under `decisions/`;
+The registry is `decisions/<area>.md`, one file per area: its rulings,
+then "Not doing", then "Retired"; and the "Invariants" (numbered items,
+each to the next) of the root file, `AGENTS.md`, the one file every
+session loads, which holds no entry (C245, what the entry file holds).
+The areas are the files under `decisions/`;
 there is no index to keep. This script reads that grammar and never
 writes.
 
@@ -120,8 +118,7 @@ trigger or its refusal and is not struck through; a retired line keeps
 its form, and each file it names exists and cites its id; a path the registry
 names exists; a module doc that names an area names one that exists;
 a file under a crate's `src` has an area to be routed to.
-docs-check keeps the history markers, the citations from code, the
-uncited ids and the count of cross-cutting rulings. The two do not
+docs-check keeps the history markers, the citations from code and the uncited ids. The two do not
 overlap; a fault has one reporter.
 
 Faults print as `FAIL  <kind>  <file>:<line>  <what is wrong and what to do>`.
@@ -139,11 +136,9 @@ from collections import defaultdict
 
 DEC_RE = re.compile(r"^- \*\*(C\d+)\s+—\s+(.*?)\*\*\s*(.*)$")
 DEC_START = re.compile(r"^- \*\*C\d")
-PRIN_RE = re.compile(r"^- \*\*(.+?)\*\*\s*(.*)$")
-PRIN_IDS = re.compile(r"\(((?:P\d+)(?:,\s*P\d+)*)\)\.?\s*$")
 INV_RE = re.compile(r"^(\d+)\. \S")
 ROOT = "AGENTS.md"
-ID_RE = re.compile(r"\b([CP])(\d+)\b")
+ID_RE = re.compile(r"\b(C)(\d+)\b")
 MARKER_RE = re.compile(r"\*(Why|Details|Pinned|Evidence):\*")
 NOT_DOING_RE = re.compile(r"^(.+?):\s+(not until|refused)\b\s*(.*)$")
 NOT_DOING = "Not doing"
@@ -181,7 +176,6 @@ class Registry:
         self.order = []       # ids in file order
         self.parks = []       # the not-doing lines, each a dict
         self.retired = {}     # id -> the retired line, a dict
-        self.principles = {}  # P<n> -> the bullet that carries it
         self.invariants = []  # (n, text: the item's lines, the line it starts on)
         self.areas = {}       # area -> {file, title, intro, park_heading, park_intro}
         self._read_root()
@@ -229,18 +223,9 @@ class Registry:
                     k, text, at = self.invariants[-1]
                     self.invariants[-1] = (k, text + "\n" + line, at)
                 continue
-            if section.startswith("Principles"):
-                m = PRIN_RE.match(line)
-                if m:
-                    ids = PRIN_IDS.search(line)
-                    if not ids:
-                        self.fail("principle", rel, n, "a principle ends with the ids it folds, `(P1, P6).`; "
-                                  "this one names none, so no citation can reach it")
-                        continue
-                    for pid in re.findall(r"P\d+", ids.group(1)):
-                        self.principles[pid] = line[2:]
-                continue
-            self._entry(rel, "cross-cutting", n, line, section, False)
+            if DEC_START.match(line):
+                self.fail("root", rel, n, f"a ruling's entry stands in its area's file, never in {ROOT}, which every session loads whole "
+                          "(C245, what the entry file holds); move it to `decisions/<area>.md`")
 
     def _read_area(self, area):
         rel = f"decisions/{area}.md"
@@ -599,13 +584,12 @@ def check_retired(reg):
 
 def check(reg, show_notes=True):
     # every cross-reference resolves
-    known = {*reg.decisions, *reg.retired, *reg.principles}
+    known = {*reg.decisions, *reg.retired}
     for label, rows in (("", reg.decisions.values()), ("a not-doing line", reg.parks), ("a retired line", reg.retired.values())):
         for p in rows:
             for c in p["cites"]:
                 if c not in known:
-                    reg.fail("cite", p["file"], p["line"], f"{label or p['id']} names {c}, which "
-                             + ("no file defines; fix the id or add the decision" if c[0] == "C" else "AGENTS.md's principles do not define"))
+                    reg.fail("cite", p["file"], p["line"], f"{label or p['id']} names {c}, which no file defines; fix the id or add the decision")
     # every retired line names files that hold its id, and no id is both
     check_retired(reg)
     # every entry has its Why and its Pinned, and no Details or Evidence
@@ -696,8 +680,7 @@ def check(reg, show_notes=True):
     if reg.faults:
         print(f"{len(reg.faults)} fault(s) in the registry")
         return 1
-    print(f"ok    registry  {len(reg.decisions)} decisions and {len(reg.retired)} retired in {1 + len(reg.areas)} files, {len(reg.parks)} not-doing lines, "
-          f"{len(set(reg.principles.values()))} principles folding {len(reg.principles)} ids, "
+    print(f"ok    registry  {len(reg.decisions)} decisions and {len(reg.retired)} retired in {len(reg.areas)} files, {len(reg.parks)} not-doing lines, "
           f"{len(reg.invariants)} invariants: every cross-reference resolves, every entry has its Why and its Pinned and keeps its shape, "
           "every Pinned names at most three files and only names that exist, every not-doing line states its trigger, "
           "every retired line names files that cite its id, every path named exists, every file under a crate's src has an area")
@@ -733,13 +716,13 @@ def cmd_list(reg, what, area):
 
 
 def label(reg, cid):
-    """A cited id's headline, as `show` names it: an entry's, a retired
-    line's marked, or a principle's."""
+    """A cited id's headline, as `show` names it: an entry's, or a retired
+    line's, marked."""
     if cid in reg.decisions:
         return short(reg.decisions[cid]["title"], 60)
     if cid in reg.retired:
         return short("retired: " + reg.retired[cid]["title"], 60)
-    return short(reg.principles.get(cid, "?"), 60)
+    return "?"
 
 
 def cmd_show(reg, cid):
@@ -757,8 +740,6 @@ def cmd_show(reg, cid):
             full = reg.holder(tok)
             lines = [n for n, l in enumerate(reg.text(full).splitlines(), 1) if re.search(r"\b" + cid + r"\b", l)] if full else []
             print(f"Held by {tok}: " + (", ".join(f"line {n}" for n in lines) if lines else "it does not cite the id; `check` refuses this"))
-    elif cid in reg.principles:
-        print(f"{ROOT}  {cid}: {reg.principles[cid]}\n")
     else:
         print(f"no entry {cid}; `list` shows the ids", file=sys.stderr)
         return 2
@@ -777,8 +758,8 @@ def cmd_show(reg, cid):
 
 
 # ---- pack ------------------------------------------------------------------
-NOT_REPEATED = ("`AGENTS.md` is not repeated here: every session has it loaded, with the invariants, the cross-cutting rulings "
-                "and the principles. What follows is from `decisions/<area>.md`, which is the authority; "
+NOT_REPEATED = ("`AGENTS.md` is not repeated here: every session has it loaded, with the invariants. "
+                "What follows is from `decisions/<area>.md`, which is the authority; "
                 "`python3 -I tools/bothy.py show C<n>` prints one entry whole.")
 
 
@@ -884,17 +865,13 @@ def pack_path(reg, paths):
         cites[rel] = reg.cited_by(rel)
         holds[rel] = reg.retired_in(rel)
     cited = [i for i in reg.order if any(i in c for c in cites.values())]
-    whole = [i for i in cited if reg.decisions[i]["area"] != "cross-cutting"]
-    loaded = [i for i in cited if reg.decisions[i]["area"] == "cross-cutting"]
     names = ", ".join(f"`{rel}`" for rel in rels)
     out = [f"# What to read before touching {names}", "", NOT_REPEATED, "",
            f"## The rulings {names} {'cites' if len(rels) == 1 else 'cite'}", ""]
     if len(rels) > 1:
         out += [f"- `{rel}`: " + (", ".join(cites[rel] + [f"retired {i}" for i in holds[rel]]) or "none by id")
                 for rel in rels] + [""]
-    out += [reg.decisions[i]["text"] for i in whole]
-    if loaded:
-        out += ([""] if whole else []) + ["Cited from `AGENTS.md`: " + ", ".join(loaded) + "."]
+    out += [reg.decisions[i]["text"] for i in cited]
     held = {}
     for rel in rels:
         for i in holds[rel]:
@@ -909,9 +886,8 @@ def pack_path(reg, paths):
         out.append("It cites none by id." if len(rels) == 1 else "They cite none by id.")
     out.append("")
     for rel in reaching:
-        out += [f"`{rel}` is a root file the workspace reads, so it reaches every member the manifest lists: every "
-                "cross-cutting ruling of `AGENTS.md` bears on it, C1's dependency edges first, and the areas its "
-                "members name follow.", ""]
+        out += [f"`{rel}` is a root file the workspace reads, so it reaches every member the manifest lists: C1's "
+                "dependency edges bear on it first, and the areas its members name follow.", ""]
     for rel in unrouted:
         of = {reg.decisions[i]["area"] for i in cites[rel]} | {reg.retired[i]["area"] for i in holds[rel]}
         theirs = [a for a in reg.areas if a in of]
@@ -920,8 +896,6 @@ def pack_path(reg, paths):
         if theirs:
             why += ("What it cites is above, and by those ids it falls in " + ", ".join(f"`{a}`" for a in theirs)
                     + "; `pack --area <area>` prints one whole.")
-        elif cites[rel]:
-            why += "It cites only rulings of `AGENTS.md`, which every session has loaded."
         else:
             why += ("It cites no ruling by id, retired or standing, so only `AGENTS.md` binds it; `pack --area <area>` prints an area "
                     "whole. Areas: " + ", ".join(sorted(reg.areas)) + ".")
@@ -929,7 +903,7 @@ def pack_path(reg, paths):
     for a in areas:
         meta = reg.areas[a]
         title = re.sub(r"^Decisions\s+—\s+", "", meta["title"])
-        rest = [i for i in reg.order if reg.decisions[i]["area"] == a and i not in whole]
+        rest = [i for i in reg.order if reg.decisions[i]["area"] == a and i not in cited]
         if rest:
             out += [f"## The other rulings of `{a}` — {title} (headlines; `{meta['file']}` has each whole)", ""]
             out += [f"- {i} — {reg.decisions[i]['title']}" for i in rest] + [""]

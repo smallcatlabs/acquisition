@@ -3,7 +3,7 @@
 //! by every frontend (CLI, GUI, MCP) — a library and a file, never a
 //! process (C28).
 //!
-//! Rulings: `decisions/store.md`, `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/store.md`, `decisions/daemon.md`.
 //!
 //! The daemon's part in the facts is [`FactsWriter::record`] (endpoint, params,
 //! status, body) and one read, the stored listing a stash job is judged

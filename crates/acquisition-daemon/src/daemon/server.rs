@@ -5,7 +5,7 @@
 //! session waits for the start's restore ([`Daemon::restored`]), and
 //! everything else answers at once, the keyring word `restoring`.
 //!
-//! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`.
 
 use super::life::{Effect, Life, Timer};
 use super::*;

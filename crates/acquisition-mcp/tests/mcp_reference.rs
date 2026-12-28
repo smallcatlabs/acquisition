@@ -1,7 +1,7 @@
 //! `MCP-REFERENCE.md` is generated from the server's own `initialize`
 //! instructions and `tools/list` — every tool, its description and its
 //! arguments as the schema declares them — and this test keeps the
-//! committed copy equal to it. A golden file, not a frozen one (P5):
+//! committed copy equal to it. A golden file, not a frozen one:
 //! drift fails here, and
 //! `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-mcp --test main mcp_reference`
 //! rewrites it. An agent reads the file without building; the writer

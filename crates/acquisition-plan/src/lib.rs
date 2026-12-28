@@ -4,8 +4,7 @@
 //! ([`RefreshRequest`], C240) into a [`RefreshPlan`]: a serializable,
 //! immutable authorization envelope, computable with the daemon down.
 //!
-//! Rulings: `decisions/plans.md`, `decisions/pricing.md`; the cross-cutting
-//! ones are `AGENTS.md`'s.
+//! Rulings: `decisions/plans.md`, `decisions/pricing.md`.
 //!
 //! C39: the daemon never links this crate (`tools/arch-check.sh` refuses
 //! the edge), so deciding what to fetch cannot reach the daemon by

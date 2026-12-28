@@ -6,7 +6,7 @@
 //! with the daemon" (C13) is a Cargo fact; `tools/arch-check.sh` refuses
 //! the edges.
 //!
-//! Rulings: `decisions/daemon.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`, `decisions/network.md`.
 //!
 //! The daemon serves the real provider, a released build's default
 //! (C88) — real OAuth against the existing "acquisition" registration

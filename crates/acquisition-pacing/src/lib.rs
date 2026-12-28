@@ -15,7 +15,7 @@
 //! workspace crate, no runtime and no HTTP crate (C15);
 //! `tools/arch-check.sh` check 5 refuses each.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/network.md`.
 
 // The lint ratchet (C47, "Panics are for broken internal invariants
 // only"): a header GGG sent is external input, and a malformed one is a
