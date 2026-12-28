@@ -47,8 +47,8 @@ use acquisition_verbs::refresh::{Requested, Sent, quote, quote_within, read_plan
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::ways::{fault_words, login_spelled};
 use acquisition_verbs::{
-    Apply, Beside, Click, Command, Door, Fault, Fetch, Frontend, Job, Opened, Opens, Refreshes,
-    Round, RoundDocument, SignIn, SignInDocument, WindowAccount,
+    Apply, Beside, Click, Command, Door, Fault, Fetch, Frontend, Job, NoAccount, Opened, Opens,
+    Refreshes, Round, RoundDocument, SignIn, SignInDocument, WindowAccount,
 };
 use harness::{
     Proc, Session, acqd_built, login_in_process, session, start_daemon_in_process,
@@ -1266,9 +1266,9 @@ async fn login_over(login: &mut SignIn, shows: Option<&Account>) -> Option<Windo
 /// Why a window with no account named opens on Sign in.
 fn on_sign_in(window: &Frontend) -> String {
     match window.window_opens(None) {
-        Ok(Opens::OnSignIn(why)) => why.words(&SignsIn),
-        Ok(Opens::In(stands)) => panic!("it opened in {}", stands.account.username()),
-        Err(refused) => panic!("it was refused: {refused}"),
+        Opens::OnSignIn(NoAccount::Refused(refused)) => panic!("it was refused: {refused}"),
+        Opens::OnSignIn(why) => why.words(&SignsIn),
+        Opens::In(stands) => panic!("it opened in {}", stands.account.username()),
     }
 }
 
@@ -1368,10 +1368,11 @@ async fn a_windows_login_at_each_state() {
         on_sign_in(&window).replace(&store, "<store>"),
     ));
     match window.window_opens(Some("alice")) {
-        Err(Fault::UnknownAccount { selector, known }) => {
+        Opens::OnSignIn(NoAccount::Refused(Fault::UnknownAccount { selector, known })) => {
             assert_eq!((selector.as_str(), known.len()), ("alice", 0));
         }
-        other => panic!("an account named that no store holds: {:?}", other.err()),
+        Opens::OnSignIn(other) => panic!("an account named that no store holds: {other:?}"),
+        Opens::In(_) => panic!("it opened in an account no store holds"),
     }
 
     // a login whose page is approved with no frontend left to end it
@@ -1429,7 +1430,7 @@ async fn a_windows_login_at_each_state() {
     assert_eq!(stands.opened.account.username(), "alice");
     states.push(("signed in", said(&login, &link)));
     assert!(
-        matches!(window.window_opens(None), Ok(Opens::In(stands)) if stands.account.username() == "alice"),
+        matches!(window.window_opens(None), Opens::In(stands) if stands.account.username() == "alice"),
         "the login made the file"
     );
 
@@ -1494,7 +1495,7 @@ async fn a_windows_login_at_each_state() {
     forgot["forgot"]["uuid"] = json!("<bob's id>");
     forgot["kept"] = json!({ "facts": "<bob's facts>", "intent": "<bob's intent>" });
     assert!(
-        matches!(window.window_opens(None), Ok(Opens::In(stands)) if stands.account.username() == "alice"),
+        matches!(window.window_opens(None), Opens::In(stands) if stands.account.username() == "alice"),
         "one account is left to pick"
     );
     assert!(
@@ -1561,7 +1562,7 @@ async fn a_windows_login_at_each_state() {
     assert!(
         matches!(
             window.window_opens(Some("carol")),
-            Err(Fault::AmbiguousAccount { .. })
+            Opens::OnSignIn(NoAccount::Refused(Fault::AmbiguousAccount { .. }))
         ),
         "a name two accounts have is refused"
     );
@@ -4644,16 +4645,16 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
             plant(found);
             let before = bytes();
             match (frontend.window_opens(None), refused) {
-                (Ok(Opens::In(stands)), None) => {
+                (Opens::In(stands), None) => {
                     stands.opened.facts.status().unwrap();
                     assert_eq!(version(), current, "{row}: a window");
                 }
-                (Err(fault), Some(words)) => {
+                (Opens::OnSignIn(NoAccount::Refused(fault)), Some(words)) => {
                     assert_eq!(fault.to_string(), words, "{row}: a window");
                     assert_eq!(bytes(), before, "{row}: a refused window wrote");
                 }
-                (Ok(_), refused) => panic!("{row}: a window opened, or on Sign in: {refused:?}"),
-                (Err(fault), None) => panic!("{row}: a window: {fault}"),
+                (Opens::In(_), refused) => panic!("{row}: a window opened: {refused:?}"),
+                (Opens::OnSignIn(why), _) => panic!("{row}: a window: {why:?}"),
             }
         }
         match &daemon {
@@ -4670,6 +4671,93 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
         }
         drop(lock);
     }
+}
+
+/// C242, over the case met most: an older release's daemon still running
+/// after an update, on a store in an older format. The window opens on the refusal for the holder, and that daemon
+/// has heard nothing and the file is as found. A click whose door does not
+/// open (the daemon not answering in time: its deadline at zero) answers
+/// the door's refusal in place of the store's and ends nothing; the next,
+/// the refusal shown being the door's, looks at the store again, replaces
+/// the daemon with this build's and opens the account, its file migrated.
+/// A click on a store no longer held contacts no daemon.
+#[tokio::test]
+async fn a_click_replaces_an_older_releases_daemon_and_opens_the_account_it_held() {
+    let s = session("older");
+    let window = window_door();
+    acquisition_store::Index::load(&window.dir())
+        .unwrap()
+        .record_login("Alice#1234", "u-older", false, 1)
+        .unwrap();
+    let account = window.account(None).unwrap();
+    drop(account.intent().expect("the intent file"));
+    let path = account.facts_path();
+    let version = |to: Option<i64>| -> i64 {
+        let facts = rusqlite::Connection::open(&path).unwrap();
+        if let Some(to) = to {
+            facts.pragma_update(None, "user_version", to).unwrap();
+        }
+        facts
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap()
+    };
+    drop(acquisition_store::FactsWriter::open(&path).unwrap());
+    let current = version(None);
+    version(Some(8));
+    let found = std::fs::read(&path).unwrap();
+    let world = World::observe().expect("the session's world");
+    let older = harness::Older::start(world.root(), &world.socket_path().expect("its socket"));
+    let held = |opens: Opens| match opens {
+        Opens::OnSignIn(NoAccount::Refused(Fault::Held { write, holder, .. })) => {
+            assert_eq!(
+                (write, holder),
+                (FactsWrite::Migrate, Some(std::process::id()))
+            );
+        }
+        Opens::OnSignIn(why) => panic!("refused for another cause: {why:?}"),
+        Opens::In(_) => panic!("opened beside an older daemon"),
+    };
+
+    held(window.window_opens(None));
+    assert_eq!(older.heard(), [""; 0], "the start contacted the daemon");
+    assert_eq!(std::fs::read(&path).unwrap(), found);
+
+    s.set_knob("ACQ_HELLO_WITHIN", Some("0"));
+    match window.window_opens_again(None).await {
+        Opens::OnSignIn(NoAccount::Refused(Fault::Door(ConnectError::Unresponsive(_)))) => {}
+        Opens::OnSignIn(why) => panic!("not the door's refusal: {why:?}"),
+        Opens::In(_) => panic!("opened with no door"),
+    }
+    assert!(!older.heard().contains(&"daemon_stop".to_string()));
+    assert_eq!(std::fs::read(&path).unwrap(), found);
+    held(window.window_opens(None));
+
+    s.set_knob("ACQ_HELLO_WITHIN", Some("60"));
+    match window.window_opens_again(None).await {
+        Opens::In(stands) => assert_eq!(stands.account.username(), "Alice#1234"),
+        Opens::OnSignIn(why) => panic!("the click did not open it: {why:?}"),
+    }
+    assert_eq!(
+        older.heard().last().map(String::as_str),
+        Some("daemon_stop")
+    );
+    assert_eq!(version(None), current);
+    let client = harness::compatible_client().await;
+    assert_ne!(client.daemon().pid(), std::process::id());
+    drop(client);
+    stopped(&window).await;
+
+    // let go before the click: this build's writing door migrates it alone
+    version(Some(8));
+    assert!(matches!(
+        window.window_opens_again(None).await,
+        Opens::In(_)
+    ));
+    assert_eq!(version(None), current);
+    assert!(
+        harness::no_daemon_appeared(&s.base),
+        "a click on a store nothing holds started a daemon"
+    );
 }
 
 // ---- backup and restore (C201, C35, C193) ------------------------------------

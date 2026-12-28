@@ -269,7 +269,7 @@ pub fn start_as(world: &Path, account: &str, more: &[&str], env: &[(&str, &str)]
     args.extend(more);
     let mut cmd = command(world, &args);
     cmd.envs(env.iter().copied());
-    started(cmd, exe())
+    started(cmd, Stdio::inherit(), exe())
 }
 
 /// The program at `program`, this build's or a link of it, running
@@ -290,7 +290,22 @@ pub fn start_with(program: &Path, base: &Path, args: &[&str]) -> Desktop {
     cmd.arg("--no-window").args(args);
     isolate(&mut cmd, base);
     no_real_browser(&mut cmd, base);
-    started(cmd, program)
+    started(cmd, Stdio::inherit(), program)
+}
+
+/// This build's program as [`start_with`] starts it, with `env` set last
+/// on its command, and what it had written on stderr by its URL's line.
+pub fn start_heard(base: &Path, args: &[&str], env: &[(&str, &str)]) -> (Desktop, String) {
+    let mut cmd = Command::new(exe());
+    cmd.arg("--no-window").args(args);
+    isolate(&mut cmd, base);
+    no_real_browser(&mut cmd, base);
+    cmd.envs(env.iter().copied());
+    let said = base.join("stderr.txt");
+    let stderr = std::fs::File::create(&said).expect("a file for its stderr");
+    let desk = started(cmd, stderr.into(), exe());
+    let said = std::fs::read_to_string(said).expect("its stderr");
+    (desk, said)
 }
 
 /// [`start_with`] as a window of `browser`, a stand-in for one: the
@@ -302,16 +317,16 @@ pub fn start_in(browser: &Path, base: &Path, args: &[&str]) -> Desktop {
     cmd.arg("--browser").arg(browser).args(args);
     isolate(&mut cmd, base);
     no_real_browser(&mut cmd, base);
-    started(cmd, exe())
+    started(cmd, Stdio::inherit(), exe())
 }
 
 /// `cmd` spawned, and the URL it prints first read: no wait but the hang
 /// ceiling (C137).
-fn started(mut cmd: Command, program: &Path) -> Desktop {
+fn started(mut cmd: Command, stderr: Stdio, program: &Path) -> Desktop {
     use std::io::BufRead as _;
     let child = cmd
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(stderr)
         .spawn()
         .expect("spawning acq-desktop");
     let mut proc = Proc(child, program.to_path_buf());

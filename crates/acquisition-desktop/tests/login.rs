@@ -115,9 +115,7 @@ fn files_under(dir: &Path, into: &mut Vec<(String, Vec<u8>)>) {
 /// same words, and no daemon is reached (C233). A click on Sign in starts
 /// a login, whose link is shown and, under `--no-window`, opened nowhere;
 /// once it is approved the window stands in the account it signed in, in
-/// the league the program was started with, and says who signed in. An
-/// account named that the empty store does not hold is refused at the
-/// start.
+/// the league the program was started with, and says who signed in.
 ///
 /// Invariant 5, and no token in the program (#581): none is in any answer
 /// the program gave through the whole login, nor in any file under the
@@ -128,15 +126,6 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
     let scratch = harness::scratch("signin");
     let base = scratch.0.clone();
     let mut heard = Vec::new();
-    let named = harness::command(&base.join("store"), &["--no-window", "--account", "alice"])
-        .output()
-        .expect("running acq-desktop");
-    let said = String::from_utf8_lossy(&named.stderr);
-    assert!(!named.status.success() && named.stdout.is_empty());
-    assert!(
-        said.contains("no account listed here is named `alice`"),
-        "{said}"
-    );
     let desk = harness::start_with(harness::exe(), &base, &harness::PC_STANDARD);
     let at = address_of(&desk);
     assert!(at.contains("Standard"), "{at}");

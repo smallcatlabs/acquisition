@@ -188,6 +188,13 @@ while the item is still in the league. The window does not price or render
 the shop; `acq` does. A window left open across an update of Acquisition says to close it and
 open it again before it reaches a daemon.
 
+An older release's daemon can still be running when you start the
+window after an update: it ends an hour after its last use. Your items are then not
+opened beside it, and the window says so and has a Try again button: one
+click replaces that daemon with this release's and shows your items.
+Whatever else keeps an account from opening is said there and on the
+terminal, with the same button to try again once you have put it right.
+
 Run `acq-desktop` and it opens on the leagues the store holds;
 `--league <name>` opens it in one, in the realm the store holds it
 in, and `--realm` names the realm where that leaves several.

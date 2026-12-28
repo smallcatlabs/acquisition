@@ -16,16 +16,22 @@
 //!   by the verbs' writing door, which brings a file an older build wrote
 //!   to this build's format (C124, C193), and read through their
 //!   read-only door (`Account::open_read_only`).
-//!   A refusal is printed before anything is bound; no account on disk,
-//!   several with none named, and one whose file of prices is missing,
-//!   are none to stand in, and the window opens on Sign in
+//!   No account on disk, several with none named, one whose file of
+//!   prices is missing and one that does not open are none to stand in,
+//!   and the window opens on Sign in, saying why
 //!   (`Frontend::window_opens`). The
-//!   account is set once, at the start or by the first login that
-//!   succeeds, and never changes: the list, the bar and what Update is for
+//!   account is set once, at the start, by the first login that
+//!   succeeds or by a click on Try again, and never changes: the list, the
+//!   bar and what Update is for
 //!   read it from one value ([`Shared::stood`]). The program writes
 //!   to the store in one place more, through the verbs: where a login it
 //!   made ends, the account opened once by that door, which makes the
 //!   files a reader needs.
+//! - **An account that did not open is said in the window** (C242), on
+//!   the terminal too, with one button, [`TRY_AGAIN`]
+//!   (`Frontend::window_opens_again`, which says when it contacts a
+//!   daemon). What ends the program at its start instead is a flag's
+//!   refusal, or what leaves no page to say it on.
 //! - **Sign in is `acq auth`** (C13, a person's act; C232;
 //!   `acquisition_verbs::SignIn`): the link goes to the person's own
 //!   browser, never to the window's and to none under `--no-window`. The
@@ -50,10 +56,10 @@
 //!   (`acquisition_verbs::Refreshes`, which says when a daemon is
 //!   contacted). Every contact is through the window's door
 //!   (`Frontend::window`, C233), and the program holds no connection.
-//! - **Twelve routes under the token** (C138, the listener; C207, its one
+//! - **Thirteen routes under the token** (C138, the listener; C207, its one
 //!   guard), each said at its handler: the page and its files ([`page`]),
 //!   the ask, the find, a page's coming and leaving ([`launch::Presence`]),
-//!   and the bar's six, which all answer one shape ([`answered`]).
+//!   and the bar's seven, which all answer one shape ([`answered`]).
 //!   The window, the facts and the intent stand behind one lock, and an ask
 //!   runs on a blocking thread at `acquisition_store::now()`. The bar
 //!   stands behind a lock of its own, which no ask takes, and its answer
@@ -110,6 +116,10 @@ const UPDATE: &str = "Update";
 const SIGN_IN: &str = "click Sign in";
 const SIGN_IN_AGAIN: &str = "click Sign in again";
 
+/// The button that opens again an account that did not open (C242): the
+/// page draws it in this word, and a refusal names it by it.
+const TRY_AGAIN: &str = "Try again";
+
 /// A click on Update in a window that stands in no league.
 const NO_LEAGUE: &str = "Update refreshes the league the window stands in: choose a league first";
 
@@ -135,7 +145,9 @@ const MEANWHILE: &str = "This can take a while: what has arrived is in that leag
 struct Args {
     /// The account whose items the window shows, by its name or uuid.
     /// With none, the one on this computer; where there are several, the
-    /// window opens on Sign in and shows the one that signs in.
+    /// window opens on Sign in and shows the one that signs in. Where the
+    /// account does not open, the window says why and has a button that
+    /// tries again.
     #[arg(long)]
     account: Option<String>,
     /// The league the window opens in. With none, it opens on the leagues
@@ -172,11 +184,10 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 async fn main() -> ExitCode {
     match run(Args::parse()).await {
         Ok(()) => ExitCode::SUCCESS,
+        // nothing here is an account's refusal, so none has a way on to
+        // spell
         Err(e) => {
-            let words = acquisition_verbs::fault::failure_words_by(&e, |fault| {
-                acquisition_verbs::ways::fault_words(fault, &Spelled::Start)
-            });
-            eprintln!("acq-desktop: {words}");
+            eprintln!("acq-desktop: {e:#}");
             ExitCode::FAILURE
         }
     }
@@ -195,13 +206,15 @@ async fn main() -> ExitCode {
 ///   open, which Update answers with the open round and Stop with a
 ///   cancel, neither replacing it (C10); but no daemon running needs no act of a terminal's: the
 ///   round is over once it is seen to be gone, and Update starts one;
-/// - a login, by its button in the window; at the start, where a refusal
-///   leaves no window to click in, by the CLI's command.
-enum Spelled {
-    /// A refusal at the start, read on the terminal.
-    Start,
-    /// In the window, an account standing in it or none.
-    Window { stands: bool },
+/// - a login, by its button;
+/// - a held store, by the button on the page whose click opens the use
+///   door, which replaces an older release's daemon (C233): Try again
+///   while it is there, else Sign in.
+struct Spelled {
+    /// An account stands in the window.
+    stands: bool,
+    /// [`TRY_AGAIN`] is on the page.
+    tries: bool,
 }
 
 impl acquisition_verbs::ways::Spelling for Spelled {
@@ -229,7 +242,15 @@ impl acquisition_verbs::ways::Spelling for Spelled {
                 format!(" — {}", self.login().as_deref().unwrap_or(next))
             }
             Act::MakeFile { next } => format!(" — {next}"),
-            Act::StartDaemon { next } | Act::FreeStore { next } => format!(" ({next})"),
+            Act::StartDaemon { next } => format!(" ({next})"),
+            Act::FreeStore { .. } => {
+                let click = self.again().or_else(|| self.login()).unwrap_or_default();
+                format!(
+                    "\nAn older Acquisition may still be running in the background: {click}, \
+                     which replaces it. If a command is using the store instead, let it finish \
+                     first"
+                )
+            }
             // each as its fault places it: before the fault, after its
             // colon, after its semicolon
             Act::DaemonAbsent { next, .. } => format!("no daemon running ({next}): "),
@@ -239,11 +260,14 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     }
 
     fn login(&self) -> Option<String> {
-        match self {
-            Spelled::Start => None,
-            Spelled::Window { stands: false } => Some(SIGN_IN.into()),
-            Spelled::Window { stands: true } => Some(SIGN_IN_AGAIN.into()),
-        }
+        Some(match self.stands {
+            false => SIGN_IN.into(),
+            true => SIGN_IN_AGAIN.into(),
+        })
+    }
+
+    fn again(&self) -> Option<String> {
+        self.tries.then(|| format!("click {TRY_AGAIN}"))
     }
 }
 
@@ -312,11 +336,14 @@ impl Stood {
     }
 }
 
-/// What the routes share: the account the window stands in, set once and
+/// What the routes share: who asks and the account named at the start, for
+/// a click that opens it again; the account the window stands in, set once and
 /// never changed, none until then; whether a page is there
 /// ([`launch::Presence`]); and the bar, behind a lock that a reading holds
 /// across its contact with the daemon.
 struct Shared {
+    frontend: Frontend,
+    named: Option<String>,
     stood: OnceLock<Stood>,
     presence: launch::Presence,
     bar: tokio::sync::Mutex<Bar>,
@@ -326,10 +353,18 @@ struct Shared {
 }
 
 impl Shared {
-    /// How the window spells a way on as it stands.
-    fn spelled(&self) -> Spelled {
-        Spelled::Window {
-            stands: self.stood.get().is_some(),
+    /// A window with no account stands in this one: under the bar's lock,
+    /// by a login's success or a click on Try again, and once.
+    fn stand(&self, stands: WindowAccount) {
+        let _ = self.stood.set(Stood::of(stands));
+    }
+
+    /// How the window spells a way on as it stands, `bar` with it.
+    fn spelled(&self, bar: &Bar) -> Spelled {
+        let stands = self.stood.get().is_some();
+        Spelled {
+            stands,
+            tries: !stands && !bar.login.pending() && bar.did_not_open(),
         }
     }
 }
@@ -366,10 +401,20 @@ async fn run(args: Args) -> Result<()> {
     // in a finder waits for no table
     tokio::task::spawn_blocking(acquisition_window::find::warm);
     let frontend = Frontend::window(VIA)?;
-    let (stood, nobody) = match frontend.window_opens(args.account.as_deref())? {
+    let (stood, nobody) = match frontend.window_opens(args.account.as_deref()) {
         Opens::In(stands) => (OnceLock::from(Stood::of(*stands)), None),
         Opens::OnSignIn(nobody) => (OnceLock::new(), Some(nobody)),
     };
+    let bar = Bar {
+        login: frontend.sign_in(),
+        refused: None,
+        nobody,
+    };
+    if bar.did_not_open()
+        && let Some(why) = bar.nobody_words()
+    {
+        eprintln!("acq-desktop: {why}");
+    }
     let league = match (&args.league, &args.realm, stood.get()) {
         (Some(name), Some(realm), _) => Some(league_named(realm, name)?),
         (Some(name), None, Some(stood)) => Some(league_named(&stood.realm_of(name)?, name)?),
@@ -403,13 +448,11 @@ async fn run(args: Args) -> Result<()> {
         (None, _) => String::new(),
     };
     let desk: Desk = Arc::new(Shared {
+        frontend,
+        named: args.account,
         stood,
         presence: launch::Presence::new(),
-        bar: tokio::sync::Mutex::new(Bar {
-            login: frontend.sign_in(),
-            refused: None,
-            nobody,
-        }),
+        bar: tokio::sync::Mutex::new(bar),
         opens: !args.no_window,
     });
     let presence = desk.presence.clone();
@@ -424,6 +467,7 @@ async fn run(args: Args) -> Result<()> {
         .route("/here", post(here))
         .route("/bye", post(bye))
         .route("/login", post(login))
+        .route("/retry", post(retry))
         .route("/first", post(look_up))
         .route("/update", get(read).post(update))
         .route("/update/stop", post(stop))
@@ -554,7 +598,34 @@ async fn login(State(desk): State<Desk>) -> Response {
             .await;
         match started {
             Ok(()) => bar.refused = None,
-            Err(fault) => bar.refuse_for(&fault, &desk.spelled(), Shown::Everywhere),
+            Err(fault) => {
+                let spelled = desk.spelled(&bar);
+                bar.refuse_for(&fault, &spelled, Shown::Everywhere);
+            }
+        }
+        answered(&desk, &bar).await
+    })
+    .await
+}
+
+/// `POST /retry`, a click on Try again (C242): the account opened again,
+/// through the use door where the store is held against it, and the window
+/// stood in it as a login's success stands it, or the reason it still does
+/// not open in place of the one before
+/// ([`Frontend::window_opens_again`]). A window that stands in an account
+/// is left as it is, so a click that waited here for another's success
+/// does nothing more.
+async fn retry(State(desk): State<Desk>) -> Response {
+    whole(async move {
+        let mut bar = desk.bar.lock().await;
+        if desk.stood.get().is_none() {
+            bar.refused = None;
+            bar.login.clear();
+            let named = desk.named.as_deref();
+            match desk.frontend.window_opens_again(named).await {
+                Opens::In(stands) => desk.stand(*stands),
+                Opens::OnSignIn(nobody) => bar.nobody = Some(nobody),
+            }
         }
         answered(&desk, &bar).await
     })
@@ -654,7 +725,8 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
                 .map_or(Shown::Everywhere, |league| Shown::In(league.clone())),
             Clicked::League { .. } => Shown::Everywhere,
         };
-        bar.answers(&taken, &desk.spelled(), shown);
+        let spelled = desk.spelled(&bar);
+        bar.answers(&taken, &spelled, shown);
         let mut said = answered(&desk, &bar).await;
         if let Some(league) = stands {
             said["league"] = serde_json::json!(league);
@@ -677,8 +749,7 @@ async fn read(State(desk): State<Desk>) -> Response {
         let shows = desk.stood.get().map(|stood| &stood.account);
         let waited = bar.login.pending();
         if let Some(stands) = bar.login.read(shows).await {
-            // under the bar's lock, and answered only where none stood
-            let _ = desk.stood.set(Stood::of(stands));
+            desk.stand(stands);
         }
         if waited && bar.login.succeeded() {
             bar.refused = None;
@@ -810,10 +881,19 @@ impl Bar {
         }
     }
 
+    /// Why no account stands, as the page says it: with the button there
+    /// that the words name.
     fn nobody_words(&self) -> Option<String> {
-        self.nobody
-            .as_ref()
-            .map(|nobody| nobody.words(&Spelled::Window { stands: false }))
+        let spelled = Spelled {
+            stands: false,
+            tries: self.did_not_open(),
+        };
+        self.nobody.as_ref().map(|nobody| nobody.words(&spelled))
+    }
+
+    /// Whether no account stands because one did not open.
+    fn did_not_open(&self) -> bool {
+        matches!(self.nobody, Some(NoAccount::Refused(_)))
     }
 }
 
@@ -824,7 +904,8 @@ impl Bar {
 /// one the window stands in, null with none; `login`
 /// ([`acquisition_verbs::SignInDocument`]), absent where there is nothing
 /// to say of one; `nobody`, why no account stands, while none does and no
-/// login waits; `first`, the account's first run while it stands
+/// login waits, and beside it `retry`, the word of the button that opens
+/// the account again, where one did not open; `first`, the account's first run while it stands
 /// ([`acquisition_verbs::FirstRunDocument`]); and `refused`, what the last click was
 /// refused for and where that is shown ([`Bar::refuse`]), absent once a
 /// click is accepted or a login succeeds. The
@@ -838,7 +919,7 @@ impl Bar {
 /// stands.
 async fn answered(desk: &Desk, bar: &Bar) -> serde_json::Value {
     let stood = desk.stood.get();
-    let spelled = desk.spelled();
+    let spelled = desk.spelled(bar);
     let mut said = match stood {
         Some(stood) => {
             serde_json::json!(stood.refreshes.lock().await.document(&spelled))
@@ -873,6 +954,9 @@ async fn answered(desk: &Desk, bar: &Bar) -> serde_json::Value {
         && let Some(why) = bar.nobody_words()
     {
         said["nobody"] = why.into();
+        if spelled.tries {
+            said["retry"] = TRY_AGAIN.into();
+        }
     }
     if let Some(refused) = &bar.refused {
         said["refused"] = refused.clone();
@@ -924,18 +1008,28 @@ mod tests {
     /// either end.
     #[test]
     fn every_faults_words_are_spaced_as_one_sentence() {
-        for stands in [false, true] {
-            let spelled = super::Spelled::Window { stands };
+        for (stands, tries) in [(false, false), (false, true), (true, false)] {
+            let spelled = super::Spelled { stands, tries };
             for fault in acquisition_verbs::ways::remedy_rows() {
                 let words = acquisition_verbs::ways::fault_words(&fault, &spelled);
                 assert!(!words.contains("  "), "{words:?}");
                 // how to sign in is the window's own way (C143), by the
                 // words its button then has
                 assert!(!words.contains("acq auth"), "{words:?}");
+                // a held store's way on is a button that is on the page
+                let held = matches!(fault, super::Fault::Held { .. });
+                assert!(!held || !words.contains("acq daemon stop"), "{words:?}");
+                let tried = words.contains("click Try again");
+                assert_eq!(tried, held && tries, "{words:?}");
                 let named = words.contains("click Sign in");
                 let again = words.contains("click Sign in again");
                 assert!(!named || again == stands, "{words:?}");
                 assert_eq!(words.trim(), words, "{words:?}");
+                // no command was run, so where Try again stands no refusal
+                // of the account says to run one again
+                let refused = acquisition_verbs::NoAccount::Refused(fault).words(&spelled);
+                let command = refused.contains("run the command again");
+                assert!(!tries || !command, "{refused:?}");
             }
             // told to do it once more, a way that says again says it once
             assert_eq!(

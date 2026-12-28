@@ -61,6 +61,8 @@ main { grid-row: 3; }
 /* Sign in: the last, as wide in either of its texts, so what stands
    before it is where it was once the program says an account stands */
 #signin { min-width: 8em; font: inherit; }
+/* after Sign in, which stands where it is as this comes and goes */
+#retry { font: inherit; }
 /* with no account there is nothing to search, choose or refresh */
 .nobody main, .nobody #league, .nobody #by, .nobody #searches, .nobody #adds,
 .nobody #update { display: none; }

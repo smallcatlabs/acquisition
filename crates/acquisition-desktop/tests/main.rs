@@ -8,6 +8,7 @@ mod browser;
 mod first;
 mod launch;
 mod login;
+mod refused;
 mod served;
 mod update;
 mod window;

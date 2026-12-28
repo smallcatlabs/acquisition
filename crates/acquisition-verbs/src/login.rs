@@ -21,7 +21,9 @@
 //! A window's account is set once: as it opens ([`Frontend::window_opens`])
 //! or by the first login that succeeds where it opened with none. A later
 //! login says who signed in, and one fixed clause where that is another
-//! account, and moves nothing.
+//! account, and moves nothing. An account that did not open leaves the
+//! window with none, and a person's click opens it again
+//! ([`Frontend::window_opens_again`]).
 //!
 //! C237 (a person forgets an account): a login's undoing is [`forget`],
 //! and what it left behind is in its answer.
@@ -38,7 +40,7 @@ use crate::fault::{Fault, Unmade, named};
 use crate::first::FirstRun;
 use crate::frontend::{Account, Act, Frontend, Opened};
 use crate::refreshes::Refreshes;
-use crate::ways::{Spelling, login_spelled, rerun_spelled};
+use crate::ways::{RERUN, Spelling, login_spelled, rerun_spelled};
 
 /// Ask the daemon to start a login: the link a person opens.
 pub async fn start(client: &mut Client) -> Result<String> {
@@ -119,14 +121,56 @@ impl Frontend {
 
     /// Where a window over the account `selector` names, or the sole one,
     /// opens: in it, or on Sign in (C202, what a window opens on) where
-    /// there is none, there are several and none was named, or its file of
-    /// prices is missing. That file is never made here,
+    /// there is none, there are several and none was named, its file of
+    /// prices is missing, or anything else kept it from opening
+    /// ([`NoAccount::Refused`]), so a window always opens. That file is
+    /// never made here,
     /// since the store does not tell one lost from one never made
     /// ([`Frontend::open_once`] makes it at a login). An account whose file
     /// stands is opened once through the writing door ([`Account::open`]),
     /// which brings an older build's file to this one's format, and is then
-    /// read as every window reads one. Any other refusal stands.
-    pub fn window_opens(&self, selector: Option<&str>) -> Result<Opens, Fault> {
+    /// read as every window reads one. It contacts no daemon.
+    ///
+    /// C242: whatever is met on the way is the account's refusal, sorted by
+    /// where it arose and never by its kind, so a cause added later is said
+    /// in the window too.
+    pub fn window_opens(&self, selector: Option<&str>) -> Opens {
+        self.window_stands(selector)
+            .unwrap_or_else(|refused| Opens::OnSignIn(NoAccount::Refused(refused)))
+    }
+
+    /// C242: a person's click on the refusal a window opened with. The
+    /// start is run again; where the store is still held against it
+    /// ([`Fault::Held`]), the use door is opened once, which replaces a
+    /// daemon of another build (C233), and the start is run once more,
+    /// beside this build's own daemon (`facts_door`). What stood refused
+    /// before the click decides nothing, and no other refusal contacts a
+    /// daemon. A door that does not open is the refusal answered.
+    pub async fn window_opens_again(&self, selector: Option<&str>) -> Opens {
+        let opens = self.window_opens_aside(selector).await;
+        let Opens::OnSignIn(NoAccount::Refused(Fault::Held { .. })) = opens else {
+            return opens;
+        };
+        match self.connect().await {
+            Ok(client) => drop(client),
+            Err(door) => return Opens::OnSignIn(NoAccount::Refused(door)),
+        }
+        self.window_opens_aside(selector).await
+    }
+
+    /// [`Frontend::window_opens`] off the async threads: a migration may
+    /// take seconds.
+    async fn window_opens_aside(&self, selector: Option<&str>) -> Opens {
+        let (frontend, selector) = (self.clone(), selector.map(str::to_string));
+        tokio::task::spawn_blocking(move || frontend.window_opens(selector.as_deref()))
+            .await
+            .unwrap_or_else(|e| {
+                let broke = anyhow::anyhow!("opening the account broke: {e}");
+                Opens::OnSignIn(NoAccount::Refused(Fault::Other(broke)))
+            })
+    }
+
+    fn window_stands(&self, selector: Option<&str>) -> Result<Opens, Fault> {
         let account = match (self.account(selector), selector) {
             (Err(none @ Fault::NoAccounts { .. }), None) => {
                 return Ok(Opens::OnSignIn(NoAccount::Empty(none)));
@@ -283,6 +327,9 @@ pub enum NoAccount {
     },
     /// The account's file of prices is missing.
     Unmade { user: String },
+    /// The account did not open, or on a click its door did not
+    /// ([`Frontend::window_opens_again`]).
+    Refused(Fault),
 }
 
 impl NoAccount {
@@ -320,6 +367,21 @@ impl NoAccount {
                 lines.join("\n")
             }
             NoAccount::Unmade { user } => format!("{}{}", starts_empty(user), way(" to do that")),
+            NoAccount::Refused(refused) => {
+                let said = crate::ways::fault_words(refused, spelling);
+                let Some(again) = spelling.again() else {
+                    return said;
+                };
+                let said = said.replace(RERUN, &again);
+                // a door's words are of the daemon alone: what became of
+                // the account, and the way on, where they name none
+                match refused {
+                    Fault::Door(_) if !said.contains(&again) => format!(
+                        "{said}\nThe account was left as it is: once that is settled, {again}"
+                    ),
+                    _ => said,
+                }
+            }
         }
     }
 }

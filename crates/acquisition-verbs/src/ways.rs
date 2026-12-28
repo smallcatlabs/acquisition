@@ -91,7 +91,17 @@ pub trait Spelling {
     fn login(&self) -> Option<String> {
         None
     }
+    /// How this surface's reader has an account that did not open opened
+    /// again (C242), where that is no command, as a clause that starts with
+    /// its verb ("click ..."); none elsewhere.
+    fn again(&self) -> Option<String> {
+        None
+    }
 }
+
+/// How the store and the client tell a reader to do once more what was
+/// refused.
+pub(crate) const RERUN: &str = "run the command again";
 
 /// The terminal's command that signs a person in, as a text of the
 /// daemon's or of this layer's names it, in the two forms they use: told
@@ -124,8 +134,8 @@ pub fn login_spelled(text: &str, spelling: &dyn Spelling) -> String {
 pub fn rerun_spelled(text: &str, spelling: &dyn Spelling) -> String {
     match spelling.login() {
         // a way that says it already says it once
-        Some(way) if way.ends_with(" again") => text.replace("run the command again", &way),
-        Some(way) => text.replace("run the command again", &format!("{way} again")),
+        Some(way) if way.ends_with(" again") => text.replace(RERUN, &way),
+        Some(way) => text.replace(RERUN, &format!("{way} again")),
         None => text.to_string(),
     }
 }
@@ -293,6 +303,9 @@ pub fn asked(fault: &Fault, spelling: &dyn Spelling) -> (String, Asked) {
         }
         fn login(&self) -> Option<String> {
             self.inner.login()
+        }
+        fn again(&self) -> Option<String> {
+            self.inner.again()
         }
     }
     let recording = Recording {

@@ -1,7 +1,9 @@
 // The account's name, the login and the refreshes: their lines, their
 // buttons and the page's one timer (`page.rs`, each script owns one
 // thing). Sign in is the program's `acq auth`, whose link the program
-// opens in the person's own browser, never this page. Update, the control
+// opens in the person's own browser, never this page. The button beside it
+// opens again an account that did not open, while the program names one.
+// Update, the control
 // on a place's head, a league of the first run and an offer's button are
 // each its `acq refresh`, which one the program's to say, each later round
 // begun by a reading of this page's; and Stop is its cancel.
@@ -44,6 +46,7 @@
   const $ = (id) => document.getElementById(id);
   const button = $('update');
   const signin = $('signin');
+  const retry = $('retry');
   const account = $('account');
   const login = $('login');
   const lines = $('refresh');
@@ -93,6 +96,8 @@
     if (account.textContent !== name) account.textContent = name;
     const signs = said.account ? 'Sign in again' : 'Sign in';
     if (signin.textContent !== signs) signin.textContent = signs;
+    retry.hidden = said.retry === undefined;
+    retry.textContent = said.retry ?? '';
     document.body.classList.toggle('nobody', said.account === null);
     const { offer: made } = said;
     offered(made && here({ realm: made.realm, name: made.league }) ? made : undefined);
@@ -211,6 +216,7 @@
   function clickable() {
     button.disabled = !said.round?.open ? !fetchable() : unanswered;
     signin.disabled = unanswered || said.login?.pending === true;
+    retry.disabled = unanswered;
     for (const at of [offer, others, first]) {
       for (const act of at.querySelectorAll('button')) act.disabled = unanswered;
     }
@@ -238,6 +244,10 @@
 
   signin.addEventListener('click', () => {
     if (!signin.disabled) click('login', {});
+  });
+
+  retry.addEventListener('click', () => {
+    if (!retry.disabled) click('retry', {});
   });
 
   heads.addEventListener('click', (event) => {
