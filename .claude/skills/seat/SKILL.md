@@ -147,7 +147,9 @@ a session the app starts. What differs from the CLI and MCP doors:
 3. **The runner** is start_session (fresh, Opus, `cwd` the world,
    `use_worktree: false`) from a turn typed in the desktop app: the app
    refuses it over Remote Control, so keep the prompt in the world as PROMPT.md
-   for a start by hand. In the world the session loads no project
+   for a start by hand. By hand it is a local session of the Code tab, never
+   a chat or a Cowork task with the folder shared into it: their pane is
+   kept to public hosts and drops a sign-in's redirect to the daemon. In the world the session loads no project
    instructions, memory or git state. There are no rails: the brief
    binds it (read the brief and the tour alone; the window through the
    pane at the brief's addresses alone; the terminal through the door

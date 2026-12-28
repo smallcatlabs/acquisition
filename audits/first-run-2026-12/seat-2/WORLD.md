@@ -12,7 +12,7 @@ From the repository's root, never while the gate runs:
 
 ```sh
 cargo build --release -p acquisition-cli -p acquisition-daemon -p acquisition-desktop
-W=~/seat-worlds/first-run-2026-12/page-opus-2
+W=~/seat-worlds/first-run-2026-12/page-opus-3
 mkdir -p $W/bin
 cp target/release/acq target/release/acqd target/release/acq-desktop $W/bin/
 python3 -I .claude/skills/seat/seat.py $W $W/bin setup --daemon
@@ -26,9 +26,18 @@ head -1 $W/window.out    # the window's address: the world is ready when this pr
 
 ## Start the runner
 
-In the Claude desktop app, a new session, Opus, its folder `$W`, no
-worktree, typed there and not over Remote Control. Its first message is
-the text of `$W/PROMPT.md`. It writes `$W/REPORT.md`.
+In the Claude desktop app's **Code** tab, a new **local** session, Opus,
+its folder `$W`, no worktree, typed there and not over Remote Control;
+never a chat or a Cowork task with the folder shared into it. Its first
+message is the text of `$W/PROMPT.md`. It writes `$W/REPORT.md`.
+
+The first run in these papers (`REPORT-1.md`, a world of `446b2f051`)
+was started in a chat and stopped at T1. The app gives a chat's browser
+pane public hosts only: it blocked the sign-in page's redirect to the
+daemon's callback each time, by the app's own log ("Blocked redirect to
+private host on public-hosts-only context"). The same programs signed
+in as `NewExile` by the same clicks in headless Chrome, so the stop is
+no fault of the tool's. Its other findings stand to be judged.
 
 ## After
 
