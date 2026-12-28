@@ -111,7 +111,7 @@ const UNSEEN: [&str; 10] = [
     "lockedToAccount",
     "foreseeing",
     "ruthless",
-    // the tier of an unidentified item (N56), and a flag of December 2026 (N63)
+    // the tier of an unidentified item (N56), and a flag newer than the pairs (N63)
     "unidentifiedTier",
     "forgemarked",
 ];
