@@ -1,0 +1,16 @@
+`roadmap/briefs/window-arrival.md` at `6adb465f4`: a builder needs the completeness and refusal rules clarified before starting.
+
+- **Decisions 3 — changes what gets built.** The rule for saying “all” leaves an unread character listing and an unsupported stash unresolved. `RefreshSnapshot` distinguishes absent stash and character listings independently, while `Family::accepts` excludes PoE2 stashes. A listed, fetched PoE1 stash with no character listing passes the brief’s stated exclusions despite unknown character coverage. **Smallest change:** define unknown versus known-empty for both listings, state what the PoE2 footer says, and require those cases in the footer tests.
+
+- **Decisions 4 and 6 — changes what gets built.** Making every league-less refusal global preserves “choose a league first” after a league is chosen. The retained guard in `acquisition-desktop/src/main.rs::update` produces exactly such a refusal without a league; disabling Update prevents ordinary clicks but does not remove the explicitly retained server path. **Smallest change:** distinguish a chooser-bound refusal from a global login refusal, and require the former to disappear when a league is shown.
+
+- **Decisions 4 / Not in scope — changes what gets built.** “Coming back to the league shows them again” does not say whether results survive another league’s accepted click. `Refreshes` holds one own round and one offer, and `Bar` holds one refusal; subsequent clicks replace or clear them. After finishing in A, updating B, and returning to A, the builder must guess whether to introduce history per league. **Smallest change:** qualify the promise as surviving navigation alone, and explicitly exclude retaining replaced rounds, offers and refusals.
+
+- **Done when, list tests — changes what gets built.** The required tests can pass while a head still presents a finished-looking count under a query. `outline.rs::Spot::of` drops places where `is_listed()` is false, so counting pending descendants from its resulting children misses unfetched pages hidden by the query. The required zero-match query tests the footer, without requiring this head case. **Smallest change:** require a matching parent whose unfetched descendants are filtered out, including pages beneath a tab inside a folder, and assert the head’s pending counts.
+
+- **Find first — wording.** The discovery searches miss a relevant derivation and include unrelated code. The first command does not find `acquisition-store/src/coverage.rs::of`, which computes fetched and never-fetched coverage; the third matches iterator `.flatten()` calls in files such as `parse.rs` and `diagnose.rs`, unrelated to serializing `TabRow`. **Smallest change:** add a targeted coverage search and restrict the serialization search to serde attributes and types carrying `TabRow`.
+
+- **What I did not check:** I did not build, run tests, launch a browser or daemon, or verify the gate, as instructed. I read the named commit, relevant rulings and implementation paths, ran all six discovery searches against that commit, and read issue #702 and its comment.
+
+- **Form:** “Each form of the footer’s sentence” refers to a set of cases the decisions never finish defining.
+- **Prompt:** No obstacle; its read-only searches were sufficient for this review.
