@@ -83,8 +83,20 @@ jobs:
         with:
           key: ${{ hashFiles('Cargo.toml') }}
 
+      # The driver keeps its login in the OS keyring between a run's
+      # daemons, as a live run does, so it needs one, unlocked: as the
+      # Linux gate's.
+      - name: Install a Secret Service
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnome-keyring dbus
+
       - name: The live-run driver's breakers
-        run: tools/tracer-rung-breakers.sh
+        run: |
+          dbus-run-session -- bash -eo pipefail -c '
+            eval "$(printf ci-throwaway | gnome-keyring-daemon --components=secrets --daemonize --unlock)"
+            tools/tracer-rung-breakers.sh
+          '
 
   # As the gate job (C155), on the pool's second runner, so the two run
   # side by side and the gate's target directory stays the gate's.
