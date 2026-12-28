@@ -74,6 +74,8 @@ A cut paragraph returns when a review or a fault names something it would have p
 
 Saying no costs nothing but the reading: the file works as it is, and every session goes on loading 25.7 KB. You would see the new text before it replaces the old.
 
+**He said yes to a draft, 2026-12-28.** It is `draft-entry-file.md`, 8.8 KB, and `where-it-goes.md` says where each cut part goes.
+
 ---
 
 # Appendix: the evidence
