@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use acquisition_plan::shop::{StashNumber, numbered};
 use acquisition_store::filter::{ListedCharacter as _, Standing, TabRows, holds_pages};
 use acquisition_store::{Annotations, CharacterRow, Store, TabRow};
 use serde::Serialize;
@@ -53,6 +54,10 @@ pub struct Place {
     /// Whether what it holds is still to come, by the store's one reading
     /// of a tab and of a character (`acquisition_store::filter`).
     pub still_to_come: bool,
+    /// A tab's number in the stash, from 1, as the website's stash view
+    /// counts its tabs (`acquisition_plan::shop::numbered`); none for any
+    /// other place, or a tab no listing gave an index.
+    pub number: Option<usize>,
     /// The places it holds, in their order.
     pub places: Vec<Place>,
 }
@@ -180,6 +185,7 @@ impl HeldPlaces {
             own: held(row.item_count),
             listed: true,
             still_to_come: row.still_to_come(),
+            number: None,
             places: Vec::new(),
             row: Row::Character(row),
         }));
@@ -213,6 +219,12 @@ impl HeldPlaces {
     /// [`HeldPlaces::asked`] takes is of it.
     pub fn basis(&self) -> &Basis {
         &self.basis
+    }
+
+    /// The league's places, the stash's and then the characters, asked
+    /// nothing.
+    pub fn places(&self) -> &[Place] {
+        &self.places
     }
 
     /// How much of the league the store holds.
@@ -343,6 +355,14 @@ fn steady<T>(
 /// that is a listed folder or a tab that holds pages, else at the top.
 fn tab_tree(rows: &[TabRow]) -> Vec<Place> {
     let among = TabRows::of(rows);
+    let numbers = numbered(rows.iter().filter_map(|row| match among.standing(row) {
+        Standing::Page { .. } | Standing::Orphan => None,
+        standing => Some((
+            row.idx?,
+            row.id.as_str(),
+            matches!(standing, Standing::Folder),
+        )),
+    }));
     let mut top = Vec::new();
     let mut under: HashMap<&str, Vec<Place>> = HashMap::new();
     for row in rows {
@@ -356,6 +376,10 @@ fn tab_tree(rows: &[TabRow]) -> Vec<Place> {
             own: held(row.item_count),
             listed: true,
             still_to_come: among.still_to_come(row),
+            number: match numbers.get(&row.id) {
+                Some(StashNumber::Rank(number)) => Some(*number),
+                Some(StashNumber::Invalid) | None => None,
+            },
             places: Vec::new(),
             row: Row::Tab(row.clone()),
         };

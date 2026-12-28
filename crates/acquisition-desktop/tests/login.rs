@@ -263,7 +263,12 @@ fn a_login_in_a_window_that_shows_an_account_changes_nothing_but_what_it_says() 
     let job = started["round"]["job_id"].as_u64().expect("a round");
     let before = stands(&started);
     assert_eq!(before, json!(["alice", [job, true], [[elsewhere, true]]]));
-    let list = |said: &Value| json!([said["leagues"], said["address"]]);
+    // how much each league holds grows under the refresh, whoever signs in
+    let list = |said: &Value| {
+        let leagues = said["leagues"].as_array().unwrap().iter();
+        let stood: Vec<Value> = leagues.map(|l| json!([l["says"], l["shown"]])).collect();
+        json!([stood, said["address"]])
+    };
     let shown = desk.ask(&ask);
 
     for user in ["alice", "bob"] {

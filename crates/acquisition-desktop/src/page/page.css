@@ -71,6 +71,8 @@ main { grid-row: 3; }
 /* whose items these are: first, whole while the bar has the width */
 #account { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 #account:empty { display: none; }
+/* as wide as a league's name, not as its longest entry */
+#league { max-width: 20em; text-overflow: ellipsis; }
 /* Update, or Stop: at the bar's end, as wide in either word, so the bar
    breaks its line in both or in neither */
 #update { margin-left: auto; min-width: 5.5em; font: inherit; }
@@ -346,13 +348,15 @@ main {
   font-weight: 600;
 }
 .row.place .mark { width: 1em; }
-.row.place .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.row.place .count { color: var(--dim); font-weight: normal; }
+/* what tells it from the others and its count beside its name, in view
+   however long the name is and under no column's head */
+.row.place .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row.place .beside, .row.place .count { flex: none; color: var(--dim); font-weight: normal; }
+.row.place .count { margin-left: 8px; }
 /* what fetches this place alone: at the row's end, whatever its name */
 .row.place .control { flex: none; margin-left: auto; padding: 0 6px; font-size: 11px; line-height: 16px; }
-/* its words beside its name, in view however narrow the list is */
-.row.place.never .name { flex: 0 1 auto; color: var(--dim); }
-.row.place.never .count { margin-left: 8px; font-style: italic; }
+.row.place.never .name { color: var(--dim); }
+.row.place.never .count { font-style: italic; }
 .row.picked { background: var(--pick); }
 .refused #body { opacity: 0.45; }
 .row.item[data-rarity="Magic"] .cell:first-child { color: #3b5bdb; }
@@ -363,6 +367,7 @@ main {
    scrolls where it is taller */
 #choose { flex: 1; min-height: 0; overflow: auto; padding: 8px; overflow-wrap: anywhere; }
 #choose button { display: block; margin: 4px 0; font: inherit; }
+#choose .holds { margin-left: 8px; color: var(--dim); white-space: nowrap; }
 /* a first run stands alone but for the bar's lines: there is nothing yet
    to choose, search or refresh */
 .first :is(#form-pane, #card-pane, #says, #list, #choose, #league, #by, #searches, #adds, #update) { display: none; }
@@ -398,7 +403,7 @@ main {
 #card .copy-text { display: block; box-sizing: border-box; width: 100%; font: inherit; }
 #card .copy-not, #card .left-out { margin: 2px 0 0; color: var(--dim); }
 #card .priced { margin: 6px 0 0; }
-#card .priced + .priced { margin-top: 0; color: var(--dim); }
+#card .priced + .priced { margin-top: 0; }
 #card .block { margin-top: 6px; }
 #card .block + .block { padding-top: 6px; border-top: 1px solid var(--line); }
 #card .block p { margin: 0; white-space: pre-line; }

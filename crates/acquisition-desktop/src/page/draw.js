@@ -100,12 +100,18 @@ const Drawer = (() => {
       none.disabled = true;
       select.append(none);
       for (const league of doc.leagues) {
-        const option = make('option', null, league.says);
+        const option = make('option');
         option.dataset.realm = league.realm;
         option.dataset.name = league.name;
         select.append(option);
       }
     }
+    // the one shown is its name alone, which is all the bar has room for
+    doc.leagues.forEach((league, at) => {
+      const words = league.shown ? league.says : `${league.says} · ${league.holds}`;
+      const option = select.options[at + 1];
+      if (option.textContent !== words) option.textContent = words;
+    });
     const shown = doc.leagues.findIndex((league) => league.shown) + 1;
     if (select.selectedIndex !== shown) select.selectedIndex = shown;
     if ($('by').value !== doc.by) $('by').value = doc.by;
@@ -474,14 +480,18 @@ const Drawer = (() => {
       if (head.kind) el.dataset.kind = head.kind;
       if (head.never_fetched) el.classList.add('never');
       const mark = head.open === true ? '▾' : head.open === false ? '▸' : '';
-      el.append(make('span', 'mark', mark), make('span', 'name', head.name),
-        make('span', 'count', head.counted));
+      const name = make('span', 'name', head.name);
+      name.title = head.hint ?? head.name;
+      el.append(make('span', 'mark', mark), name);
+      if (head.beside !== undefined) el.append(make('span', 'beside', `(${head.beside})`));
+      el.append(make('span', 'count', head.counted));
       if (head.control) {
         // clickable once the bar says so (`update.js`)
         const control = make('button', 'control', head.control.label);
         control.disabled = true;
         control.dataset.fetch = head.control.fetch;
-        control.setAttribute('aria-label', `${head.control.label}: ${head.name}`);
+        const beside = head.beside === undefined ? '' : ` (${head.beside})`;
+        control.setAttribute('aria-label', `${head.control.label}: ${head.name}${beside}`);
         el.append(control);
       }
     } else {
@@ -523,6 +533,7 @@ const Drawer = (() => {
       if (!kept($('choose'), [head, doc.leagues])) {
         $('choose').replaceChildren(make('p', null, head), ...doc.leagues.map((league) => {
           const button = make('button', null, league.says);
+          button.append(make('span', 'holds', league.holds));
           button.dataset.realm = league.realm;
           button.dataset.name = league.name;
           return button;

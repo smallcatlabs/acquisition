@@ -494,33 +494,44 @@ struct Entry {
     seen_at: Option<i64>,
 }
 
-/// A tab's number in a forum link, or why it has none.
+/// A tab's number in the website's stash view, or why it has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StashNumber {
+pub enum StashNumber {
     /// One-based rank among the tabs the website lists.
     Rank(usize),
     /// A recorded index below zero.
     Invalid,
 }
 
-/// `Stash<n>` for every listed tab (T24): the website's stash view lists
+/// `Stash<n>` for every listed tab ([`numbered`]).
+fn stash_numbers(report: &ListingReport) -> HashMap<String, StashNumber> {
+    let listed =
+        report
+            .listings
+            .iter()
+            .filter_map(|l| match (&l.subject.target, l.subject.index) {
+                (PriceTarget::Tab { id, .. }, Some(index)) => Some((
+                    index,
+                    id.as_str(),
+                    l.subject.tab_type.as_deref() == Some(acquisition_store::FOLDER_TAB_TYPE),
+                )),
+                _ => None,
+            });
+    numbered(listed)
+}
+
+/// The number of each tab of `listed`, a league's top-level rows and folder
+/// children, each its listing's `index`, its id and whether it is a folder
+/// (T24): the website's stash view lists
 /// the top-level tabs and folder children in listing order, folders and
 /// substashes left out, numbered from 0, and its link writes that number
 /// plus one. The API's `index` counts folders, so the rank is taken over
-/// the listed tabs sorted by `index`, never `index + 1` itself.
-fn stash_numbers(report: &ListingReport) -> HashMap<String, StashNumber> {
-    let mut listed: Vec<(i64, &str, bool)> = report
-        .listings
-        .iter()
-        .filter_map(|l| match (&l.subject.target, l.subject.index) {
-            (PriceTarget::Tab { id, .. }, Some(index)) => Some((
-                index,
-                id.as_str(),
-                l.subject.tab_type.as_deref() == Some(acquisition_store::FOLDER_TAB_TYPE),
-            )),
-            _ => None,
-        })
-        .collect();
+/// the listed tabs sorted by `index`, never `index + 1` itself. A folder has
+/// none.
+pub fn numbered<'a>(
+    listed: impl Iterator<Item = (i64, &'a str, bool)>,
+) -> HashMap<String, StashNumber> {
+    let mut listed: Vec<(i64, &str, bool)> = listed.collect();
     listed.sort_by_key(|(index, _, _)| *index);
     let mut out = HashMap::new();
     let mut rank = 0usize;

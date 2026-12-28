@@ -108,6 +108,9 @@ pub struct LeagueChoice {
     /// The league in words, the window's one name for it
     /// (`acquisition_search::words::league_named`): what a page draws.
     pub says: String,
+    /// How many tabs and characters the store lists of it, in words: a
+    /// folder and a page are no tab to a player.
+    pub holds: String,
     /// The one the window stands in.
     pub shown: bool,
 }
@@ -341,6 +344,15 @@ pub enum Row {
         /// What a toggle names it by; empty where it cannot be closed.
         place: String,
         name: String,
+        /// What tells it from the others where its name does not, drawn
+        /// beside the name: that a character is one, or a tab's place in
+        /// the stash where another has its name.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        beside: Option<String>,
+        /// What a pointer resting on it says: the id of a page GGG gave no
+        /// name.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hint: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<Kind>,
         /// The items under it that the query matches, of those here.
@@ -426,6 +438,6 @@ pub struct Card {
     pub priced: Vec<String>,
     /// The panel's blocks, none empty: a page draws a rule between two.
     pub blocks: Vec<Block>,
-    /// Where it lies, in words.
+    /// Where it lies, in words: each place as its head in the list says it.
     pub lies: String,
 }

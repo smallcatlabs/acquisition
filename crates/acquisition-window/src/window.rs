@@ -7,12 +7,13 @@ use std::sync::Arc;
 use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Scope, ScopePlace, Total};
 use acquisition_search::corpus::{
-    Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread, shares_stash,
+    Basis, Corpus, Holder, ItemRef, PlaceRef, REALMS, Realm, moved, reread, shares_stash,
 };
 use acquisition_search::places::{Arrival, Kind, Reading, ToCome};
 use acquisition_search::words::{
     league_named, left_out_words, plural, price_to_a_player, reason_to_a_player, site_to_a_player,
 };
+use acquisition_store::filter::{Standing, TabRows};
 use acquisition_store::{Annotations, Revision, Store};
 
 use crate::columns::{self, Values};
@@ -44,7 +45,7 @@ pub struct Window {
     listing: Kept<(Basis, League), Listing>,
     counted: Kept<CountedKey, Counted>,
     values: Kept<ValuesKey, Values>,
-    leagues: Kept<(PathBuf, Revision), Vec<League>>,
+    leagues: Kept<(PathBuf, Revision), Vec<Offered>>,
 }
 
 impl Window {
@@ -273,6 +274,7 @@ impl Window {
             league: league.clone(),
             meant,
             search,
+            listing,
             counted,
             values,
         }))
@@ -318,6 +320,7 @@ struct Listed<'k> {
     meant: Meant,
     /// The search as the league's realm reads it.
     search: Search,
+    listing: &'k Listing,
     counted: &'k Counted,
     values: &'k Values,
 }
@@ -429,7 +432,9 @@ impl Listed<'_> {
                     row,
                     depth: head.depth,
                     place: head.place.clone(),
-                    name: head.name.clone(),
+                    name: head.called.name.clone(),
+                    beside: head.called.beside.clone(),
+                    hint: head.called.hint.clone(),
                     kind: head.kind,
                     count: head.count,
                     open: head.open,
@@ -454,7 +459,7 @@ impl Listed<'_> {
         }
         let picked = self.picked();
         let card = match picked {
-            Some(held) => Some(card(held, self.copies(store, held)?)),
+            Some(held) => Some(card(held, self.listing, self.copies(store, held)?)),
             None => None,
         };
         Ok(Drawn {
@@ -517,7 +522,7 @@ impl Listed<'_> {
 /// corpus; its name, its frame and its art; what its button `copies`; the
 /// query it gives; its price and what the trade site shows of it; and
 /// where it lies.
-fn card(held: ItemRef<'_>, copies: Option<Copies>) -> Card {
+fn card(held: ItemRef<'_>, listing: &Listing, copies: Option<Copies>) -> Card {
     let item = held.document();
     Card {
         id: item.facts.id.clone(),
@@ -535,19 +540,23 @@ fn card(held: ItemRef<'_>, copies: Option<Copies>) -> Card {
             .chain(site_to_a_player(held).map(str::to_string))
             .collect(),
         blocks: acquisition_search::panel::panel(&item),
-        lies: lies(&held.place().made()),
+        lies: lies(held.place(), listing),
     }
 }
 
-/// Where an item lies, in words: its place's name with its tab's, and
-/// its cell where it has one.
-fn lies(place: &acquisition_search::corpus::Place) -> String {
-    let name = place.name.clone().unwrap_or_else(|| place.id.clone());
-    let mut words = match &place.parent {
-        Some(tab) => format!("{} / {name}", tab.name.as_deref().unwrap_or(&tab.id)),
-        None => name,
+/// Where an item lies, in words: its tab, where it lies in a page of one,
+/// and its place, each as its head in the list says it ([`Listing::called`]),
+/// and its cell where it has one.
+fn lies(place: PlaceRef<'_>, listing: &Listing) -> String {
+    let called = |id: &str, name: Option<&str>| match listing.called(id) {
+        Some(called) => called.words(),
+        None => name.unwrap_or(id).to_string(),
     };
-    if let Some(cell) = &place.cell {
+    let mut words = called(place.id(), place.name());
+    if let Some(tab) = place.parent() {
+        words = format!("{} / {words}", called(tab.id, tab.name));
+    }
+    if let Some(cell) = place.cell() {
         words.push_str(&format!(", x {}, y {}", cell.x, cell.y));
     }
     words
@@ -578,14 +587,18 @@ impl Facts<'_> {
     /// revision after the read, it moved between the two and this fails
     /// as a moving store does (`corpus::moved`), so the leagues are never
     /// kept under a revision they were not read at.
-    fn leagues(self) -> Result<Vec<League>, SearchError> {
+    fn leagues(self) -> Result<Vec<Offered>, SearchError> {
         let mut leagues = Vec::new();
         for realm in REALMS {
             for held in self.store.leagues_held(realm).map_err(SearchError::Store)? {
                 if let Some(name) = held.league {
-                    leagues.push(League {
-                        realm: realm.to_string(),
-                        name,
+                    let characters = usize::try_from(held.characters).unwrap_or_default();
+                    leagues.push(Offered {
+                        holds: holds(self.tabs(realm, &name)?, characters),
+                        league: League {
+                            realm: realm.to_string(),
+                            name,
+                        },
                     });
                 }
             }
@@ -595,14 +608,48 @@ impl Facts<'_> {
         }
         Ok(leagues)
     }
+
+    /// The tabs of a league as a player counts them: the store's own count
+    /// is of its rows, a folder's and each page's among them.
+    fn tabs(self, realm: &str, league: &str) -> Result<usize, SearchError> {
+        let rows = self.store.tabs(realm, league).map_err(SearchError::Store)?;
+        let among = TabRows::of(&rows);
+        let tabs = rows
+            .iter()
+            .filter(|row| matches!(among.standing(row), Standing::Tab { .. }));
+        Ok(tabs.count())
+    }
+}
+
+/// How much is listed of a league, in words: each kind there is one of.
+fn holds(tabs: usize, characters: usize) -> String {
+    let kinds = [
+        (tabs, "tab", "tabs"),
+        (characters, "character", "characters"),
+    ];
+    let said = kinds.into_iter().filter(|(count, ..)| *count > 0);
+    let said: Vec<String> = said.map(|(n, one, many)| plural(n, one, many)).collect();
+    match said.is_empty() {
+        true => "no tabs".to_string(),
+        false => said.join(", "),
+    }
+}
+
+/// A league the store lists, and how many tabs and characters it lists of
+/// it, in words.
+#[derive(Debug)]
+struct Offered {
+    league: League,
+    holds: String,
 }
 
 /// The leagues the store holds ([`Facts::leagues`]) as a window offers
 /// them, the one it stands in shown.
-fn choices(held: &[League], shown: Option<&League>) -> Vec<LeagueChoice> {
+fn choices(held: &[Offered], shown: Option<&League>) -> Vec<LeagueChoice> {
     held.iter()
-        .map(|league| LeagueChoice {
+        .map(|Offered { league, holds }| LeagueChoice {
             shown: shown == Some(league),
+            holds: holds.clone(),
             says: league_named(&league.realm, &league.name),
             realm: league.realm.clone(),
             name: league.name.clone(),

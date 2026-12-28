@@ -14,13 +14,15 @@
 //! each time, scoped to the stretch's own places (C204, a scope of
 //! places): rows are never kept.
 
+use std::collections::HashMap;
+
 use acquisition_search::SearchError;
 use acquisition_search::answer::{
     PlaceKind, QueryInput, Request, Row, Rows, Scope, ScopePlace, Shape, View, ViewOut,
 };
 use acquisition_search::corpus::{Basis, Corpus};
 use acquisition_search::places::{
-    Arrival, HeldPlaces, Kind, Place, Reading, Row as PlaceRow, ToCome,
+    Arrival, HeldPlaces, Kind, Place, Reading, Row as PlaceRow, ToCome, every,
 };
 use acquisition_store::coverage::location_name;
 use acquisition_store::filter::holds_pages;
@@ -54,6 +56,75 @@ impl Source for Stood<'_> {
 pub struct Listing {
     league: League,
     places: HeldPlaces,
+    /// What each place is called, by its id.
+    called: HashMap<String, Called>,
+}
+
+/// What a place is called, on its head in the list and on the card of an
+/// item that lies in it alike. It is of the whole listing, so no query
+/// changes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Called {
+    /// GGG's name of it. A page with none is named by its place among its
+    /// tab's pages, as the list draws them unfiltered: `Page 3`.
+    pub name: String,
+    /// What tells it from the others where its name does not: that a
+    /// character is one, and a tab's place in the stash (`tab 12`) where
+    /// another tab of the league has its name.
+    pub beside: Option<String>,
+    /// What its name does not say and a pointer resting on it does: the id
+    /// of a page GGG gave no name.
+    pub hint: Option<String>,
+}
+
+impl Called {
+    /// The name and what stands beside it, as a line of words says them.
+    pub fn words(&self) -> String {
+        match &self.beside {
+            Some(beside) => format!("{} ({beside})", self.name),
+            None => self.name.clone(),
+        }
+    }
+}
+
+/// What each of `places`, a league's whole tree, is called.
+fn called(places: &[Place]) -> HashMap<String, Called> {
+    let every = every(places);
+    let mut named: HashMap<&str, usize> = HashMap::new();
+    for tab in every.iter().filter(|place| place.place == Kind::Tab) {
+        *named.entry(tab.name()).or_default() += 1;
+    }
+    // where each page stands among its tab's
+    let pages = every.iter().flat_map(|tab| {
+        let pages = tab.places.iter().filter(|held| held.place == Kind::Page);
+        pages.enumerate().map(|(at, page)| (page.id(), at + 1))
+    });
+    let pages: HashMap<&str, usize> = pages.collect();
+    let one = |place: &Place| {
+        let id = place.id();
+        let given = location_name(place.name());
+        let nameless = place.place == Kind::Page && given.is_none();
+        Called {
+            name: given.unwrap_or_else(|| match (place.place, pages.get(id)) {
+                (Kind::Page, Some(at)) => format!("Page {at}"),
+                // its tab is in no listing, so nothing says which page it is
+                (Kind::Page, None) => "Page of a tab not listed".to_string(),
+                _ => id.to_string(),
+            }),
+            beside: match place.place {
+                Kind::Character => Some("character".to_string()),
+                Kind::Tab if named.get(place.name()).is_some_and(|n| *n > 1) => {
+                    place.number.map(|number| format!("tab {number}"))
+                }
+                Kind::Folder | Kind::Tab | Kind::Page => None,
+            },
+            hint: nameless.then(|| format!("This page has no name. Its id is {id}.")),
+        }
+    };
+    every
+        .iter()
+        .map(|place| (place.id().to_string(), one(place)))
+        .collect()
 }
 
 impl Listing {
@@ -69,12 +140,18 @@ impl Listing {
         }
         Ok(Listing {
             league: league.clone(),
+            called: called(places.places()),
             places,
         })
     }
 
     pub fn league(&self) -> &League {
         &self.league
+    }
+
+    /// What the place `id` is called; none for one the listing lacks.
+    pub fn called(&self, id: &str) -> Option<&Called> {
+        self.called.get(id)
     }
 
     /// How much of the league the store holds.
@@ -127,7 +204,7 @@ impl Source for &Counted {
 pub struct Spot {
     /// The place's id: what a flip and a toggle name it by.
     pub id: String,
-    pub name: String,
+    pub called: Called,
     pub kind: Kind,
     /// The place as a scope names it (C204); none for a folder, which
     /// holds tabs and no items.
@@ -152,16 +229,18 @@ pub struct Spot {
 
 impl Spot {
     /// The spot of a place that is listed, none of one that is not.
-    fn of(place: &Place) -> Option<Spot> {
+    fn of(place: &Place, listing: &Listing) -> Option<Spot> {
         if !place.listed {
             return None;
         }
-        let holds: Vec<Spot> = place.places.iter().filter_map(Spot::of).collect();
+        let holds: Vec<Spot> = place
+            .places
+            .iter()
+            .filter_map(|held| Spot::of(held, listing))
+            .collect();
         Some(Spot {
             id: place.id().to_string(),
-            // the store's one rule, so a place has one name on every line
-            // (an unnamed page by its id)
-            name: location_name(place.name()).unwrap_or_else(|| place.id().to_string()),
+            called: listing.called(place.id())?.clone(),
             kind: place.place,
             place: scope_place(place),
             own: place.own,
@@ -230,7 +309,10 @@ impl Counted {
     ) -> Result<Counted, SearchError> {
         let query = meant.filters().then(|| meant.text());
         let places = listing.places.asked(corpus, query)?;
-        let spots: Vec<Spot> = places.iter().filter_map(Spot::of).collect();
+        let spots: Vec<Spot> = places
+            .iter()
+            .filter_map(|place| Spot::of(place, listing))
+            .collect();
         let every = places
             .iter()
             .flat_map(|place| match place.place {
@@ -294,7 +376,7 @@ pub struct Head {
     /// The place's id; empty for the one head of a list laid out by
     /// item.
     pub place: String,
-    pub name: String,
+    pub called: Called,
     /// What the place is; none for the head of every item.
     pub kind: Option<Kind>,
     pub depth: usize,
@@ -386,7 +468,7 @@ impl Outline {
                 let open = search.is_open(&spot.id, spot.kind == Kind::Folder, filtered);
                 out.push(Segment::Head(Head {
                     place: spot.id.clone(),
-                    name: spot.name.clone(),
+                    called: spot.called.clone(),
                     kind: Some(spot.kind),
                     depth,
                     count: spot.all,
@@ -421,7 +503,11 @@ impl Outline {
             By::Item => {
                 segments.push(Segment::Head(Head {
                     place: String::new(),
-                    name: "All Items".to_string(),
+                    called: Called {
+                        name: "All Items".to_string(),
+                        beside: None,
+                        hint: None,
+                    },
                     kind: None,
                     depth: 0,
                     count: counted.items,
@@ -613,7 +699,7 @@ mod tests {
     use acquisition_search::answer::{PlaceKind, ScopePlace};
     use acquisition_search::places::Kind;
 
-    use super::{Counted, Lying, Outline, Segment, Spot, Stretch};
+    use super::{Called, Counted, Lying, Outline, Segment, Spot, Stretch};
     use crate::state::{By, Search};
 
     fn place(id: &str) -> ScopePlace {
@@ -628,7 +714,11 @@ mod tests {
     fn spot(id: &str, kind: Kind, own: usize, holds: Vec<Spot>) -> Spot {
         Spot {
             id: id.to_string(),
-            name: id.to_uppercase(),
+            called: Called {
+                name: id.to_uppercase(),
+                beside: None,
+                hint: None,
+            },
             kind,
             place: (kind != Kind::Folder).then(|| place(id)),
             own,

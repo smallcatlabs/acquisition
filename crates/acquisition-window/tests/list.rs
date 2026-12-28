@@ -1018,6 +1018,128 @@ fn arriving() -> Vec<seeded::Response> {
     ]
 }
 
+/// What each place of a league is called, by a head and by the card of an
+/// item that lies in it alike. A page GGG gave no name is its place among
+/// its tab's pages, its id in the hint, and one with a name keeps it; a
+/// character is marked as one; and tabs that share a name are told apart by
+/// their number in the stash, which a folder takes none of. A query that
+/// leaves pages or tabs out changes no name.
+#[test]
+fn a_place_is_called_the_same_by_its_head_and_by_the_card_whatever_is_asked() {
+    use serde_json::json;
+    let page = |id: &str, name: &str| json!({ "id": id, "name": name, "type": "UniqueStash", "metadata": { "items": 1 } });
+    let holding = |id: &str, name: &str, kind: &str, item: &str| json!({ "id": id, "name": name, "type": kind, "items": [seeded::orb(item, None)] });
+    let of = |id: &str, sub, stash| stash_of("Named", id, sub, stash);
+    const HEIST: &str = "Heist (Remove-only)";
+    let mut world = crate::world::world_with(vec![
+        stashes_of(
+            "Named",
+            json!([
+                { "id": "fd", "name": "Sale", "type": "Folder", "index": 0, "children": [
+                    { "id": "h1", "name": HEIST, "type": "PremiumStash", "index": 1 }] },
+                { "id": "uq", "name": "Uniques", "type": "UniqueStash", "index": 2 },
+                { "id": "h2", "name": HEIST, "type": "PremiumStash", "index": 3 },
+            ]),
+        ),
+        of("h1", None, holding("h1", HEIST, "PremiumStash", "in-h1")),
+        of("h2", None, holding("h2", HEIST, "PremiumStash", "in-h2")),
+        of(
+            "uq",
+            None,
+            json!({ "id": "uq", "name": "Uniques", "type": "UniqueStash", "items": [],
+                "children": [page("aa01", ""), page("aa02", "Rings"), page("aa03", " (Remove-only)")] }),
+        ),
+        of(
+            "uq",
+            Some("aa01"),
+            holding("aa01", "", "UniqueStash", "in-1"),
+        ),
+        of(
+            "uq",
+            Some("aa03"),
+            holding("aa03", " (Remove-only)", "UniqueStash", "in-3"),
+        ),
+        characters_of(json!([
+            { "id": "ch1", "name": "Exile", "league": "Standard" },
+            { "id": "ch9", "name": "Newcomer", "league": "Named" }
+        ])),
+    ]);
+    let stand = json!({ "league": { "realm": "pc", "name": "Named" } });
+    let open = json!({ "toggle": { "place": "uq" } });
+    let heads = |document: &Document| -> Vec<(String, Option<String>)> {
+        let rows = drawn(document).list.drawn.iter();
+        rows.filter_map(|row| match row {
+            Row::Head {
+                name, beside, hint, ..
+            } => {
+                let beside = beside.as_ref().map(|b| format!(" ({b})"));
+                Some((
+                    format!("{name}{}", beside.unwrap_or_default()),
+                    hint.clone(),
+                ))
+            }
+            Row::Item { .. } => None,
+        })
+        .collect()
+    };
+    let all = world.after(&standard(), &json!([stand, open]).to_string());
+    let id = |id: &str| Some(format!("This page has no name. Its id is {id}."));
+    let one = |words: &str, hint| (words.to_string(), hint);
+    assert_eq!(
+        heads(&all),
+        [
+            one("Sale", None),
+            one("Heist (Remove-only) (tab 1)", None),
+            one("Uniques", None),
+            one("Page 1", id("aa01")),
+            one("Rings", None),
+            one("Page 3", id("aa03")),
+            one("Heist (Remove-only) (tab 3)", None),
+            one("Newcomer (character)", None),
+        ]
+    );
+    // the third page's item alone, and the second tab's: each is called what
+    // it was, and the card of each says the same words
+    for (item, said, card) in [
+        (
+            "in-3",
+            vec![one("Uniques", None), one("Page 3", id("aa03"))],
+            "Uniques / Page 3, x 0, y 0",
+        ),
+        (
+            "in-h2",
+            vec![one("Heist (Remove-only) (tab 3)", None)],
+            "Heist (Remove-only) (tab 3), x 0, y 0",
+        ),
+    ] {
+        let query = json!({ "edit": { "input": "query", "text": format!("id=\"{item}\"") } });
+        let pick = json!({ "pick": { "item": item } });
+        let one = world.after(&all.address, &json!([query, pick]).to_string());
+        assert_eq!(heads(&one), said, "{item}");
+        assert_eq!(
+            drawn(&one).card.as_ref().expect("a card").lies,
+            card,
+            "{item}"
+        );
+    }
+    // the league is offered with what it holds: a folder is no tab, nor is
+    // a page
+    let offered: Vec<(&str, &str)> = all
+        .leagues
+        .iter()
+        .map(|league| (league.says.as_str(), league.holds.as_str()))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("Hardcore (Path of Exile 1)", "1 tab"),
+            ("Named (Path of Exile 1)", "3 tabs, 1 character"),
+            ("Standard (Path of Exile 1)", "5 tabs, 1 character"),
+            ("Standard (Path of Exile 2)", "1 tab"),
+        ]
+    );
+}
+
 /// What a head says beside its name while its league arrives: its count,
 /// and what under it is still to come, at any depth, a folder's pages of
 /// the tabs it holds among them; that itself is not updated yet; and its
