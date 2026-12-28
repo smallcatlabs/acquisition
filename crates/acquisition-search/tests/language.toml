@@ -185,7 +185,35 @@ readings = ['''line("#% to Fire Resistance" arg1<0)''']
 construct = "strings.template_negative"
 text = '''line("Adds # to -# Cold Damage" source=explicit)'''
 error = "signed_template"
-readings = ['''line("Adds # to # Cold Damage" arg2<0)''']
+readings = ['''line("Adds # to # Cold Damage" arg2<0 source=explicit)''']
+
+# What stands round the sign is kept, and a not or an or beside it takes
+# the whole line it is offered as.
+[[case]]
+construct = "strings.template_negative"
+text = '''rarity=rare line(-"Adds 12 to -# Cold Damage" source=explicit) ilvl>=80'''
+error = "signed_template"
+readings = ['''rarity=rare line(-("Adds # to # Cold Damage" arg2<0) source=explicit) ilvl>=80''', '''rarity=rare line(-("Adds # to # Cold Damage" arg1=12 arg2<0) source=explicit) ilvl>=80''']
+
+[[case]]
+construct = "strings.template_negative"
+text = '''line("-# to Strength" or "# to Dexterity")'''
+error = "signed_template"
+readings = ['''line(("# to Strength" arg1<0) or "# to Dexterity")''']
+
+[[case]]
+construct = "strings.template_negative"
+text = '''sum(stack, "-# to Strength")<=-5 ilvl>=80'''
+error = "signed_template"
+readings = ['''sum(stack, line("# to Strength" arg1<0))<=-5 ilvl>=80''']
+
+# A sign and a comparison of its own: no reading says both, so none is
+# offered that says one.
+[[case]]
+construct = "strings.template_negative"
+text = '''"-#% to Fire Resistance">=20'''
+error = "signed_template"
+readings = []
 
 # A template that still holds a number numbers its slots by the one scan:
 # the sign is the second number's, and the first is pinned as typed.
@@ -811,6 +839,14 @@ construct = "values.sum_several_refused"
 text = '''sum(stack, -"# to maximum Life")>=1'''
 error = "unexpected"
 readings = ['''sum(stack, -1*"# to maximum Life")>=1''']
+
+# One mistake put right beside another that is not is refused in its turn:
+# it is no reading.
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(-stack, 2 "# to maximum Life")>=1'''
+error = "unexpected"
+readings = []
 
 [[case]]
 construct = "values.sum_several_refused"

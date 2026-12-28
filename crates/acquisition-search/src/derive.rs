@@ -518,6 +518,7 @@ pub const ITEM_FLAGS: &[&str] = &[
     "doubleCorrupted",
     "duplicated",
     "elder",
+    "forgemarked",
     "fractured",
     "hunter",
     "identified",

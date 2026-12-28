@@ -140,8 +140,17 @@ pub(crate) const SOURCES: &[&str] = &[
     "utility", "veiled",
 ];
 
-/// The flags a line carries (S17).
-pub(crate) const LINE_FLAGS: &[&str] = &["crafted", "fractured", "mutated", "veiled"];
+/// The flags a line carries (S17), and those GGG's changelog has added
+/// since (N63).
+pub(crate) const LINE_FLAGS: &[&str] = &[
+    "breach",
+    "crafted",
+    "forgemark",
+    "forgemarked",
+    "fractured",
+    "mutated",
+    "veiled",
+];
 
 /// Something of an item a term names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

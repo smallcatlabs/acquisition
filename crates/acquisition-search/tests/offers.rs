@@ -197,6 +197,24 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
         assert!(words.contains("which its places allow"), "{words}");
         assert_eq!(words.contains("or all"), realms.contains(&"all"), "{words}");
     }
+
+    // places of two realms beside one that names none: no realm takes all
+    // three, so none is offered, and the words say why
+    let mut placed = request.clone();
+    placed.scope.places = [
+        json!({ "realm": "pc", "kind": "stash", "id": "t1", "league": "Standard" }),
+        json!({ "realm": "xbox", "kind": "stash", "id": "x1", "league": "Standard" }),
+        json!({ "kind": "stash", "id": "t1", "league": "Standard" }),
+    ]
+    .map(|place| serde_json::from_value(place).unwrap())
+    .to_vec();
+    let e = placed.corpus(&s, &intent(&s)).err().unwrap().to_json();
+    assert_eq!(e["kind"], "realm_needed", "{e}");
+    assert!(e.get("offers").is_none(), "{e}");
+    assert_eq!(
+        e["error"],
+        "this store holds 2 realms and a search names one in its scope, and no realm takes every place this one names: under all realms each place names its own realm, and under one realm every place is of it"
+    );
 }
 
 /// A refusal with no way on that is a request offers none: the key is

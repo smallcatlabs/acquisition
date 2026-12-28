@@ -246,7 +246,8 @@ pub(crate) fn signs(template: &str) -> Vec<(usize, char)> {
 /// number, so a line's identity has none). A `+` before a `#` is spelling
 /// and is dropped — the trade site's `+# to maximum Life` names the line
 /// `# to maximum Life`. A `-` there is not spelling: it says the value is
-/// negative, which a comparison says, so it is the error that offers one.
+/// negative, which a comparison says, so it is the error that offers one,
+/// as a line's group holds it: whoever read the template puts it in place.
 pub(crate) fn unsigned(template: &str) -> Result<String, LanguageError> {
     let signs = signs(template);
     let bare: String = template
@@ -271,7 +272,7 @@ pub(crate) fn unsigned(template: &str) -> Result<String, LanguageError> {
     let quoted = crate::print::quoted_text(&hashed);
     let line = |pins: &[String]| {
         let conditions: Vec<&str> = pins.iter().chain(&negative).map(String::as_str).collect();
-        format!("line({quoted} {})", conditions.join(" "))
+        format!("{quoted} {}", conditions.join(" "))
     };
     let pins: Option<Vec<String>> = numbered
         .iter()

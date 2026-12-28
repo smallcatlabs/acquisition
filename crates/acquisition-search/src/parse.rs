@@ -80,11 +80,11 @@ const CALLS: [&str; 7] = [
 
 /// Parse a query. The empty text is the empty query: every item in scope.
 pub fn parse(text: &str) -> Result<Node, LanguageError> {
-    let mut p = Parser {
-        src: text,
-        pos: 0,
-        depth: 0,
-    };
+    query(text, Some(|text| query(text, None).is_ok()))
+}
+
+fn query(text: &str, reads: Option<Reads>) -> Result<Node, LanguageError> {
+    let mut p = Parser::new(text, reads);
     let root = match p.sequence(Level::Root)? {
         Some(node) => node,
         None => Node::All(Vec::new()),
@@ -98,11 +98,11 @@ pub fn parse(text: &str) -> Result<Node, LanguageError> {
 
 /// Parse a value: what `--sort` and `--sum` take.
 pub fn parse_value(text: &str) -> Result<ValueRef, LanguageError> {
-    let mut p = Parser {
-        src: text,
-        pos: 0,
-        depth: 0,
-    };
+    value(text, Some(|text| value(text, None).is_ok()))
+}
+
+fn value(text: &str, reads: Option<Reads>) -> Result<ValueRef, LanguageError> {
+    let mut p = Parser::new(text, reads);
     p.skip_ws();
     let value = p.value_ref(ValueContext::Standalone)?;
     p.skip_ws();
@@ -188,9 +188,15 @@ enum Conn {
     Or,
 }
 
+/// Whether a text reads as what is being parsed, a query or a value.
+type Reads = fn(&str) -> bool;
+
 struct Parser<'a> {
     src: &'a str,
     pos: usize,
+    /// What a correction put into the text is held to before it is offered
+    /// ([`Parser::put`]); none while one is, so no reading makes another.
+    reads: Option<Reads>,
     /// How many levels enclose what is being read ([`tree::MAX_DEPTH`]).
     depth: usize,
 }
@@ -206,6 +212,51 @@ struct Item {
 }
 
 impl<'a> Parser<'a> {
+    fn new(src: &'a str, reads: Option<Reads>) -> Parser<'a> {
+        Parser {
+            src,
+            pos: 0,
+            reads,
+            depth: 0,
+        }
+    }
+
+    /// The whole text with `instead` where `at` stands, everything round
+    /// it kept as typed: a reading, where it reads.
+    fn put(&self, at: std::ops::Range<usize>, instead: &str) -> Option<String> {
+        let text = format!("{}{instead}{}", &self.src[..at.start], &self.src[at.end..]);
+        self.reads?(&text).then_some(text)
+    }
+
+    /// The quoted template `text`, typed at `at`, its signs dropped
+    /// ([`template::unsigned`]). One that says a value is negative is
+    /// offered as the line it is, in place: a group of its own, or among a
+    /// line's conditions (`inside`), bracketed where a not or an or beside
+    /// it would take a part of it.
+    fn unsigned(
+        &self,
+        text: &str,
+        at: std::ops::Range<usize>,
+        inside: bool,
+    ) -> Result<String, LanguageError> {
+        template::unsigned(text).map_err(|e| {
+            let before = self.src[..at.start].trim_end();
+            let denied = before.ends_with('-') || before.to_ascii_lowercase().ends_with("not");
+            let readings = e
+                .readings
+                .iter()
+                .filter_map(|line| match inside {
+                    false => self.put(at.clone(), &format!("line({line})")),
+                    true => (!denied)
+                        .then(|| self.put(at.clone(), line))
+                        .flatten()
+                        .or_else(|| self.put(at.clone(), &format!("({line})"))),
+                })
+                .collect();
+            e.with_readings(readings).at(at.start, self.pos)
+        })
+    }
+
     /// Read one level down — what a `(`, a `not`, a `holds(` or an
     /// `undecided(` at `start` encloses — or refuse a query nested past
     /// [`tree::MAX_DEPTH`] before descending: this parser recurses by the
@@ -829,12 +880,13 @@ impl<'a> Parser<'a> {
     fn phrase_or_shorthand(&mut self) -> Result<Node, LanguageError> {
         let start = self.pos;
         let text = self.string()?;
+        let quoted = start..self.pos;
         let named_slot = self.eat('.').then(|| self.slot_word()).transpose()?;
         if named_slot.is_none() && !self.at_op() {
             if text.contains('#') {
                 // A quoted string with a # in it is a template, never a
                 // phrase: alone it means the item carries the line.
-                let template = template::unsigned(&text).map_err(|e| e.at(start, self.pos))?;
+                let template = self.unsigned(&text, quoted, false)?;
                 return Ok(Node::lines(template_test(&template)));
             }
             if text.is_empty() {
@@ -846,7 +898,7 @@ impl<'a> Parser<'a> {
             }
             return Ok(phrase(&text));
         }
-        let text = template::unsigned(&text).map_err(|e| e.at(start, self.pos))?;
+        let text = self.unsigned(&text, quoted, false)?;
         let slot = match named_slot {
             Some(slot) => slot,
             None => match slotless(&text) {
@@ -1148,7 +1200,7 @@ impl<'a> Parser<'a> {
         let start = self.pos;
         if self.peek() == Some('"') {
             let text = self.string()?;
-            let text = template::unsigned(&text).map_err(|e| e.at(start, self.pos))?;
+            let text = self.unsigned(&text, start..self.pos, false)?;
             let lines = Box::new(template_test(&text));
             return self.projection(lines, Some(&text), context, start);
         }
@@ -1255,18 +1307,15 @@ impl<'a> Parser<'a> {
     fn weight(&mut self) -> Result<Option<Number>, LanguageError> {
         let start = self.pos;
         if self.peek() == Some('-') && !self.peek_at(1).is_some_and(|c| c.is_ascii_digit()) {
-            let reading = format!(
-                "{}-1*{}",
-                &self.src[..start],
-                self.src[start + 1..].trim_start()
-            );
+            let rest = self.src[start + 1..].trim_start();
+            let reading = self.put(start..self.src.len() - rest.len(), "-1*");
             return Err(self
                 .error(
                     ErrorKind::Unexpected,
                     "a term of a sum is a value, and a value taken away is weighed by -1: -1*…",
                     start,
                 )
-                .with_readings(vec![reading]));
+                .with_readings(reading.into_iter().collect()));
         }
         // the weight's rule, narrower than a number's, says its own bound
         if let Some((literal, end)) = self.number_text()
@@ -1296,11 +1345,7 @@ impl<'a> Parser<'a> {
                 "a weight is joined to its value by `*`: 2*…",
                 start,
             )
-            .with_readings(vec![format!(
-                "{}*{}",
-                &self.src[..end],
-                &self.src[self.pos..]
-            )]))
+            .with_readings(self.put(end..self.pos, "*").into_iter().collect()))
     }
 
     /// A term's value. A line's group with no slot named takes its
@@ -1310,7 +1355,7 @@ impl<'a> Parser<'a> {
         let start = self.pos;
         let (lines, quoted) = if self.peek() == Some('"') {
             let text = self.string()?;
-            let text = template::unsigned(&text).map_err(|e| e.at(start, self.pos))?;
+            let text = self.unsigned(&text, start..self.pos, false)?;
             (template_test(&text), Some(text))
         } else {
             let word = self.word();
@@ -1346,15 +1391,12 @@ impl<'a> Parser<'a> {
             slot_of(quoted.as_deref()).map_err(|e| {
                 let e = e.at(start, self.pos);
                 match quoted.as_deref() {
-                    Some(template) if several => {
-                        let (before, after) = self.src.split_at(self.pos);
-                        e.with_readings(
-                            template::slot_words(template)
-                                .iter()
-                                .map(|slot| format!("{before}.{slot}{after}"))
-                                .collect(),
-                        )
-                    }
+                    Some(template) if several => e.with_readings(
+                        template::slot_words(template)
+                            .iter()
+                            .filter_map(|slot| self.put(self.pos..self.pos, &format!(".{slot}")))
+                            .collect(),
+                    ),
                     _ => e,
                 }
             })?
@@ -1421,7 +1463,7 @@ impl<'a> Parser<'a> {
                     start,
                 ));
             }
-            let text = template::unsigned(&text).map_err(|e| e.at(start, self.pos))?;
+            let text = self.unsigned(&text, start..self.pos, true)?;
             if self.at_op() || self.peek() == Some('.') {
                 let slot = slotless(&text).unwrap_or("arg1");
                 return Err(self
@@ -1493,7 +1535,7 @@ impl<'a> Parser<'a> {
         )? {
             // `template="T"` is the bare "T" spelled out: the same spelling rule.
             Value::Text(template) if name == "template" && op == Op::Eq => {
-                Value::Text(template::unsigned(&template).map_err(|e| e.at(start, self.pos))?)
+                Value::Text(self.unsigned(&template, start..self.pos, true)?)
             }
             other => other,
         };

@@ -995,6 +995,7 @@ fn review_a_stash_tabs_type_the_store_could_not_read_is_unread() {
     );
     let shown = serde_json::to_value(common::show(&s, "odd", false).unwrap()).unwrap();
     assert_eq!(shown["item"]["unread"][0]["part"], "tab_type");
+    assert_eq!(shown["item"]["unread"][0]["problem"], why["problem"]);
     assert!(shown["place"].get("tab_type").is_none());
     // the reason is the place's, made from the listing at each load, and
     // no part of what is kept of the item: a listing that then gives the
@@ -2217,4 +2218,30 @@ fn a_row_sorted_by_a_total_shows_every_line_that_contributed() {
     );
     assert_eq!(sort_value(&rows[1])["value"], 32, "{}", rows[1]);
     assert_eq!(shown(&rows[1]), ["+32% to Fire Resistance"]);
+}
+
+/// A flag GGG has added to an item and to its mods (N63) can be asked for
+/// as an answer prints it, of each.
+#[test]
+fn a_forgemarked_item_and_its_line_are_each_found_by_the_flag() {
+    let (corpus, _) = generated::fixture(vec![
+        json!({ "forgemarked": true, "explicitMods": [
+            { "description": "+30 to maximum Life", "flags": { "fractured": true, "forgemarked": true } } ] }),
+        json!({ "explicitMods": [
+            { "description": "+30 to maximum Life", "flags": { "fractured": true } } ] }),
+    ]);
+    for text in [
+        "is:forgemarked",
+        "line(\"# to maximum Life\" is:forgemarked)",
+    ] {
+        assert_eq!(
+            ids(&as_json(&ask(&corpus, text).unwrap())),
+            ["i0"],
+            "{text}"
+        );
+    }
+    for flag in ["breach", "forgemark"] {
+        let none = as_json(&ask(&corpus, &format!("line(is:{flag})")).unwrap());
+        assert!(ids(&none).is_empty(), "{flag}");
+    }
 }
