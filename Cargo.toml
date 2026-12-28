@@ -105,8 +105,8 @@ opt-level = 2
 debug = false
 
 # The programs a user downloads, made small: each line's own saving is in
-# the commit that added it. Searches and starts gain a few hundredths; the
-# price is a release build about twice as long.
+# the commit that added it. The price is a release build about twice as
+# long.
 [profile.release]
 lto = "fat"
 codegen-units = 1
