@@ -814,9 +814,10 @@ fn joined(trees: Vec<Node>) -> Result<Meant, Refusal> {
     }
 }
 
-/// The query box's input, which a refusal names: the name of the form's
+/// The query box's input, which a refusal names and a card's search is
+/// put in: the name of the form's
 /// [`Asks::Query`] line.
-fn query_box() -> &'static str {
+pub(crate) fn query_box() -> &'static str {
     groups()
         .iter()
         .flat_map(|group| &group.lines)

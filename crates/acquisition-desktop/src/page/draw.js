@@ -585,9 +585,10 @@ const Drawer = (() => {
   }
 
   // the card `card`, or none: the head coloured by the item's frame, its
-  // art once it has loaded, then the panel's blocks in the document's
-  // order, each line by its kind. A card the page holds drawn is kept, so
-  // its art is not asked for again with each answer.
+  // art once it has loaded, the button that finds more like it, then the
+  // panel's blocks in the document's order, each line by its kind. A card
+  // the page holds drawn is kept, so its art is not asked for again with
+  // each answer.
   function card(card) {
     const into = $('card');
     if (kept(into, card)) return;
@@ -607,6 +608,16 @@ const Drawer = (() => {
       art.addEventListener('error', () => art.remove());
       art.src = card.icon;
       parts.unshift(art);
+    }
+    if (card.more) {
+      // under the name, in view however long the card is; its click is the
+      // edit of the query box that typing is (`listen.js`)
+      const more = make('button', 'more', card.more.label);
+      more.type = 'button';
+      more.dataset.edits = card.more.input;
+      more.dataset.query = card.more.query;
+      parts.push(more);
+      if (card.more.left_out) parts.push(make('p', 'left-out', card.more.left_out));
     }
     for (const block of card.blocks) {
       const el = make('div', 'block');

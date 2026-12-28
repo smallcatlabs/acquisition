@@ -319,6 +319,61 @@ fn pick_card(page: &mut Page, id: &str) {
     ));
 }
 
+/// The card's button finds more like its item: the item's query stands in
+/// the query box in place of what was typed, the list holds the item and
+/// one like it and not the lesser one, the item is picked still, and the
+/// address is the one the same text typed gives. What the query is
+/// without is said beside the button.
+#[test]
+fn the_cards_button_finds_more_like_its_item() {
+    let ring = |id: &str, x: u32, life: u32| {
+        json!({ "id": id, "name": "Empyrean Knot", "typeLine": "Coral Ring",
+            "baseType": "Coral Ring", "rarity": "Rare", "frameTypeId": "Rare",
+            "identified": true, "ilvl": 83, "x": x, "y": 0,
+            "explicitMods": [format!("+{life} to maximum Life")],
+            "omenMods": ["A line of a source the search has no word for"] })
+    };
+    let cards = [
+        ring("k-held", 0, 50),
+        ring("k-like", 1, 60),
+        ring("k-less", 2, 40),
+    ];
+    let (_scratch, desk, mut page) = opened_as(
+        "morelike",
+        &cards,
+        &harness::PC_STANDARD,
+        1000,
+        600,
+        Page::blank,
+    );
+    page.cdp.click(QUERY);
+    page.cdp.keys("base:coral");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('base:coral')");
+    pick_card(&mut page, "k-held");
+    let before = address(&mut page);
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelector('#card .left-out').textContent"),
+        json!("1 part of this item is left out: the search does not match the item by it")
+    );
+
+    page.cdp.click("document.querySelector('#card .more')");
+    page.cdp.until(&format!("{} === null", item("k-less")));
+    let query = r##"base="Coral Ring" line("# to maximum Life" source=explicit arg1>=50)"##;
+    assert_eq!(page.cdp.eval(&format!("{QUERY}.value")), json!(query));
+    assert_eq!(
+        page.cdp.eval(
+            "Array.from(document.querySelectorAll('#body .row.item'), \
+             (r) => [r.dataset.id, r.classList.contains('picked')])"
+        ),
+        json!([["k-held", true], ["k-like", false]])
+    );
+    let typed = desk.ask(&json!({ "address": before,
+        "acts": [on(json!({ "edit": { "input": "query", "text": query } }))] }));
+    assert_eq!(json!(address(&mut page)), typed["address"], "{typed}");
+}
+
 /// The card drawn, block by block, each line its kind and its text.
 fn card_drawn(page: &mut Page) -> Value {
     page.cdp.eval(

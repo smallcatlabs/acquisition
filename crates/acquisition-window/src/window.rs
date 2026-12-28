@@ -10,12 +10,12 @@ use acquisition_search::corpus::{
     Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread, shares_stash,
 };
 use acquisition_search::places::{Arrival, Kind, Reading, ToCome};
-use acquisition_search::words::{league_named, plural, reason_to_a_player};
+use acquisition_search::words::{league_named, left_out_words, plural, reason_to_a_player};
 use acquisition_store::{Annotations, Revision, Store};
 
 use crate::columns::{self, Values};
 use crate::document::{
-    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List,
+    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List, More,
     Refused, Row, SearchTab, StatGroup, StatSection,
 };
 use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
@@ -483,7 +483,8 @@ impl Listed<'_> {
 
 /// The picked item's card: its panel, of the corpus's item as a
 /// document (`ItemRef::document`), so no shown item is asked of the
-/// corpus; its name, its frame and its art; and where it lies.
+/// corpus; its name, its frame and its art; the query it gives; and where
+/// it lies.
 fn card(held: ItemRef<'_>) -> Card {
     let item = held.document();
     Card {
@@ -491,6 +492,12 @@ fn card(held: ItemRef<'_>) -> Card {
         name: columns::names(&item.name, &item.typeline),
         frame: item.frame.clone(),
         icon: item.icon.clone(),
+        more: acquisition_search::like(held).map(|like| More {
+            label: "Find more like this",
+            input: form::query_box(),
+            query: like.query,
+            left_out: (like.left_out > 0).then(|| left_out_words(like.left_out)),
+        }),
         blocks: acquisition_search::panel::panel(&item),
         lies: lies(&held.place().made()),
     }

@@ -371,6 +371,22 @@ pub enum Row {
     },
 }
 
+/// The query an item gives (`acquisition_search::like`), as a card's
+/// button puts it in the form: a page sends the edit of `input` to
+/// `query` that a person's typing sends, and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct More {
+    /// What the button says.
+    pub label: &'static str,
+    /// The query box's name among the form's inputs.
+    pub input: &'static str,
+    pub query: String,
+    /// What of the item the query is without, in words, where it is
+    /// without any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_out: Option<String>,
+}
+
 /// An item as the game's panel draws it: its name, its frame, its art,
 /// and its panel (`acquisition_search::panel`), the blocks of lines in
 /// the order and blocks of GGG's own item template, every string the
@@ -388,6 +404,10 @@ pub struct Card {
     /// program never does (C140, item art is the browser's).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// The button that finds more like it; absent where nothing it
+    /// displays can be searched by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more: Option<More>,
     /// The panel's blocks, none empty: a page draws a rule between two.
     pub blocks: Vec<Block>,
     /// Where it lies, in words.
