@@ -308,6 +308,14 @@ fn what_cannot_be_written_is_a_reason() {
             "the item has `builtInSupport`, and how the game's text writes it is not known",
         ),
         (
+            ring(json!({ "identified": false, "unidentifiedTier": 3 })),
+            "the item has `unidentifiedTier`, and how the game's text writes it is not known",
+        ),
+        (
+            ring(json!({ "forgemarked": true })),
+            "the item has `forgemarked`, and how the game's text writes it is not known",
+        ),
+        (
             ring(json!({ "properties": [property("Quality", "+20%", 15)] })),
             "the item has a value of style 15, and how the game's text writes it is not known",
         ),

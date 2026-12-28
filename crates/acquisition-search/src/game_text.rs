@@ -102,7 +102,7 @@ const SILENT: [&str; 5] = [
 ];
 
 /// Keys with no such ending that display something, and that no pair holds.
-const UNSEEN: [&str; 8] = [
+const UNSEEN: [&str; 10] = [
     "builtInSupport",
     "unmodifiableExceptChaos",
     "doubleCorrupted",
@@ -111,6 +111,9 @@ const UNSEEN: [&str; 8] = [
     "lockedToAccount",
     "foreseeing",
     "ruthless",
+    // the tier of an unidentified item (N56), and a flag of December 2026 (N63)
+    "unidentifiedTier",
+    "forgemarked",
 ];
 
 /// Why an item's text cannot be written.
