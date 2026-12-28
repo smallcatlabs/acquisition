@@ -383,7 +383,7 @@ STANDING = {BRIEFS + n for n in ("TEMPLATE.md", "REVIEW-PROMPT.md", "BRIEF-REVIE
 KEPT = {
     BRIEFS + "43-prune-ruling.md": 43,
     REVIEWS + "43-prune-ruling-042b3cc1.md": 43,
-    BRIEFS + "desktop-design.md": 302,
+    BRIEFS + "desktop-design.md": 13,
 }
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout
 if git("rev-parse", "--is-shallow-repository").strip() != "false":
