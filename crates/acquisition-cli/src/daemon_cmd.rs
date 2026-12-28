@@ -244,6 +244,12 @@ mod tests {
         );
         assert!(!text.contains("cap"), "{text}");
         let mut capped = rails.clone();
+        assert_eq!(
+            acquisition_store::closures::CAP_SECS,
+            3600,
+            "the help, the refusals and the MCP say the cap as an hour: \
+             `git grep -n 'an hour'`, and change those words with it"
+        );
         capped.closures[0].secs = acquisition_store::closures::CAP_SECS;
         let at_cap = rails_text(&capped, 1_800_000_080);
         assert!(
