@@ -73,8 +73,8 @@ const Asker = (() => {
       } else {
         waiting.push(act);
       }
-      if ((act.on && act.on.act.move !== undefined) || act === 'add_search' || act.show_search
-        || act.close_search) {
+      if ((act.on && act.on.act.move !== undefined) || act === 'add_search' || act.more_like
+        || act.show_search || act.close_search) {
         atPick = true;
       }
     }

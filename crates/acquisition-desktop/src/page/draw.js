@@ -610,11 +610,10 @@ const Drawer = (() => {
       parts.unshift(art);
     }
     if (card.more) {
-      // under the name, in view however long the card is; its click is the
-      // edit of the query box that typing is (`listen.js`)
+      // under the name, in view however long the card is
       const more = make('button', 'more', card.more.label);
       more.type = 'button';
-      more.dataset.edits = card.more.input;
+      more.dataset.item = card.id;
       more.dataset.query = card.more.query;
       parts.push(more);
       if (card.more.left_out) parts.push(make('p', 'left-out', card.more.left_out));

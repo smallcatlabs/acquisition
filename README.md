@@ -116,9 +116,8 @@ that reads an account's store or submits a job need `--account`.
 `acq-desktop` shows one account's items in a window of their own, laid
 out as acquisition-qt lays them out: the search form, the items listed
 by tab or by item, and the picked item's card, whose "Find more like
-this" button puts in the query box, in place of what was there, a search
-for the item's base and lines, each number a minimum, and a unique's
-name, for you to edit. It reads what has been
+this" button opens a new search for the item's base and lines, each
+number a minimum, and a unique's name, for you to edit. It reads what has been
 fetched into the store on this computer. What it writes there is what
 `acq` writes to read it: a file the account lacks, and a file an older
 release wrote brought to this release's format, which the older release

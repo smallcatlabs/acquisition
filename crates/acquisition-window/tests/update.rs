@@ -612,22 +612,24 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     assert_eq!(drawn(&picked).pick.as_deref(), Some("r2"));
     assert_eq!(drawn(&picked).list.reveal, None, "a click moves no scroll");
 
-    // its button puts its query in the box, whatever the box held, and the
-    // search is the one a person's typing of it is
+    // its button asks its query in a search added for it, the item its
+    // pick, whatever the form held, and the search left keeps that
     let more = card.more.as_ref().expect("a query");
     assert_eq!(more.label, "Find more like this");
     assert_eq!(more.left_out, None);
-    let edit = |text: &str| {
-        serde_json::json!([{ "edit": { "input": more.input, "text": text } }]).to_string()
-    };
-    let narrowed = world.after(&picked.address, &edit("ilvl>=1"));
-    let like = world.after(&narrowed.address, &edit(&more.query));
-    assert_eq!(drawn(&like).query, more.query);
-    assert_eq!(
-        like.address,
-        world.after(&picked.address, &edit(&more.query)).address
+    let narrowed = world.after(
+        &picked.address,
+        r#"[{"edit": {"input": "query", "text": "ilvl>=1"}},
+            {"edit": {"input": "name", "text": "r"}}]"#,
     );
+    let act = json!([{ "more_like": { "item": "r2", "query": more.query } }]);
+    let like = world.after(&narrowed.address, &act.to_string());
+    assert_eq!(tabs(&like), ["1 Search 1", "2* Search 2"]);
+    assert_eq!(drawn(&like).query, more.query, "no filter of the first");
+    assert_eq!(drawn(&like).pick.as_deref(), Some("r2"));
     assert!(list(&like).contains("r2"), "{}", list(&like));
+    let back = world.after(&like.address, r#"[{"close_search":{"search":"2"}}]"#);
+    assert_eq!(of_its_search(&back), of_its_search(&narrowed));
 
     // a reload: the address alone, the rows around the pick wanted
     let ask =

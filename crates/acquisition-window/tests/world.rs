@@ -136,9 +136,10 @@ impl World {
 }
 
 /// The acts of the window's own, which name no search they are made on.
-const OWN: [&str; 5] = [
+const OWN: [&str; 6] = [
     "league",
     "add_search",
+    "more_like",
     "show_search",
     "name_search",
     "close_search",

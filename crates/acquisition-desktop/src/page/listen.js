@@ -136,11 +136,10 @@
     else if (row.dataset.id !== undefined) Asker.on({ pick: { item: row.dataset.id } });
   });
 
-  // the card's button puts its item's query in the query box, in place of
-  // what the box held, as typing it there does
+  // the card's button asks its item's query in a search added for it
   $('card').addEventListener('click', (event) => {
     const more = event.target.closest('.more');
-    if (more) Asker.on({ edit: { input: more.dataset.edits, text: more.dataset.query } });
+    if (more) Asker.act({ more_like: { item: more.dataset.item, query: more.dataset.query } });
   });
 
   // in the list, the keys move the pick; in an input they are its own

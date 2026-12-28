@@ -372,14 +372,12 @@ pub enum Row {
 }
 
 /// The query an item gives (`acquisition_search::like`), as a card's
-/// button puts it in the form: a page sends the edit of `input` to
-/// `query` that a person's typing sends, and nothing else.
+/// button asks it: in a search added for it (`Act::MoreLike`), so what the
+/// form held stays in its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct More {
     /// What the button says.
     pub label: &'static str,
-    /// The query box's name among the form's inputs.
-    pub input: &'static str,
     pub query: String,
     /// What of the item the query is without, in words, where it is
     /// without any.

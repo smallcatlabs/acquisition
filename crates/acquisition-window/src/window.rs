@@ -115,6 +115,7 @@ impl Window {
                 Act::On { .. } => {}
                 Act::League(league) => state.stand_in(league),
                 Act::AddSearch => state.add_search(),
+                Act::MoreLike { item, query } => state.more_like(item, query),
                 Act::ShowSearch { search } => state.show_search(search),
                 Act::NameSearch { search, name } => state.name_search(search, name),
                 Act::CloseSearch { search } => state.close_search(search),
@@ -494,7 +495,6 @@ fn card(held: ItemRef<'_>) -> Card {
         icon: item.icon.clone(),
         more: acquisition_search::like(held).map(|like| More {
             label: "Find more like this",
-            input: form::query_box(),
             query: like.query,
             left_out: (like.left_out > 0).then(|| left_out_words(like.left_out)),
         }),

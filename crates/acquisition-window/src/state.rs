@@ -27,8 +27,9 @@
 //! **A search has a key of its own** ([`SearchKey`]): a number from a
 //! count the state keeps, made as the search is added and never again,
 //! as a stat line's is ([`crate::stats`]). The state shows a
-//! search by its key, and four acts name one by it: a search added,
-//! shown, named or closed (`State::add_search` and the rest). Named by
+//! search by its key, and three acts name one by it: a search shown,
+//! named or closed. Two add one (`State::add_search`,
+//! `State::more_like`). Named by
 //! its place instead, the search after a closed one would take its
 //! name, and an act sent before the close would land on another
 //! search.
@@ -532,6 +533,20 @@ impl State {
         }
     }
 
+    /// A search added ([`State::add_search`]) for more items like
+    /// `item`: its query box holds `query`, and the item is its pick. The
+    /// search left keeps what it held. Nothing changes where none can be
+    /// added.
+    pub(crate) fn more_like(&mut self, item: &str, query: &str) {
+        let left = self.shown;
+        self.add_search();
+        if self.shown != left {
+            let search = self.search_mut();
+            search.edit(form::query_box(), query);
+            search.pick = Some(item.to_string());
+        }
+    }
+
     /// The search whose key is written `search` shown. A key no search
     /// holds changes nothing.
     pub(crate) fn show_search(&mut self, search: &str) {
@@ -779,6 +794,9 @@ pub enum Act {
     League(League),
     /// Clicked the control that adds a search.
     AddSearch,
+    /// Clicked the control of a card that finds more like its item: the
+    /// item's id, and the query the card gave.
+    MoreLike { item: String, query: String },
     /// Clicked a search's tab, by the search's key.
     ShowSearch { search: String },
     /// Named a search in its tab, by its key: the name as typed.
@@ -1348,6 +1366,7 @@ mod tests {
         let own = [
             r#"{"league": {"realm": "pc", "name": "Standard"}}"#,
             r#""add_search""#,
+            r#"{"more_like": {"item": "r1", "query": "base=Smite"}}"#,
             r#"{"show_search": {"search": "2"}}"#,
             r#"{"name_search": {"search": "2", "name": "Rings"}}"#,
             r#"{"close_search": {"search": "2"}}"#,
@@ -1366,7 +1385,7 @@ mod tests {
                 count: 40
             }
         );
-        assert_eq!(ask.acts.len(), 20);
+        assert_eq!(ask.acts.len(), 21);
         let on = |act: SearchAct| Act::On {
             search: "1".to_string(),
             act,
@@ -1388,7 +1407,14 @@ mod tests {
         assert_eq!(ask.acts[14], on(SearchAct::Move(Move::Last)));
         assert_eq!(ask.acts[16], Act::AddSearch);
         assert_eq!(
-            ask.acts[18],
+            ask.acts[17],
+            Act::MoreLike {
+                item: "r1".to_string(),
+                query: "base=Smite".to_string()
+            }
+        );
+        assert_eq!(
+            ask.acts[19],
             Act::NameSearch {
                 search: "2".to_string(),
                 name: "Rings".to_string()

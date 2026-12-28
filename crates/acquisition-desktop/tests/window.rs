@@ -319,10 +319,10 @@ fn pick_card(page: &mut Page, id: &str) {
     ));
 }
 
-/// The card's button finds more like its item: the item's query stands in
-/// the query box in place of what was typed, the list holds the item and
-/// one like it and not the lesser one, the item is picked still, and the
-/// address is the one the same text typed gives. What the query is
+/// The card's button finds more like its item: a search is
+/// added with the item's query in its box, its list holds the item, picked
+/// still, and one like it and not the lesser one, and closing it leaves
+/// the search the person was in, its text as typed. What the query is
 /// without is said beside the button.
 #[test]
 fn the_cards_button_finds_more_like_its_item() {
@@ -338,7 +338,7 @@ fn the_cards_button_finds_more_like_its_item() {
         ring("k-like", 1, 60),
         ring("k-less", 2, 40),
     ];
-    let (_scratch, desk, mut page) = opened_as(
+    let (_scratch, _desk, mut page) = opened_as(
         "morelike",
         &cards,
         &harness::PC_STANDARD,
@@ -351,7 +351,6 @@ fn the_cards_button_finds_more_like_its_item() {
     page.cdp
         .until("document.getElementById('query').textContent.includes('base:coral')");
     pick_card(&mut page, "k-held");
-    let before = address(&mut page);
     assert_eq!(
         page.cdp
             .eval("document.querySelector('#card .left-out').textContent"),
@@ -369,9 +368,14 @@ fn the_cards_button_finds_more_like_its_item() {
         ),
         json!([["k-held", true], ["k-like", false]])
     );
-    let typed = desk.ask(&json!({ "address": before,
-        "acts": [on(json!({ "edit": { "input": "query", "text": query } }))] }));
-    assert_eq!(json!(address(&mut page)), typed["address"], "{typed}");
+    let searches = "Array.from(document.querySelectorAll('#searches .search'), \
+         (tab) => tab.classList.contains('shown'))";
+    assert_eq!(page.cdp.eval(searches), json!([false, true]));
+
+    page.cdp
+        .click("document.querySelector('#searches .search.shown .close')");
+    page.cdp.until(&format!("{QUERY}.value === 'base:coral'"));
+    page.cdp.until(&format!("{} !== null", item("k-less")));
 }
 
 /// The card drawn, block by block, each line its kind and its text.
