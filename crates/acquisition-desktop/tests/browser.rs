@@ -24,6 +24,67 @@ fn a_browser_that_exits_before_it_listens_is_refused_at_once() {
     assert!(refused.contains(": 2)"), "{refused}");
 }
 
+/// A browser that hangs as it starts, waiting for a child of its own, is
+/// ended with that child and another is started; one that hangs at every
+/// start is refused by name, with how often it was tried. A script stands
+/// in for the browser: it hangs at as many starts as the file beside it
+/// says, and writes its process ids there.
+#[cfg(unix)]
+#[test]
+fn a_browser_that_hangs_as_it_starts_is_ended_and_started_again() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = harness::scratch("browserhang");
+    let profile = harness::profile_of(&scratch);
+    let exe = scratch.0.join("browser");
+    let (hangs, pids) = (scratch.0.join("hangs"), scratch.0.join("pids"));
+    std::fs::write(
+        &exe,
+        format!(
+            "#!/bin/sh\necho $$ >> '{pids}'\nleft=$(cat '{hangs}')\n\
+             if [ \"$left\" -gt 0 ]; then echo $((left - 1)) > '{hangs}'; \
+             sleep 600 & echo $! >> '{pids}'; wait; fi\n\
+             echo 'DevTools listening on ws://stand-in' >&2\nexec sleep 600\n",
+            pids = pids.display(),
+            hangs = hangs.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let started = || -> Vec<String> {
+        let read = std::fs::read_to_string(&pids).unwrap();
+        read.lines().map(str::to_string).collect()
+    };
+    let runs = |pid: &str| {
+        std::process::Command::new("kill")
+            .args(["-0", pid])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    };
+    let limit = std::time::Duration::from_secs(2);
+
+    std::fs::write(&hangs, "1").unwrap();
+    let browser = harness::start_browser_within(&exe, &profile, limit)
+        .unwrap_or_else(|e| panic!("the second start listens: {e}"));
+    assert_eq!(browser.endpoint, "ws://stand-in");
+    let [hung, child, second] = &started()[..] else {
+        panic!("two starts and one child: {:?}", started());
+    };
+    assert_eq!(browser.proc.id().to_string(), *second);
+    assert!(!runs(hung), "the browser that hung is ended");
+    assert!(!runs(child), "and so is the child it waited for");
+    drop(browser);
+
+    std::fs::write(&hangs, "9").unwrap();
+    let refused = match harness::start_browser_within(&exe, &profile, limit) {
+        Ok(_) => panic!("a browser that always hangs was taken for one that listens"),
+        Err(e) => e,
+    };
+    assert!(refused.contains("was started 3 times"), "{refused}");
+    assert_eq!(started().len(), 3 + 6, "three starts, a child each");
+}
+
 /// The locator fails, never skips: with no browser where it looks, and
 /// none named, it refuses naming `ACQ_TEST_BROWSER` and every path it
 /// tried; a named one that is no file is refused naming it.

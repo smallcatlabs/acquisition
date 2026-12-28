@@ -18,6 +18,8 @@ pub mod seeded;
 /// The browser-driven check's client (C187).
 #[path = "../../../acquisition-client/tests/harness/browser.rs"]
 mod browser;
+#[cfg(unix)]
+pub use browser::start_browser_within;
 pub use browser::{Cdp, Page, locate_browser, start_browser_at};
 
 use std::path::{Path, PathBuf};

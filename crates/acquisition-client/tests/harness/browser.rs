@@ -947,16 +947,26 @@ fn exited_by(proc: &mut Proc, deadline: std::time::Instant) -> Option<String> {
 }
 
 /// How long a started browser has to say where its debugging protocol
-/// listens, which one in order does in under a second: a browser that
-/// hangs as it starts is said by name with what it wrote, well inside the
-/// runner's own limit, which ends a test with none of its words.
-const LISTENS_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
+/// listens, which one in order does in under a second.
+const LISTENS_WITHIN: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// How many browsers are started before a hang fails the test: all of them
+/// end well inside the runner's own limit, which ends a test with none of
+/// its words.
+///
+/// Chrome on macOS starts its crash reporter from a fork of itself, on
+/// every start and under no switch, and the fork's child can deadlock on a
+/// lock another of Chrome's threads held at that instant
+/// (`xpc_atfork_child`, then a mutex): the browser then waits for that
+/// child for ever, having written nothing. It is rare and Chrome's
+/// alone, so another start answers it. The test itself is run once.
+const STARTS: usize = 3;
 
 /// `exe` started headless on `profile`, under the one isolation list,
 /// and its endpoint read from the line it writes to its standard error
 /// when its debugging protocol listens: no wait but the hang ceiling
-/// (C137), since the line comes, or the browser exits, or the test is
-/// ended by the runner.
+/// (C137), since the line comes, or the browser exits, or it has hung and
+/// another is started ([`STARTS`]).
 ///
 /// The guard owns the process from the spawn, so a failure before the
 /// line still kills it. A browser that exits before the line is refused
@@ -974,6 +984,41 @@ const LISTENS_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
 /// a test's browser does not, so the feature is off
 /// (`MacAppCodeSignClone`, a name the browser ignores elsewhere).
 pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
+    start_browser_within(exe, profile, LISTENS_WITHIN)
+}
+
+/// [`start_browser_at`], each start given `limit` to listen.
+pub fn start_browser_within(
+    exe: &Path,
+    profile: &Path,
+    limit: std::time::Duration,
+) -> Result<Browser, String> {
+    let mut hung = String::new();
+    for _ in 0..STARTS {
+        match start_once(exe, profile, limit) {
+            Ok(browser) => return Ok(browser),
+            Err(NoStart::Exited(e)) => return Err(e),
+            Err(NoStart::Hung(wrote)) => {
+                eprintln!("the browser hung as it started, so another is started");
+                hung = wrote;
+            }
+        }
+    }
+    Err(format!(
+        "the browser {} was started {STARTS} times and {limit:?} on its debugging protocol \
+         did not listen; the last wrote:\n{hung}",
+        exe.display()
+    ))
+}
+
+/// Why one start gave no browser: it exited, said whole, or it hung, with
+/// what it wrote.
+enum NoStart {
+    Exited(String),
+    Hung(String),
+}
+
+fn start_once(exe: &Path, profile: &Path, limit: std::time::Duration) -> Result<Browser, NoStart> {
     use std::io::BufRead as _;
     let mut cmd = Command::new(exe);
     cmd.args([
@@ -991,7 +1036,7 @@ pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
     isolate_at(&mut cmd, profile, profile);
     let child = cmd
         .spawn()
-        .map_err(|e| format!("starting the browser {}: {e}", exe.display()))?;
+        .map_err(|e| NoStart::Exited(format!("starting the browser {}: {e}", exe.display())))?;
     let mut proc = Proc(child, exe.to_path_buf());
     let mut stderr = std::io::BufReader::new(proc.0.stderr.take().expect("piped stderr"));
     // its lines come through a thread, so the wait for the one that names
@@ -1004,7 +1049,7 @@ pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
             let _ = lines.send(std::mem::take(&mut line));
         }
     });
-    let deadline = std::time::Instant::now() + LISTENS_WITHIN;
+    let deadline = std::time::Instant::now() + limit;
     let mut said = String::new();
     let endpoint = loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
@@ -1015,19 +1060,20 @@ pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
                 if let Some(status) = exited_by(&mut proc, deadline) =>
             {
-                return Err(format!(
+                return Err(NoStart::Exited(format!(
                     "the browser {} exited before its debugging protocol listened ({status}); it \
                      wrote:\n{said}",
                     exe.display()
-                ));
+                )));
             }
             Err(_) => {
-                return Err(format!(
-                    "the browser {} was started and {} s on its debugging protocol does not \
-                     listen; it wrote:\n{said}",
-                    exe.display(),
-                    LISTENS_WITHIN.as_secs()
-                ));
+                // the child it waits for outlives it, found by its parent
+                // while that still stands
+                #[cfg(unix)]
+                let _ = Command::new("pkill")
+                    .args(["-KILL", "-P", &proc.id().to_string()])
+                    .status();
+                return Err(NoStart::Hung(said));
             }
         };
         if let Some(url) = line.trim().strip_prefix("DevTools listening on ") {
