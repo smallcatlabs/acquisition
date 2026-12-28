@@ -53,6 +53,7 @@ use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::Selector;
+use acquisition_store::bound::{LISTED, bounded};
 use acquisition_store::filter::holds_pages;
 use acquisition_verbs::onward::{self, Offered, Offers, PlanFrom, Said};
 use acquisition_verbs::refresh::{PlanSpans, Requested, Sent};
@@ -75,10 +76,6 @@ use acquisition_search::words::plural;
 
 /// The channel every intent write from this binary is stamped with (C65).
 pub(crate) const WRITTEN_VIA: &str = "cli";
-
-/// Groups of this many entities or fewer are listed one per line; larger
-/// groups are counted (the ruling's threshold; `--expand` lists every one).
-const LIST_UP_TO: usize = 10;
 
 /// C126 (a league no listing names is a note): the line for the plan's
 /// league. Nothing refuses on it. The fetch it names is the document's
@@ -1003,7 +1000,7 @@ struct Entity<'a> {
 }
 
 /// Actions grouped by kind and parent, counted by reason (C53): listings stay single lines; fetches of the same kind form a
-/// group, listed one per line up to [`LIST_UP_TO`] and counted beyond,
+/// group, listed one per line up to [`LISTED`] and counted beyond,
 /// substashes broken down by parent. Each kind is counted across the whole
 /// plan, so the view reads the same however the plan's order (C42)
 /// interleaves tabs and characters: the listings in the plan's order, then
@@ -1068,11 +1065,10 @@ fn render_grouped_actions(actions: &[RefreshAction], suppress_reasons: bool) -> 
         &under,
         suppress_reasons,
     );
-    let named_above = under.iter().all(|(p, _)| tabs.iter().any(|t| t.id == *p));
-    let parents = match named_above {
-        true => format!("{} tabs", under.len()),
-        false => plural(under.len(), "tab", "tabs"),
-    };
+    // the tabs' rows name every parent only where they are listed
+    let named_above =
+        tabs.len() <= LISTED && under.iter().all(|(p, _)| tabs.iter().any(|t| t.id == *p));
+    let parents = plural(under.len(), "tab", "tabs");
     let what = plural(substashes.len(), "substash", "substashes");
     emit_group(
         &mut rows,
@@ -1084,13 +1080,17 @@ fn render_grouped_actions(actions: &[RefreshAction], suppress_reasons: bool) -> 
     // Counted substashes: which parents, how many each — the two facts a
     // reviewer wants before spending sixty-four requests, said here where
     // the tabs above do not name every parent.
-    if substashes.len() > LIST_UP_TO && !named_above {
-        let mut parts: Vec<String> = under
+    if substashes.len() > LISTED && !named_above {
+        let (named, left_out) = bounded(under, None, false);
+        let mut parts: Vec<String> = named
             .iter()
             .map(|(p, k)| format!("{k} under {p}"))
             .collect();
         if parts.len() <= 2 {
             parts = vec![parts.join(", ")];
+        }
+        if left_out > 0 {
+            parts.push(format!("and {}", plural(left_out, "more tab", "more tabs")));
         }
         rows.extend(parts.into_iter().map(|part| (4, part, String::new())));
     }
@@ -1126,7 +1126,7 @@ fn emit_group(
         format!("fetch {what}"),
         why(reason_breakdown(entities.iter().map(|e| e.reason))),
     ));
-    if entities.len() > LIST_UP_TO {
+    if entities.len() > LISTED {
         return;
     }
     for e in entities {
@@ -1644,6 +1644,34 @@ mod tests {
         let subs_at = text.find("fetch 12 substashes").unwrap();
         let chars_at = text.find("fetch 12 characters").unwrap();
         assert!(tabs_at < subs_at && subs_at < chars_at, "{text}");
+    }
+
+    /// Counted substashes name their parents wherever the tabs above do
+    /// not: where the tabs are counted too, and where they are not fetched,
+    /// ten of them and how many more.
+    #[test]
+    fn counted_substashes_name_the_parents_no_row_above_names() {
+        let due = || FetchReason::NeverFetched;
+        let tabs = |n: usize| (0..n).map(move |i| tab(&format!("t{i}"), "T", due()));
+        let pages = |parent: String, n: usize| {
+            (0..n).map(move |i| substash(&parent, &format!("p{i}"), due()))
+        };
+
+        let mut both_counted: Vec<RefreshAction> = tabs(14).collect();
+        both_counted.extend(pages("t0".into(), 9).chain(pages("t1".into(), 4)));
+        let text = render_grouped_actions(&both_counted, false);
+        assert!(text.contains("fetch 13 substashes under 2 tabs"), "{text}");
+        assert!(text.contains("9 under t0, 4 under t1"), "{text}");
+
+        let alone: Vec<_> = (0..12).flat_map(|i| pages(format!("m{i}"), 1)).collect();
+        let text = render_grouped_actions(&alone, false);
+        assert_eq!(text.matches("1 under m").count(), 10, "{text}");
+        assert!(text.contains("and 2 more tabs"), "{text}");
+
+        let one: Vec<_> = tabs(1).chain(pages("t0".into(), 7)).collect();
+        let text = render_grouped_actions(&one, false);
+        assert!(text.contains("fetch 7 substashes under 1 tab"), "{text}");
+        assert!(!text.contains("under 1 tabs"), "{text}");
     }
 
     /// C42 orders a plan likeliest changed first, so tabs and characters

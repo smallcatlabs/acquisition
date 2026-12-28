@@ -12,6 +12,10 @@
 //! - `find.js` is the finder, wherever the drawer builds one.
 //! - `listen.js` listens: an event in, an act or the rows wanted out.
 //! - `update.js` is the bar: the login, the refreshes and a first run.
+//!
+//! A file that fails to load leaves the page's own words standing: each
+//! script marks the page once it has run, and the stylesheet hides the
+//! words where every script has.
 
 /// The page, at `GET /`. Its files are named relative to it, so each
 /// resolves under the token.

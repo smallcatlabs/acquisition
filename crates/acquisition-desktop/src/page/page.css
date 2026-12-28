@@ -32,6 +32,22 @@ body {
   background: var(--ground);
 }
 
+/* the page's words for a file of its own that did not load: each script
+   marks the page once it has run, and all of them with this rule take the
+   words away. A page still loading is given a moment before it says so. */
+#unloaded {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 9;
+  margin: 0;
+  padding: 8px;
+  background: var(--fault);
+  border-bottom: 1px solid var(--fault-line);
+  animation: unloaded 5s step-end;
+}
+@keyframes unloaded { from { visibility: hidden; } }
+.has-draw.has-ask.has-find.has-listen.has-update #unloaded { display: none; }
+
 #bar, #status {
   display: flex;
   align-items: center;

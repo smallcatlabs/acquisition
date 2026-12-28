@@ -444,3 +444,29 @@ fn a_browser_that_does_not_end_when_asked_is_ended_all_the_same() {
     assert_eq!(window.ask("POST", "bye", ""), 204);
     window.ends_with_its_browser(&record);
 }
+
+/// Each signal that ends the program ends its browser too and removes the
+/// profile, with success: Ctrl-C, a termination and a hangup.
+#[cfg(unix)]
+#[test]
+fn a_signal_that_ends_the_program_ends_its_browser_and_removes_the_profile() {
+    for signal in ["INT", "TERM", "HUP"] {
+        let scratch = harness::world(&format!("told{signal}"));
+        let record = scratch.0.join("told.txt");
+        let browser = staying(&scratch.0, "told", &record, true);
+        let window = Opened::start(&scratch, &browser);
+        // the browser is up, and heeds the ask, once its record is whole
+        let whole = scratch.0.join("told.txt.whole");
+        let deadline = std::time::Instant::now() + harness::HANG;
+        while !whole.exists() {
+            assert!(std::time::Instant::now() < deadline, "no browser started");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let sent = std::process::Command::new("kill")
+            .args([format!("-{signal}"), window.proc.0.id().to_string()])
+            .status()
+            .expect("running kill");
+        assert!(sent.success(), "{signal} was not sent");
+        window.ends_with_its_browser(&record);
+    }
+}

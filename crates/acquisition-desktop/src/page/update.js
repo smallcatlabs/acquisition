@@ -281,3 +281,4 @@
   Asker.watch(draw);
   read();
 })();
+document.documentElement.classList.add('has-update');

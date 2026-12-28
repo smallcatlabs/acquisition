@@ -756,3 +756,4 @@ const Drawer = (() => {
     view,
   };
 })();
+document.documentElement.classList.add('has-draw');

@@ -126,3 +126,4 @@ const Finder = (() => {
 
   return { empty };
 })();
+document.documentElement.classList.add('has-find');

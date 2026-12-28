@@ -176,3 +176,4 @@
 
   Asker.start(wanted);
 })();
+document.documentElement.classList.add('has-listen');

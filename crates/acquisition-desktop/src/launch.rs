@@ -6,11 +6,12 @@
 //! crate knows where it installs, `acquisition_loopback::known_browsers`)
 //! as an app window, `--app=<url>`, on a profile made for this launch
 //! under the system's temporary folder, and ends when that browser
-//! process does; Ctrl-C ends the browser and the program. A browser the
+//! process does; Ctrl-C ends the browser and the program, and so on Unix do
+//! a termination and a hangup ([`told_to_end`]). A browser the
 //! program ends is asked to end before it is killed ([`end`]). The program's
 //! exit is its browser's: a browser that exits failing, as one that
 //! cannot open its window does, is said on stderr, naming it and how it
-//! exited, and the program fails; Ctrl-C is a success. A browser can
+//! exited, and the program fails; an end by a signal is a success. A browser can
 //! outlive its window: Chrome on macOS keeps running once its last window
 //! closes. So where the program started the browser, it ends too when
 //! every page that came has left and none has come within [`GRACE`],
@@ -170,6 +171,8 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
             app.serve(ctrl_c).await?;
         }
         Opener::App(browser) => {
+            // heard before there is anything to leave behind
+            let told_to_end = told_to_end()?;
             let profile = Profile::make()?;
             let mut child = tokio::process::Command::new(&browser)
                 .args(window_args(url, &profile.0))
@@ -181,12 +184,12 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
                 .with_context(|| format!("starting the browser {}", browser.display()))?;
             say("(the window opens in its browser: closing it, or Ctrl-C here, ends the program)");
             // how the browser ended: `None` where the program ended it, at
-            // Ctrl-C or once its page had gone
+            // a signal or once its page had gone
             let (tell, told) = tokio::sync::oneshot::channel();
             let ended = async move {
                 let exited = tokio::select! {
                     exited = child.wait() => Some(exited),
-                    _ = ctrl_c => None,
+                    _ = told_to_end => None,
                     _ = presence.gone() => None,
                 };
                 if exited.is_none() {
@@ -254,6 +257,34 @@ async fn end(child: &mut tokio::process::Child) {
         }
     }
     let _ = child.kill().await;
+}
+
+/// The signals that end a program that started a browser: Ctrl-C, and on
+/// Unix SIGTERM and SIGHUP, which would otherwise end the program alone and
+/// leave its browser and profile. Heard from the call on, not from the
+/// first poll. A program that started none has nothing to end, so those
+/// two keep their default there, and one under `nohup` outlives its
+/// terminal.
+#[cfg(unix)]
+fn told_to_end() -> Result<impl Future<Output = ()>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut int = signal(SignalKind::interrupt())?;
+    let mut term = signal(SignalKind::terminate())?;
+    let mut hup = signal(SignalKind::hangup())?;
+    Ok(async move {
+        tokio::select! {
+            _ = int.recv() => {}
+            _ = term.recv() => {}
+            _ = hup.recv() => {}
+        }
+    })
+}
+
+#[cfg(not(unix))]
+fn told_to_end() -> Result<impl Future<Output = ()>> {
+    Ok(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
 }
 
 /// The browser's arguments: the page as an app window at the C++ app's

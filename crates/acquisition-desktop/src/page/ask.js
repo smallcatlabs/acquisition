@@ -259,3 +259,4 @@ const Asker = (() => {
     NOT_ANSWERING,
   };
 })();
+document.documentElement.classList.add('has-ask');

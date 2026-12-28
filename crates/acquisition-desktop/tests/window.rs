@@ -2038,6 +2038,49 @@ fn a_page_that_threw_fails_its_test_as_the_test_ends() {
     page.cdp.until("window.thrownForTheCheck === true");
 }
 
+/// A page one of whose files does not load says so and how to go on,
+/// whichever file it is, the stylesheet too; one that loaded whole shows no
+/// such words, and a reload after the failure is that page again.
+#[test]
+fn a_page_whose_file_does_not_load_says_so_whichever_file_it_is() {
+    const SAYS: &str = "(() => { const words = document.getElementById('unloaded'); \
+         const style = getComputedStyle(words); \
+         return style.display !== 'none' && style.visibility === 'visible' \
+             && words.textContent.includes('Reload'); })()";
+    let (_scratch, desk, mut page) =
+        opened_holding("unloadedwords", &harness::PC_STANDARD, 1000, 600);
+    // a script missing leaves the others naming what it would have made
+    page.expects_wrong("is not defined");
+    page.expects_wrong("net::ERR_CONNECTION_RESET");
+    for file in [
+        "page.css",
+        "draw.js",
+        "ask.js",
+        "find.js",
+        "listen.js",
+        "update.js",
+    ] {
+        page.cdp.until(
+            "document.readyState === 'complete' \
+             && getComputedStyle(document.getElementById('unloaded')).display === 'none'",
+        );
+        page.cdp.hold(&format!("*/assets/{file}"));
+        page.cdp
+            .eval("setTimeout(() => location.reload(), 0); true");
+        let held = page.cdp.held();
+        page.cdp.hold_no_more();
+        page.cdp.fail(&held, "ConnectionReset");
+        page.cdp.until(SAYS);
+        // by way of another page: the address differs from the one shown by
+        // its fragment alone, which would load nothing
+        leave(&mut page);
+        page.navigate(&desk.url);
+    }
+    page.cdp
+        .until("document.getElementById('league').options.length > 0");
+    leave(&mut page);
+}
+
 /// A page that cannot load one of its own assets ends the wait it stands
 /// in at once, naming the asset, the browser's words and the wait, where
 /// the wait would stand until the runner ends the test. In each case the
