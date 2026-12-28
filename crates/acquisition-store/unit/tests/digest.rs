@@ -887,3 +887,69 @@ proptest! {
         }
     }
 }
+
+/// Each live item whose last sight is not its location's latest fetch: its
+/// id, the sight, and the fetch, none where its location has none.
+fn sighted_apart(conn: &Connection) -> Vec<(String, i64, Option<i64>)> {
+    conn.prepare(
+        "SELECT i.id, i.last_seen, COALESCE(t.fetched_at, c.fetched_at) AS fetched
+           FROM items i
+           LEFT JOIN tabs t ON i.location_kind = 'stash' AND t.realm = i.realm
+                AND t.league = i.league AND t.id = i.location_id
+           LEFT JOIN characters c ON i.location_kind = 'character' AND c.id = i.location_id
+          WHERE i.removed_at IS NULL AND fetched IS NOT i.last_seen",
+    )
+    .unwrap()
+    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+    .unwrap()
+    .collect::<Result<_, _>>()
+    .unwrap()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
+
+    /// A live item was last seen by its location's latest fetch, a tab's,
+    /// a substash's or a character's, whatever came before it: so the
+    /// shop, which ages an item by its last sight, and a refresh, which
+    /// ages its tab by the fetch, never disagree on one. A body the store
+    /// refuses moves neither. Two steps share each second, as two fetches
+    /// can.
+    #[test]
+    fn a_live_items_last_sight_is_its_locations_latest_fetch(
+        ops in prop::collection::vec(op(), 1..14),
+    ) {
+        let mut s = FactsWriter::open_memory().unwrap();
+        for (n, op) in ops.iter().enumerate() {
+            // the older build's writer saw an item and wrote no fetch; and
+            // one character's id in two realms is the pool's, never GGG's
+            if matches!(
+                op,
+                Op::OlderWrite { .. }
+                    | Op::FetchCharacter { realm: 1, .. }
+                    | Op::ListCharacters { realm: 1, .. }
+            ) {
+                continue;
+            }
+            let at = 100 + n as i64 / 2;
+            apply(&mut s, op, at);
+            prop_assert_eq!(sighted_apart(&s.conn), vec![], "after {:?}", op);
+            for tab in TABS {
+                let refused = s.record(
+                    &Endpoint::Stash {
+                        realm: "pc".into(),
+                        league: LEAGUES[0].into(),
+                        id: tab.into(),
+                        sub: None,
+                    },
+                    &json!({}),
+                    200,
+                    &json!({ "stash": { "id": tab, "items": [body(1, 0), { "name": "no id" }] } }),
+                    at + 1,
+                );
+                prop_assert!(refused.is_err());
+            }
+            prop_assert_eq!(sighted_apart(&s.conn), vec![], "after a refused body");
+        }
+    }
+}
