@@ -512,14 +512,14 @@ pub(crate) fn download_said(at: &Plain, open: bool) -> Option<String> {
     };
     // the rest of one started elsewhere is not this window's to click for
     let kept = "What arrived is kept";
-    let rest = match at.elsewhere {
-        true => kept.to_string(),
-        false => format!("{kept}: click the same button for the rest"),
+    let rest = match at.again {
+        None => kept.to_string(),
+        Some(button) => format!("{kept}: click {button} to go on"),
     };
     let said = match &at.stands {
         Stands::Nothing(why) => why.clone(),
         Stands::Going if !open && total == 0 => return None,
-        Stands::Going if !open => format!("Not finished: {of}. {kept}."),
+        Stands::Going if !open => format!("Not finished: {of} at the last count. {kept}."),
         Stands::Going => {
             let mut said = match total {
                 0 => "Downloading.".to_string(),
@@ -534,12 +534,19 @@ pub(crate) fn download_said(at: &Plain, open: bool) -> Option<String> {
             said
         }
         Stands::Landed { changes, left } => {
-            let mut said = format!("Done: {} downloaded.", at.before + done);
+            let mut said = match total {
+                0 => "Done.".to_string(),
+                _ => format!("Done: {} downloaded.", at.before + done),
+            };
             if let Some(changes) = changes {
                 said.push_str(&format!(" {}", items_changed_said(changes)));
             }
             if *left {
-                said.push_str(" Some is still to come: click the same button for the rest.");
+                let more = at.again.map(|button| format!(": click {button} to go on"));
+                said.push_str(&format!(
+                    " Some is still to come{}.",
+                    more.unwrap_or_default()
+                ));
             }
             said
         }
@@ -558,16 +565,18 @@ pub(crate) fn download_said(at: &Plain, open: bool) -> Option<String> {
             why.trim_end_matches('.')
         ),
     };
-    Some(match at.elsewhere {
-        true => format!("Started outside this window. {said}"),
-        false => said,
+    Some(match at.again {
+        None => format!("Started outside this window. {said}"),
+        Some(_) => said,
     })
 }
 
-/// What an open refresh waits on, where it waits: the closure that holds
-/// it, else the game's own pace.
+/// What an open refresh waits on, where it waits: a closure over every
+/// route, which holds it whatever it fetches, else the start its next
+/// request is given, whatever holds that. A closure over some routes may
+/// be another request's, so it is never given as the reason.
 fn waits_on(at: &Plain) -> Option<String> {
-    if let Some(closure) = at.closures.first() {
+    if let Some(closure) = at.closures.iter().find(|one| one.routes.is_empty()) {
         let why = match closure.kind {
             ClosureKind::Block => "The game's site is blocking Acquisition for now",
             ClosureKind::Limited => "The game asked for a pause",
@@ -581,12 +590,11 @@ fn waits_on(at: &Plain) -> Option<String> {
     }
     let tally = at.tally.as_ref().filter(|tally| tally.running == 0)?;
     let next = i64::try_from(tally.next.as_ref()?.starts_in_seconds).unwrap_or(i64::MAX);
-    (next > 1).then(|| {
-        format!(
-            "The game limits how fast this goes: the next starts in about {}.",
-            about(next)
-        )
-    })
+    let why = match at.closures.is_empty() {
+        true => "The game limits how fast this goes",
+        false => "Waiting on the game",
+    };
+    (next > 1).then(|| format!("{why}: the next starts in about {}.", about(next)))
 }
 
 /// What a download changed, in items.
@@ -1135,6 +1143,60 @@ mod tests {
                 "{realm}"
             );
         }
+    }
+
+    /// The plain words of an open refresh give a closure as its reason only
+    /// where that closes every route: one over a route another request
+    /// fetches by leaves the wait its next request is given.
+    #[test]
+    fn a_refresh_is_never_said_to_wait_on_anothers_closure() {
+        let closure = |kind, routes: &[&str]| Closure {
+            kind,
+            routes: routes.iter().map(|route| route.to_string()).collect(),
+            since: 0,
+            secs: 60,
+            until: 0,
+            trial_out: false,
+        };
+        let at = |running: usize, starts: Option<u64>, closures: Vec<Closure>| {
+            let next = starts.map(|starts_in_seconds| crate::jobs::NextChild {
+                kind: "character".into(),
+                starts_in_seconds,
+            });
+            let plain = Plain {
+                stands: Stands::Going,
+                again: Some("Update"),
+                before: 0,
+                tally: Some(ChildTally {
+                    total: 3,
+                    done: 1,
+                    failed: 0,
+                    cancelled: 0,
+                    skipped: 0,
+                    running,
+                    waiting: 2 - running,
+                    next,
+                }),
+                closures,
+            };
+            download_said(&plain, true).unwrap()
+        };
+        let stash = || vec![closure(ClosureKind::Limited, &["stash@u-a"])];
+        assert_eq!(at(1, Some(40), stash()), "Downloading: 1 of 3 done.");
+        assert_eq!(
+            at(0, Some(40), stash()),
+            "Downloading: 1 of 3 done. Waiting on the game: the next starts in about 40 seconds."
+        );
+        assert_eq!(
+            at(0, Some(300), vec![]),
+            "Downloading: 1 of 3 done. The game limits how fast this goes: the next starts in \
+             about 5 minutes."
+        );
+        assert_eq!(
+            at(0, None, vec![closure(ClosureKind::Block, &[])]),
+            "Downloading: 1 of 3 done. The game's site is blocking Acquisition for now: it is \
+             being tried again."
+        );
     }
 
     /// C216: a progress line carries each closure that can hold its job

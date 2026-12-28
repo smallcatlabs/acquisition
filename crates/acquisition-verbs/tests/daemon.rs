@@ -1140,6 +1140,13 @@ async fn a_round_whose_job_ended_before_its_daemon_stopped_reads_its_end_from_th
         "{end:?}"
     );
     assert!(end.report.is_some() && end.landed.is_some(), "{end:?}");
+    // counted by its end, though no reading saw one of its requests done
+    let Outcome::Success { payload } = &outcome else {
+        unreachable!("a success")
+    };
+    let done = format!("Done: {} downloaded.", payload["children"]["done"]);
+    let says = end.says.as_deref().unwrap_or_default();
+    assert!(says.starts_with(&done), "{done} {end:?}");
 
     let _again = start_daemon_in_process(&s, &acqd_built()).await;
     let job = frontend.job(id).await.expect("the record's job");

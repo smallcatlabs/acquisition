@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 use acquisition_client::client::{Client, Observed};
 use acquisition_plan::place;
 use acquisition_plan::{
-    After, FacetWords, PlanError, PlanNotes, RefreshPlan, RefreshRequest, RequestWords, Spent,
-    SpentBy, apply_params_of, plan_notes, plan_request, plan_request_after,
+    After, Chosen, FacetWords, PlanError, PlanNotes, RefreshPlan, RefreshRequest, RequestWords,
+    Spent, SpentBy, apply_params_of, plan_notes, plan_request, plan_request_after,
 };
 use acquisition_protocol::job::{JobInfo, Outcome};
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
@@ -28,7 +28,7 @@ use serde_json::Value;
 
 use crate::fault::Fault;
 use crate::frontend::{Frontend, Opened};
-use crate::jobs::{ChildTally, JobResult, Progress, Watch, result_live, submit, wait};
+use crate::jobs::{ChildTally, JobResult, Progress, Watch, final_tally, result_live, submit, wait};
 use crate::refusal::Way;
 
 /// The quote attempt's bound: the plan in hand is the deliverable, and a
@@ -1028,8 +1028,9 @@ pub struct Round {
 /// ([`crate::words::download_said`]).
 pub(crate) struct Plain {
     pub stands: Stands,
-    /// Whether another program submitted it.
-    pub elsewhere: bool,
+    /// The button that goes on with it once it is stopped; none where
+    /// another program submitted it.
+    pub again: Option<&'static str>,
     /// The requests the rounds before this one landed.
     pub before: usize,
     /// The round's, as the daemon last counted them.
@@ -1188,6 +1189,13 @@ impl Opened {
             realm: asked.realm,
             name: asked.league.clone(),
         });
+        // Update goes on with every refresh a filter chose, or offers its
+        // rest; a place's is its own row's
+        let request = &asked.request;
+        let again = match (request.tabs(), request.characters()) {
+            (Some(Chosen::Filter(_)), _) | (_, Some(Chosen::Filter(_))) => "Update",
+            _ => "Refresh on its row",
+        };
         let mut slot = None;
         let mut sent = Sent::default();
         let applied = self.apply_next(plan, &mut slot, &mut sent).await?;
@@ -1197,6 +1205,7 @@ impl Opened {
         let Apply::Submitted(submitted) = applied else {
             let said = unsubmitted.unwrap_or_default();
             let mut round = Round::of(frontend, league, said, None);
+            round.plain.again = Some(again);
             round.plain.stands = Stands::Nothing(crate::words::nothing_said(&applied, plan, now));
             return Ok(round);
         };
@@ -1213,7 +1222,9 @@ impl Opened {
                 goes_on: true,
             })),
         };
-        Ok(Round::of(frontend, league, said, Some(watched)))
+        let mut round = Round::of(frontend, league, said, Some(watched));
+        round.plain.again = Some(again);
+        Ok(round)
     }
 }
 
@@ -1234,7 +1245,7 @@ impl Round {
             progress: None,
             plain: Plain {
                 stands: Stands::Going,
-                elsewhere: false,
+                again: None,
                 before: 0,
                 tally: None,
                 closures: Vec::new(),
@@ -1272,9 +1283,7 @@ impl Round {
             origin: Origin::Found(left),
         };
         let found = crate::words::found_line(job);
-        let mut round = Round::of(account.frontend.clone(), league, found, Some(watched));
-        round.plain.elsewhere = true;
-        round
+        Round::of(account.frontend.clone(), league, found, Some(watched))
     }
 
     /// The job this round is of, whatever came of it; none where it
@@ -1373,6 +1382,7 @@ impl Round {
         let read = read?;
         if read.outcome.is_some() {
             let result = result_live(&mut client, id).await?;
+            self.plain.tally = final_tally(&result.outcome, self.plain.tally.take());
             let next = match result.outcome {
                 Outcome::Success { .. } => self.go_on(client).await,
                 _ => Ok(Onward::Last(None)),
@@ -1475,6 +1485,7 @@ impl Round {
         let Some(watched) = &self.watched else {
             return Ok(());
         };
+        self.plain.tally = final_tally(&result.outcome, self.plain.tally.take());
         let succeeded = matches!(result.outcome, Outcome::Success { .. });
         let mut changes = None;
         let mut some_left = false;

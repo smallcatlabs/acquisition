@@ -1068,6 +1068,30 @@ fn tally_of(outcome: &Outcome) -> Children {
     .unwrap_or_default()
 }
 
+/// A parent's children as its end counts them: the outcome's own tally,
+/// whatever a reading before it saw. A cancelled one carries none, so
+/// `read`, the last count, stands where nothing was left open in it. None
+/// where neither counts them all.
+pub(crate) fn final_tally(outcome: &Outcome, read: Option<ChildTally>) -> Option<ChildTally> {
+    if matches!(outcome, Outcome::Cancelled) {
+        return read.filter(|tally| tally.running + tally.waiting == 0);
+    }
+    let own = tally_of(outcome);
+    let count = |n: u64| usize::try_from(n).unwrap_or(usize::MAX);
+    let ended = [own.done, own.failed, own.cancelled, own.skipped];
+    let total = ended.into_iter().fold(0, u64::saturating_add);
+    (total > 0).then(|| ChildTally {
+        total: count(total),
+        done: count(own.done),
+        failed: count(own.failed),
+        cancelled: count(own.cancelled),
+        skipped: count(own.skipped),
+        running: 0,
+        waiting: 0,
+        next: None,
+    })
+}
+
 /// What a child its parent's tally lists as `listed` (`failed` or
 /// `skipped`) says of itself, from the read of its outcome, never a guess:
 /// its own error or reason; a tally that disagrees with the child's own
