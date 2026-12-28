@@ -1577,7 +1577,7 @@ async fn a_windows_login_at_each_state() {
     // the facts a reader must find, so a blind regeneration fails
     let doc = |name: &str| &states.iter().find(|(n, _)| *n == name).unwrap().1;
     let ended = |name: &str| doc(name).ended.as_deref().unwrap_or_default();
-    assert!(opens[0].1.ends_with("click Sign in"));
+    assert!(opens[0].1.contains("click Sign in"));
     assert!(opens[1].1.contains("of alice were not found") && opens[1].1.contains("empty"));
     let lost = &opens[3].1;
     assert!(
@@ -1610,7 +1610,7 @@ async fn a_windows_login_at_each_state() {
         assert!(!note.contains("run the command"), "{name}: {note}");
     }
     for name in ["denied in the browser", "past the daemon's deadline"] {
-        assert!(ended(name).contains("start the login again"), "{name}");
+        assert!(ended(name).contains("start the sign-in again"), "{name}");
     }
     for (name, said) in &states {
         let waits = name.starts_with("waiting");

@@ -327,10 +327,10 @@ fn the_login_ends_with_the_daemons_words_not_a_bound_of_its_own() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("login failed: the browser did not complete the login within 0 s"),
+        stderr.contains("sign-in failed: the sign-in was not finished in the browser within 0 s"),
         "{stderr}"
     );
-    assert!(stderr.contains("start the login again"), "{stderr}");
+    assert!(stderr.contains("start the sign-in again"), "{stderr}");
     assert!(!stderr.contains("5 minutes"), "{stderr}");
 }
 
@@ -393,7 +393,7 @@ fn a_login_makes_both_of_its_accounts_files_and_a_refused_open_leaves_it_standin
     // what is set by hand, named, could not be opened
     let cause = stderr
         .strip_prefix(
-            "note: the login stands, but the store of Alice was not opened to make its files: ",
+            "note: the sign-in stands, but the store of Alice was not opened to make its files: ",
         )
         .unwrap_or_else(|| panic!("{stderr}"));
     assert!(

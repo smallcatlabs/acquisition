@@ -151,6 +151,16 @@
   // a login's or a refresh's document's texts, with their keys
   const textsOf = (document) => Object.entries(document).filter(([, text]) => typeof text === 'string');
 
+  // a login's link, opened beside the window and never in its place; the
+  // window's address, which holds its token, is not told to where it leads
+  function away(address) {
+    const link = make('a', null, address);
+    link.href = address;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }
+
   // `texts` as the lines of `into`, left as they stand where they are
   // those it was drawn with
   function write(into, texts) {
@@ -158,8 +168,9 @@
     if (written.get(into) === text) return;
     written.set(into, text);
     into.replaceChildren(...texts.map(([key, words]) => {
-      const line = make('div', null, words);
+      const line = make('div', null, key === 'link' ? null : words);
       line.dataset.key = key;
+      if (key === 'link') line.append(away(words));
       return line;
     }));
   }

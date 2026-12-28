@@ -161,8 +161,8 @@ signed in before with nothing fetched has a button for the look-up.
 
 Its Sign in button, which reads Sign in again once the window shows an
 account, is `acq auth`: it asks your system to open GGG's
-login page in your own browser, shows the link in case no page appears,
-and says it is waiting, five minutes by default. A window shows one
+login page in your own browser, shows the link to click in case no page
+appears, and says it is waiting, five minutes by default. A window shows one
 account for as long as it is open, and its bar names it. With no
 account on this computer, or with several and none named by
 `--account`, the window opens on Sign in and shows the first account

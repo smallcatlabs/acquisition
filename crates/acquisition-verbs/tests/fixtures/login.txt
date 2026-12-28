@@ -1,5 +1,5 @@
 == opened over no account ==
-no account is listed in <store> (provider mock) — click Sign in
+Nobody is signed in yet: click Sign in. You sign in on the game's own site, in your browser, then choose a league to download. Your items are kept on this computer, in <store>, and nothing in the game is changed.
 == opened over an account with no file of prices ==
 the prices of alice were not found in this store. If you have a backup of them, put it back before signing in: signing in as alice starts them empty; click Sign in to do that
 == opened over several accounts ==
@@ -12,71 +12,74 @@ to stop listing an account that is not used here, a person forgets it from a ter
 == waiting ==
 {
   "pending": true,
-  "link": "To log in, open: <link>",
+  "open": "To sign in, open:",
+  "link": "<link>",
   "handed": "(asked your system to open it in your default browser; if no page appears, open the link above yourself)",
-  "waiting": "waiting for login to complete...",
+  "waiting": "waiting for you to sign in there; after 5 minutes this gives up, and you can start again",
   "again": 1
 }
 == denied in the browser ==
 {
   "pending": false,
-  "ended": "login failed: auth callback failed: the login was denied in the browser (access_denied); start the login again"
+  "ended": "sign-in failed: auth callback failed: the sign-in was denied in the browser (access_denied); start the sign-in again"
 }
 == waiting, no browser started ==
 {
   "pending": true,
-  "link": "To log in, open: <link>",
+  "open": "To sign in, open:",
+  "link": "<link>",
   "handed": "(no browser could be started: open the link above in your browser)",
-  "waiting": "waiting for login to complete...",
+  "waiting": "waiting for you to sign in there; after 5 minutes this gives up, and you can start again",
   "again": 1
 }
 == signed in ==
 {
   "pending": false,
-  "ended": "the login succeeded: alice signed in",
+  "ended": "alice signed in",
   "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
 }
 == waiting, none opened ==
 {
   "pending": true,
-  "link": "To log in, open: <link>",
+  "open": "To sign in, open:",
+  "link": "<link>",
   "handed": "(this window opens no browser: open the link above in your browser)",
-  "waiting": "waiting for login to complete...",
+  "waiting": "waiting for you to sign in there; after 5 minutes this gives up, and you can start again",
   "again": 1
 }
 == signed in as another ==
 {
   "pending": false,
-  "ended": "the login succeeded: bob signed in. This window still shows the account named in its bar",
+  "ended": "bob signed in. This window still shows the account named in its bar",
   "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
 }
 == signed in, its files not opened ==
 {
   "pending": false,
-  "ended": "the login succeeded: bob signed in",
-  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
+  "ended": "bob signed in",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the sign-in stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
 }
 == signed in as another, its files not opened ==
 {
   "pending": false,
-  "ended": "the login succeeded: bob signed in. This window still shows the account named in its bar",
-  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
+  "ended": "bob signed in. This window still shows the account named in its bar",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the sign-in stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
 }
 == the daemon stopped ==
 {
   "pending": false,
-  "ended": "login did not complete: the daemon that waited for it is gone"
+  "ended": "the sign-in did not complete: the daemon that waited for it is gone"
 }
 == signed in as another of the shown one's name ==
 {
   "pending": false,
-  "ended": "the login succeeded: carol signed in. This window still shows the account named in its bar",
+  "ended": "carol signed in. This window still shows the account named in its bar",
   "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
 }
 == past the daemon's deadline ==
 {
   "pending": false,
-  "ended": "login failed: the browser did not complete the login within 0 s; start the login again"
+  "ended": "sign-in failed: the sign-in was not finished in the browser within 0 s; start the sign-in again"
 }
 == forgotten ==
 {

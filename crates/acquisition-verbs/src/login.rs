@@ -92,7 +92,7 @@ impl Standing {
         };
         Ok(match (pending, login_error, login_ok) {
             (true, _, _) => Standing::Pending,
-            (_, Some(error), _) => Standing::Failed(format!("login failed: {error}")),
+            (_, Some(error), _) => Standing::Failed(format!("sign-in failed: {error}")),
             (_, None, Some(user)) => Standing::Done {
                 user: user.clone(),
                 id: match login_uuid {
@@ -102,7 +102,9 @@ impl Standing {
                 keyring: keyring.clone(),
                 status: Box::new(status),
             },
-            (_, None, None) => Standing::Failed("login did not complete (see daemon log)".into()),
+            (_, None, None) => {
+                Standing::Failed("the sign-in did not complete (see daemon log)".into())
+            }
         })
     }
 }
@@ -278,8 +280,17 @@ pub async fn forget(account: &Account, client: &mut Client) -> Result<Forgotten,
     })
 }
 
-/// What a login says while it waits.
-pub const WAITING: &str = "waiting for login to complete...";
+/// What stands before a login's link.
+pub const OPEN: &str = "To sign in, open:";
+
+/// What a login says while it waits, the daemon's bound on it included,
+/// as it stands where nobody widened it (`ACQ_LOGIN_WITHIN`).
+pub fn waiting() -> String {
+    format!(
+        "waiting for you to sign in there; after {} minutes this gives up, and you can start again",
+        acquisition_protocol::provider::LOGIN_WITHIN_MINUTES
+    )
+}
 
 /// What a login says after handing its link to the browser opener: that
 /// it was handed, never that a page opened, since the opener starting is
@@ -302,7 +313,7 @@ pub fn keyring_warning(keyring: &str) -> Option<String> {
 /// and the refusal in the surface's words.
 pub fn unopened_note(user: &str, refused: &str) -> String {
     format!(
-        "note: the login stands, but the store of {user} was not opened to make its files: {refused}"
+        "note: the sign-in stands, but the store of {user} was not opened to make its files: {refused}"
     )
 }
 
@@ -348,7 +359,17 @@ impl NoAccount {
             )
         };
         match self {
-            NoAccount::Empty(none) => crate::ways::fault_words(none, spelling),
+            // the first words a player reads, so what this is and where it
+            // keeps things, where the surface signs in itself
+            NoAccount::Empty(none) => match (none, spelling.login()) {
+                (Fault::NoAccounts { dir, .. }, Some(way)) => format!(
+                    "Nobody is signed in yet: {way}. You sign in on the game's own site, in \
+                     your browser, then choose a league to download. Your items are kept on \
+                     this computer, in {}, and nothing in the game is changed.",
+                    dir.display()
+                ),
+                _ => crate::ways::fault_words(none, spelling),
+            },
             NoAccount::Several {
                 accounts,
                 unmade,
@@ -462,14 +483,17 @@ const AGAIN_AFTER_A_FAULT: u64 = 5;
 pub struct SignInDocument {
     /// Whether the login still waits, so whether a click starts one.
     pub pending: bool,
-    /// The link, while it waits.
+    /// What stands before the link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<&'static str>,
+    /// The link alone, while it waits.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
     /// What became of the link.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handed: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub waiting: Option<&'static str>,
+    pub waiting: Option<String>,
     /// The last reading's fault, or the one that ended it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fault: Option<String>,
@@ -607,12 +631,13 @@ impl SignIn {
                 handed,
                 fault,
             } => {
-                said.link = Some(format!("To log in, open: {link}"));
+                said.open = Some(OPEN);
+                said.link = Some(link.clone());
                 said.handed = Some(match handed {
                     Some(started) => handed_words(*started),
                     None => "(this window opens no browser: open the link above in your browser)",
                 });
-                said.waiting = Some(WAITING);
+                said.waiting = Some(waiting());
                 said.fault = fault.as_ref().map(words);
                 said.again = Some(match fault {
                     Some(_) => AGAIN_AFTER_A_FAULT,
@@ -631,7 +656,7 @@ impl SignIn {
                     true => ". This window still shows the account named in its bar",
                     false => "",
                 };
-                said.ended = Some(format!("the login succeeded: {user} signed in{stays}"));
+                said.ended = Some(format!("{user} signed in{stays}"));
                 let unopened = unopened
                     .as_ref()
                     .map(|fault| unopened_note(user, &rerun_spelled(&words(fault), spelling)));
@@ -645,7 +670,8 @@ impl SignIn {
             State::Over(End::Lost(fault)) => {
                 said.fault = fault.as_ref().map(words);
                 said.ended = Some(
-                    "login did not complete: the daemon that waited for it is gone".to_string(),
+                    "the sign-in did not complete: the daemon that waited for it is gone"
+                        .to_string(),
                 );
             }
         }

@@ -53,7 +53,7 @@ pub(super) fn token_failure(refusal: &Refusal) -> FailureKind {
 /// C210: what a login's own profile fetch ends with where a newer login
 /// took the staging slot before it ran: it names no account, so there is
 /// no session it could be sent on.
-const SUPERSEDED_LOGIN_WORDS: &str = "this profile fetch was a login's, and a newer login took \
+const SUPERSEDED_LOGIN_WORDS: &str = "this profile fetch was a sign-in's, and a newer sign-in took \
 its place before it was sent, so nothing is sent for it";
 
 /// C201: what a login ends with, after the index's fault, where the
@@ -61,8 +61,8 @@ its place before it was sent, so nothing is sent for it";
 /// frontend, so it names no command. It offers no older copy of the
 /// index: one made before an account was listed would give that account's
 /// file away, the fault the login fails for.
-const INDEX_UNREAD_AT_LOGIN_WORDS: &str = "without it a login cannot tell which file holds this \
-account's items, so this login was not kept; repair that file, then log in again";
+const INDEX_UNREAD_AT_LOGIN_WORDS: &str = "without it a sign-in cannot tell which file holds this \
+account's items, so this sign-in was not kept; repair that file, then sign in again";
 
 /// C87 — who hears of a 401 on a session's token: the daemon, which
 /// clears that token from the session that holds it and no other

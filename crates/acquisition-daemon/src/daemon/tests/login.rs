@@ -711,8 +711,8 @@ fn a_login_under_an_unreadable_index_fails_whole_and_records_nothing() {
             let error = ended.login_error.expect("the login failed");
             for words in [
                 path.to_str().unwrap(),
-                "this login was not kept",
-                "repair that file, then log in again",
+                "this sign-in was not kept",
+                "repair that file, then sign in again",
             ] {
                 assert!(error.contains(words), "{words:?} is not in: {error}");
             }
@@ -857,7 +857,7 @@ fn a_login_is_refused_under_a_closure_and_goes_as_its_trial_after_it() {
                 other => panic!("a login under the closure started: {other:?}"),
             };
             assert_eq!(kind, ErrorKind::Upstream, "{message}");
-            assert!(message.contains("a login cannot start now"), "{message}");
+            assert!(message.contains("a sign-in cannot start now"), "{message}");
             assert!(message.contains("every route closed"), "{message}");
             assert_eq!(door.journal_methods(), ["POST"], "the refusal sent nothing");
 
@@ -1035,7 +1035,7 @@ fn a_denied_login_is_reported_in_the_browsers_words() {
         let (status, page) = door.browser(&denied_callback(&url)).await;
         assert_eq!(status, 200);
         assert!(page.contains("denied in the browser"), "{page}");
-        assert!(page.contains("start the login again"), "{page}");
+        assert!(page.contains("start the sign-in again"), "{page}");
         names_no_frontend(&page);
 
         let ended = door.await_auth(|answer| !answer.pending).await;
@@ -1045,7 +1045,7 @@ fn a_denied_login_is_reported_in_the_browsers_words() {
         assert!(error.contains("denied in the browser"), "{error}");
         assert!(error.contains("access_denied"), "{error}");
         assert!(!error.contains("The user denied"), "{error}");
-        assert!(error.ends_with("start the login again"), "{error}");
+        assert!(error.ends_with("start the sign-in again"), "{error}");
         assert!(!error.contains("acq auth"), "{error}");
         assert!(!error.contains("state mismatch"), "{error}");
         door.finish().await;
@@ -1070,11 +1070,11 @@ fn an_authorization_error_that_is_no_denial_is_not_called_one() {
             let url = authorize(&mut door).await;
             let (status, page) = door.browser(&error_callback(&url, error)).await;
             assert_eq!(status, 200);
-            assert!(page.contains("start the login again"), "{page}");
+            assert!(page.contains("start the sign-in again"), "{page}");
             names_no_frontend(&page);
             let ended = door.await_auth(|answer| !answer.pending).await;
             let failure = ended.login_error.expect("the flow failed");
-            assert!(failure.ends_with("start the login again"), "{failure}");
+            assert!(failure.ends_with("start the sign-in again"), "{failure}");
             for words in [&page, &failure] {
                 assert!(words.contains("authorization did not complete"), "{words}");
                 assert!(words.contains(said), "{words}");
@@ -1126,9 +1126,9 @@ fn a_callback_with_another_state_is_answered_and_the_login_waits() {
 }
 
 /// C137, the browser wait's expiry forced: a daemon whose `login_within`
-/// is zero fails the flow before any redirect, its result saying the
-/// browser did not complete the login within the bound and to run the
-/// login again, and the flow is no longer pending.
+/// is zero fails the flow before any redirect, its result saying that
+/// the sign-in was not finished within the bound and to start the
+/// sign-in again, and the flow is no longer pending.
 #[test]
 fn an_expired_browser_wait_fails_the_flow_with_its_words() {
     let clock = Arc::new(ParkingClock::new());
@@ -1143,10 +1143,10 @@ fn an_expired_browser_wait_fails_the_flow_with_its_words() {
             assert_eq!(ended.login_ok, None);
             let error = ended.login_error.expect("the flow failed");
             assert!(
-                error.contains("the browser did not complete the login within 0 s"),
+                error.contains("the sign-in was not finished in the browser within 0 s"),
                 "{error}"
             );
-            assert!(error.contains("start the login again"), "{error}");
+            assert!(error.contains("start the sign-in again"), "{error}");
             door.finish().await;
         });
 }
@@ -1389,7 +1389,7 @@ async fn c144_a_client_profile_job_in_the_staging_window_never_gets_the_staged_t
     };
     assert_eq!(*kind, Some(FailureKind::NotLoggedIn), "{error}");
     assert!(
-        error.contains("a newer login took its place"),
+        error.contains("a newer sign-in took its place"),
         "the failure says why: {error}"
     );
     assert_eq!(
@@ -1995,7 +1995,7 @@ async fn c144_a_login_finalised_under_an_unwritable_index_leaves_nothing_to_rest
         other => panic!("the flow failed: {other:?}"),
     };
     assert!(
-        error.contains("could not record the login in the account index"),
+        error.contains("could not record the sign-in in the account index"),
         "{error}"
     );
     assert!(

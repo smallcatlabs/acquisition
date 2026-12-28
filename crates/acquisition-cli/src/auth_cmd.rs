@@ -29,7 +29,7 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
         println!("{}", json!({ "authorize_url": url }));
         to_stdout(std::io::stdout().flush());
     } else {
-        println!("To log in, open:\n\n  {url}\n");
+        println!("{}\n\n  {url}\n", flow::OPEN);
     }
     if !no_browser {
         let started = open_browser(&url);
@@ -38,7 +38,7 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
         }
     }
     if !json {
-        println!("{}", flow::WAITING);
+        println!("{}", flow::waiting());
     }
     let mut pauses = Pauses::default();
     loop {
@@ -57,7 +57,7 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
         if json {
             print_auth(cx, &status, true)?;
         } else {
-            println!("logged in as {user}");
+            println!("signed in as {user}");
             if let Some(warning) = flow::keyring_warning(&keyring) {
                 println!("{warning}");
             }

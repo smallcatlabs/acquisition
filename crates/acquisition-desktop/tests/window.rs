@@ -3741,7 +3741,7 @@ fn no_row_moves_as_the_windows_lines_come_and_go() {
     let link = reading(&desk).1;
     let link: Value = serde_json::from_str(&link).expect("JSON");
     let link = link["login"]["link"].as_str().expect("a link");
-    harness::deny(link.strip_prefix("To log in, open: ").expect("its words"));
+    harness::deny(link);
     page.cdp
         .until("document.querySelector('#login > [data-key=\"ended\"]') !== null");
     desk.post("update", &offer.to_string());
@@ -4745,7 +4745,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     draws_login(&mut page, &body);
     let login = draws_login(&mut page, &body);
     let link = login["link"].as_str().expect("a link");
-    harness::deny(link.strip_prefix("To log in, open: ").expect("its words"));
+    harness::deny(link);
     let deadline = std::time::Instant::now() + harness::HANG;
     loop {
         let (_, body) = answers(&mut page, &desk);
@@ -4774,7 +4774,6 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     assert!(refused["refused"].is_string(), "{refused}");
     assert_eq!(draws_login(&mut page, &body)["pending"], true, "{body}");
     let link = login["link"].as_str().expect("a link");
-    let link = link.strip_prefix("To log in, open: ").expect("its words");
     harness::approve(link, Some("alice"));
     let read = held_round(&mut page, &desk, "GET", "update");
     let deadline = std::time::Instant::now() + harness::HANG;
@@ -4908,13 +4907,12 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     assert_eq!(login["pending"], true, "{login}");
     assert_eq!(
         page.cdp.eval(REACHED),
-        json!(["signin"]),
-        "the link is text"
+        json!(["signin", ""]),
+        "the login's link, which has no id, and nothing else new"
     );
     assert_eq!(page.cdp.eval(fits), true, "the link wraps");
     assert_eq!(page.cdp.eval(UNDER_THE_BAR), true);
     let link = login["link"].as_str().expect("a link");
-    let link = link.strip_prefix("To log in, open: ").expect("its words");
     harness::approve(link, Some(NEWCOMER));
     // its first run, drawn alone (`first.rs`)
     page.cdp
@@ -4965,7 +4963,6 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
         let (_, body) = reading(&desk);
         let login = draws_login(&mut page, &body);
         let link = login["link"].as_str().expect("a link");
-        let link = link.strip_prefix("To log in, open: ").expect("its words");
         harness::approve(link, Some(user));
         page.cdp
             .until("document.querySelectorAll('#login > [data-key=ended]').length === 1");

@@ -30,7 +30,6 @@ fn sign_in(desk: &Desktop, heard: &mut Vec<String>) -> String {
     assert_eq!(said["login"]["pending"], true, "{said}");
     assert_eq!(said["again"], 1, "{said}");
     let link = said["login"]["link"].as_str().expect("the link");
-    let link = link.strip_prefix("To log in, open: ").expect("its words");
     link.to_string()
 }
 
@@ -140,7 +139,7 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
     assert!(nobody.get("login").is_none(), "{nobody}");
     let words = nobody["nobody"].as_str().expect("why, and the way");
     assert!(
-        words.starts_with("no account is listed in ") && words.ends_with(" \u{2014} click Sign in"),
+        words.starts_with("Nobody is signed in yet: click Sign in."),
         "{words}"
     );
     let unasked = desk.post_ask(&ask);
@@ -484,7 +483,6 @@ fn a_sign_in_and_a_reading_cut_before_their_answers_are_done_whole() {
     let clicked = cut("POST", "login");
     let link = clicked["login"]["link"].as_str();
     let link = link.unwrap_or_else(|| panic!("the click was dropped: {clicked}"));
-    let link = link.strip_prefix("To log in, open: ").expect("its words");
     harness::approve(link, Some("alice"));
     recorded(&base);
     let read = cut("GET", "update");

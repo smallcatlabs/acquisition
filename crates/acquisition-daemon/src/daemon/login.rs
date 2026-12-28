@@ -28,7 +28,7 @@ impl Daemon {
         if let Some(words) = standing {
             return Err(Refusal::new(
                 ErrorKind::Upstream,
-                format!("a login cannot start now: {words}"),
+                format!("a sign-in cannot start now: {words}"),
             ));
         }
         let internal = |e: &dyn std::fmt::Display| Refusal::new(ErrorKind::Internal, e.to_string());
@@ -108,7 +108,7 @@ impl Daemon {
                     flow_generation,
                     None,
                     &format!(
-                        "the browser did not complete the login within {} s; start the login again",
+                        "the sign-in was not finished in the browser within {} s; start the sign-in again",
                         daemon.login_within.as_secs()
                     ),
                 ),
@@ -130,7 +130,7 @@ impl Daemon {
             if s.auth.landing.is_some() {
                 return Err(Refusal::new(
                     ErrorKind::Refused,
-                    "a login is being recorded; try again in a moment",
+                    "a sign-in is being recorded; try again in a moment",
                 ));
             }
             s.auth.next_flow = s.auth.next_flow.wrapping_add(1);
@@ -309,7 +309,7 @@ impl Daemon {
         let keyring = persisted.keyring;
         let warning = (!persisted.warnings.is_empty()).then(|| persisted.warnings.join("; "));
         let indexed = persisted.indexed.map_err(|e| {
-            let mut error = format!("could not record the login in the account index: {e}");
+            let mut error = format!("could not record the sign-in in the account index: {e}");
             if keyring == "ok"
                 && let Err(clear) = self
                     .credential_store
@@ -882,9 +882,9 @@ async fn answer_callback(
             &mut stream,
             "400 Bad Request",
             "text/html",
-            "<h1>Not the login in progress</h1><p>This request does not carry the state of the \
-             login Acquisition is waiting for. Close this tab and return to Acquisition, where \
-             the login is still waiting.</p>",
+            "<h1>Not the sign-in in progress</h1><p>This request does not carry the state of the \
+             sign-in Acquisition is waiting for. Close this tab and return to Acquisition, where \
+             the sign-in is still waiting.</p>",
         )
         .await;
         return;
@@ -896,7 +896,7 @@ async fn answer_callback(
                 "200 OK",
                 "text/html",
                 "<h1>The browser's part is done</h1><p>Close this tab and return to Acquisition, \
-                 which says whether the login completed.</p>",
+                 which says whether you are signed in.</p>",
             )
             .await;
             let _ = ended.try_send(Ok(code.as_str().into()));
@@ -909,21 +909,21 @@ async fn answer_callback(
             let error = auth::oauth_error_words(error);
             let (page, words) = if error == "access_denied" {
                 (
-                    "<h1>Login denied</h1><p>The login was denied in the browser. Close this tab; \
-                     to try again, start the login again from Acquisition.</p>"
+                    "<h1>Sign-in denied</h1><p>The sign-in was denied in the browser. Close this tab; \
+                     to try again, start the sign-in again from Acquisition.</p>"
                         .to_string(),
-                    format!("the login was denied in the browser ({error}); start the login again"),
+                    format!("the sign-in was denied in the browser ({error}); start the sign-in again"),
                 )
             } else {
                 (
                     format!(
-                        "<h1>Login not completed</h1><p>The authorization did not complete: GGG's \
+                        "<h1>Sign-in not completed</h1><p>The authorization did not complete: GGG's \
                          page answered with an error ({error}). Close this tab; to try again, \
-                         start the login again from Acquisition.</p>"
+                         start the sign-in again from Acquisition.</p>"
                     ),
                     format!(
                         "the authorization did not complete: GGG's page answered with an error \
-                         ({error}); start the login again"
+                         ({error}); start the sign-in again"
                     ),
                 )
             };
@@ -935,8 +935,8 @@ async fn answer_callback(
                 &mut stream,
                 "400 Bad Request",
                 "text/html",
-                "<h1>Not a login answer</h1><p>This request carries neither a code nor an error. \
-                 Close this tab and return to Acquisition, where the login is still waiting.</p>",
+                "<h1>Not a sign-in answer</h1><p>This request carries neither a code nor an error. \
+                 Close this tab and return to Acquisition, where the sign-in is still waiting.</p>",
             )
             .await;
         }

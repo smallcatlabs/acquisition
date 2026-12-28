@@ -300,7 +300,10 @@ async fn c148_status_answers_and_a_second_login_is_refused_while_a_login_lands()
     match second {
         Response::Error { kind, message } => {
             assert_eq!(kind, ErrorKind::Refused);
-            assert_eq!(message, "a login is being recorded; try again in a moment");
+            assert_eq!(
+                message,
+                "a sign-in is being recorded; try again in a moment"
+            );
         }
         other => panic!("the second login was not refused: {other:?}"),
     }

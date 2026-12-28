@@ -290,7 +290,8 @@ const LOGIN_PROFILE_TIMEOUT: Duration = Duration::from_secs(120);
 /// password reset on the way. Widened by `ACQ_LOGIN_WITHIN`
 /// ([`Daemon::login_within`]); the expiry fails the flow in words that
 /// say to run the login again (C137, pinned by forcing it).
-const LOGIN_WITHIN: Duration = Duration::from_secs(300);
+const LOGIN_WITHIN: Duration =
+    Duration::from_secs(60 * acquisition_protocol::provider::LOGIN_WITHIN_MINUTES);
 
 /// C6: a job the table answers for, as memory held it — finished, so
 /// with no ETA.

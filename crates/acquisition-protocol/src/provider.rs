@@ -28,6 +28,11 @@ pub const KNOB: &str = "ACQ_PROVIDER";
 /// value, is refused at start.
 const RETIRED_KNOB: &str = "ACQ_GGG";
 
+/// How long the daemon waits on the browser of a login where
+/// `ACQ_LOGIN_WITHIN` sets nothing else, in minutes: here because a
+/// frontend says it as the wait begins, and no answer carries it.
+pub const LOGIN_WITHIN_MINUTES: u64 = 5;
+
 /// Whether this build is a released one (C88): `ACQ_RELEASE_BUILD` was
 /// set when it was compiled, which the release workflow's build step
 /// does and nothing in the tree does. Every other build is a development

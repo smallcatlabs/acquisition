@@ -58,10 +58,15 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
     page.cdp.click(signin);
     let link = "document.querySelector('#login [data-key=\"link\"]')";
     page.cdp.until(&format!("{link} !== null"));
+    // a click opens it beside the window, and tells it nothing of the
+    // window's address
+    let opens = page.cdp.eval(&format!(
+        "(({{ href, target, rel, textContent }}) => \
+           [href === textContent, target, rel])({link}.querySelector('a'))"
+    ));
+    assert_eq!(opens, json!([true, "_blank", "noopener noreferrer"]));
     let link = page.cdp.eval(&format!("{link}.textContent"));
-    let link = link
-        .as_str()
-        .and_then(|l| l.strip_prefix("To log in, open: "));
+    let link = link.as_str();
     harness::approve(link.expect("the link"), Some("alice"));
 
     let league = "document.querySelector('#first > [data-realm=\"pc\"][data-league=\"Standard\"]')";
@@ -169,9 +174,7 @@ fn a_login_looks_up_the_leagues_of_the_account_the_window_shows_alone() {
     let desk = harness::start_with(harness::exe(), &base, &[]);
     let signed_in = |user: &str| {
         let link = answer(desk.post("login", "{}"))["login"]["link"].clone();
-        let link = link
-            .as_str()
-            .and_then(|l| l.strip_prefix("To log in, open: "));
+        let link = link.as_str();
         harness::approve(link.expect("the link"), Some(user));
         until(&desk, |said| said["login"]["pending"] != true)
     };
