@@ -179,6 +179,22 @@ def mcp_cases():
           f"a server that answers and lingers: an answer row whose note says it was killed ({took:.2f} s)")
 
 
+def run_cases():
+    w = world()
+    door = load("seat")
+    door.place(w, os.path.join(w, "bin"))
+    ran = os.path.join(w, "ran")
+    fake(os.path.join(w, "bin", "acq"), f"#!/bin/sh\ntouch '{ran}'\n")
+    for name in ("sub/plan.json", ".plan"):
+        a = argparse.Namespace(t="T0", note="", stdin=None, args=["price", "set"], env=[], timeout=5, out=name)
+        try:
+            door.run(a)
+            said = ""
+        except SystemExit as e:
+            said = str(e)
+        check("bare file name" in said and not os.path.exists(ran), f"an --out of {name}: refused, and the command never ran")
+
+
 def login_cases():
     w = world()
     fake(os.path.join(w, "bin", "acq"), FAKE_ACQ)
@@ -201,5 +217,6 @@ def login_cases():
 
 if __name__ == "__main__":
     mcp_cases()
+    run_cases()
     login_cases()
     print("doors_test: every door ends within its deadline and leaves a row")

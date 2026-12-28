@@ -5,7 +5,8 @@
 # working tree its stages changed, a feature pin taken out, a release matrix row the
 # features stage cannot read, and cargo failing under it, the
 # Windows-target clippy where its target is not installed and the compiler
-# it names on each host, a stage that skips a check passing as one that
+# it names on each host, an executable cargo writes under another name
+# than the gate hashed, a stage that skips a check passing as one that
 # ran it, and the
 # verdict record, which a run appends and whose failure leaves the exit
 # status as the stages made it. Beside the gate it holds one step of
@@ -222,6 +223,31 @@ names_cc() {
 }
 run_case 'a Mac or Linux host: the stub'                         pass   'the compiler: '"$PWD"'/tools/windows-cc-stub.sh' names_cc env -u OS $gate --only winclippy
 run_case 'a Windows host: the native tools'                      pass   'the compiler: native'     names_cc env OS=Windows_NT $gate --only winclippy
+
+echo '== the executables: read by the names cargo gives them, on Windows too (#697)'
+# A cargo that names a target directory of the case's own and reports the
+# four programs in it, as Windows does or as this host does, and builds
+# nothing.
+mkdir -p "$scratch/bin" "$scratch/t/debug"
+cat >"$scratch/bin/cargo" <<'PY'
+#!/usr/bin/env python3
+import json, os, sys
+windows = os.environ.get("OS") == "Windows_NT"
+dir = os.environ["ZZ_TARGET"]
+named = lambda path: path.replace("/", "\\") if windows else path
+end = "\r\n" if windows else "\n"
+if sys.argv[1] == "metadata":
+    print(json.dumps({"target_directory": named(dir)}), end=end)
+for a in ("acq", "acqd", "acq-mcp", "acq-desktop") if sys.argv[1] == "build" else ():
+    exe = named(f"{dir}/debug/{a}" + (os.environ.get("ZZ_ENDS", ".exe" if windows else "")))
+    print(json.dumps({"reason": "compiler-artifact", "executable": exe, "target": {"name": a, "kind": ["bin"]}}), end=end)
+PY
+chmod +x "$scratch/bin/cargo"
+for a in acq acqd acq-mcp acq-desktop; do echo "$a" >"$scratch/t/debug/$a"; echo "$a" >"$scratch/t/debug/$a.exe"; done
+stand_in=("PATH=$scratch/bin:$PATH" "ZZ_TARGET=$scratch/t")
+run_case 'a Mac or Linux host: acq'                              pass   'gate: green'              none env -u OS "${stand_in[@]}" $gate --only artifacts
+run_case 'a Windows host: acq.exe, named with backslashes'       pass   'gate: green'              none env "${stand_in[@]}" OS=Windows_NT $gate --only artifacts
+run_case 'a program written under another name'                  refuse 'a configured or cross target writes elsewhere' none env "${stand_in[@]}" OS=Windows_NT ZZ_ENDS=.old $gate --only artifacts
 
 echo '== the verdict record: a line per stage, and its failure never the verdict'
 # The record's lines as the case reads them: their count, their fields,

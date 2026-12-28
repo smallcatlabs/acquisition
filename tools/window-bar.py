@@ -364,7 +364,7 @@ PROBE = r"""
     if (el.offsetTop !== r.row * h) return `row ${r.row} drawn at ${el.offsetTop}, not ${r.row * h}`;
     if (one.head) {
       const t = [el.dataset.place || '', el.querySelector('.name').textContent, el.querySelector('.count').textContent];
-      const w = [one.head.place, one.head.name, String(one.head.count)];
+      const w = [one.head.place, one.head.name, one.head.counted];
       if (t.join('\u0001') !== w.join('\u0001')) return `head ${r.row} shows ${JSON.stringify(t)}, not ${JSON.stringify(w)}`;
       const mark = one.head.open === true ? '▾' : one.head.open === false ? '▸' : '';
       if (el.querySelector('.mark').textContent !== mark) return `head ${r.row}'s mark is not ${mark}`;

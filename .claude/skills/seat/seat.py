@@ -228,6 +228,9 @@ def log(row, text):
 
 
 def run(a):
+    # before the command runs: one refused after it would have changed the world and left no row
+    if a.out and ("/" in a.out or a.out.startswith(".")):
+        sys.exit(f"seat: --out takes a bare file name; it is written under {WORLD}/work/")
     stdin = None
     if a.stdin == "-":
         stdin = sys.stdin.read()
@@ -250,8 +253,6 @@ def run(a):
         dec = lambda b: b.decode(errors="replace") if isinstance(b, bytes) else (b or "")
         code, out, err = "timeout", dec(e.stdout), dec(e.stderr)
     if a.out:
-        if "/" in a.out or a.out.startswith("."):
-            sys.exit(f"seat: --out takes a bare file name; it is written under {WORLD}/work/")
         os.makedirs(os.path.join(WORLD, "work"), exist_ok=True)
         with open(os.path.join(WORLD, "work", a.out), "w") as f:
             f.write(out)

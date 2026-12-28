@@ -66,7 +66,9 @@ VERDICTS=runs/gate/verdicts.tsv
 # Equality counts only between valid digests of the files cargo itself
 # reports writing: a binary it reports at another path than the one hashed
 # before the build (a configured or cross target) fails the stage by name,
-# and so does a hash command that fails or answers no digest.
+# and so does a hash command that fails or answers no digest. On a Windows
+# host cargo writes `acq.exe` and names it with backslashes; both sides are
+# read as Git Bash names them, without the carriage return Python writes.
 ARTIFACTS=(acq acqd acq-mcp acq-desktop)
 
 # The SHA-256 of `$1`, or the stage's failure naming it.
@@ -80,13 +82,14 @@ artifact_hash() {
 }
 
 artifacts() {
-  local dir log json reported before=() digest a i rc path moved=0
+  local dir log json reported before=() digest a i rc path exe='' moved=0
+  [[ ${OS-} == Windows_NT ]] && exe=.exe
   dir=$(cargo metadata --format-version 1 --no-deps |
-    python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])') && [[ -n $dir ]] ||
+    python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])' | tr -d '\r') && [[ -n $dir ]] ||
     { echo "gate: artifacts: cargo metadata named no target directory" >&2; return 1; }
-  dir=$dir/debug
+  dir=${dir//\\//}/debug
   for a in "${ARTIFACTS[@]}"; do
-    digest=$(artifact_hash "$dir/$a") || return 1
+    digest=$(artifact_hash "$dir/$a$exe") || return 1
     before+=("$digest")
   done
   log=$(mktemp) && json=$(mktemp) || return 2
@@ -104,13 +107,14 @@ for line in open(sys.argv[1]):
     m = json.loads(line) if line.startswith("{") else {}
     if m.get("reason") == "compiler-artifact" and m.get("executable") and "bin" in m["target"]["kind"]:
         print(m["target"]["name"], m["executable"])
-' "$json")
+' "$json" | tr -d '\r')
   rm -f "${log:?}" "${json:?}"
   for i in "${!ARTIFACTS[@]}"; do
     a=${ARTIFACTS[$i]}
     path=$(awk -v n="$a" '$1 == n { print substr($0, length(n) + 2) }' <<<"$reported")
-    if [[ $path != "$dir/$a" ]]; then
-      echo "gate: artifacts: cargo reports writing $a at '${path:-nowhere}', not the $dir/$a this stage hashed: a configured or cross target writes elsewhere" >&2
+    path=${path//\\//}
+    if [[ $path != "$dir/$a$exe" ]]; then
+      echo "gate: artifacts: cargo reports writing $a at '${path:-nowhere}', not the $dir/$a$exe this stage hashed: a configured or cross target writes elsewhere" >&2
       return 1
     fi
     digest=$(artifact_hash "$path") || return 1
