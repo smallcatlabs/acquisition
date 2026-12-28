@@ -75,7 +75,7 @@ fn kinds(item: &Item) -> Vec<Vec<(String, String)>> {
 
 /// The mock daemon's items, each socketed item one of its own, in the
 /// fixture's order.
-fn mock_items() -> Vec<Value> {
+pub(crate) fn mock_items() -> Vec<Value> {
     let fixture: BTreeMap<String, Vec<Value>> = serde_json::from_str(MOCK_ITEMS).unwrap();
     let mut items = Vec::new();
     for listed in fixture.values() {

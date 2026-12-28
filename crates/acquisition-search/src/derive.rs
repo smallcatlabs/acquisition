@@ -1357,7 +1357,7 @@ fn property(array: &str, element: &Value) -> Result<Option<Property>, String> {
 /// A name whose `{0}`, `{1}` … stand where its values display
 /// (`displayMode` 3): each `{i}` a value has is that value, every
 /// occurrence of it; any other brace is the name's.
-fn placed(name: &str, values: &[String]) -> String {
+pub(crate) fn placed(name: &str, values: &[String]) -> String {
     let mut text = String::new();
     let mut rest = name;
     while let Some(open) = rest.find('{') {
@@ -1384,7 +1384,15 @@ fn placed(name: &str, values: &[String]) -> String {
 /// doc: markup reduced to what the player sees).
 pub(crate) fn shown(raw: &str) -> String {
     let text = raw.replace("\r\n", "\n").replace('\r', "\n");
-    unbracketed(&unstyled(&text))
+    reduced(&text, "")
+}
+
+/// The markup of `text` reduced to what the player sees, its row breaks as
+/// they stand, `skill` written before the display of a tag that names a
+/// skill's level (`[Name::N|Display]`): the game's copied text marks one
+/// (`game_text.rs`), and nothing displayed does.
+pub(crate) fn reduced(text: &str, skill: &str) -> String {
+    unbracketed(&unstyled(text), skill)
 }
 
 /// `<style>{Display}` → `Display`, nested. A brace no style opened stays:
@@ -1414,7 +1422,7 @@ fn unstyled(text: &str) -> String {
 
 /// `[Tag|Display]` → `Display`; `[Name::N|Display]` → `Display`, 3.30's
 /// (N58); `[Display]` → `Display` (S4). The display is after the last `|`.
-fn unbracketed(text: &str) -> String {
+fn unbracketed(text: &str, skill: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find('[') {
@@ -1423,7 +1431,15 @@ fn unbracketed(text: &str) -> String {
         };
         let inside = &rest[start + 1..start + len];
         out.push_str(&rest[..start]);
-        out.push_str(inside.rsplit('|').next().unwrap_or(inside));
+        match inside.rsplit_once('|') {
+            Some((tag, display)) => {
+                if tag.contains("::") {
+                    out.push_str(skill);
+                }
+                out.push_str(display);
+            }
+            None => out.push_str(inside),
+        }
         rest = &rest[start + len + 1..];
     }
     out.push_str(rest);

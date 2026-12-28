@@ -180,6 +180,7 @@ pub mod describe;
 pub mod error;
 mod eval;
 mod exact;
+pub mod game_text;
 mod group;
 pub mod json;
 pub mod kept;
@@ -214,6 +215,7 @@ pub use derive::{
 pub use describe::{Describe, describe};
 pub use error::{ErrorKind, LanguageError, SearchError};
 pub use exact::{NUMBER_RULE, QUERY_RULE, read_box};
+pub use game_text::{Unwritten, game_text};
 pub use json::{from_json, to_json};
 pub use like::{Like, like};
 pub use parse::{parse, parse_value};

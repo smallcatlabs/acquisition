@@ -17,6 +17,7 @@ mod counts;
 mod depth;
 mod derive;
 mod explain;
+mod game_text;
 mod generated_completion;
 mod generated_cross_checks;
 mod generated_equivalence;

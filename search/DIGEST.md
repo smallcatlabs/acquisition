@@ -196,6 +196,7 @@ S197 · requirement · — · "The location's name on the row, beside its id" ·
 S198 · requirement · — · "Every id the surface prints is one `show` accepts: full ids in text, or prefix lookup" · agent-seat R17 (prevents F8)
 S199 · requirement · — · "Errors name the wrong value and the fix that applies here: an unknown league lists the known ones; a missing store names the directory" · agent-seat R18 (prevents F10)
 S200 · requirement · — · "If a lines table is ever exposed (C48 stands), its template convention and the location names are in the schema, or the miss is silent" · agent-seat R19 (prevents F12)
+S201 · ggg · main · GGG's text of a listed item, `extended.text`, is the whole of what the game copies, not its class alone: CRLF lines, sections parted by `--------` in one order, a word after each enchantment, scourge and crucible line and none after a crafted or fractured one; over the captures of 2026-10 to 2026-12, 7,437 PoE1 items of 59 classes (S53 counted 70 items), it is written from the body beside it byte for byte for 7,397, and 26 more differ only in `[Tag|Text]` markup that texts captured before 2026-11 leave; the body lacks a chart's shape, some resonators' sockets and a skin's line · `crates/acquisition-search/src/game_text.rs`, `crates/acquisition-search/examples/game-text-census.rs` ≈ S9, S53
 
 ## The acceptance set
 
@@ -259,7 +260,7 @@ extended after every merge.
 3. The vocabulary read, served to a human and an agent — S2, S5, S6, S8, S13, S29, S30, S42, S43, S44, S55, S61, S62, S69, S70, S74, S87, S89, S93, S168, S174, S181, S184, S190, S191
 4. Who holds the corpus, the derivation and its contract — S1, S11, S13, S15, S31, S37, S50, S110, S122, S124, S126, S127, S128, S129, S130, S131, S134, S135, S141, S142, S143, S144, S145, S146, S147, S148, S149, S150, S151, S152, S153, S157, S159, S183, S185, S187, S188
 5. What crosses the trade boundary — S7, S8, S26, S29, S41, S42, S45, S46, S49, S51, S54, S55, S56, S57, S58, S59, S61, S62, S66, S67, S69, S90, S106, S147, S155, S175, S179
-6. What a result carries — S1, S11, S31, S53, S107, S127, S132, S133, S134, S143, S161, S176, S177, S183, S186, S192, S193, S197, S198
+6. What a result carries — S1, S11, S31, S53, S107, S127, S132, S133, S134, S143, S161, S176, S177, S183, S186, S192, S193, S197, S198, S201
 7. The non-goals and limits, as outputs — S12, S14, S52, S53, S67, S107, S111, S164, S170, S177, S178, S180, S192, S199
 
 ## Contradictions and contrasts

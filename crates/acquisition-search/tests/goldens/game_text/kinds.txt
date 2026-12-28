@@ -1,0 +1,298 @@
+=== the mock's Empyrean Knot
+Item Class: Rings
+Rarity: Rare
+Empyrean Knot
+Coral Ring
+--------
+Requirements:
+Level: 64
+--------
+Item Level: 83
+--------
++22 to maximum Life
+--------
++16 to Strength
++78 to maximum Life
++66 to maximum Mana
++15% to all Elemental Resistances
++15% to Cold and Chaos Resistances
+
+=== the mock's Ghoul Joy
+Item Class: Jewels
+Rarity: Rare
+Ghoul Joy
+Viridian Jewel
+--------
+Item Level: 75
+--------
+16% increased Totem Damage
+12% increased Global Accuracy Rating
+7% increased maximum Life
+--------
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+--------
+Note: ~price 10 chaos
+
+=== the mock's Dark Realm
+Item Class: Maps
+Rarity: Rare
+Dark Realm
+Map (Tier 16)
+--------
+Item Quantity: +52% (augmented)
+Item Rarity: +31% (augmented)
+Monster Pack Size: +20% (augmented)
+--------
+Item Level: 83
+--------
+Monster Level: 83
+--------
+Map contains Drox's Citadel\nItem Quantity increases amount of Rewards Drox drops by 20% of its value
+--------
+Area has increased monster variety
+Players are Cursed with Temporal Chains
+Monsters deal 106% extra Physical Damage as Cold
+Players have 30% less Armour
+Players have 40% reduced Chance to Block
+--------
+Travel to a Map of this tier or lower by using this in a personal Map Device. Maps can only be used once.·
+
+=== the mock's Doryani's Prototype
+Item Class: Body Armours
+Rarity: Unique
+Doryani's Prototype
+Saint's Hauberk
+--------
+Quality: +20% (augmented)
+Armour: 1659 (augmented)
+Energy Shield: 286 (augmented)
+--------
+Requirements:
+Level: 80
+Str: 111
+Dex: 114
+Int: 126
+--------
+Sockets: G-R-R-R-R-B·
+--------
+Item Level: 85
+--------
+191% increased Armour and Energy Shield
++89 to maximum Life
+Deal no Non-Lightning Damage
+Armour also applies to Lightning Damage taken from Hits
+Lightning Resistance does not affect Lightning Damage taken
+Nearby Enemies have Lightning Resistance equal to yours
+--------
+"This was the first step in some grand design,·
+lost to the ages, now ours to decipher."·
+- Dominus, High Templar
+
+=== a weapon of linked sockets, its lines crafted and fractured
+Item Class: Claws
+Rarity: Rare
+Storm Song
+Imperial Claw
+--------
+Claw
+Quality: +20% (augmented)
+Elemental Damage: 3-5 (augmented), 1-60 (augmented)
+Weapon Range: 1.1 metres
+--------
+Requirements:
+Level: 68
+Dex: 131
+--------
+Sockets: R-G W·
+--------
+Item Level: 84
+--------
+Two rows (enchant)\nof one enchantment (enchant)
+--------
+Grants 46 Life per Enemy Hit
+--------
++30% to Global Critical Strike Multiplier
+Adds 3 to 5 Fire Damage
++25 to Dexterity
+Veiled Suffix
+--------
+5% increased Attack Speed (crucible)
+--------
+Fractured Item
+
+=== gloves of the Exarch and the Eater, scourged, corrupted and influenced
+Item Class: Gloves
+Rarity: Rare
+Dire Grip
+Titan Gauntlets
+--------
+Item Level: 86
+--------
+-24 to maximum Life (scourge)
+--------
+The Eater's line
+The Exarch's line
+--------
++16% to Item Rarity
+--------
+Corrupted
+Searing Exarch Item
+Eater of Worlds Item
+--------
+Scourged
+--------
+Shaper Item
+Hunter Item
+
+=== a unique, foil, mirrored, split and unmodifiable, with a skill
+Item Class: Helmets
+Rarity: Unique
+Alpha's Howl
+Sinner Tricorne
+--------
+Item Level: 70
+--------
+Grants Level 20 <zwsp>Spirit Burst Skill
+Two rows\nof one line
+--------
+Nature respects the strong·
+And paints the snow red
+--------
+Mirrored
+--------
+Split
+--------
+Unmodifiable
+--------
+Foil Unique (Aureate)
+--------
+Synthesised Item
+
+=== an unidentified unique
+Item Class: Amulets
+Rarity: Unique
+Onyx Amulet
+--------
+Requirements:
+Level: 20
+--------
+Item Level: 80
+--------
++16 to all Attributes
+--------
+Unidentified
+
+=== a flask
+Item Class: Utility Flasks
+Rarity: Magic
+Chemist's Granite Flask of Armour
+--------
+Consumes 22 (augmented) of 60 Charges on use
++1500 to Armour
+--------
+Requirements:
+Level: 27
+--------
+Item Level: 60
+--------
+25% reduced Charges per use
+--------
+Right click to drink.
+
+=== a vaal gem
+Item Class: Skill Gems
+Rarity: Gem
+Discipline
+--------
+Aura, Vaal
+Level: 1
+--------
+Requirements:
+Level: 24
+--------
+Casts an aura.
+--------
+Allies gain 60 additional Energy Shield
+--------
+Vaal Discipline
+--------
+Souls Per Use: 50
+--------
+Casts a temporary aura.
+--------
+Base duration is 3.00 seconds
+--------
+Experience: 1/118383
+--------
+Next-level requirements:
+Level: 27
+--------
+Place into an item socket.
+--------
+Corrupted
+
+=== a stack of currency
+Item Class: Stackable Currency
+Rarity: Currency
+Chaos Orb
+--------
+Stack Size: 7/20
+--------
+Reforges a rare item
+--------
+Right click this item.
+Shift click to unstack.
+--------
+Note: ~price 1 divine
+
+=== a divination card
+Item Class: Divination Cards
+Rarity: Divination Card
+The Doctor
+--------
+Stack Size: 2/8
+--------
+Headhunter
+--------
+One row·
+and another
+--------
+Shift click to unstack.
+
+=== a resonator with an unmet requirement
+Item Class: Delve Stackable Socketable Currency
+Rarity: Currency
+Primitive Chaotic Resonator
+--------
+Stack Size: 1/10
+Requires 1 (unmet) Socketed Fossil
+--------
+Sockets: D·
+
+=== a logbook
+Item Class: Expedition Logbooks
+Rarity: Normal
+Expedition Logbook
+--------
+Item Level: 47
+--------
+Bluffs
+Order of the Chalice
+Area contains 26% increased number of Remnants (implicit)
+
+=== a sanctum with rewards
+Item Class: Sanctum Research
+Rarity: Normal
+Sanctum Vaults Research
+--------
+Pacts: Apex Pact
+--------
+Item Level: 68
+--------
+Rewards on Floor Completion: 6x Orb of Regret, 5x Gemcutter's Prism
+
+=== a breachstone
+Item Class: Breachstones
+Rarity: Normal
+Xoph's Breachstone
+
