@@ -510,7 +510,8 @@ fn nothing_requested(plan: &RefreshPlan, age: i64) -> (String, bool) {
         });
         // how old, since fresh to the request may be old to its reader;
         // a skip's age is the plan's moment's, so the plan's own is added
-        let oldest = tabs.chain(characters).max().unwrap_or_default() + age.max(0);
+        let oldest = tabs.chain(characters).max().unwrap_or_default();
+        let oldest = oldest.saturating_add(age.max(0));
         let oldest = match fresh {
             1 => format!("fetched {} ago", dur(oldest)),
             _ => format!("the oldest fetched {} ago", dur(oldest)),
@@ -1371,6 +1372,10 @@ mod tests {
             render_nothing_to_do(&plan, plan.generated_at + 7_200, false),
             "nothing to do in Standard: this 2h-old plan found that all 110 tabs and characters the request selects are fresh (under 1h), the oldest fetched 2h ago\n"
         );
+        // a plan's moment is a file's to say, so any number is met
+        let made = std::mem::replace(&mut plan.generated_at, i64::MIN);
+        assert!(render_nothing_to_do(&plan, made, false).starts_with("nothing to do"));
+        plan.generated_at = made;
 
         plan.skipped_tabs.push(acquisition_plan::SkippedTab {
             id: "folder".into(),
