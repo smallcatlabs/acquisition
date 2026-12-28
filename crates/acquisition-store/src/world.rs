@@ -343,8 +343,9 @@ impl World {
     }
 
     /// `<root>/<provider>/closures.json`: the closures (C217), beside the
-    /// rails state. Its format is the daemon's ladder's (`ladder.rs`), which
-    /// alone reads and writes it; no verb does.
+    /// rails state, in the format [`crate::closures`] owns. The daemon's
+    /// ladder (`ladder.rs`) alone writes it and acts on it; a diagnosis
+    /// reads it where no daemon runs (C243).
     pub fn closures_path(&self, provider: &str) -> PathBuf {
         self.provider_dir(provider).join("closures.json")
     }
@@ -1274,7 +1275,7 @@ impl RailsState {
 /// keeps its permissions: the new text takes them before it is written,
 /// so a file its owner narrowed stays narrowed. The one write of the
 /// world's small state files: the rails state's and the daemon's
-/// closures' (`World::closures_path`).
+/// closures' ([`crate::closures::Closures::write`]).
 pub fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
     let mut partial = path.as_os_str().to_owned();
     partial.push(".partial");

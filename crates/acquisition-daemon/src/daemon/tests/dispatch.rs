@@ -823,6 +823,54 @@ fn c217_a_start_over_a_closure_on_file_sends_nothing_until_it_has_run() {
     });
 }
 
+/// C243: a start over the store's fixture, a file as a daemon wrote it,
+/// holds each closure in it, no trial out, and leaves its bytes as they
+/// were.
+#[test]
+fn c243_a_start_over_a_file_a_daemon_wrote_holds_its_closures() {
+    use acquisition_protocol::status::{Closure, ClosureKind};
+    const FILE: &str =
+        include_str!("../../../../acquisition-store/unit/tests/fixtures/closures.json");
+    let dir = TestPath::dir();
+    let path = dir.join("closures.json");
+    std::fs::write(&path, FILE).unwrap();
+    let closure = |kind, routes: &[&str], since, secs| Closure {
+        kind,
+        routes: routes.iter().map(|route| route.to_string()).collect(),
+        since,
+        secs,
+        until: since + secs as i64,
+        trial_out: false,
+    };
+    Door::open(
+        Server::Script(vec![]),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .closures(path.to_path_buf())
+    .run(|mut door| async move {
+        let held = match door.request(Request::DaemonStatus {}).await {
+            Response::DaemonStatus { rails, .. } => rails.closures,
+            other => panic!("the daemon's status reads {other:?}"),
+        };
+        assert_eq!(
+            held,
+            [
+                closure(
+                    ClosureKind::Limited,
+                    &["stash-list@id-1", "stash@id-1"],
+                    946_684_800,
+                    300,
+                ),
+                closure(ClosureKind::Run, &["character@id-1"], 946_684_860, 60),
+                closure(ClosureKind::Block, &[], 946_684_860, 60),
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), FILE);
+        door.finish().await;
+    });
+}
+
 /// C217: a closures' file that cannot be read is said in the log and read
 /// as holding none, so the daemon sends: a fault of the file is never a
 /// stop of its own.

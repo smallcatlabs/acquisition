@@ -51,6 +51,8 @@
 //! - [`mod@jobs`]: the daemon's persisted job queue, `daemon.db`.
 //! - [`mod@world`] (and `world_windows`, its Windows arm): the world's
 //!   paths and locks (C83).
+//! - [`mod@closures`]: the closures a world keeps on disk, the file the
+//!   daemon's ladder writes (C243).
 //! - [`mod@backup`]: the checked copy under every backup and restore.
 //! - [`mod@age`] and [`mod@bound`]: the vocabulary of ages and the read
 //!   economy's bound (C53).
@@ -1288,6 +1290,7 @@ pub mod age;
 pub mod annotations;
 pub mod backup;
 pub mod bound;
+pub mod closures;
 pub mod corpus;
 pub mod coverage;
 pub mod derived;

@@ -22,6 +22,7 @@ examine_globs = [
     "crates/acquisition-transport/src/lib.rs",
     "crates/acquisition-daemon/src/rails.rs",
     "crates/acquisition-daemon/src/ladder.rs",
+    "crates/acquisition-store/src/closures.rs",
     "crates/acquisition-daemon/src/daemon/kinds.rs",
     "crates/acquisition-daemon/src/provider.rs",
     "crates/acquisition-daemon/src/auth.rs",

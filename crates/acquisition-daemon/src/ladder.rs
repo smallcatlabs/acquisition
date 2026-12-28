@@ -1,6 +1,7 @@
 //! The ladder: every closure (a Cloudflare block, a 429 or a reported
 //! restriction, or five sends in a row that failed), made, held and
-//! ended by one type under one lock (C216), and their file (C217).
+//! ended by one type under one lock (C216), and their file (C217), whose
+//! format, read and write are the store's (C243).
 //!
 //! A closure has a kind, the routes it is over (none: every route), an
 //! end on the wall clock and a length. A closure is over a lane when it
@@ -18,7 +19,8 @@
 //! dropped, needs nothing more done: its closures stand.
 //!
 //! The file holds the closures and nothing else, and is written only when
-//! one changes. An answer's write that fails is logged, and memory stands.
+//! one changes, by this ladder alone; a diagnosis reads it too, where no
+//! daemon runs. An answer's write that fails is logged, and memory stands.
 //! A file that cannot be read is logged and read as holding none. A lane's
 //! run of failed sends (C190) is in memory, the lifetime's.
 //!
@@ -33,7 +35,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use acquisition_store::closures::{self as on_file, Closures};
 
 use crate::news::News;
 use crate::rails::iso_utc;
@@ -46,7 +48,7 @@ pub(crate) const RUN_TO_CLOSE: u32 = 5;
 pub(crate) const FLOOR: Duration = Duration::from_secs(60);
 /// C216: the longest closure. A trial answered the same after it closes
 /// for as long again: one trial an hour.
-pub(crate) const CAP: Duration = Duration::from_secs(3600);
+pub(crate) const CAP: Duration = Duration::from_secs(on_file::CAP_SECS);
 /// How long a send waits before it asks again where a timer is the only
 /// thing there is, and the lane a send was on when it was answered: the
 /// limiter's, whose docs say each.
@@ -57,26 +59,16 @@ pub(crate) const RELIST: &str =
     "list the league again: what was fetched just before the closure may be older than GGG's state";
 
 /// What made a closure, and so what ends it ([`next_secs`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Kind {
-    /// Cloudflare answered in GGG's place (C129). Over every route.
-    Block,
-    /// A 429 of GGG's own, or a report of a restriction. Over its lane.
-    Limited,
-    /// Five sends in a row that failed, answered as failed or not at all
-    /// (C190). Over its lane.
-    Run,
-}
+pub(crate) use acquisition_store::closures::Kind;
 
-/// One closure, as memory and the file hold it. Times are unix seconds
-/// on the daemon's wall clock.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// One closure, as memory holds it: the file's
+/// ([`acquisition_store::closures::Closure`]), and whether its trial is
+/// out. Times are unix seconds on the daemon's wall clock.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Closure {
     pub(crate) kind: Kind,
     /// The endpoint keys it is over (`stash@<account id>`, C211), the
     /// routes on its lane when it was made. None: every route.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) routes: Vec<String>,
     /// When it last closed.
     pub(crate) since: i64,
@@ -86,7 +78,6 @@ pub(crate) struct Closure {
     pub(crate) until: i64,
     /// Its trial is out. This lifetime's: the file holds the closure as it
     /// stands if no answer comes.
-    #[serde(skip)]
     pub(crate) trial_out: bool,
 }
 
@@ -344,13 +335,6 @@ impl Drop for Ticket {
     }
 }
 
-/// The file's one format.
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct OnFile {
-    #[serde(default)]
-    closures: Vec<Closure>,
-}
-
 #[derive(Debug, Default)]
 struct State {
     closures: Vec<Closure>,
@@ -365,12 +349,12 @@ impl State {
     /// since it was set, and a length at most the cap. Returns whether
     /// anything moved: the file is then written ([`Ladder::state`]).
     fn bound(&mut self, wall: SystemTime) -> bool {
-        let latest = wall_secs(wall).saturating_add(CAP.as_secs() as i64);
+        let now = wall_secs(wall);
         let mut moved = false;
         for closure in &mut self.closures {
-            if closure.until > latest || closure.secs > CAP.as_secs() {
-                closure.until = closure.until.min(latest);
-                closure.secs = closure.secs.min(CAP.as_secs());
+            let held = on_file::bounded(closure.until, closure.secs, now);
+            if held != (closure.until, closure.secs) {
+                (closure.until, closure.secs) = held;
                 moved = true;
             }
         }
@@ -433,7 +417,7 @@ impl Ladder {
         let mut state = State::default();
         match path.as_deref().map(read) {
             None | Some(Ok(None)) => {}
-            Some(Ok(Some(file))) => state.closures = file.closures,
+            Some(Ok(Some(read))) => state = read,
             Some(Err(error)) => news.error(&format!(
                 "CLOSURES NOT READ at {}: {error}; read as holding none, and the next closure's write replaces the file",
                 iso_utc(clock.wall())
@@ -640,20 +624,15 @@ impl Ladder {
         let Some(path) = &self.path else {
             return true;
         };
-        let file = OnFile {
-            closures: s.closures.clone(),
+        let file = Closures {
+            closures: s
+                .closures
+                .iter()
+                .cloned()
+                .map(on_file::Closure::from)
+                .collect(),
         };
-        let written = if file.closures.is_empty() {
-            match std::fs::remove_file(path) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            }
-        } else {
-            serde_json::to_string(&file)
-                .map_err(std::io::Error::other)
-                .and_then(|text| acquisition_store::world::replace_file(path, &text))
-        };
-        match written {
+        match file.write(path) {
             Ok(()) => {
                 s.unwritten = false;
                 true
@@ -673,15 +652,55 @@ impl Ladder {
     }
 }
 
-/// The file at `path`: `None` where there is none, an error in words
-/// where it cannot be read.
-fn read(path: &Path) -> Result<Option<OnFile>, String> {
-    match std::fs::read_to_string(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("{} could not be read ({error})", path.display())),
-        Ok(text) => serde_json::from_str(&text)
-            .map(Some)
-            .map_err(|error| format!("{} is not readable ({error})", path.display())),
+/// What the file at `path` holds, as a ladder just opened holds it:
+/// `None` where there is no file, an error in words where it cannot be
+/// read ([`Closures::read`]).
+fn read(path: &Path) -> Result<Option<State>, String> {
+    let file = Closures::read(path)?;
+    Ok(file.map(|file| State {
+        closures: file.closures.into_iter().map(Closure::from).collect(),
+        ..State::default()
+    }))
+}
+
+impl From<on_file::Closure> for Closure {
+    /// No trial of a closure just read is out: a trial is one lifetime's.
+    fn from(on_file: on_file::Closure) -> Closure {
+        let on_file::Closure {
+            kind,
+            routes,
+            since,
+            secs,
+            until,
+        } = on_file;
+        Closure {
+            kind,
+            routes,
+            since,
+            secs,
+            until,
+            trial_out: false,
+        }
+    }
+}
+
+impl From<Closure> for on_file::Closure {
+    fn from(held: Closure) -> on_file::Closure {
+        let Closure {
+            kind,
+            routes,
+            since,
+            secs,
+            until,
+            trial_out: _,
+        } = held;
+        on_file::Closure {
+            kind,
+            routes,
+            since,
+            secs,
+            until,
+        }
     }
 }
 
