@@ -75,7 +75,7 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
     page.cdp.click(league);
     page.cdp.until(
         "document.getElementById('first').hidden \
-         && document.getElementById('update').textContent === 'Update' \
+         && document.getElementById('stop').disabled \
          && document.querySelector('#refresh [data-key=\"report\"]') !== null",
     );
     let shown = page

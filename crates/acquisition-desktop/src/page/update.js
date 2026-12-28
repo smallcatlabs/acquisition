@@ -6,7 +6,8 @@
 // Update, the control
 // on a place's head, a league of the first run and an offer's button are
 // each its `acq refresh`, which one the program's to say, each later round
-// begun by a reading of this page's; and Stop is its cancel.
+// begun by a reading of this page's; and Stop, a button of its own that
+// never moves, is its cancel.
 //
 // It decides nothing: it draws the program's last answer whole and keeps
 // nothing else. The lines are a document's texts, every key whose value is
@@ -45,6 +46,7 @@
   const IDLE = 5;
   const $ = (id) => document.getElementById(id);
   const button = $('update');
+  const stop = $('stop');
   const signin = $('signin');
   const retry = $('retry');
   const account = $('account');
@@ -87,7 +89,6 @@
     if (lost && (unanswered || said.again !== undefined)) texts.push(['unanswered', Asker.NOT_ANSWERING]);
     write(lines, texts);
     lines.hidden = texts.length === 0;
-    button.textContent = said.round?.open ? 'Stop' : 'Update';
     const signing = textsOf(said.login ?? {});
     if (said.nobody) signing.push(['nobody', said.nobody]);
     write(login, signing);
@@ -220,12 +221,13 @@
   }
 
   // every button whenever they wait on no answer; Sign in while no login
-  // waits; Update, where it is not Stop, and a head's control only while no
-  // refresh of the window's own is open, in a league the page shows as its
-  // address holds it
+  // waits; Stop only while a refresh of the window's own is open, and Update
+  // and a head's control only while none is, in a league the page shows as
+  // its address holds it
   const fetchable = () => !unanswered && !said.round?.open && Asker.current() && !!Asker.league();
   function clickable() {
-    button.disabled = !said.round?.open ? !fetchable() : unanswered;
+    button.disabled = !fetchable();
+    stop.disabled = unanswered || !said.round?.open;
     signin.disabled = unanswered || said.login?.pending === true;
     retry.disabled = unanswered;
     for (const at of [offer, others, first]) {
@@ -248,9 +250,11 @@
   }
 
   button.addEventListener('click', () => {
-    if (button.disabled) return;
-    if (said.round?.open) click('update/stop', { job_id: said.round.job_id });
-    else click('update', { address: Asker.address() });
+    if (!button.disabled) click('update', { address: Asker.address() });
+  });
+
+  stop.addEventListener('click', () => {
+    if (!stop.disabled) click('update/stop', { job_id: said.round.job_id });
   });
 
   signin.addEventListener('click', () => {

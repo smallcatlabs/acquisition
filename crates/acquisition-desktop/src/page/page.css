@@ -73,9 +73,10 @@ main { grid-row: 3; }
 #account:empty { display: none; }
 /* as wide as a league's name, not as its longest entry */
 #league { max-width: 20em; text-overflow: ellipsis; }
-/* Update, or Stop: at the bar's end, as wide in either word, so the bar
-   breaks its line in both or in neither */
-#update { margin-left: auto; min-width: 5.5em; font: inherit; }
+/* Update, then Stop, at the bar's end: each always in its own place, so
+   neither is ever under a pointer sent to the other */
+#update { margin-left: auto; font: inherit; }
+#stop { font: inherit; }
 /* Sign in: the last, as wide in either of its texts, so what stands
    before it is where it was once the program says an account stands */
 #signin { min-width: 8em; font: inherit; }
@@ -83,7 +84,7 @@ main { grid-row: 3; }
 #retry { font: inherit; }
 /* with no account there is nothing to search, choose or refresh */
 .nobody main, .nobody #league, .nobody #by, .nobody #searches, .nobody #adds,
-.nobody #update { display: none; }
+.nobody #update, .nobody #stop { display: none; }
 /* the refresh's lines, the terminal's sentences as they are written, a
    line of a text on a line of its own: a pane, which scrolls itself past
    a few lines; and so the refreshes started elsewhere, each with its
@@ -377,7 +378,7 @@ main {
 #choose .holds { margin-left: 8px; color: var(--dim); white-space: nowrap; }
 /* a first run stands alone but for the bar's lines: there is nothing yet
    to choose, search or refresh */
-.first :is(#form-pane, #card-pane, #says, #list, #choose, #league, #by, #searches, #adds, #update) { display: none; }
+.first :is(#form-pane, #card-pane, #says, #list, #choose, #league, #by, #searches, #adds, #update, #stop) { display: none; }
 .first main { grid-template-columns: minmax(0, 1fr); }
 #first { flex: 1; min-height: 0; overflow: auto; padding: 16px; overflow-wrap: anywhere; }
 #first p { margin: 0 0 8px; max-width: 60ch; }

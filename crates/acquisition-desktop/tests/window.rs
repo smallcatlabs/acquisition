@@ -3295,6 +3295,12 @@ fn a_cell_cut_short_shows_its_whole_text_as_its_tooltip() {
 
 /// The button that is Update, or Stop while a round is open.
 const UPDATE: &str = "document.getElementById('update')";
+const STOP: &str = "document.getElementById('stop')";
+
+/// Which of Update and Stop can be clicked: `update`, `stop`, or neither
+/// while a click is unanswered or the league shown is not the address's.
+const CLICKABLE: &str =
+    "['update', 'stop'].filter((id) => !document.getElementById(id).disabled).join(' and ')";
 
 /// Where the list's first row stands in the window.
 const FIRST_ROW: &str =
@@ -3330,7 +3336,7 @@ fn refresh_lines(document: &Value) -> Value {
 
 /// The page, once it has drawn `document`: its lines are the document's
 /// texts in its order and nothing else, shown only where there are any,
-/// and its button reads Stop exactly while the document says the round is
+/// and Stop can be clicked exactly while the document says the round is
 /// open, Update otherwise.
 fn draws(page: &mut Page, document: &Value) {
     let lines = refresh_lines(document);
@@ -3343,16 +3349,15 @@ fn draws(page: &mut Page, document: &Value) {
         );
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    let label = if document["open"] == true {
-        "Stop"
-    } else {
-        "Update"
+    let clickable = match document["open"] == true {
+        true => "stop",
+        false => "update",
     };
     assert_eq!(
         page.cdp.eval(&format!(
-            "[{UPDATE}.textContent, {UPDATE}.disabled, document.getElementById('refresh').hidden]"
+            "[{CLICKABLE}, document.getElementById('refresh').hidden]"
         )),
-        json!([label, false, lines.as_array().is_some_and(Vec::is_empty)]),
+        json!([clickable, lines.as_array().is_some_and(Vec::is_empty)]),
         "{document}"
     );
 }
@@ -3465,9 +3470,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     let held = held_round(&mut page, &desk, "POST", "update");
     assert_eq!(sent(&held), json!({ "address": address(&mut page) }));
     page.cdp.let_go(&held);
-    page.cdp.until(&format!(
-        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
-    ));
+    page.cdp.until(&format!("!{STOP}.disabled"));
     assert_eq!(page.cdp.eval(CONTROLS_OFF), json!([true]), "a refresh open");
 
     let held = held_round(&mut page, &desk, "GET", "update");
@@ -3477,7 +3480,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     page.cdp.fulfil(&held, "application/json", body.as_bytes());
     draws(&mut page, &open);
 
-    page.cdp.click(UPDATE);
+    page.cdp.click(STOP);
     let held = held_click(&mut page);
     assert_eq!(
         held["params"]["request"]["url"],
@@ -3488,8 +3491,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     let asked = started(&mut page);
     page.cdp.hold_no_more();
     page.cdp.let_go(&held);
-    page.cdp
-        .until(&format!("{UPDATE}.textContent === 'Update'"));
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
     let (end, _) = reading(&desk);
     assert_eq!(
         (&end["job_id"], &end["open"]),
@@ -3591,8 +3593,7 @@ fn after_answer(page: &mut Page, asked: Value) -> Value {
         "performance.getEntriesByType('resource').filter((e) => /\\/update(\\/(stop|dismiss))?$/.test(e.name)).length >= {landed}"
     ));
     std::thread::sleep(std::time::Duration::from_millis(300));
-    page.cdp
-        .eval(&format!("[{UPDATE}.textContent, {UPDATE}.disabled]"))
+    page.cdp.eval(CLICKABLE)
 }
 
 /// What is one league's stands in it alone, named: a refresh that is over,
@@ -3629,11 +3630,9 @@ fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
     let headed = "document.querySelector('#refresh > div:first-child').textContent";
 
     update_with_readings_held(&mut page);
-    page.cdp.until(&format!(
-        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
-    ));
-    let named = json!(["Standard (Path of Exile 1)", "Stop", false]);
-    let open = format!("[{headed}, {UPDATE}.textContent, {UPDATE}.disabled]");
+    page.cdp.until(&format!("!{STOP}.disabled"));
+    let named = json!(["Standard (Path of Exile 1)", "stop"]);
+    let open = format!("[{headed}, {CLICKABLE}]");
     assert_eq!(page.cdp.eval(&open), named);
     to(&mut page, 'h', "Hardcore");
     assert_eq!(page.cdp.eval(&open), named, "open, it stands in another");
@@ -3642,10 +3641,9 @@ fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
     // go once Stop has retired it
     let retired = held_round(&mut page, &desk, "GET", "update");
     page.cdp.hold_no_more();
-    page.cdp.click(UPDATE);
+    page.cdp.click(STOP);
     page.cdp.let_go(&retired);
-    page.cdp
-        .until(&format!("{UPDATE}.textContent === 'Update'"));
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
     assert_eq!(page.cdp.eval(LINES), json!([[], ""]));
     // each thing said next is read once, and no reading is answered as the
     // league changes
@@ -3689,10 +3687,10 @@ fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
     let hardcore = "document.querySelector('#choose [data-name=\"Hardcore\"]')";
     page.cdp
         .until(&format!("{hardcore} !== null && !{SIGN_IN}.disabled"));
-    let chooser = format!("[{UPDATE}.textContent, {UPDATE}.disabled, {LINES}]");
+    let chooser = format!("[{CLICKABLE}, {LINES}]");
     assert_eq!(
         page.cdp.eval(&chooser),
-        json!(["Update", true, [[], ""]]),
+        json!(["", [[], ""]]),
         "on the leagues to choose from"
     );
     desk.post("update", r#"{"address": ""}"#);
@@ -3757,13 +3755,10 @@ fn no_row_moves_as_the_windows_lines_come_and_go() {
     harness::elsewhere(&base, "alice");
     page.cdp.let_go(&read);
     lines(&mut page, "others", true);
-    page.cdp.until(&format!(
-        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
-    ));
-    page.cdp.click(UPDATE);
-    page.cdp.until(&format!(
-        "{UPDATE}.textContent === 'Update' && !{OTHER}.disabled"
-    ));
+    page.cdp.until(&format!("!{STOP}.disabled"));
+    page.cdp.click(STOP);
+    page.cdp
+        .until(&format!("!{UPDATE}.disabled && !{OTHER}.disabled"));
     page.cdp.click(OTHER);
     page.cdp.until(&format!(
         "{OTHER}.textContent === 'Dismiss' && !{OTHER}.disabled"
@@ -3866,7 +3861,6 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     page.cdp.hold("*/update");
     let idle = held_round(&mut page, &desk, "GET", "update");
     page.cdp.eval(COUNT_STARTS);
-    let not_clickable = format!("[{UPDATE}.textContent, {UPDATE}.disabled]");
     let said = format!("[document.getElementById('failed').textContent, {AGAIN_SHOWN}]");
     assert_eq!(
         page.cdp.eval(&said),
@@ -3880,7 +3874,7 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     let (chosen, acts) = held_ask(&mut page);
     let hardcore = json!([{ "league": { "realm": "pc", "name": "Hardcore" } }]);
     assert_eq!(acts, hardcore);
-    assert_eq!(page.cdp.eval(&not_clickable), json!(["Update", true]));
+    assert_eq!(page.cdp.eval(CLICKABLE), "");
     page.cdp.click(UPDATE);
 
     // that ask failed: the failure is said with Try again beside it, the
@@ -4006,15 +4000,13 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         "the click sent the league shown"
     );
     page.cdp.let_go(&held);
-    page.cdp.until(&format!(
-        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
-    ));
+    page.cdp.until(&format!("!{STOP}.disabled"));
 
     // a reading sent before Stop, answered open while Stop is unanswered
     let reading_held = held_round(&mut page, &desk, "GET", "update");
     let (open, body) = reading(&desk);
     assert_eq!(open["open"], true, "{open}");
-    page.cdp.click(UPDATE);
+    page.cdp.click(STOP);
     let stopping = held_click(&mut page);
     assert_eq!(
         stopping["params"]["request"]["url"],
@@ -4025,12 +4017,11 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         .fulfil(&reading_held, "application/json", body.as_bytes());
     assert_eq!(
         after_answer(&mut page, asked),
-        json!(["Stop", true]),
+        "",
         "a reading sent before Stop was drawn while Stop was unanswered"
     );
     page.cdp.let_go(&stopping);
-    page.cdp
-        .until(&format!("{UPDATE}.textContent === 'Update'"));
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
     let (end, _) = reading(&desk);
     assert_eq!(
         (&end["job_id"], &end["open"]),
@@ -4044,20 +4035,17 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     let held = held_click(&mut page);
     assert_eq!(sent(&held), json!({ "address": shown }));
     page.cdp.let_go(&held);
-    page.cdp.until(&format!(
-        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
-    ));
+    page.cdp.until(&format!("!{STOP}.disabled"));
     let reading_held = held_round(&mut page, &desk, "GET", "update");
     let (open, body) = reading(&desk);
     assert_eq!(open["open"], true, "{open}");
-    page.cdp.click(UPDATE);
+    page.cdp.click(STOP);
     let stopping = held_click(&mut page);
     // every ask the page starts from here is one after Stop
     let after_stop = started(&mut page);
     page.cdp.hold_no_more();
     page.cdp.let_go(&stopping);
-    page.cdp
-        .until(&format!("{UPDATE}.textContent === 'Update'"));
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
     let (end, _) = reading(&desk);
     assert_eq!(
         (&end["job_id"], &end["open"]),
@@ -4070,7 +4058,7 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         .fulfil(&reading_held, "application/json", body.as_bytes());
     assert_eq!(
         after_answer(&mut page, asked),
-        json!(["Update", false]),
+        "update",
         "a reading sent before Stop was drawn after Stop's answer"
     );
     draws(&mut page, &end);
@@ -4321,7 +4309,7 @@ fn a_click_on_update_fills_the_list_with_no_other_act() {
     let standing = address(&mut page);
     page.cdp.click(UPDATE);
     page.cdp.until(&format!(
-        "{UPDATE}.textContent === 'Update' && document.querySelector('#refresh [data-key=\"report\"]') !== null"
+        "!{UPDATE}.disabled && document.querySelector('#refresh [data-key=\"report\"]') !== null"
     ));
     let document = desk.ask(&json!({ "address": standing }));
     let items = document["body"]["drawn"]["items"]
@@ -4352,7 +4340,7 @@ fn a_heads_control_refreshes_its_place_and_a_map_tabs_offers_its_pages_first() {
     let control = |id: &str| format!("{}.querySelector('.control')", head(id));
     let never = "Array.from(document.querySelectorAll('#body .row.never'), (r) => r.dataset.place)";
     let over = format!(
-        "{UPDATE}.textContent === 'Update' && !{UPDATE}.disabled \
+        "!{UPDATE}.disabled \
          && document.querySelector('#refresh [data-key=\"report\"]') !== null"
     );
     page.cdp.until(&format!(
@@ -4623,7 +4611,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     page.cdp.call("Page.reload", json!({}));
     let first = held_round(&mut page, &desk, "GET", "update");
     page.cdp.fail(&first, "ConnectionReset");
-    unanswered(&mut page, &none, ["Update", "disabled"]);
+    unanswered(&mut page, &none, "");
     // what lands before the reading that recovers is asked for with it
     page.cdp.until("Asker.current()");
     page.cdp.eval(COUNT_STARTS);
@@ -4643,7 +4631,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     page.cdp.click(UPDATE);
     let click = held_click(&mut page);
     page.cdp.fail(&click, "ConnectionReset");
-    unanswered(&mut page, &none, ["Update", "disabled"]);
+    unanswered(&mut page, &none, "");
     assert_eq!(
         started(&mut page),
         json!(["POST update", "GET update"]),
@@ -4655,7 +4643,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     let click = held_click(&mut page);
     refuse(&mut page, &desk);
     page.cdp.fail(&click, "ConnectionReset");
-    unanswered(&mut page, &none, ["Update", "disabled"]);
+    unanswered(&mut page, &none, "");
     let (refused, _) = answers(&mut page, &desk);
     assert!(refused["refused"].is_string(), "{refused}");
 
@@ -4663,22 +4651,22 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     let click = held_click(&mut page);
     desk.post("update", &sent(&click).to_string());
     page.cdp.fail(&click, "ConnectionReset");
-    unanswered(&mut page, &refused, ["Update", "disabled"]);
+    unanswered(&mut page, &refused, "");
     let (open, body) = answers(&mut page, &desk);
     assert_eq!(open["open"], true, "{open}");
 
     let read = held_round(&mut page, &desk, "GET", "update");
     page.cdp.fail(&read, "ConnectionReset");
-    unanswered(&mut page, &open, ["Stop", "enabled"]);
+    unanswered(&mut page, &open, "stop");
     let read = held_round(&mut page, &desk, "GET", "update");
     page.cdp.fulfil(&read, "application/json", body.as_bytes());
     draws(&mut page, &open);
 
-    page.cdp.click(UPDATE);
+    page.cdp.click(STOP);
     let click = held_click(&mut page);
     desk.post("update/stop", &sent(&click).to_string());
     page.cdp.fail(&click, "ConnectionReset");
-    unanswered(&mut page, &open, ["Stop", "disabled"]);
+    unanswered(&mut page, &open, "");
     let (end, _) = answers(&mut page, &desk);
     assert_eq!(
         (&end["job_id"], &end["open"]),
@@ -4693,7 +4681,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     assert_eq!(draws_others(&mut page, &body).len(), 1, "{body}");
     let read = held_round(&mut page, &desk, "GET", "update");
     page.cdp.fail(&read, "ConnectionReset");
-    unanswered(&mut page, &end, ["Update", "enabled"]);
+    unanswered(&mut page, &end, "update");
     let (_, body) = answers(&mut page, &desk);
     draws_others(&mut page, &body);
     for (label, over) in [("Stop", 1), ("Dismiss", 0)] {
@@ -4703,7 +4691,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
         let route = route.strip_prefix(&desk.root()).expect("under the root");
         desk.post(route, &sent(&click).to_string());
         page.cdp.fail(&click, "ConnectionReset");
-        unanswered(&mut page, &end, ["Update", "disabled"]);
+        unanswered(&mut page, &end, "");
         assert_eq!(
             page.cdp
                 .eval(&format!("[{OTHER}.textContent, {OTHER}.disabled]")),
@@ -4719,19 +4707,19 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     page.cdp.click(SIGN_IN);
     let click = held_click(&mut page);
     page.cdp.fail(&click, "ConnectionReset");
-    unanswered(&mut page, &end, ["Update", "disabled"]);
+    unanswered(&mut page, &end, "");
     let (_, body) = answers(&mut page, &desk);
     assert_eq!(draws_login(&mut page, &body), Value::Null);
     page.cdp.click(SIGN_IN);
     let click = held_click(&mut page);
     desk.post("login", &sent(&click).to_string());
     page.cdp.fail(&click, "ConnectionReset");
-    unanswered(&mut page, &end, ["Update", "disabled"]);
+    unanswered(&mut page, &end, "");
     let (_, body) = answers(&mut page, &desk);
     assert_eq!(draws_login(&mut page, &body)["pending"], true, "{body}");
     let read = held_round(&mut page, &desk, "GET", "update");
     page.cdp.fail(&read, "ConnectionReset");
-    unanswered(&mut page, &end, ["Update", "enabled"]);
+    unanswered(&mut page, &end, "update");
     draws_login(&mut page, &body);
     // an answer with no login in it, as after an Update accepted: gone
     let read = held_round(&mut page, &desk, "GET", "update");
@@ -4770,7 +4758,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     let click = held_click(&mut page);
     refuse(&mut page, &desk);
     page.cdp.fail(&click, "ConnectionReset");
-    unanswered(&mut page, &end, ["Update", "disabled"]);
+    unanswered(&mut page, &end, "");
     let (refused, body) = answers(&mut page, &desk);
     assert!(refused["refused"].is_string(), "{refused}");
     assert_eq!(draws_login(&mut page, &body)["pending"], true, "{body}");
@@ -4788,7 +4776,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     page.cdp.fail(&read, "ConnectionReset");
-    unanswered(&mut page, &refused, ["Update", "enabled"]);
+    unanswered(&mut page, &refused, "update");
     let (said, body) = answers(&mut page, &desk);
     assert!(said.get("refused").is_none(), "{said}");
     let login = draws_login(&mut page, &body);
@@ -4977,8 +4965,8 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
 }
 
 /// The page, once it says a request went unanswered: that sentence alone
-/// under the lines of `document`, the last answer, and its button.
-fn unanswered(page: &mut Page, document: &Value, button: [&str; 2]) {
+/// under the lines of `document`, the last answer, and what can be clicked.
+fn unanswered(page: &mut Page, document: &Value, clickable: &str) {
     let mut lines = refresh_lines(document);
     lines.as_array_mut().expect("the lines").push(json!([
         "unanswered",
@@ -4987,12 +4975,7 @@ fn unanswered(page: &mut Page, document: &Value, button: [&str; 2]) {
     page.cdp.until(&format!(
         "JSON.stringify({REFRESH_DRAWN}) === JSON.stringify({lines})"
     ));
-    assert_eq!(
-        page.cdp.eval(&format!(
-            "[{UPDATE}.textContent, {UPDATE}.disabled ? 'disabled' : 'enabled']"
-        )),
-        json!(button)
-    );
+    assert_eq!(page.cdp.eval(CLICKABLE), clickable);
 }
 
 /// The page's next ask of the refresh, a reading, answered with the
