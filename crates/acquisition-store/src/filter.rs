@@ -5,6 +5,11 @@
 //! ([`ListedTab`], [`ListedCharacter`]) and gets back its own rows, so
 //! what a list counts under a filter is what a refresh under it selects.
 //!
+//! Beside the choice stands what of a league waits for a fetch
+//! ([`TabRows::is_empty_page`], [`TabRows::still_to_come`]), read from the
+//! same rows: the planner spends no request on what a list does not say is
+//! to come.
+//!
 //! Neutral (C39): no policy, no plan and no request in it. An age, which
 //! a list applies beside a filter, is [`crate::age::Age`].
 //!
@@ -23,6 +28,7 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// One filter word's values, alternatives of each other. Where a document
 /// says them, one is a string and several are a list, and a word with
@@ -103,6 +109,12 @@ pub trait ListedTab {
     fn name(&self) -> &str;
     /// GGG's type, verbatim.
     fn tab_type(&self) -> &str;
+    /// The items GGG's listing counts at it: only a page's entry carries a
+    /// count.
+    fn listed_items(&self) -> Option<i64>;
+    /// The live items the store holds at it.
+    fn item_count(&self) -> i64;
+    fn fetched_at(&self) -> Option<i64>;
 }
 
 impl ListedTab for crate::TabRow {
@@ -118,6 +130,15 @@ impl ListedTab for crate::TabRow {
     fn tab_type(&self) -> &str {
         &self.r#type
     }
+    fn listed_items(&self) -> Option<i64> {
+        self.listed_items
+    }
+    fn item_count(&self) -> i64 {
+        self.item_count
+    }
+    fn fetched_at(&self) -> Option<i64> {
+        self.fetched_at
+    }
 }
 
 impl ListedTab for crate::TabSnapshot {
@@ -132,6 +153,15 @@ impl ListedTab for crate::TabSnapshot {
     }
     fn tab_type(&self) -> &str {
         &self.r#type
+    }
+    fn listed_items(&self) -> Option<i64> {
+        self.metadata.get("items").and_then(Value::as_i64)
+    }
+    fn item_count(&self) -> i64 {
+        self.item_count
+    }
+    fn fetched_at(&self) -> Option<i64> {
+        self.fetched_at
     }
 }
 
@@ -221,6 +251,24 @@ impl<'a, T: ListedTab> TabRows<'a, T> {
             },
             None => Standing::Tab { folder: None },
         }
+    }
+
+    /// Whether `row` is a page GGG's listing counts empty while the store
+    /// holds nothing at it: there is nothing to fetch, so it waits for no
+    /// fetch. A page with no count is not one, nor any tab or folder.
+    pub fn is_empty_page(&self, row: &T) -> bool {
+        matches!(self.standing(row), Standing::Page { .. })
+            && row.listed_items() == Some(0)
+            && row.item_count() == 0
+    }
+
+    /// Whether what `row` holds is still to come: it was never fetched,
+    /// and it is neither a folder, which no fetch fills, nor a page listed
+    /// empty.
+    pub fn still_to_come(&self, row: &T) -> bool {
+        row.fetched_at().is_none()
+            && !crate::is_folder_type(row.tab_type())
+            && !self.is_empty_page(row)
     }
 }
 

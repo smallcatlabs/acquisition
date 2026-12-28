@@ -165,7 +165,7 @@ impl Spot {
             place: scope_place(place),
             own,
             all: own + holds.iter().map(|spot| spot.all).sum::<usize>(),
-            never_fetched: place.never_fetched(),
+            never_fetched: place.still_to_come,
             fetch: fetch(place),
             holds,
         })

@@ -338,6 +338,7 @@ fn a_filter_lists_its_tabs_and_counts_their_pages_apart() {
         removed_at_age: None,
         item_count: 0,
         fetched_items: None,
+        listed_items: None,
     };
     let rows = [
         row("sale", None, "Folder", None),
@@ -869,6 +870,51 @@ fn folds(doc: &Value) -> (Vec<String>, Value, Vec<(String, Value)>) {
     }
     walk(&doc["places"], &mut listed, &mut parents);
     (listed, doc["folded"].clone(), parents)
+}
+
+/// What a place holds is still to come by the store's one reading, over
+/// the count its listing entry stored: a page listed empty is not, one
+/// listed with items or with no count is, and so are a tab in a folder and
+/// a character never fetched. No key of the document says it.
+#[test]
+fn a_place_is_still_to_come_by_the_stores_reading_of_its_listing() {
+    let mut s = stash_tree();
+    let page = |id: &str, metadata: Value| json!({ "id": id, "name": id, "type": "MapStash", "parent": "m1", "metadata": metadata });
+    s.record(
+        &acquisition_store::Endpoint::Stash {
+            realm: "pc".into(),
+            league: "Standard".into(),
+            id: "m1".into(),
+            sub: None,
+        },
+        &json!({ "realm": "pc", "league": "Standard" }),
+        200,
+        &json!({ "stash": { "id": "m1", "name": "Maps", "type": "MapStash", "items": [], "children": [
+            page("s1", json!({ "items": 2 })),
+            page("s2", json!({ "items": 1 })),
+            page("empty", json!({ "items": 0 })),
+            page("uncounted", json!({})),
+            page("odd", json!({ "items": "0" })) ] } }),
+        40,
+    )
+    .unwrap();
+    list_characters(
+        &mut s,
+        "pc",
+        json!([{ "id": "ch1", "name": "High", "league": "Standard" }]),
+        40,
+    );
+    let to_come = |listed: Listed| {
+        let places = places(&s, listed, "pc", "Standard", None, NOW).unwrap();
+        assert!(!serde_json::to_string(&places).unwrap().contains("to_come"));
+        let every = places.every();
+        let of = every.iter().filter(|place| place.still_to_come);
+        of.map(|place| place.id().to_string()).collect::<Vec<_>>()
+    };
+    let mut tabs = to_come(Listed::Tabs);
+    tabs.sort();
+    assert_eq!(tabs, ["c2", "odd", "s2", "uncounted"]);
+    assert_eq!(to_come(Listed::Characters), ["ch1"]);
 }
 
 /// A query folds: a place is listed where it holds a match, or where it

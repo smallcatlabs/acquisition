@@ -38,6 +38,7 @@ fn tab_rows() -> Vec<TabRow> {
         removed_at_age: None,
         item_count: 0,
         fetched_items: None,
+        listed_items: None,
     };
     TABS.iter().map(row).collect()
 }
@@ -159,6 +160,48 @@ fn a_row_stands_as_a_page_a_folder_an_orphan_or_a_tab() {
     );
     assert!(among.row("m2").is_some() && among.row("gone").is_none());
     assert!(holds_pages("MapStash") && holds_pages("UniqueStash") && !holds_pages("Folder"));
+}
+
+/// What waits for a fetch, over a map tab's pages and a tab outside one: a
+/// page the listing counts empty while the store holds nothing at it waits
+/// for none; one it counts items at, or gives no count, does, and so does
+/// one it counts empty where the store holds an item. A tab's count is no
+/// page's, a folder waits for nothing, and what was fetched is here. The
+/// store's rows and a snapshot's answer alike.
+#[test]
+fn a_page_listed_empty_waits_for_no_fetch_and_every_other_never_fetched_does() {
+    let (mut rows, mut snapshots) = (tab_rows(), tab_snapshots());
+    for (id, listed, held, fetched) in [
+        ("p1", Some(0), 0, None),
+        ("p2", Some(3), 0, None),
+        ("p3", None, 0, None),
+        ("p4", Some(0), 1, None),
+        ("t1", Some(0), 0, None),
+        ("q1", None, 0, Some(5)),
+    ] {
+        let row = rows.iter_mut().find(|row| row.id == id).unwrap();
+        (row.listed_items, row.item_count, row.fetched_at) = (listed, held, fetched);
+        let row = snapshots.iter_mut().find(|row| row.id == id).unwrap();
+        (row.item_count, row.fetched_at) = (held, fetched);
+        row.metadata = match listed {
+            Some(items) => json!({ "items": items }),
+            None => json!({ "colour": "ff0000" }),
+        };
+    }
+    fn read<T: ListedTab>(rows: &[T]) -> (Vec<&str>, Vec<&str>) {
+        let among = TabRows::of(rows);
+        let of = |holds: &dyn Fn(&T) -> bool| {
+            let held = rows.iter().filter(|row| holds(row));
+            held.map(ListedTab::id).collect()
+        };
+        (
+            of(&|row| among.is_empty_page(row)),
+            of(&|row| !among.still_to_come(row)),
+        )
+    }
+    let said = (vec!["p1"], vec!["f1", "p1", "q1"]);
+    assert_eq!(read(&rows), said);
+    assert_eq!(read(&snapshots), said);
 }
 
 /// The characters as `(id, name, class, league)`: one of a class, one

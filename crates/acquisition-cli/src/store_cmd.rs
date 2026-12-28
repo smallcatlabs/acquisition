@@ -1342,6 +1342,7 @@ mod tests {
             removed_at_age: None,
             item_count: 7,
             fetched_items: Some(7),
+            listed_items: None,
         }];
         let text = render_tabs_table(&tabs, 100);
         let mut lines = text.lines();

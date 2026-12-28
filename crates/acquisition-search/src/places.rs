@@ -36,11 +36,11 @@
 //! it as `elsewhere`. The tests hold each count to its request's answer,
 //! and `matched` and `elsewhere` to the query's `total`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use acquisition_store::coverage::FetchSpan;
-use acquisition_store::filter::holds_pages;
+use acquisition_store::filter::{TabRows, holds_pages};
 use acquisition_store::{Annotations, CharacterRow, LeagueHeld, Store, TabRow};
 use serde::Serialize;
 
@@ -188,6 +188,11 @@ pub struct Place {
     /// The places it holds, in their order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<Place>,
+    /// Whether what it holds is still to come, by the store's one reading
+    /// of it (`acquisition_store::filter::TabRows::still_to_come`); a
+    /// character's is that it was never fetched. No document says it.
+    #[serde(skip)]
+    pub still_to_come: bool,
 }
 
 /// A place's store row.
@@ -214,7 +219,8 @@ impl Holds {
         };
         for place in places {
             holds.places += 1;
-            holds.never_fetched += usize::from(place.never_fetched());
+            holds.never_fetched +=
+                usize::from(place.place != Kind::Folder && place.fetched_at().is_none());
         }
         holds
     }
@@ -247,12 +253,6 @@ impl Place {
             Row::Tab(t) => t.item_count,
             Row::Character(c) => c.item_count,
         }
-    }
-
-    /// Never fetched: a folder apart, which is never fetched and holds
-    /// no items.
-    pub fn never_fetched(&self) -> bool {
-        self.place != Kind::Folder && self.fetched_at().is_none()
     }
 
     /// Whether it is listed: unasked, every place.
@@ -487,6 +487,21 @@ impl Listing {
             Row::Tab(tab) => crate::counts::place_terms(&tab.id, Some(&tab.league), twinned),
             Row::Character(character) => crate::counts::place_terms(&character.id, None, false),
         };
+        // read over the league's rows whole, before the tree takes them
+        let to_come: HashSet<String> = match &self {
+            Listing::Tabs { rows, .. } => {
+                let among = TabRows::of(rows);
+                rows.iter()
+                    .filter(|row| among.still_to_come(row))
+                    .map(|row| row.id.clone())
+                    .collect()
+            }
+            Listing::Characters(rows) => rows
+                .iter()
+                .filter(|row| row.fetched_at.is_none())
+                .map(|row| row.id.clone())
+                .collect(),
+        };
         let stand = |place: Kind, row: Row, places: Vec<Place>| Place {
             place,
             holds: (!places.is_empty()).then(|| Holds::of(places.iter())),
@@ -496,6 +511,10 @@ impl Listing {
             own: None,
             folded: None,
             places,
+            still_to_come: to_come.contains(match &row {
+                Row::Tab(tab) => &tab.id,
+                Row::Character(character) => &character.id,
+            }),
             row,
         };
         let (counts, places) = match self {

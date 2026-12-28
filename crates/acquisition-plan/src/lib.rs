@@ -1676,12 +1676,6 @@ impl<'a> Compile<'a> {
         }
     }
 
-    /// Whether `tab` is a page: its parent on record is a map or unique
-    /// tab.
-    fn is_page(&self, tab: &TabSnapshot) -> bool {
-        matches!(self.rows.standing(tab), Standing::Page { .. })
-    }
-
     /// Whether a list of ids names `tab`: by its own id, or, for a page
     /// where `pages` are asked for, by its tab's. A page is never named
     /// by its tab's id alone.
@@ -1691,15 +1685,6 @@ impl<'a> Compile<'a> {
             Standing::Page { parent } => own || pages && ids.contains(&parent.id),
             Standing::Folder | Standing::Orphan | Standing::Tab { .. } => own,
         }
-    }
-
-    /// A page whose stub counts 0 items while the store holds none at
-    /// it. Only a page's stub carries the count; a listing entry or a
-    /// folder child never trips this.
-    fn is_empty_page(&self, tab: &TabSnapshot) -> bool {
-        self.is_page(tab)
-            && tab.metadata.get("items").and_then(Value::as_i64) == Some(0)
-            && tab.item_count == 0
     }
 
     /// The tab facet: the stash listing as the judge wants it, and of
@@ -1725,7 +1710,7 @@ impl<'a> Compile<'a> {
                 Err(SkipReason::AwaitingListing)
             } else if acquisition_store::is_folder_type(&tab.r#type) {
                 Err(SkipReason::Folder)
-            } else if self.is_empty_page(tab) {
+            } else if self.rows.is_empty_page(tab) {
                 Err(SkipReason::EmptyStub)
             } else {
                 // C42: whatever the judge, a fetch is ranked by the one
@@ -1916,7 +1901,10 @@ impl<'a> Compile<'a> {
             let Standing::Page { parent } = self.rows.standing(page) else {
                 continue;
             };
-            if !selected.holds_tab(parent) || selected.holds_tab(page) || self.is_empty_page(page) {
+            if !selected.holds_tab(parent)
+                || selected.holds_tab(page)
+                || self.rows.is_empty_page(page)
+            {
                 continue;
             }
             // judged as it would be if it were selected
@@ -1953,7 +1941,7 @@ impl<'a> Compile<'a> {
             .collect();
         // an empty page waits for no fetch
         let empty = selected.tabs.iter().copied();
-        let empty = empty.filter(|t| t.fetched_at.is_none() && self.is_empty_page(t));
+        let empty = empty.filter(|t| t.fetched_at.is_none() && self.rows.is_empty_page(t));
         let fetched: Vec<(i64, Thing<'a>)> = places
             .iter()
             .filter_map(|(at, place)| Some(((*at)?, *place)))

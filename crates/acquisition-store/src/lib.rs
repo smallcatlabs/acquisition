@@ -793,6 +793,11 @@ pub struct TabRow {
     /// `None` when never fetched — so a reader can tell "fetched, and the
     /// body was empty" from "never fetched".
     pub fetched_items: Option<i64>,
+    /// The items GGG's listing counts at it, which only a page's entry
+    /// carries: what [`filter::TabRows::is_empty_page`] reads. No document
+    /// says it.
+    #[serde(skip)]
+    pub listed_items: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1216,7 +1221,9 @@ fn tabs_in(conn: &Connection, realm: &str, league: &str) -> Result<Vec<TabRow>> 
         "SELECT t.realm, t.league, t.id, t.parent, COALESCE(t.name, ''), COALESCE(t.type, ''), t.idx, t.listed_at, t.fetched_at, t.removed_at,
                 (SELECT count(*) FROM items i WHERE i.realm = t.realm AND i.league = t.league AND i.location_kind = 'stash' AND i.location_id = t.id AND i.removed_at IS NULL),
                 CASE WHEN t.fetched_at IS NULL THEN NULL
-                     ELSE COALESCE(json_extract(t.json, '$.stash._split.items'), json_extract(t.json, '$._split.items')) END
+                     ELSE COALESCE(json_extract(t.json, '$.stash._split.items'), json_extract(t.json, '$._split.items')) END,
+                CASE WHEN json_valid(t.listed_json) AND json_type(t.listed_json, '$.metadata.items') = 'integer'
+                     THEN json_extract(t.listed_json, '$.metadata.items') END
            FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND {TAB_GONE} IS NULL ORDER BY {TAB_ORDER_KEYS}"
     ))?;
     let rows = stmt.query_map([realm, league], |r| {
@@ -1236,6 +1243,7 @@ fn tabs_in(conn: &Connection, realm: &str, league: &str) -> Result<Vec<TabRow>> 
             removed_at_age: None,
             item_count: r.get(10)?,
             fetched_items: r.get(11)?,
+            listed_items: r.get(12)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
