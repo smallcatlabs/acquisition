@@ -1106,7 +1106,8 @@ fn pages_of_one_name_are_called_by_their_map_or_their_place() {
 
 /// What each place of a league is called, by a head and by the card of an
 /// item that lies in it alike. A page GGG gave no name is its place among
-/// its tab's pages, its id in the hint, and one with a name keeps it; a
+/// its tab's pages, its id in the hint, and one whose name no
+/// other of them has keeps it; a
 /// character is marked as one; and tabs that share a name are told apart by
 /// their number in the stash, which a folder takes none of. A query that
 /// leaves pages or tabs out changes no name.
