@@ -586,7 +586,7 @@ const Drawer = (() => {
 
   // the card `card`, or none: the head coloured by the item's frame, its
   // art once it has loaded, the button that copies it or why there is none,
-  // the button that finds more like it, then the panel's blocks in the
+  // the button that finds more like it, its price's lines, then the panel's blocks in the
   // document's order, each line by its kind. A card the page holds drawn is
   // kept, so its art is not asked for again with each answer, and what
   // became of a copy stands.
@@ -631,6 +631,7 @@ const Drawer = (() => {
     }
     if (card.copies?.not) parts.push(make('p', 'copy-not', card.copies.not));
     if (card.more?.left_out) parts.push(make('p', 'left-out', card.more.left_out));
+    parts.push(...card.priced.map((line) => make('p', 'priced', line)));
     for (const block of card.blocks) {
       const el = make('div', 'block');
       el.append(...block.lines.map((line) => {

@@ -1006,3 +1006,174 @@ fn a_later_league_whose_listing_cannot_be_read_refuses_as_the_reference() {
     );
     assert!(e.to_string().contains("pc/Standard/s1"), "{e}");
 }
+
+/// What a window says of an item's price and of the trade site, in a
+/// player's words. A list's cell is the amount and its currency, or empty
+/// where no price is established; a card says where the price comes from,
+/// or why it is not known, and whether the trade site shows the item. An
+/// item with no price has no line of one, and a PoE2 item, for which no
+/// site was read, none of the site.
+#[test]
+fn a_price_is_its_amount_in_a_list_and_its_source_and_the_site_on_a_card() {
+    use acquisition_search::words::{price_amount, price_to_a_player, site_to_a_player};
+    const SHOWN: Option<&str> = Some("The trade site's item search shows this item.");
+    const NOT_SHOWN: Option<&str> = Some("The trade site's item search does not show this item.");
+    const UNKNOWN: Option<&str> =
+        Some("It is not known whether the trade site's item search shows this item.");
+    let said = |s: &Store, intent: &Annotations, realm: &str, cases: &[_]| {
+        let corpus = load_with(s, intent, Some(realm));
+        for &(id, amount, price, site) in cases {
+            let held = corpus.held(id).unwrap();
+            let line = price_to_a_player(held);
+            assert_eq!(
+                (price_amount(held.price()), line.as_deref()),
+                (amount, price),
+                "{id}"
+            );
+            assert_eq!(site_to_a_player(held), site, "{id}");
+        }
+    };
+    let (s, intent) = stash();
+    said(
+        &s,
+        &intent,
+        "pc",
+        &[
+            (
+                "noted",
+                "5 chaos",
+                Some("Price: 5 chaos, from its note in the game."),
+                SHOWN,
+            ),
+            (
+                "bo",
+                "2/3 divine",
+                Some("Price: 2/3 divine, negotiable, from its note in the game."),
+                UNKNOWN,
+            ),
+            (
+                "rowed",
+                "12.5 chaos",
+                Some("Price: 12.5 chaos, set by hand."),
+                SHOWN,
+            ),
+            (
+                "dumped",
+                "1 exalted",
+                Some("Price: 1 exalted, negotiable, set by hand for its tab."),
+                NOT_SHOWN,
+            ),
+            (
+                "worn",
+                "2 divine",
+                Some("Price: 2 divine, negotiable, set by hand for its character."),
+                NOT_SHOWN,
+            ),
+            (
+                "stuck",
+                "",
+                Some("Price not known: a price set in Acquisition could not be read."),
+                SHOWN,
+            ),
+            (
+                "oddnote",
+                "",
+                Some("Price not known: part of what GGG sent could not be read."),
+                UNKNOWN,
+            ),
+            ("plain", "", None, SHOWN),
+            ("skipped", "", None, SHOWN),
+        ],
+    );
+
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([
+            { "id": "n1", "name": "~price 8 chaos", "type": "PremiumStash", "metadata": { "public": true } },
+            { "id": "f1", "name": "Sale", "type": "Folder",
+              "children": [{ "id": "c1", "name": "Rings", "type": "PremiumStash" }] },
+            { "id": "m1", "name": "Uniques", "type": "UniqueStash" },
+        ]),
+        10,
+    );
+    let ring = |id: &str| item(id, "Doom Loop", "Two-Stone Ring", "Rare", json!({}));
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "n1",
+        "~price 8 chaos",
+        vec![ring("named")],
+        20,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "c1",
+        "Rings",
+        vec![ring("foldered")],
+        21,
+    );
+    let stash = |sub: Option<&str>| acquisition_store::Endpoint::Stash {
+        realm: "pc".into(),
+        league: "Standard".into(),
+        id: "m1".into(),
+        sub: sub.map(Into::into),
+    };
+    let of = json!({ "realm": "pc", "league": "Standard" });
+    let whole = json!({ "stash": { "id": "m1", "name": "Uniques", "type": "UniqueStash", "items": [],
+        "children": [{ "id": "u1", "name": "", "type": "UniqueStash" }] } });
+    s.record(&stash(None), &of, 200, &whole, 22).unwrap();
+    let page = json!({ "stash": { "id": "u1", "name": "", "type": "UniqueStash", "items": [ring("paged")] } });
+    s.record(&stash(Some("u1")), &of, 200, &page, 23).unwrap();
+    let mut intent = common::intent(&s);
+    let six = || Buyout::Exact(price("6", "chaos"));
+    set(&mut intent, "tab/pc/f1", six());
+    set(&mut intent, "substash/pc/m1/u1", six());
+    said(
+        &s,
+        &intent,
+        "pc",
+        &[
+            (
+                "named",
+                "8 chaos",
+                Some("Price: 8 chaos, from its tab's name."),
+                SHOWN,
+            ),
+            (
+                "foldered",
+                "6 chaos",
+                Some("Price: 6 chaos, set by hand for its folder."),
+                NOT_SHOWN,
+            ),
+            (
+                "paged",
+                "6 chaos",
+                Some("Price: 6 chaos, set by hand for its page."),
+                NOT_SHOWN,
+            ),
+        ],
+    );
+
+    let mut s = store();
+    list_characters(
+        &mut s,
+        "poe2",
+        json!([{ "id": "c1", "name": "Mover", "league": "Standard" }]),
+        30,
+    );
+    fetch_character(
+        &mut s,
+        "poe2",
+        json!({ "id": "c1", "name": "Mover", "league": "Standard",
+                "equipment": [ring("two")], "inventory": [] }),
+        31,
+    );
+    let intent = common::intent(&s);
+    said(&s, &intent, "poe2", &[("two", "", None, None)]);
+}

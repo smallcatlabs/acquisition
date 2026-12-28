@@ -420,6 +420,10 @@ pub struct Card {
     /// displays can be searched by.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub more: Option<More>,
+    /// What it is priced at and where the price comes from, or why the
+    /// price is not known, then whether the trade site shows it: a line
+    /// each, in words, and none for what there is nothing to say of.
+    pub priced: Vec<String>,
     /// The panel's blocks, none empty: a page draws a rule between two.
     pub blocks: Vec<Block>,
     /// Where it lies, in words.

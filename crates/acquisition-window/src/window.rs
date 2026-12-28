@@ -10,7 +10,9 @@ use acquisition_search::corpus::{
     Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread, shares_stash,
 };
 use acquisition_search::places::{Arrival, Kind, Reading, ToCome};
-use acquisition_search::words::{league_named, left_out_words, plural, reason_to_a_player};
+use acquisition_search::words::{
+    league_named, left_out_words, plural, price_to_a_player, reason_to_a_player, site_to_a_player,
+};
 use acquisition_store::{Annotations, Revision, Store};
 
 use crate::columns::{self, Values};
@@ -513,7 +515,8 @@ impl Listed<'_> {
 /// The picked item's card: its panel, of the corpus's item as a
 /// document (`ItemRef::document`), so no shown item is asked of the
 /// corpus; its name, its frame and its art; what its button `copies`; the
-/// query it gives; and where it lies.
+/// query it gives; its price and what the trade site shows of it; and
+/// where it lies.
 fn card(held: ItemRef<'_>, copies: Option<Copies>) -> Card {
     let item = held.document();
     Card {
@@ -527,6 +530,10 @@ fn card(held: ItemRef<'_>, copies: Option<Copies>) -> Card {
             query: like.query,
             left_out: (like.left_out > 0).then(|| left_out_words(like.left_out)),
         }),
+        priced: price_to_a_player(held)
+            .into_iter()
+            .chain(site_to_a_player(held).map(str::to_string))
+            .collect(),
         blocks: acquisition_search::panel::panel(&item),
         lies: lies(&held.place().made()),
     }

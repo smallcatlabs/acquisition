@@ -51,8 +51,8 @@
 //! is removed.
 //!
 //! A cell's text is made here, never on the page (C46, semantics in
-//! Rust): the words the CLI's row gives the same item
-//! (`words::Line::of`).
+//! Rust): a value's is the words the CLI's row gives the same item
+//! (`words::Line::of`), and a price's its amount alone.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -63,9 +63,8 @@ use acquisition_search::answer::{
     order_word,
 };
 use acquisition_search::corpus::{Corpus, REALMS, Realm};
-use acquisition_search::price::Priced;
 use acquisition_search::trade::vocabulary::{ValueEntry, value_entry, value_in, value_of};
-use acquisition_search::words::Line;
+use acquisition_search::words::{Line, price_amount};
 
 use crate::document::{ColumnHead, Ordered};
 use crate::form::{self, Asks};
@@ -425,31 +424,18 @@ pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
     heads
 }
 
-/// A text for each column of `row`'s, in the order [`heads`] gives. An item
-/// known to have no price (`Priced::None`), the most rows of a list, shows
-/// the trade site's mark alone, since its words would fill the column with
-/// one sentence. `row.shown` is the item as `show` gives it, where the
+/// A text for each column of `row`'s, in the order [`heads`] gives. The
+/// price's is the amount and its currency, or empty: who set it, why it is
+/// not known and what the trade site shows are the card's to say
+/// (`window::card`). `row.shown` is the item as `show` gives it, where the
 /// corpus holds it.
 pub fn cells(row: &Row, now: i64) -> Vec<String> {
-    let Line {
-        price,
-        site,
-        values,
-        ..
-    } = Line::of(row, now);
-    let none = row
-        .shown
-        .as_ref()
-        .is_some_and(|shown| matches!(shown.price, Priced::None { .. }));
-    let price = match none {
-        true => site,
-        false => price,
-    };
+    let price = row.shown.as_ref().map(|shown| price_amount(&shown.price));
     let mut cells = vec![
         names(&row.name, &row.typeline).join(" "),
-        price.unwrap_or_default(),
+        price.unwrap_or_default().to_string(),
     ];
-    cells.extend(values);
+    cells.extend(Line::of(row, now).values);
     cells
 }
 

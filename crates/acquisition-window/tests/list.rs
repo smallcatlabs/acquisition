@@ -355,13 +355,11 @@ fn the_columns_are_name_price_and_what_the_query_compares_one_list_in_every_stre
     }
 }
 
-/// A row's cells. Its price in the words the CLI's row gives it, where it
-/// has one set or one not established; and where it is known to have
-/// none, so the column is not one sentence on nearly every row, cut
-/// short, what the trade site's item search shows of it alone, blank
-/// where that says nothing.
+/// A row's cells. Its price is the amount and its currency, or empty: who
+/// set it, why it is not known and what the trade site shows are the
+/// card's lines, whose words the search holds.
 #[test]
-fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cli_row_does() {
+fn a_rows_cells_say_its_name_its_price_alone_and_each_value_as_the_cli_row_does() {
     // the tab `Dump` made public, the rest of the listing as it was
     let tab = |id: &str, name: &str, index: u64| serde_json::json!({ "id": id, "name": name, "type": "PremiumStash", "index": index });
     let mut dump = tab("t2", "Dump", 4);
@@ -412,21 +410,11 @@ fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cl
         ),
     );
     let rows = cells(&document);
-    // a price set and open, in the words of a row that carries its item
-    // (`words::price_words`), and none, blank
-    assert!(
-        cell(&rows, seeded::PRICED_ITEM, 1).starts_with(&format!(
-            "{} {} ·",
-            seeded::PRICED_AMOUNT,
-            seeded::PRICED_CURRENCY
-        )),
-        "{rows:?}"
-    );
+    // a price set; none; and one not established
+    let priced = format!("{} {}", seeded::PRICED_AMOUNT, seeded::PRICED_CURRENCY);
+    assert_eq!(cell(&rows, seeded::PRICED_ITEM, 1), priced);
     assert_eq!(cell(&rows, "r1", 1), "", "{rows:?}");
-    assert!(
-        cell(&rows, "i-open", 1).starts_with("undecided: "),
-        "{rows:?}"
-    );
+    assert_eq!(cell(&rows, "i-open", 1), "", "{rows:?}");
     // the name, a value's number, and a value with its status beside it
     assert_eq!(cell(&rows, "r1", 0), "Doom Loop Two-Stone Ring");
     assert_eq!(cell(&rows, "r1", 2), seeded::DOOM_LOOP_LIFE.to_string());
@@ -450,32 +438,52 @@ fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cl
         "{by_price:?}"
     );
     assert_eq!(by_price.len(), rows.len());
-    // the stated price the order could not read: ordered by price, its
-    // cell the stated price kept and marked (the mark's words are the
-    // search's, `words::Line::of`, held there); unordered, the stated
-    // price alone. A price not established keeps its own words
-    let stated = cell(&rows, "i-vast", 1);
-    assert!(stated.starts_with("12345678901 chaos ·"), "{rows:?}");
+    // a stated price the order could not read is that price still, ordered
+    // by price or not
+    assert_eq!(cell(&rows, "i-vast", 1), "12345678901 chaos", "{rows:?}");
     let rows = cells(&clicked);
-    let marked = cell(&rows, "i-vast", 1);
-    assert!(
-        marked != stated && marked.ends_with(&stated),
-        "{marked:?} {stated:?}"
-    );
-    assert!(
-        cell(&rows, "i-open", 1).starts_with("undecided: "),
-        "{rows:?}"
-    );
-    assert_eq!(cell(&rows, "r1", 1), "", "{rows:?}");
+    assert_eq!(cell(&rows, "i-vast", 1), "12345678901 chaos", "{rows:?}");
 
-    // with no price, in a public tab: the trade site's item search shows
-    // it, and the cell says so; in a tab that is not public, blank
-    let sited = cells(&all_open(
-        &mut world,
-        &acts("item", "id=plain or id=r1", &[]),
-    ));
-    assert_eq!(cell(&sited, "plain", 1), "site: search", "{sited:?}");
-    assert_eq!(cell(&sited, "r1", 1), "", "{sited:?}");
+    // no cell says what the trade site shows; the card does, after the
+    // price where there is one
+    assert_eq!(cell(&rows, "plain", 1), "", "{rows:?}");
+    let mut priced = |id: &str| {
+        let pick = serde_json::json!([{ "pick": { "item": id } }]).to_string();
+        let picked = world.after(&document.address, &pick);
+        drawn(&picked).card.clone().expect("a card").priced
+    };
+    let shows = "The trade site's item search shows this item.";
+    assert_eq!(priced("plain"), [shows]);
+    let [price, _site] = &priced("i-open")[..] else {
+        panic!("a line of the price and one of the site")
+    };
+    assert!(price.starts_with("Price not known: "), "{price}");
+}
+
+/// Every item of a PoE2 league, for which no trade site was read, has an
+/// empty price cell and a card that says nothing of a price or a site.
+#[test]
+fn a_poe2_items_price_says_nothing_of_a_trade_site() {
+    let mut world = crate::world::poe2();
+    let to = serde_json::json!([{ "league": { "realm": "poe2", "name": "Standard" } }]);
+    let to = world.after(&standard(), &to.to_string()).address;
+    let document = world.after(&to, &acts("item", "", &[]));
+    let rows = cells(&document);
+    assert!(!rows.is_empty(), "{document:?}");
+    for (id, cells) in &rows {
+        assert_eq!(cells[1], "", "{id}");
+        let pick = serde_json::json!([{ "pick": { "item": id } }]).to_string();
+        let picked = world.after(&document.address, &pick);
+        assert!(
+            drawn(&picked)
+                .card
+                .as_ref()
+                .expect("a card")
+                .priced
+                .is_empty(),
+            "{id}"
+        );
+    }
 }
 
 #[test]

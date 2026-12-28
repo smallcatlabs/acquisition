@@ -873,8 +873,6 @@ fn row_text(a: &Answer, row: &acquisition_search::answer::Row, first: bool, now:
         frame,
         // the title holds the base, as its type line
         base: _,
-        // the item under `item` prints it, after the head
-        price: _,
         site,
         place,
         removed,

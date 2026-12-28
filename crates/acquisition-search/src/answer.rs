@@ -1264,7 +1264,7 @@ impl OrderWord {
 }
 
 /// The order words, in the order the columns of a table of rows stand
-/// (`words::Line`: the name, the base, the price, the place, when it was
+/// (the name, the base, the price, the place, when it was
 /// fetched): every place that asks whether a text is an order word asks
 /// [`order_word`], and every text that lists them lists this. A text compares with case aside,
 /// then as written; an item that lacks what a word compares stands last

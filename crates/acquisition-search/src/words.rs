@@ -8,13 +8,15 @@
 
 pub mod facts;
 
+use acquisition_plan::listing::Side;
+use acquisition_plan::price::{CHARACTER_SCOPE, ITEM_SCOPE, SUBSTASH_SCOPE};
 use acquisition_store::age::ago;
 
 use crate::Priced;
 use crate::answer::{
     Answer, ClauseOut, Count, Link, Membership, PLACE_ORDER_WORDS, TradeOut, ViewOut,
 };
-use crate::corpus::Realm;
+use crate::corpus::{ItemRef, Realm};
 use crate::counts::{Bucket, CrossOut, Label, SumOf, Summed, Table};
 use crate::trade::Source;
 use crate::trade::translate::{Fidelity, Status};
@@ -514,14 +516,6 @@ pub struct Line {
     /// item`), as `show`'s title says it after the rarity.
     pub frame: Option<String>,
     pub base: Option<String>,
-    /// The price in the card's words, where the row carries the item;
-    /// where the rows' order stands it last because its amount was not
-    /// read (`Row::order_status`), the status before the stated price, as
-    /// [`value_cell`] marks a number not read. A price not established
-    /// already says so (`undecided: …`) and takes no mark. What the trade
-    /// site's item search shows of the item ([`site_words`]) follows it,
-    /// where it says anything, an item with no price among them.
-    pub price: Option<String>,
     /// What the trade site's item search shows of the item, in words
     /// ([`site_words`]): none where it is not shown or the item left.
     pub site: Option<String>,
@@ -538,7 +532,6 @@ pub struct Line {
 
 impl Line {
     pub fn of(row: &crate::answer::Row, now: i64) -> Line {
-        let site = site_words(row);
         Line {
             name: title(row.name.as_deref(), row.typeline.as_deref()),
             rarity: row.rarity.as_deref().map(str::to_lowercase),
@@ -548,18 +541,7 @@ impl Line {
                 .and_then(|shown| shown.item.frame.as_deref())
                 .map(str::to_lowercase),
             base: row.base.clone(),
-            price: row.shown.as_ref().map(|shown| {
-                let words = price_words(&row.id, &shown.price);
-                let words = match (&shown.price, row.order_status) {
-                    (Priced::Is(_), Some(status)) => format!("{status} at {words}"),
-                    _ => words,
-                };
-                match &site {
-                    Some(site) => format!("{words} · {site}"),
-                    None => words,
-                }
-            }),
-            site,
+            site: site_words(row),
             place: place_words(&row.place),
             removed: row.removed_at.map(|at| ago(now, Some(at))),
             fetched: row.place.fetched_at.map(|at| ago(now, Some(at))),
@@ -942,9 +924,14 @@ pub const CONTEXT_OFFER: &str = "every item in scope, this query set aside";
 /// often one: every table that does not cover the realm says the same.
 /// Poe2 is the one realm the tables leave out.
 pub fn reason_to_a_player(reason: &crate::answer::Reason) -> &'static str {
+    part_to_a_player(&reason.part)
+}
+
+/// [`reason_to_a_player`] of the part that was not read.
+fn part_to_a_player(part: &crate::derive::Part) -> &'static str {
     use crate::derive::Part;
     use crate::{ClassGap, PercentileGap, PriceGap, TotalGap, price::SiteGap};
-    match &reason.part {
+    match part {
         Part::Class(ClassGap::NoTableForRealm)
         | Part::Total(TotalGap::NoDefinitionForRealm)
         | Part::Percentile(PercentileGap::NoTableForRealm)
@@ -1310,6 +1297,73 @@ pub fn price_words(id: &str, price: &Priced) -> String {
         ),
         Priced::None { why: reason, .. } => format!("none ({reason})"),
         Priced::Open(reason) => format!("undecided: {}", reason.problem),
+    }
+}
+
+/// A price as a list's Price cell shows it: the amount and its currency,
+/// and nothing where no price is established. What else [`price_words`]
+/// says of it a card says ([`price_to_a_player`]).
+pub fn price_amount(price: &Priced) -> &str {
+    price
+        .price()
+        .map_or("", |p| p.text.strip_suffix(" b/o").unwrap_or(&p.text))
+}
+
+/// What an item is priced at and where the price comes from, or why its
+/// price is not known, in a player's words; none for an item known to
+/// have no price.
+pub fn price_to_a_player(item: ItemRef<'_>) -> Option<String> {
+    let price = match item.price() {
+        Priced::Is(price) => price,
+        Priced::None { .. } => return None,
+        Priced::Open(why) => {
+            return Some(format!("Price not known: {}.", part_to_a_player(&why.part)));
+        }
+    };
+    let (scope, key) = price
+        .from
+        .as_deref()
+        .and_then(|from| from.split_once('/'))
+        .unwrap_or_default();
+    // a tab's row is keyed by its realm and its id, and one of a folder's as
+    // a tab's is
+    let named = |id: &str| key.rsplit('/').next() == Some(id);
+    let place = item.place();
+    let from = match (price.side == Side::Game.as_str(), scope) {
+        (true, ITEM_SCOPE) => "from its note in the game",
+        (true, _) => "from its tab's name",
+        (false, ITEM_SCOPE) => "set by hand",
+        (false, CHARACTER_SCOPE) => "set by hand for its character",
+        (false, SUBSTASH_SCOPE) => "set by hand for its page",
+        (false, _) if named(place.id()) || place.parent().is_some_and(|tab| named(tab.id)) => {
+            "set by hand for its tab"
+        }
+        (false, _) => "set by hand for its folder",
+    };
+    let negotiable = match price.kind.as_str() {
+        "negotiable" => ", negotiable",
+        _ => "",
+    };
+    Some(format!(
+        "Price: {}{negotiable}, {from}.",
+        price_amount(item.price())
+    ))
+}
+
+/// Whether the trade site shows an item to a buyer who searches for it
+/// (C117), in a player's words; none in Path of Exile 2, for which no trade
+/// site was read, and of an item that left.
+pub fn site_to_a_player(item: ItemRef<'_>) -> Option<&'static str> {
+    use crate::derive::Part;
+    use crate::price::{SiteGap, Sited};
+    match item.site() {
+        Sited::Search => Some("The trade site's item search shows this item."),
+        Sited::None => Some("The trade site's item search does not show this item."),
+        Sited::Open(why) if why.part == Part::Site(SiteGap::Realm) => None,
+        Sited::Open(_) => {
+            Some("It is not known whether the trade site's item search shows this item.")
+        }
+        Sited::Removed => None,
     }
 }
 

@@ -397,6 +397,8 @@ main {
 #card .copy-says:empty { display: none; }
 #card .copy-text { display: block; box-sizing: border-box; width: 100%; font: inherit; }
 #card .copy-not, #card .left-out { margin: 2px 0 0; color: var(--dim); }
+#card .priced { margin: 6px 0 0; }
+#card .priced + .priced { margin-top: 0; color: var(--dim); }
 #card .block { margin-top: 6px; }
 #card .block + .block { padding-top: 6px; border-top: 1px solid var(--line); }
 #card .block p { margin: 0; white-space: pre-line; }
