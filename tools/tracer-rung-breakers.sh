@@ -27,7 +27,7 @@
 #   tools/tracer-rung-breakers.sh
 #
 # No gate stage runs this: a case starts mock daemons, some seconds
-# each. Run it by hand after touching tools/tracer-rung.sh, with no
+# each. `breakers.yml` does, in a job of its own. Run it by hand too after touching tools/tracer-rung.sh, with no
 # daemon up and nothing else building (it builds through the driver's
 # preflight). Bundles go to runs/mock/ as a rehearsal's do.
 set -uo pipefail

@@ -222,8 +222,8 @@ pub fn error_message(frame: &[u8]) -> Option<String> {
 wire_words! {
     /// Why a request failed, as a closed set a frontend can branch on (C47);
     /// the `message` beside it says what happened and stays useful alone.
-    /// Coarse on purpose: subcategories and structured context wait for the
-    /// first typed consumer (the GUI slice). Every variant is produced by at
+    /// Coarse on purpose: a kind is split only where a frontend would do
+    /// something else on the half it cannot tell apart. Every variant is produced by at
     /// least one daemon site, each naming it where it makes its `Refusal`.
     /// Adding a variant is a protocol change, pinned
     /// by the `error_kinds` fixture.

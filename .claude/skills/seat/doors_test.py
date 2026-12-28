@@ -9,7 +9,7 @@ logged with the server's text and size alone, its host configuration kept beside
 
   python3 -I .claude/skills/seat/doors_test.py        # before a seat, and after any change to a door
 """
-import argparse, contextlib, csv, importlib.util, io, json, os, stat, sys, tempfile, textwrap, time
+import argparse, atexit, contextlib, csv, importlib.util, io, json, os, shutil, stat, sys, tempfile, textwrap, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -99,6 +99,7 @@ def gone(pid_file, within=3.0):
 
 def world():
     w = tempfile.mkdtemp(prefix="acq-doors-")
+    atexit.register(shutil.rmtree, w, ignore_errors=True)
     os.makedirs(os.path.join(w, "bin"))
     os.makedirs(os.path.join(w, "work"))
     with open(os.path.join(w, "world.json"), "w") as f:

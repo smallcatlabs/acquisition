@@ -63,6 +63,29 @@ jobs:
       - name: The architecture check's breakers, part ${{ matrix.part }} of ${{ strategy.job-total }}
         run: tools/arch-check-breakers.sh --part ${{ matrix.part }}/${{ strategy.job-total }}
 
+  # The live-run driver's breakers, the one pin of C228: the only ones here
+  # that build the workspace and start daemons, each on a mock world. They
+  # are a job of their own so the pool's runner is not held for the build.
+  tracer-rung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # The whole history, as above.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      # key: as the Linux gate's (`gate-linux.yml`).
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('Cargo.toml') }}
+
+      - name: The live-run driver's breakers
+        run: tools/tracer-rung-breakers.sh
+
   # As the gate job (C155), on the pool's second runner, so the two run
   # side by side and the gate's target directory stays the gate's.
   breakers:
