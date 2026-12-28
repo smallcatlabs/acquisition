@@ -421,6 +421,11 @@ error = "realm_is_scope"
 
 # mod( and stat( are ordinary unknown names, near names offered.
 [[case]]
+construct = "item.realm_is_scope"
+text = '''REALM:pc'''
+error = "realm_is_scope"
+
+[[case]]
 construct = "item.unknown_call"
 text = '''mod("# to maximum Life")'''
 error = "unknown_call"
@@ -442,6 +447,12 @@ canonical = '''line("# to maximum Life" source=explicit -is:crafted arg1>=90)'''
 construct = "members.line"
 text = '''line(template:resistance is:fractured)'''
 canonical = '''line(template:resistance is:fractured)'''
+
+# A line's names are read in any case, as an item's are.
+[[case]]
+construct = "members.line"
+text = '''line(Template:resistance IS:fractured SOURCE=explicit ARG1>=5)'''
+canonical = '''line(template:resistance is:fractured source=explicit arg1>=5)'''
 
 [[case]]
 construct = "members.line"

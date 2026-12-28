@@ -924,8 +924,9 @@ pub(crate) fn bind_sum(value: &ValueRef) -> Result<SortKey, LanguageError> {
 fn bind_value(field: &str, value: &ValueRef) -> Result<SortKey, LanguageError> {
     match value {
         ValueRef::Pseudo { name, slot } => {
-            let (named, slot) =
-                bind_pseudo(name, slot.as_deref(), |near| format!("pseudo.{near}"))?;
+            let (named, slot) = bind_pseudo(name, slot.as_deref(), |near| {
+                near_named(near, slot.as_deref())
+            })?;
             Ok(SortKey::Pseudo { named, slot })
         }
         ValueRef::Field(name) => {
@@ -961,16 +962,55 @@ fn bind_value(field: &str, value: &ValueRef) -> Result<SortKey, LanguageError> {
             text: print::print_value(value),
             terms: terms
                 .iter()
-                .map(|term| {
+                .enumerate()
+                .map(|(at, term)| {
                     Ok(WeighedKey {
                         weight: crate::exact::Exact::of(term.weight.as_f64()),
-                        key: bind_value("sum", &term.value)?,
+                        key: bind_value("sum", &term.value).map_err(|e| {
+                            offered_in_place(e, &term.value, |near| {
+                                let mut terms = terms.clone();
+                                terms[at].value = near;
+                                print::print_value(&ValueRef::WeighedSum(terms))
+                            })
+                        })?,
                         text: print::print_value(&term.value),
                     })
                 })
                 .collect::<Result<_, LanguageError>>()?,
         }),
     }
+}
+
+/// The refusal of `value`, each value it offers for it put where it stood
+/// in the query, as `put` writes it: what is offered is then asked as it
+/// is, never refused for want of the comparison typed. A value named is
+/// offered another's name, and a sum of several a sum; a reading that is
+/// neither, of a line's group within, stays as it is.
+fn offered_in_place(
+    mut error: LanguageError,
+    value: &ValueRef,
+    put: impl Fn(ValueRef) -> String,
+) -> LanguageError {
+    let named = |v: &ValueRef| matches!(v, ValueRef::Pseudo { .. } | ValueRef::Field(_));
+    let sum = |v: &ValueRef| matches!(v, ValueRef::WeighedSum(_));
+    for reading in &mut error.readings {
+        if let Ok(near) = crate::parse::parse_value(reading)
+            && (named(value) && named(&near) || sum(value) && sum(&near))
+        {
+            *reading = put(near);
+        }
+    }
+    error
+}
+
+/// A computed value offered for one typed with `slot`: the word kept
+/// where the value offered takes it, or it would name another number.
+fn near_named(near: &str, slot: Option<&str>) -> String {
+    let ranged = matches!(crate::pseudo::lookup(near), Ok(Some(named)) if named.ranged());
+    print::print_value(&ValueRef::Pseudo {
+        name: near.to_string(),
+        slot: slot.filter(|_| ranged).map(str::to_string),
+    })
 }
 
 /// The slot words a ranged total takes (C94), `avg` first: the one the
@@ -1148,34 +1188,45 @@ impl Binder {
                 of: Collection::Lines,
                 where_,
             } => Ok(Atom::Lines(Group::bind(where_)?)),
-            Node::Compare { value, op, rhs } => match value {
-                ValueRef::Sum { lines, slot } => Ok(Atom::Sum {
-                    group: Group::bind(lines)?,
-                    slot: slot.clone(),
-                    test: num_test("sum( … )", *op, rhs)?,
-                }),
-                ValueRef::Pseudo { name, slot } => {
-                    let (named, slot) =
-                        bind_pseudo(name, slot.as_deref(), |near| format!("pseudo.{near}"))?;
-                    let printed = print::print_value(value);
-                    Ok(Atom::Pseudo {
-                        named,
-                        test: num_test(&printed, *op, rhs)?,
-                        name: printed,
-                        slot,
+            Node::Compare { value, op, rhs } => {
+                let compared = |near| {
+                    print::print(&Node::Compare {
+                        value: near,
+                        op: *op,
+                        rhs: rhs.clone(),
                     })
+                };
+                match value {
+                    ValueRef::Sum { lines, slot } => Ok(Atom::Sum {
+                        group: Group::bind(lines)?,
+                        slot: slot.clone(),
+                        test: num_test("sum( … )", *op, rhs)?,
+                    }),
+                    ValueRef::Pseudo { name, slot } => {
+                        let (named, slot) = bind_pseudo(name, slot.as_deref(), |near| {
+                            near_named(near, slot.as_deref())
+                        })
+                        .map_err(|e| offered_in_place(e, value, compared))?;
+                        let printed = print::print_value(value);
+                        Ok(Atom::Pseudo {
+                            named,
+                            test: num_test(&printed, *op, rhs)?,
+                            name: printed,
+                            slot,
+                        })
+                    }
+                    // one key and one judgement with the sort's (`eval::scalar`)
+                    ValueRef::WeighedSum(_) => Ok(Atom::Scalar {
+                        key: bind_sort(value).map_err(|e| offered_in_place(e, value, compared))?,
+                        test: num_test(&print::print_value(value), *op, rhs)?,
+                    }),
+                    // `tree::check` has refused both
+                    ValueRef::Field(_) | ValueRef::Projection { .. } => Err(LanguageError::new(
+                        ErrorKind::Tree,
+                        "a comparison is on a sum or a computed value",
+                    )),
                 }
-                // one key and one judgement with the sort's (`eval::scalar`)
-                ValueRef::WeighedSum(_) => Ok(Atom::Scalar {
-                    key: bind_sort(value)?,
-                    test: num_test(&print::print_value(value), *op, rhs)?,
-                }),
-                // `tree::check` has refused both
-                ValueRef::Field(_) | ValueRef::Projection { .. } => Err(LanguageError::new(
-                    ErrorKind::Tree,
-                    "a comparison is on a sum or a computed value",
-                )),
-            },
+            }
             Node::Undecided(probe) => Ok(Atom::Undecided(match probe {
                 Probe::Thing(ValueRef::Field(name)) => {
                     BProbe::Field(known_field(name, |near| format!("undecided({near})"))?.thing)
@@ -1185,7 +1236,11 @@ impl Binder {
                     | ValueRef::Projection { .. }
                     | ValueRef::Pseudo { .. }
                     | ValueRef::WeighedSum(_)),
-                ) => BProbe::Value(Box::new(bind_sort(value)?)),
+                ) => BProbe::Value(Box::new(bind_sort(value).map_err(|e| {
+                    offered_in_place(e, value, |near| {
+                        print::print(&Node::Undecided(Probe::Thing(near)))
+                    })
+                })?)),
                 Probe::Term(inner) => {
                     BProbe::Term(Box::new(self.node(inner, tree::sole_path(path))?))
                 }

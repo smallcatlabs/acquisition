@@ -1147,27 +1147,27 @@ fn c97_describe_of_a_ranged_total_says_its_rows_the_limit_and_what_no_total_read
 
 /// C94: a ranged total takes `low`, `high` and `avg`, and the bare name
 /// is its `avg`; any other slot word — a line's `arg1` — is an authoring
-/// error that offers the three, never read as one of them. A name
+/// error that offers the three, each as it was asked, never read as one
+/// of them. A name
 /// nothing defines is an unknown name with or without a slot word: the
 /// refusal of a ranged total left with the build of them.
 #[test]
 fn c94_a_ranged_total_takes_low_high_and_avg_and_no_other_slot_word() {
     let s = fire();
     let corpus = load(&s, Some("pc"));
-    for text in [
-        "pseudo.adds_fire.arg1>=1",
-        "pseudo.adds_fire.arg2>=1",
-        "undecided(pseudo.adds_fire.arg1)",
+    for (text, before, after) in [
+        ("pseudo.adds_fire.arg1>=1", "", ">=1"),
+        ("pseudo.adds_fire.arg2>=1", "", ">=1"),
+        ("undecided(pseudo.adds_fire.arg1)", "undecided(", ")"),
     ] {
         let e = ask(&corpus, text).unwrap_err().to_json();
         assert_eq!(e["kind"], "slot_unknown", "`{text}`: {e}");
         assert_eq!(
             e["readings"],
-            json!([
-                "pseudo.adds_fire.avg",
-                "pseudo.adds_fire.low",
-                "pseudo.adds_fire.high"
-            ]),
+            json!(
+                ["avg", "low", "high"]
+                    .map(|slot| format!("{before}pseudo.adds_fire.{slot}{after}"))
+            ),
             "`{text}`"
         );
     }
@@ -1181,16 +1181,14 @@ fn c94_a_ranged_total_takes_low_high_and_avg_and_no_other_slot_word() {
     );
     for text in [
         "pseudo.adds_fyre>=1",
-        "pseudo.adds_fyre.avg>=1",
+        "pseudo.adds_fyre.low>=1",
         "has:pseudo.adds_fyre",
     ] {
         let e = ask(&corpus, text).unwrap_err().to_json();
         assert_eq!(e["kind"], "unknown_name", "`{text}`: {e}");
-        assert!(
-            e["readings"][0]
-                .as_str()
-                .unwrap()
-                .ends_with("pseudo.adds_fire"),
+        assert_eq!(
+            e["readings"][0],
+            text.replace("fyre", "fire"),
             "`{text}`: {e}"
         );
     }

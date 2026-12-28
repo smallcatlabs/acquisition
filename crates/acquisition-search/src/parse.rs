@@ -756,7 +756,7 @@ impl<'a> Parser<'a> {
 
     /// `name op value`, with the names the grammar keeps.
     fn named_test(&mut self, name: &str, start: usize) -> Result<Node, LanguageError> {
-        if name == "realm" {
+        if name.eq_ignore_ascii_case("realm") {
             return Err(tree::realm_is_scope().at(start, self.pos));
         }
         if tree::is_computed(name) {
@@ -1177,7 +1177,7 @@ impl<'a> Parser<'a> {
     /// A computed value or a field, its first word read from `start`.
     fn named_value(&mut self, start: usize) -> Result<ValueRef, LanguageError> {
         let name = self.dotted(start)?;
-        if name == "realm" {
+        if name.eq_ignore_ascii_case("realm") {
             return Err(tree::realm_is_scope().at(start, self.pos));
         }
         if tree::is_computed(name) {
@@ -1459,6 +1459,8 @@ impl<'a> Parser<'a> {
                 .spaced_operator(name, start)
                 .unwrap_or_else(|| self.bare_word(name, start, of, true)));
         }
+        let spelled = tree::spelled(name);
+        let name = spelled.as_str();
         if name == "has" || name == "realm" || tree::is_computed(name) {
             return Err(self.error(
                 ErrorKind::NotInsideGroup,
@@ -1496,7 +1498,7 @@ impl<'a> Parser<'a> {
             other => other,
         };
         Ok(Member::Test {
-            attr: name.to_string(),
+            attr: spelled,
             op,
             value,
         })

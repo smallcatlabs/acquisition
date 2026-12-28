@@ -783,11 +783,21 @@ fn f10_a_computed_value_is_named_in_any_case_and_a_near_one_is_offered() {
     for (typed, first) in [
         ("life>=90", "pseudo.total_life>=90"),
         ("res>=60", "pseudo.total_res>=60"),
-        ("pseudo.life>=90", "pseudo.total_life"),
+        ("pseudo.life>=90", "pseudo.total_life>=90"),
+        ("pseudo.adds_cold.arg1>=30", "pseudo.adds_cold.avg>=30"),
+        ("undecided(pseudo.life)", "undecided(pseudo.total_life)"),
+        (
+            "sum(2*pseudo.life, ilvl)>=9",
+            "sum(2*pseudo.total_life, ilvl)>=9",
+        ),
         ("dps>=1", "pseudo.dps>=1"),
     ] {
         let e = ask(&corpus, typed).unwrap_err().to_json();
         assert_eq!(e["readings"][0], first, "`{typed}`: {e}");
+        for reading in e["readings"].as_array().into_iter().flatten() {
+            let reading = reading.as_str().unwrap();
+            ask(&corpus, reading).unwrap_or_else(|e| panic!("`{reading}` offered, refused: {e}"));
+        }
     }
     let e = ask(&corpus, "psuedo.dps>=1").unwrap_err().to_json();
     assert_eq!(e["readings"], json!(["pseudo.dps>=1"]));

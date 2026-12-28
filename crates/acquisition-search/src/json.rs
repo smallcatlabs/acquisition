@@ -8,7 +8,7 @@
 //! Reading is strict — an unknown key or a missing one is an error that
 //! names its path, and a
 //! tree that is read re-serializes to what was read, its every key and
-//! node kept, a field's and a computed value's name spelled as the
+//! node kept, a field's, a computed value's and a member's name spelled as the
 //! language spells it (`tree::spelled`: `"SOCKETS.Red"` comes back
 //! `"sockets.red"`), and a number for a field that takes a text read as
 //! the text it prints as (`{"field": "name", "op": ":", "value": 1.1}`
@@ -293,7 +293,7 @@ fn member_from(json: &Json, path: &str) -> Result<Member, LanguageError> {
     }
     if map.contains_key("attr") {
         let map = object(json, path, &["attr", "op", "value"], &[])?;
-        let attr = string(&map["attr"], &at("attr"))?.to_string();
+        let attr = tree::spelled(string(&map["attr"], &at("attr"))?);
         let value = match attr == "template" {
             true => text_value_from(&map["value"], &at("value"))?,
             false => value_from(&map["value"], &at("value"))?,
