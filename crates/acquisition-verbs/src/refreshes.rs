@@ -49,6 +49,11 @@ use crate::fault::Fault;
 use crate::frontend::{Account, Opened};
 use crate::refresh::{Requested, Round, RoundDocument, UPDATED_WITHIN};
 
+/// Why the other buttons wait while the window's own refresh is open: a
+/// window runs one, as a terminal does.
+const ALONE: &str = "One download runs at a time: Update and the Refresh buttons work again when \
+                     this one ends or you press Stop.";
+
 /// What a place's own control fetches: the word a page sends back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -440,7 +445,10 @@ impl Refreshes {
     /// The refreshes as they stand, all a page is handed ([`Round::document`]).
     pub fn document(&self, spelling: &dyn crate::ways::Spelling) -> RefreshesDocument {
         let said = |round: &Round| round.document(spelling);
-        let round = self.own.as_ref().map(said);
+        let round = self.own.as_ref().map(|own| RoundDocument {
+            alone: own.open().then_some(ALONE),
+            ..said(own)
+        });
         let ended = self.ended.iter().map(said).collect();
         let others: Vec<RoundDocument> = self.found.iter().map(said).collect();
         let offer = |offered: &Offered| OfferDocument {

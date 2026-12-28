@@ -6137,8 +6137,8 @@ mod clicks {
         );
         assert_eq!(
             offers[1],
-            "The pages of the map and unique tabs in Fresh (Path of Exile 1), those not fetched \
-             in the last day: 3 requests, as last listed."
+            "The pages of the map and unique tabs in Fresh (Path of Exile 1) that were not \
+             downloaded in the last day: 3 requests."
         );
         assert_ne!(said.offers[0].number, said.offers[1].number);
         shown.click(Ok(Click::Offer(0))).await.unwrap_err();

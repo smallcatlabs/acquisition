@@ -12,7 +12,8 @@
 // It decides nothing: it draws the program's last answer whole and keeps
 // nothing else. The lines are a document's texts, every key whose value is
 // a text, in the document's order, so a text it gains is drawn with no
-// change here. Lines equal to those drawn are left as they stand, so a
+// change here, but that a refresh's four texts of the terminal's stand
+// folded under its plain ones. Lines equal to those drawn are left as they stand, so a
 // selection in them stays, and a refresh's button is one node for as long
 // as the program names its job, so a press before an answer and its
 // release after it are one click.
@@ -59,7 +60,7 @@
   // the program's last answer, and the lines each node was drawn with, as
   // text
   let said = {};
-  const written = new WeakMap([[lines, '[]'], [login, '[]']]);
+  const written = new WeakMap([[login, '[]']]);
   let timer = null;
   // the buttons wait on an answer: the first reading's, or a click's
   let unanswered = true;
@@ -88,7 +89,7 @@
     const texts = textsOf(round);
     if (said.refused && here(said.refused.league)) texts.push(['refused', said.refused.error]);
     if (lost && (unanswered || said.again !== undefined)) texts.push(['unanswered', Asker.NOT_ANSWERING]);
-    write(lines, texts);
+    refreshed(lines, texts);
     lines.hidden = texts.length === 0;
     const signing = textsOf(said.login ?? {});
     if (said.nobody) signing.push(['nobody', said.nobody]);
@@ -164,6 +165,25 @@
     return link;
   }
 
+  // a refresh's texts of the terminal's, for who wants the whole of it
+  const TERMINAL = ['applied', 'progress', 'report', 'landed'];
+
+  // a refresh's `texts` as the lines of `into`, the terminal's folded under
+  // the others in one node for as long as `into` stands, so a fold a person
+  // opened stays open, and focused, as its lines change
+  function refreshed(into, texts) {
+    if (!into.firstChild) {
+      const fold = make('details');
+      fold.append(make('summary', null, 'Details'), make('div', 'terminal'));
+      into.append(make('div', 'plain'), fold);
+    }
+    const [plain, fold] = into.children;
+    const folded = texts.filter(([key]) => TERMINAL.includes(key));
+    write(plain, texts.filter((text) => !folded.includes(text)));
+    write(fold.lastChild, folded);
+    fold.hidden = folded.length === 0;
+  }
+
   // `texts` as the lines of `into`, left as they stand where they are
   // those it was drawn with
   function write(into, texts) {
@@ -185,7 +205,7 @@
       const job = String(refresh.job_id);
       const node = standing.get(job) ?? built(job);
       standing.delete(job);
-      write(node.firstChild, textsOf(refresh));
+      refreshed(node.firstChild, textsOf(refresh));
       node.lastChild.textContent = refresh.open ? 'Stop' : 'Dismiss';
     }
     for (const gone of standing.values()) gone.remove();

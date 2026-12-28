@@ -7,7 +7,6 @@
 
 use std::time::{Duration, Instant};
 
-use acquisition_window::document::{Fetch, Fetches};
 use serde_json::{Value, json};
 
 use crate::harness::{self, Desktop, Page, seeded};
@@ -268,11 +267,13 @@ fn a_login_looks_up_the_leagues_of_the_account_the_window_shows_alone() {
         leagues.iter().any(|one| one["league"] == "Standard"),
         "{offered}"
     );
-    // the pages a download leaves out, by the words of the button that
-    // fetches them
-    let button = Fetches::from(Fetch::Pages).label;
+    // the pages a download leaves out, and that the window offers them
+    // after it, as the new player's journey here finds
     let says = offered["first"]["says"].as_str().expect("what it says");
-    assert!(says.contains(button), "{button}: {says}");
+    assert!(
+        says.contains("once it is done, one more click downloads those"),
+        "{says}"
+    );
 }
 
 /// The world of an account that signed in before, its characters listed and

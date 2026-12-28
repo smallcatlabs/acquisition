@@ -20,6 +20,7 @@ use acquisition_plan::{
 use acquisition_protocol::job::{JobInfo, Outcome};
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
 use acquisition_protocol::realm::{Family, Realm};
+use acquisition_protocol::status::Closure;
 use acquisition_store::age::Age;
 use acquisition_store::{Mark, RefreshSnapshot, Selector, Store};
 use serde::{Deserialize, Serialize};
@@ -27,7 +28,7 @@ use serde_json::Value;
 
 use crate::fault::Fault;
 use crate::frontend::{Frontend, Opened};
-use crate::jobs::{JobResult, Progress, Watch, result_live, submit, wait};
+use crate::jobs::{ChildTally, JobResult, Progress, Watch, result_live, submit, wait};
 use crate::refusal::Way;
 
 /// The quote attempt's bound: the plan in hand is the deliverable, and a
@@ -1003,6 +1004,8 @@ pub struct Round {
     watched: Option<Watched>,
     /// The last progress line a daemon gave.
     progress: Option<String>,
+    /// What a person is told of it, beside the terminal's lines.
+    plain: Plain,
     /// The last reading's fault alone; a halt the wait would end on, once
     /// the round is over.
     fault: Option<Fault>,
@@ -1019,6 +1022,36 @@ pub struct Round {
     unfinished: bool,
     /// The round is over, its last job a success.
     succeeded: bool,
+}
+
+/// Where a refresh stands, for the plain words of it
+/// ([`crate::words::download_said`]).
+pub(crate) struct Plain {
+    pub stands: Stands,
+    /// Whether another program submitted it.
+    pub elsewhere: bool,
+    /// The requests the rounds before this one landed.
+    pub before: usize,
+    /// The round's, as the daemon last counted them.
+    pub tally: Option<ChildTally>,
+    /// What held it at that reading.
+    pub closures: Vec<Closure>,
+}
+
+pub(crate) enum Stands {
+    /// Nothing was submitted, and why, in plain words.
+    Nothing(String),
+    /// No end of its job was read: it is open, or the round is over and
+    /// the fault beside it says why.
+    Going,
+    Landed {
+        changes: Option<StoreChanges>,
+        /// Whether the request would still fetch something.
+        left: bool,
+    },
+    Stopped,
+    /// The first failure's words.
+    Failed(String),
 }
 
 /// What a round watching its job holds.
@@ -1109,16 +1142,25 @@ pub struct RoundDocument {
     /// (`acquisition_search::words::league_named`), over the other texts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headed: Option<String>,
-    /// What the terminal prints before it waits: the line of the job
-    /// submitted, a spent plan's note, or the empty plan's words.
-    pub applied: String,
-    /// The last progress line a daemon gave, which stays above the end.
+    /// Where it stands in plain words: how much of it is downloaded and
+    /// what it waits on, or how it ended. Absent where only the fault does.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub progress: Option<String>,
+    pub says: Option<String>,
+    /// Of the window's own while it is open: that no other starts
+    /// meanwhile ([`crate::Refreshes::document`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alone: Option<&'static str>,
     /// The last reading's fault, in the spelling's words; or, the round
     /// over, that its daemon stopped before the job ended, and the way on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fault: Option<String>,
+    /// What the terminal prints before it waits: the line of the job
+    /// submitted, a spent plan's note, or the empty plan's words. It and
+    /// the texts after it are the terminal's, for who wants the whole of it.
+    pub applied: String,
+    /// The last progress line a daemon gave, which stays above the end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<String>,
     /// The job's report and its way on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
@@ -1154,7 +1196,9 @@ impl Opened {
         let unsubmitted = crate::words::unsubmitted_said(&applied, plan, now, "");
         let Apply::Submitted(submitted) = applied else {
             let said = unsubmitted.unwrap_or_default();
-            return Ok(Round::of(frontend, league, said, None));
+            let mut round = Round::of(frontend, league, said, None);
+            round.plain.stands = Stands::Nothing(crate::words::nothing_said(&applied, plan, now));
+            return Ok(round);
         };
         let said = crate::words::applying_line(&submitted, plan, now, "");
         let watched = Watched {
@@ -1188,6 +1232,13 @@ impl Round {
             earlier: Vec::new(),
             watched,
             progress: None,
+            plain: Plain {
+                stands: Stands::Going,
+                elsewhere: false,
+                before: 0,
+                tally: None,
+                closures: Vec::new(),
+            },
             fault: None,
             report: None,
             landed: None,
@@ -1220,12 +1271,10 @@ impl Round {
             absent: None,
             origin: Origin::Found(left),
         };
-        Round::of(
-            account.frontend.clone(),
-            league,
-            crate::words::found_line(job),
-            Some(watched),
-        )
+        let found = crate::words::found_line(job);
+        let mut round = Round::of(account.frontend.clone(), league, found, Some(watched));
+        round.plain.elsewhere = true;
+        round
     }
 
     /// The job this round is of, whatever came of it; none where it
@@ -1311,12 +1360,15 @@ impl Round {
         };
         let mut line = None;
         let mut keep = |p: &Progress| {
-            line = Some(crate::words::progress_line(p, acquisition_store::now()));
+            let said = crate::words::progress_line(p, acquisition_store::now());
+            line = Some((said, p.children.clone(), p.closures.clone()));
         };
         let read = crate::jobs::reading(&mut client, id, Some(&mut keep)).await;
         // the line the daemon gave stands, whatever failed after it
-        if let Some(line) = line {
+        if let Some((line, tally, closures)) = line {
             self.progress = Some(line);
+            self.plain.tally = tally.or(self.plain.tally.take());
+            self.plain.closures = closures;
         }
         let read = read?;
         if read.outcome.is_some() {
@@ -1380,6 +1432,7 @@ impl Round {
         };
         self.applied = crate::words::applying_line(&submitted, &plan, now, "");
         self.progress = None;
+        self.plain.before += self.plain.tally.take().map_or(0, |tally| tally.done);
         self.earlier.push(watched.job_id);
         self.job_id = Some(submitted.job_id);
         watched.job_id = submitted.job_id;
@@ -1423,6 +1476,8 @@ impl Round {
             return Ok(());
         };
         let succeeded = matches!(result.outcome, Outcome::Success { .. });
+        let mut changes = None;
+        let mut some_left = false;
         let result = match &watched.origin {
             Origin::Submitted(began) => {
                 let landed = began.opened.landing(&began.submitted, result)?;
@@ -1430,7 +1485,9 @@ impl Round {
                 let left = || succeeded.then(|| began.left_said()).flatten();
                 if let Some(last) = why.or_else(left) {
                     said = format!("{said}\n{last}");
+                    some_left = true;
                 }
+                changes = Some(landed.store_changes);
                 self.landed = Some(said);
                 landed.result
             }
@@ -1442,6 +1499,21 @@ impl Round {
         let report = crate::words::job_report(&result, None) + &crate::words::way_on_said(&result);
         self.report = Some(report.trim_end().to_string());
         self.succeeded = succeeded;
+        self.plain.stands = match &result.outcome {
+            Outcome::Success { .. } => Stands::Landed {
+                changes,
+                left: some_left,
+            },
+            Outcome::Cancelled => Stands::Stopped,
+            Outcome::Failure { error, .. } => {
+                let first = result.failed_children.first().map(|child| &child.error);
+                // the account by its id is the terminal's to name
+                let account = result.account.as_deref().unwrap_or_default();
+                let named = format!(" for account {account:?}");
+                Stands::Failed(first.unwrap_or(error).replace(&named, ""))
+            }
+            Outcome::Skipped { reason } => Stands::Failed(reason.clone()),
+        };
         self.watched = None;
         Ok(())
     }
@@ -1505,13 +1577,16 @@ impl Round {
                 .league
                 .as_ref()
                 .map(|of| acquisition_search::words::league_named(of.realm.as_str(), &of.name)),
-            applied: self.applied.clone(),
-            progress: self.progress.clone(),
+            says: crate::words::download_said(&self.plain, open)
+                .map(|said| crate::ways::login_spelled(&said, spelling)),
+            alone: None,
             fault: self
                 .fault
                 .as_ref()
                 .map(|fault| crate::ways::fault_words(fault, spelling))
                 .or(stopped),
+            applied: self.applied.clone(),
+            progress: self.progress.clone(),
             report: self
                 .report
                 .as_ref()

@@ -7,6 +7,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Downloading.",
   "applied": "applying 7 requests as job 3",
   "again": 1
 }
@@ -19,6 +20,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Done: 7 downloaded. Items: 18 new.",
   "applied": "applying 7 requests as job 3",
   "progress": "job 3 (00000000-0000-4000-8000-000005899680): 7/7 done; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
@@ -33,6 +35,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Started outside this window. Done: 7 downloaded.",
   "applied": "job 3: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 3 (00000000-0000-4000-8000-000005899680): 7/7 done; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
@@ -47,6 +50,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Downloading: 0 of 7 done.",
   "applied": "applying 7 requests as job 11",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "again": 1
@@ -60,6 +64,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Started outside this window. Downloading: 0 of 7 done.",
   "applied": "job 11: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "again": 1
@@ -72,6 +77,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Nothing was started: another download has all of it in hand.",
   "applied": "nothing to do: every request of this plan is spent — 7 waiting or running in job 11"
 }
 == stopped ==
@@ -83,6 +89,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Stopped: 0 of 7 done. What arrived is kept: click the same button for the rest.",
   "applied": "applying 7 requests as job 11",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 11 was cancelled\nwhat had arrived is kept; to fetch the rest, ask for the same refresh again",
@@ -97,6 +104,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Started outside this window. Stopped: 0 of 7 done. What arrived is kept.",
   "applied": "job 11: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 11 was cancelled\nwhat had arrived is kept; to fetch the rest, ask for the same refresh again"
@@ -110,9 +118,10 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Not finished: 0 of 7 done. What arrived is kept.",
+  "fault": "the daemon halted (ceiling: 12 of 12 sends used this daemon lifetime), and nothing sends until the next daemon: job 19 waits on disk for it",
   "applied": "applying 7 requests as job 19",
-  "progress": "job 19 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
-  "fault": "the daemon halted (ceiling: 12 of 12 sends used this daemon lifetime), and nothing sends until the next daemon: job 19 waits on disk for it"
+  "progress": "job 19 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting"
 }
 == a window from before an update ==
 {
@@ -123,9 +132,10 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Not finished: 0 of 7 done. What arrived is kept.",
+  "fault": "Acquisition was updated since this window opened: close it and open it again",
   "applied": "applying 7 requests as job 27",
-  "progress": "job 27 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
-  "fault": "Acquisition was updated since this window opened: close it and open it again"
+  "progress": "job 27 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting"
 }
 == no daemon, the job unfinished ==
 {
@@ -136,9 +146,10 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Downloading: 0 of 7 done.",
+  "fault": "job 35 is recorded running on disk and the daemon is not running: a daemon started resumes it",
   "applied": "applying 7 requests as job 35",
   "progress": "job 35 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
-  "fault": "job 35 is recorded running on disk and the daemon is not running: a daemon started resumes it",
   "again": 5
 }
 == started elsewhere, the daemon gone ==
@@ -150,15 +161,15 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
-  "applied": "job 35: 7 requests in Standard, submitted by test:<pid>",
-  "fault": "the daemon stopped before job 35 ended: to refresh what is left, choose Standard (Path of Exile 1) and click Update"
+  "fault": "the daemon stopped before job 35 ended: to refresh what is left, choose Standard (Path of Exile 1) and click Update",
+  "applied": "job 35: 7 requests in Standard, submitted by test:<pid>"
 }
 == of no league, the daemon gone ==
 {
   "job_id": 35,
   "open": false,
-  "applied": "job 35: 1 request, submitted by test:<pid>",
-  "fault": "the daemon stopped before job 35 ended: the next refresh started here starts a daemon, which goes on with the job"
+  "fault": "the daemon stopped before job 35 ended: the next refresh started here starts a daemon, which goes on with the job",
+  "applied": "job 35: 1 request, submitted by test:<pid>"
 }
 == failed ==
 {
@@ -169,6 +180,7 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "7 of 7 could not be downloaded: no session — run `acq auth`. What arrived is kept.",
   "applied": "applying 7 requests as job 35",
   "progress": "job 35 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 failed; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 35 failed: 7 of 7 child jobs failed, 0 done\n  job 36  stash Standard/uniq/u001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 37  stash Standard/uniq/u002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 38  stash Standard/uniq/u003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 39  stash Standard/maps/m001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 40  stash Standard/maps/m002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 41  stash Standard/maps/m003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 42  stash Standard/maps/m004  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  its children failed; each failed child's own result says why",
@@ -182,5 +194,6 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
+  "says": "Nothing to download: all of it was downloaded less than an hour ago, the oldest 0 seconds ago.",
   "applied": "nothing to do in Standard: the one tab the request selects is fresh (under 1h), fetched 0s ago\nfacts: stash listed 0s before the plan; plan made 0s ago"
 }

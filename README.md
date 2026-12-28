@@ -126,8 +126,9 @@ release wrote brought to this release's format, which the older release
 then cannot open. Its Update button is `acq refresh --older-than 1d` for
 the league on screen: every tab and character never fetched, or fetched
 over a day ago, until nothing is left to fetch, its progress and its end
-said under the list, headed by the league's name, in the terminal's
-words, with Stop to cancel it. A
+said under the list, headed by the league's name, in plain words with
+the terminal's folded under Details, and Stop to cancel it. The window
+runs one refresh at a time, and says so while the other buttons wait. A
 click starts a refresh, and the daemon where none runs, as `acq` does.
 While it runs you can look at another league: its lines and Stop stay
 with you, and once it is over they show in its own league alone, until

@@ -22,7 +22,9 @@ use acquisition_store::age::{Age, window};
 use acquisition_store::bound::bounded;
 
 use crate::jobs::{ChildTally, JobResult, Progress, said};
-use crate::refresh::{Apply, PlanSpans, Requested, StoreChanges, Submitted, spent_phrase};
+use crate::refresh::{
+    Apply, Plain, PlanSpans, Requested, Stands, StoreChanges, Submitted, spent_phrase,
+};
 
 /// `xbox/` before a league in a message; nothing for pc, as on the wire.
 pub fn realm_prefix(realm: Realm) -> String {
@@ -41,8 +43,8 @@ pub(crate) fn offered_said(asked: &Requested, plan: &RefreshPlan) -> String {
     let whole = Requested::whole(asked.realm, &asked.league, None).request;
     if asked.request.pages() && asked.request.tabs() == whole.tabs() {
         return format!(
-            "The pages of the map and unique tabs in {place}, those not fetched in the last day: \
-             {}, as last listed.",
+            "The pages of the map and unique tabs in {place} that were not downloaded in the \
+             last day: {}.",
             requests(plan.logical_requests)
         );
     }
@@ -464,6 +466,147 @@ pub fn unsubmitted_said(
     Some(said.trim_end().to_string())
 }
 
+/// Seconds as a sentence says them, no finer than a person waits.
+fn about(seconds: i64) -> String {
+    match seconds.max(0) {
+        1 => "a second".to_string(),
+        s if s < 90 => format!("{s} seconds"),
+        s if s < 5_400 => format!("{} minutes", s / 60),
+        s => format!("{} hours", s / 3_600),
+    }
+}
+
+/// Why a refresh submitted nothing, in plain words: the terminal's are
+/// [`unsubmitted_said`]'s.
+pub(crate) fn nothing_said(applied: &Apply, plan: &RefreshPlan, now: i64) -> String {
+    if matches!(applied, Apply::Spent { .. }) {
+        return "Nothing was started: another download has all of it in hand.".to_string();
+    }
+    let age = PlanSpans::of(plan, now).plan;
+    match (freshest(plan, age), plan.max_age_seconds) {
+        (Some((_, oldest)), under) => format!(
+            "Nothing to download: all of it was downloaded less than {} ago, the oldest {} ago.",
+            match under {
+                86_400 => "a day".to_string(),
+                3_600 => "an hour".to_string(),
+                under => about(i64::from(under)),
+            },
+            about(oldest)
+        ),
+        (None, _) => "Nothing to download.".to_string(),
+    }
+}
+
+/// Where a refresh stands, in plain words, for a person who never typed
+/// it: no job, no id and no word of the plan's. `open`, whether its job is
+/// still watched. None for one over before anything was counted, whose fault says it.
+pub(crate) fn download_said(at: &Plain, open: bool) -> Option<String> {
+    let (done, total, failed) = at
+        .tally
+        .as_ref()
+        .map_or((0, 0, 0), |tally| (tally.done, tally.total, tally.failed));
+    let of = match (total, at.before) {
+        (0, _) => String::new(),
+        (_, 0) => format!("{done} of {total} done"),
+        (_, before) => format!("{done} of {total} more done, after the first {before}"),
+    };
+    // the rest of one started elsewhere is not this window's to click for
+    let kept = "What arrived is kept";
+    let rest = match at.elsewhere {
+        true => kept.to_string(),
+        false => format!("{kept}: click the same button for the rest"),
+    };
+    let said = match &at.stands {
+        Stands::Nothing(why) => why.clone(),
+        Stands::Going if !open && total == 0 => return None,
+        Stands::Going if !open => format!("Not finished: {of}. {kept}."),
+        Stands::Going => {
+            let mut said = match total {
+                0 => "Downloading.".to_string(),
+                _ => format!("Downloading: {of}."),
+            };
+            if failed > 0 {
+                said.push_str(&format!(" {failed} could not be downloaded."));
+            }
+            if let Some(why) = waits_on(at) {
+                said.push_str(&format!(" {why}"));
+            }
+            said
+        }
+        Stands::Landed { changes, left } => {
+            let mut said = format!("Done: {} downloaded.", at.before + done);
+            if let Some(changes) = changes {
+                said.push_str(&format!(" {}", items_changed_said(changes)));
+            }
+            if *left {
+                said.push_str(" Some is still to come: click the same button for the rest.");
+            }
+            said
+        }
+        Stands::Stopped if total == 0 => {
+            format!("Stopped. {rest}.")
+        }
+        Stands::Stopped => format!("Stopped: {of}. {rest}."),
+        Stands::Failed(why) if failed > 0 => {
+            format!(
+                "{failed} of {total} could not be downloaded: {}. {kept}.",
+                why.trim_end_matches('.')
+            )
+        }
+        Stands::Failed(why) => format!(
+            "The download failed: {}. {kept}.",
+            why.trim_end_matches('.')
+        ),
+    };
+    Some(match at.elsewhere {
+        true => format!("Started outside this window. {said}"),
+        false => said,
+    })
+}
+
+/// What an open refresh waits on, where it waits: the closure that holds
+/// it, else the game's own pace.
+fn waits_on(at: &Plain) -> Option<String> {
+    if let Some(closure) = at.closures.first() {
+        let why = match closure.kind {
+            ClosureKind::Block => "The game's site is blocking Acquisition for now",
+            ClosureKind::Limited => "The game asked for a pause",
+            ClosureKind::Run => "The game's site is not answering",
+        };
+        let left = closure.until.saturating_sub(acquisition_store::now());
+        return Some(match closure.trial_out || left <= 0 {
+            true => format!("{why}: it is being tried again."),
+            false => format!("{why}: it is tried again in about {}.", about(left)),
+        });
+    }
+    let tally = at.tally.as_ref().filter(|tally| tally.running == 0)?;
+    let next = i64::try_from(tally.next.as_ref()?.starts_in_seconds).unwrap_or(i64::MAX);
+    (next > 1).then(|| {
+        format!(
+            "The game limits how fast this goes: the next starts in about {}.",
+            about(next)
+        )
+    })
+}
+
+/// What a download changed, in items.
+fn items_changed_said(changes: &StoreChanges) -> String {
+    let parts: Vec<String> = [
+        (changes.added, "new"),
+        (changes.changed, "changed"),
+        (changes.moved, "moved"),
+        (changes.removed, "gone"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, what)| format!("{n} {what}"))
+    .collect();
+    match parts.is_empty() {
+        true => "No item changed.".to_string(),
+        false => format!("Items: {}.", parts.join(", ")),
+    }
+}
+
 /// What a plan with no actions says, the facts line under its first
 /// line where `facts` (every path but the audit view, whose header says
 /// its basis).
@@ -473,6 +616,27 @@ pub fn render_nothing_to_do(plan: &RefreshPlan, now: i64, facts: bool) -> String
         Some((first, rest)) if facts => format!("{first}\n{}{rest}", facts_line(plan, now)),
         _ => said,
     }
+}
+
+/// Where fresh is all a plan skipped and it knows every thing it names:
+/// how many, and how long ago the oldest was fetched. A skip's age is of
+/// the plan's moment, so the plan's own `age` is added.
+fn freshest(plan: &RefreshPlan, age: i64) -> Option<(usize, i64)> {
+    let tabs = plan.skipped_tabs.iter().filter_map(|t| match t.reason {
+        SkipReason::Fresh { age_seconds } => Some(age_seconds),
+        _ => None,
+    });
+    let characters = plan.skipped_characters.iter();
+    let characters = characters.filter_map(|c| match c.reason {
+        CharacterSkipReason::Fresh { age_seconds } => Some(age_seconds),
+        _ => None,
+    });
+    let ages: Vec<i64> = tabs.chain(characters).collect();
+    let skipped = plan.skipped_tabs.len() + plan.skipped_characters.len();
+    let unknown = plan.unknown_tabs.len() + plan.unknown_characters.len();
+    let oldest = *ages.iter().max()?;
+    let whole = ages.len() == skipped && unknown == 0;
+    whole.then(|| (skipped, oldest.saturating_add(age.max(0))))
 }
 
 /// Why a plan has no actions, in the request's terms, and the skips where a count of
@@ -507,19 +671,8 @@ fn nothing_requested(plan: &RefreshPlan, age: i64) -> (String, bool) {
     };
     let (said, skips) = if whole(fresh) {
         let under = window(plan.max_age_seconds);
-        let tabs = plan.skipped_tabs.iter().filter_map(|t| match t.reason {
-            SkipReason::Fresh { age_seconds } => Some(age_seconds),
-            _ => None,
-        });
-        let characters = plan.skipped_characters.iter();
-        let characters = characters.filter_map(|c| match c.reason {
-            CharacterSkipReason::Fresh { age_seconds } => Some(age_seconds),
-            _ => None,
-        });
-        // how old, since fresh to the request may be old to its reader;
-        // a skip's age is the plan's moment's, so the plan's own is added
-        let oldest = tabs.chain(characters).max().unwrap_or_default();
-        let oldest = oldest.saturating_add(age.max(0));
+        // how old, since fresh to the request may be old to its reader
+        let oldest = freshest(plan, age).map_or(0, |(_, oldest)| oldest);
         let oldest = match fresh {
             1 => format!("fetched {} ago", dur(oldest)),
             _ => format!("the oldest fetched {} ago", dur(oldest)),

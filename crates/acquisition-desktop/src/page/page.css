@@ -85,7 +85,7 @@ main { grid-row: 3; }
 /* with no account there is nothing to search, choose or refresh */
 .nobody main, .nobody #league, .nobody #by, .nobody #searches, .nobody #adds,
 .nobody #update, .nobody #stop { display: none; }
-/* the refresh's lines, the terminal's sentences as they are written, a
+/* the refresh's lines, and the terminal's sentences folded under them, a
    line of a text on a line of its own: a pane, which scrolls itself past
    a few lines; and so the refreshes started elsewhere, each with its
    button at its end */
@@ -104,6 +104,8 @@ main { grid-row: 3; }
 #refresh [data-key="fault"], #refresh [data-key="refused"],
 #refresh [data-key="unanswered"], #others [data-key="fault"] { color: var(--fault-line); }
 [data-key="headed"] { font-weight: 600; }
+[data-key="alone"], [data-key="meanwhile"], #refresh details, #others details { color: var(--dim); }
+:is(#refresh, #others) summary { cursor: pointer; }
 #others .refresh { display: flex; align-items: flex-start; gap: 8px; }
 #others .refresh + .refresh { margin-top: 4px; }
 #others .lines { flex: 1; min-width: 0; overflow-wrap: anywhere; }

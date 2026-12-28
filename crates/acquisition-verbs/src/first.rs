@@ -355,8 +355,7 @@ impl FirstRun {
                 "Pick a league to download every tab and character you have in it. That can take \
                  a while: what has arrived shows as it comes, and the download goes on to its end \
                  only while this window is open. It leaves out the pages inside map and unique \
-                 tabs: to fetch those, click \u{201c}Refresh with pages\u{2026}\u{201d} on the \
-                 tab's row in the list.",
+                 tabs: once it is done, one more click downloads those.",
                 Some("Look again"),
             ),
             (false, false) => (

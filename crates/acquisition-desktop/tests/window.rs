@@ -3316,14 +3316,14 @@ const CONTROLS_OFF: &str = "Array.from(new Set(Array.from(document.querySelector
 
 /// The refresh's lines as the page draws them: each line's text and the
 /// key of the document it draws, in the page's order.
-const REFRESH_DRAWN: &str = "Array.from(document.querySelectorAll('#refresh > div'), (l) => [l.dataset.key, l.textContent])";
+const REFRESH_DRAWN: &str = "Array.from(document.querySelectorAll('#refresh [data-key]'), (l) => [l.dataset.key, l.textContent])";
 
 /// The texts of what the program says of the refresh ([`reading`]) with
 /// their keys, in the document's
 /// order (the verbs' golden, `fixtures/round.txt`, holds which and in
 /// what order): what the page draws of it.
 fn refresh_lines(document: &Value) -> Value {
-    Value::Array(
+    as_drawn(
         document
             .as_object()
             .expect("a document")
@@ -3332,6 +3332,14 @@ fn refresh_lines(document: &Value) -> Value {
             .map(|(key, text)| json!([key, text]))
             .collect(),
     )
+}
+
+/// `lines` as the page draws them: the terminal's own under the others.
+fn as_drawn(lines: Vec<Value>) -> Value {
+    let terminal = ["applied", "progress", "report", "landed"];
+    let of_terminal = |line: &Value| terminal.iter().any(|key| line[0] == *key);
+    let (under, plain): (Vec<Value>, Vec<Value>) = lines.into_iter().partition(of_terminal);
+    Value::Array(plain.into_iter().chain(under).collect())
 }
 
 /// The page, once it has drawn `document`: its lines are the document's
@@ -3619,7 +3627,7 @@ fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
     page.navigate(&desk.url);
     page.cdp.until(&format!("!{UPDATE}.disabled"));
     let standing = address(&mut page);
-    const LINES: &str = "[Array.from(document.querySelectorAll('#refresh > div'), (l) => l.dataset.key), \
+    const LINES: &str = "[Array.from(document.querySelectorAll('#refresh [data-key]'), (l) => l.dataset.key), \
          document.querySelector('#offer:not([hidden]) .says')?.textContent ?? '']";
     let to = |page: &mut Page, letter: char, league: &str| {
         choose_league(page, letter);
@@ -3627,7 +3635,7 @@ fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
             "Asker.current() && Asker.league()?.name === '{league}'"
         ));
     };
-    let headed = "document.querySelector('#refresh > div:first-child').textContent";
+    let headed = "document.querySelector('#refresh [data-key]').textContent";
 
     update_with_readings_held(&mut page);
     page.cdp.until(&format!("!{STOP}.disabled"));
@@ -4401,7 +4409,7 @@ fn a_heads_control_refreshes_its_place_and_a_map_tabs_offers_its_pages_first() {
 /// each one's job, its lines with their keys, and its button's label and
 /// whether it is disabled.
 const OTHERS_DRAWN: &str = "Array.from(document.querySelectorAll('#others > .refresh'), (r) => \
-    [r.dataset.job, Array.from(r.querySelectorAll('.lines > div'), (l) => [l.dataset.key, l.textContent]), \
+    [r.dataset.job, Array.from(r.querySelectorAll('.lines [data-key]'), (l) => [l.dataset.key, l.textContent]), \
     r.querySelector('button').textContent, r.querySelector('button').disabled])";
 
 /// The button of the first refresh started elsewhere.
@@ -4539,7 +4547,7 @@ fn a_clicks_refusal_stands_through_readings_that_complete_no_login() {
     let refused = page.cdp.eval(REFRESH_DRAWN);
     assert_eq!(refused[0][0], "refused", "{refused}");
     page.cdp.eval(
-        "window.line = document.querySelector('#refresh > div'); \
+        "window.line = document.querySelector('#refresh [data-key]'); \
          getSelection().selectAllChildren(window.line); true",
     );
     for fails in [false, true, false] {
@@ -4553,7 +4561,7 @@ fn a_clicks_refusal_stands_through_readings_that_complete_no_login() {
         after_answer(&mut page, asked);
         assert_eq!(
             page.cdp.eval(&format!(
-                "[{REFRESH_DRAWN}, window.line === document.querySelector('#refresh > div'), \
+                "[{REFRESH_DRAWN}, window.line === document.querySelector('#refresh [data-key]'), \
                   getSelection().toString()]"
             )),
             json!([refused, true, refused[0][1]]),
@@ -4968,10 +4976,12 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
 /// under the lines of `document`, the last answer, and what can be clicked.
 fn unanswered(page: &mut Page, document: &Value, clickable: &str) {
     let mut lines = refresh_lines(document);
-    lines.as_array_mut().expect("the lines").push(json!([
+    let lines = lines.as_array_mut().expect("the lines");
+    lines.push(json!([
         "unanswered",
         "The window's program is not answering: it may have been stopped."
     ]));
+    let lines = as_drawn(std::mem::take(lines));
     page.cdp.until(&format!(
         "JSON.stringify({REFRESH_DRAWN}) === JSON.stringify({lines})"
     ));
