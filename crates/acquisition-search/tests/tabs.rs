@@ -340,6 +340,7 @@ fn a_filter_lists_its_tabs_and_counts_their_pages_apart() {
         item_count: 0,
         fetched_items: None,
         listed_items: None,
+        listed_map: None,
     };
     let rows = [
         row("sale", None, "Folder", None),

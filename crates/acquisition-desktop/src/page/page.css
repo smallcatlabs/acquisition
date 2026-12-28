@@ -390,7 +390,8 @@ main {
    the text's own. A long name or line wraps, and the pane scrolls. */
 #card-pane { outline: none; }
 #card-pane:focus-visible { box-shadow: inset 0 0 0 2px var(--pick); }
-#unlisted { margin: 0; padding: 8px 10px 0; color: var(--fault-line); }
+/* it stands at the pane's top however far the card is scrolled */
+#unlisted { position: sticky; top: 0; margin: 0; padding: 8px 10px 4px; color: var(--fault-line); background: var(--pane); }
 #unlisted:empty { display: none; }
 #card { padding: 8px 10px; overflow-wrap: anywhere; }
 #card .art { float: right; max-width: 64px; max-height: 128px; margin: 0 0 4px 6px; }

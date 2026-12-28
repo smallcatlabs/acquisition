@@ -1031,6 +1031,79 @@ fn arriving() -> Vec<seeded::Response> {
     ]
 }
 
+/// A map tab's pages, each carrying its tab's name as GGG lists them, are
+/// called by the map each holds, with its place among them where another
+/// holds a map of that name; and a unique tab's, all of one name, by their
+/// places alone.
+#[test]
+fn pages_of_one_name_are_called_by_their_map_or_their_place() {
+    use serde_json::json;
+    const MAPS: &str = "1 (Remove-only)";
+    let map = |id: &str, name: &str| json!({ "id": id, "name": MAPS, "type": "MapStash", "metadata": { "items": 1, "map": { "section": "special", "name": name, "index": 0 } } });
+    let unique = |id: &str| json!({ "id": id, "name": " (Remove-only)", "type": "UniqueStash", "metadata": { "items": 1 } });
+    let twin = |id: &str| json!({ "id": id, "name": "Uniques (Remove-only)", "type": "UniqueStash", "metadata": { "items": 1 } });
+    let mut world = crate::world::world_with(vec![
+        stashes_of(
+            "Paged",
+            json!([
+                { "id": "mt", "name": MAPS, "type": "MapStash", "index": 0 },
+                { "id": "uq", "name": "Uniques", "type": "UniqueStash", "index": 1 },
+            ]),
+        ),
+        stash_of(
+            "Paged",
+            "mt",
+            None,
+            json!({ "id": "mt", "name": MAPS, "type": "MapStash", "items": [], "children": [
+                map("m1", "Map (Tier 16)"), map("m2", "Nightmare Map"), map("m3", "Map (Tier 16)")] }),
+        ),
+        stash_of(
+            "Paged",
+            "uq",
+            None,
+            json!({ "id": "uq", "name": "Uniques", "type": "UniqueStash", "items": [],
+                "children": [unique("u1"), twin("u2"), twin("u3")] }),
+        ),
+    ]);
+    let acts = json!([
+        { "league": { "realm": "pc", "name": "Paged" } },
+        { "toggle": { "place": "mt" } },
+        { "toggle": { "place": "uq" } }
+    ]);
+    let document = world.after(&standard(), &acts.to_string());
+    let heads: Vec<(String, Option<&str>)> = drawn(&document)
+        .list
+        .drawn
+        .iter()
+        .filter_map(|row| match row {
+            Row::Head {
+                name, beside, hint, ..
+            } => Some((
+                match beside {
+                    Some(beside) => format!("{name} ({beside})"),
+                    None => name.clone(),
+                },
+                hint.as_deref(),
+            )),
+            Row::Item { .. } => None,
+        })
+        .collect();
+    let one = |words: &str, hint| (words.to_string(), hint);
+    assert_eq!(
+        heads,
+        [
+            one(MAPS, None),
+            one("Map (Tier 16) (page 1)", Some("This page's id is m1.")),
+            one("Nightmare Map", Some("This page's id is m2.")),
+            one("Map (Tier 16) (page 3)", Some("This page's id is m3.")),
+            one("Uniques", None),
+            one("Page 1", Some("This page's id is u1.")),
+            one("Page 2", Some("This page's id is u2.")),
+            one("Page 3", Some("This page's id is u3.")),
+        ]
+    );
+}
+
 /// What each place of a league is called, by a head and by the card of an
 /// item that lies in it alike. A page GGG gave no name is its place among
 /// its tab's pages, its id in the hint, and one with a name keeps it; a
@@ -1096,7 +1169,7 @@ fn a_place_is_called_the_same_by_its_head_and_by_the_card_whatever_is_asked() {
         .collect()
     };
     let all = world.after(&standard(), &json!([stand, open]).to_string());
-    let id = |id: &str| Some(format!("This page has no name. Its id is {id}."));
+    let id = |id: &str| Some(format!("This page's id is {id}."));
     let one = |words: &str, hint| (words.to_string(), hint);
     assert_eq!(
         heads(&all),

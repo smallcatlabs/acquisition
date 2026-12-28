@@ -1097,6 +1097,15 @@ fn the_card_is_reached_and_scrolled_by_the_keys_and_says_when_the_list_lacks_its
     let unlisted = &document["body"]["drawn"]["unlisted"];
     assert!(unlisted.is_string(), "{document}");
     assert_eq!(page.cdp.eval(SAYS), *unlisted);
+    // the card stands scrolled as it was, and the words are in view over it
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "(() => {{ const pane = {PANE}.getBoundingClientRect(); \
+             const says = document.getElementById('unlisted').getBoundingClientRect(); \
+             return [{PANE}.scrollTop > 0, says.top >= pane.top - 1 && says.bottom <= pane.bottom]; }})()"
+        )),
+        json!([true, true])
+    );
     assert_eq!(card_drawn(&mut page), card_answered(&desk, &mut page));
 }
 
@@ -2968,6 +2977,20 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
             page.cdp.eval("window.asks"),
             json!(1),
             "{width} x {height}: no other ask is sent"
+        );
+        // the league shown is its name alone in the bar, and says what it
+        // holds under a pointer
+        let shown = desk.ask(&json!({ "address": address(&mut page) }))["leagues"]
+            .as_array()
+            .and_then(|leagues| leagues.iter().find(|league| league["shown"] == true))
+            .cloned()
+            .expect("a league shown");
+        assert_eq!(
+            page.cdp.eval(
+                "(() => { const l = document.getElementById('league'); \
+                   return [l.selectedOptions[0].textContent, l.title]; })()"
+            ),
+            json!([shown["says"], shown["holds"]])
         );
     }
 }

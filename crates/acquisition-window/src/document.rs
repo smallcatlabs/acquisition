@@ -351,12 +351,12 @@ pub enum Row {
         place: String,
         name: String,
         /// What tells it from the others where its name does not, drawn
-        /// beside the name: that a character is one, or a tab's place in
-        /// the stash where another has its name.
+        /// beside the name: that a character is one, or a tab's or a
+        /// page's place where another has its name.
         #[serde(skip_serializing_if = "Option::is_none")]
         beside: Option<String>,
-        /// What a pointer resting on it says: the id of a page GGG gave no
-        /// name.
+        /// What a pointer resting on it says: the id of a page not
+        /// called by the name GGG gave it.
         #[serde(skip_serializing_if = "Option::is_none")]
         hint: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]

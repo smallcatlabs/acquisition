@@ -39,6 +39,7 @@ fn tab_rows() -> Vec<TabRow> {
         item_count: 0,
         fetched_items: None,
         listed_items: None,
+        listed_map: None,
     };
     TABS.iter().map(row).collect()
 }

@@ -801,6 +801,11 @@ pub struct TabRow {
     /// says it.
     #[serde(skip)]
     pub listed_items: Option<i64>,
+    /// The map GGG's listing says a map tab's page holds, by its name
+    /// (`metadata.map.name`): `Map (Tier 16)`, `Nightmare Map`. Such a
+    /// page's own name is its tab's. No document says it.
+    #[serde(skip)]
+    pub listed_map: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1242,6 +1247,7 @@ fn tabs_in(conn: &Connection, realm: &str, league: &str) -> Result<Vec<TabRow>> 
            FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND {TAB_GONE} IS NULL ORDER BY {TAB_ORDER_KEYS}"
     ))?;
     let rows = stmt.query_map([realm, league], |r| {
+        let metadata = &listing_entry(r.get(12)?)["metadata"];
         Ok(TabRow {
             realm: r.get(0)?,
             league: r.get(1)?,
@@ -1258,7 +1264,8 @@ fn tabs_in(conn: &Connection, realm: &str, league: &str) -> Result<Vec<TabRow>> 
             removed_at_age: None,
             item_count: r.get(10)?,
             fetched_items: r.get(11)?,
-            listed_items: snapshot::listed_items(&listing_entry(r.get(12)?)["metadata"]),
+            listed_items: snapshot::listed_items(metadata),
+            listed_map: metadata["map"]["name"].as_str().map(str::to_string),
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

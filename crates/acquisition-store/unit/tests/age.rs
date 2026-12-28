@@ -105,6 +105,7 @@ fn c53_a_row_a_maker_ages_says_its_epochs_beside_them() {
         item_count: 0,
         fetched_items: None,
         listed_items: None,
+        listed_map: None,
     };
     let tab = tab.aged(now);
     assert_eq!(tab.fetched_at_age.as_deref(), Some("never"));

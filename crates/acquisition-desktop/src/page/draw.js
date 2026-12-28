@@ -106,7 +106,8 @@ const Drawer = (() => {
         select.append(option);
       }
     }
-    // the one shown is its name alone, which is all the bar has room for
+    // the one shown is its name alone, which is all the bar has room for;
+    // what it holds is said by a pointer resting on it
     doc.leagues.forEach((league, at) => {
       const words = league.shown ? league.says : `${league.says} · ${league.holds}`;
       const option = select.options[at + 1];
@@ -114,6 +115,7 @@ const Drawer = (() => {
     });
     const shown = doc.leagues.findIndex((league) => league.shown) + 1;
     if (select.selectedIndex !== shown) select.selectedIndex = shown;
+    select.title = doc.leagues[shown - 1]?.holds ?? '';
     if ($('by').value !== doc.by) $('by').value = doc.by;
     searches(doc);
   }

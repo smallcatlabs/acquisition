@@ -14,7 +14,7 @@
 //! each time, scoped to the stretch's own places (C204, a scope of
 //! places): rows are never kept.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use acquisition_search::SearchError;
 use acquisition_search::answer::{
@@ -65,15 +65,17 @@ pub struct Listing {
 /// changes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Called {
-    /// GGG's name of it. A page with none is named by its place among its
-    /// tab's pages, as the list draws them unfiltered: `Page 3`.
+    /// GGG's name of it, or a map page's map. GGG names a tab's pages alike
+    /// or not at all where the game does not name them: such a page is its
+    /// place among its tab's, as the list draws them unfiltered: `Page 3`.
     pub name: String,
     /// What tells it from the others where its name does not: that a
-    /// character is one, and a tab's place in the stash (`tab 12`) where
-    /// another tab of the league has its name.
+    /// character is one, a tab's place in the stash (`tab 12`) where
+    /// another tab of the league has its name, and a page's (`page 3`) where
+    /// another of its tab's holds a map of its name.
     pub beside: Option<String>,
     /// What its name does not say and a pointer resting on it does: the id
-    /// of a page GGG gave no name.
+    /// of a page not called by the name GGG gave it.
     pub hint: Option<String>,
 }
 
@@ -90,41 +92,80 @@ impl Called {
 /// What each of `places`, a league's whole tree, is called.
 fn called(places: &[Place]) -> HashMap<String, Called> {
     let every = every(places);
-    let mut named: HashMap<&str, usize> = HashMap::new();
-    for tab in every.iter().filter(|place| place.place == Kind::Tab) {
-        *named.entry(tab.name()).or_default() += 1;
-    }
-    // where each page stands among its tab's
-    let pages = every.iter().flat_map(|tab| {
-        let pages = tab.places.iter().filter(|held| held.place == Kind::Page);
-        pages.enumerate().map(|(at, page)| (page.id(), at + 1))
-    });
-    let pages: HashMap<&str, usize> = pages.collect();
-    let one = |place: &Place| {
-        let id = place.id();
-        let given = location_name(place.name());
-        let nameless = place.place == Kind::Page && given.is_none();
-        Called {
-            name: given.unwrap_or_else(|| match (place.place, pages.get(id)) {
-                (Kind::Page, Some(at)) => format!("Page {at}"),
-                // its tab is in no listing, so nothing says which page it is
-                (Kind::Page, None) => "Page of a tab not listed".to_string(),
-                _ => id.to_string(),
-            }),
-            beside: match place.place {
-                Kind::Character => Some("character".to_string()),
-                Kind::Tab if named.get(place.name()).is_some_and(|n| *n > 1) => {
-                    place.number.map(|number| format!("tab {number}"))
-                }
-                Kind::Folder | Kind::Tab | Kind::Page => None,
-            },
-            hint: nameless.then(|| format!("This page has no name. Its id is {id}.")),
-        }
-    };
-    every
+    let shared = repeated(
+        every.iter().copied().filter(|p| p.place == Kind::Tab),
+        |tab| Some(tab.name()),
+    );
+    let mut called: HashMap<String, Called> = every
         .iter()
-        .map(|place| (place.id().to_string(), one(place)))
+        .map(|place| (place.id().to_string(), one(place, &shared)))
+        .collect();
+    for tab in &every {
+        let pages: Vec<&Place> = (tab.places.iter())
+            .filter(|held| held.place == Kind::Page)
+            .collect();
+        let maps = repeated(pages.iter().copied(), map);
+        let names = repeated(pages.iter().copied(), |page| Some(page.name()));
+        for (at, page) in pages.iter().enumerate() {
+            let number = at + 1;
+            let (name, beside) = match (map(page), location_name(page.name())) {
+                (Some(map), _) if maps.contains(map) => {
+                    (map.to_string(), Some(format!("page {number}")))
+                }
+                (Some(map), _) => (map.to_string(), None),
+                (None, Some(name)) if !names.contains(page.name()) => (name, None),
+                (None, _) => (format!("Page {number}"), None),
+            };
+            let hint = (name != page.name()).then(|| page_hint(page.id()));
+            called.insert(page.id().to_string(), Called { name, beside, hint });
+        }
+    }
+    called
+}
+
+/// What a place is called by itself, a tab's name being among `shared`
+/// where another has it; a page here is one whose tab is in no listing.
+fn one(place: &Place, shared: &HashSet<&str>) -> Called {
+    let given = location_name(place.name());
+    let nameless = place.place == Kind::Page && given.is_none();
+    Called {
+        name: given.unwrap_or_else(|| match place.place {
+            Kind::Page => "Page of a tab not listed".to_string(),
+            _ => place.id().to_string(),
+        }),
+        beside: match place.place {
+            Kind::Character => Some("character".to_string()),
+            Kind::Tab if shared.contains(place.name()) => {
+                place.number.map(|number| format!("tab {number}"))
+            }
+            Kind::Folder | Kind::Tab | Kind::Page => None,
+        },
+        hint: nameless.then(|| page_hint(place.id())),
+    }
+}
+
+/// The map a page holds, by GGG's name of it.
+fn map(page: &Place) -> Option<&str> {
+    match &page.row {
+        PlaceRow::Tab(row) => row.listed_map.as_deref(),
+        PlaceRow::Character(_) => None,
+    }
+}
+
+/// The words `said` of more than one of `places`.
+fn repeated<'a>(
+    places: impl Iterator<Item = &'a Place>,
+    said: impl Fn(&'a Place) -> Option<&'a str>,
+) -> HashSet<&'a str> {
+    let mut once = HashSet::new();
+    places
+        .filter_map(said)
+        .filter(|words| !once.insert(*words))
         .collect()
+}
+
+fn page_hint(id: &str) -> String {
+    format!("This page's id is {id}.")
 }
 
 impl Listing {
