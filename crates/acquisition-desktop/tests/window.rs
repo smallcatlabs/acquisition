@@ -1940,7 +1940,7 @@ fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
         ("read by the wait", WAIT, || {
             let (_scratch, mut desk, mut page) =
                 opened("unloaded", &harness::PC_STANDARD, 1000, 600);
-            stop(&mut desk);
+            stop(&mut desk, &mut page);
             listen_again(&mut page, "read by the wait");
             page.cdp.until("window.listenedAgain === true");
         }),
@@ -1950,7 +1950,7 @@ fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
             || {
                 let (_scratch, mut desk, mut page) =
                     opened_holding("unloadedheld", &harness::PC_STANDARD, 1000, 600);
-                stop(&mut desk);
+                stop(&mut desk, &mut page);
                 page.cdp.hold("*listen.js?read%20by%20a%20hold");
                 listen_again(&mut page, "read by a hold");
                 let held = page.cdp.held();
@@ -1973,7 +1973,7 @@ fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
             page.cdp.fail(&held, "ConnectionReset");
             page.cdp.hold_no_more();
             page.cdp.until("window.listenedAgain === false");
-            stop(&mut desk);
+            stop(&mut desk, &mut page);
             listen_again(&mut page, "after one failed on purpose");
             page.cdp.until("window.listenedAgain === true");
         }),
@@ -1997,8 +1997,13 @@ fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
     }
 }
 
-/// The program stopped, so a request of its page gets no answer.
-fn stop(desk: &mut Desktop) {
+/// The program stopped, so a request of its page gets no answer. The page
+/// asks nothing of itself from before the stop, and what it was asking is
+/// dropped: its timer's next reading would be the request that failed, in
+/// place of the one the test makes.
+fn stop(desk: &mut Desktop, page: &mut Page) {
+    page.cdp
+        .eval("window.fetch = () => new Promise(() => {}); window.stop(); true");
     desk.proc.0.kill().expect("stopping the program");
     desk.proc.0.wait().expect("reaping the program");
 }
