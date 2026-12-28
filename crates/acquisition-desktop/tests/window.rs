@@ -4376,7 +4376,7 @@ fn a_heads_control_refreshes_its_place_and_a_map_tabs_offers_its_pages_first() {
         page.cdp.eval(&format!(
             "[{offer}.querySelector('.says').textContent, {offer}.querySelector('button').textContent]"
         )),
-        json!([said["offer"]["says"], said["offer"]["button"]])
+        json!([said["offers"][0]["says"], said["offers"][0]["button"]])
     );
     page.cdp.click(&format!("{offer}.querySelector('button')"));
     page.cdp.until(&over);

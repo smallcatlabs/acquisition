@@ -1,5 +1,6 @@
 //! The refreshes of one account a window shows: the one its last click
-//! started, the one it offers, and those started elsewhere, by an agent, a
+//! started, how its last in each other league ended, those it offers, and
+//! those started elsewhere, by an agent, a
 //! terminal or the window before it was started again (C232, a click in the
 //! window is a command typed at the terminal; C233, when a window asks the
 //! daemon). Each started is a [`Round`], so each is read, stopped and ended in one way and
@@ -15,7 +16,9 @@
 //! Which request each click is stands here once ([`Command::request`]). A
 //! click whose requests are more than its button says is offered first
 //! ([`OfferDocument`]): a map or unique tab with its pages, and a league
-//! with nothing old enough for Update. An offer is the request and what
+//! with nothing old enough for Update. A league's refresh leaves out the
+//! pages of its map and unique tabs, which can be thousands, so once it has
+//! landed those over a day old are offered too, as one command. An offer is the request and what
 //! was said of it, never a plan: its click compiles it again.
 //!
 //! C233, the whole of when a daemon is contacted, by an observation that
@@ -148,10 +151,18 @@ pub struct Refreshes {
     seen: Option<Revision>,
     /// The refresh the last accepted click started, by its round in hand.
     own: Option<Round>,
+    /// The window's own that are over, each the last of its league, once
+    /// a click in another took `own`: an end is read when its league is
+    /// next looked at.
+    ended: Vec<Round>,
     /// The refreshes a look found, in the order found.
     found: Vec<Round>,
-    /// The offer standing, made by the last click that asks for a refresh.
-    offered: Option<Offered>,
+    /// The offers standing, made by the last click that asks for a refresh
+    /// and what came of it.
+    offered: Vec<Offered>,
+    /// The league whose pages are offered once `own` lands: one it
+    /// refreshes whole.
+    pages_of: Option<(Realm, String)>,
     /// The offers made, so no number is given twice.
     made: u64,
 }
@@ -163,12 +174,15 @@ pub struct RefreshesDocument {
     /// absent before one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub round: Option<RoundDocument>,
+    /// How the window's last refresh of each other league ended.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ended: Vec<RoundDocument>,
     /// The refreshes started elsewhere, in the order found.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub others: Vec<RoundDocument>,
-    /// The refresh offered by the last click; absent where it offered none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub offer: Option<OfferDocument>,
+    /// The refreshes offered since the last click.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub offers: Vec<OfferDocument>,
     /// The seconds to the next reading, the soonest any open refresh asks
     /// for; absent while none is open.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -183,8 +197,10 @@ impl Account {
             opened: self.open_read_only()?,
             seen: None,
             own: None,
+            ended: Vec::new(),
             found: Vec::new(),
-            offered: None,
+            offered: Vec::new(),
+            pages_of: None,
             made: 0,
         })
     }
@@ -204,11 +220,12 @@ async fn open_applies(account: &Account) -> Result<Vec<JobInfo>, Fault> {
 
 impl Refreshes {
     fn shown(&self) -> impl Iterator<Item = &Round> {
-        self.own.iter().chain(&self.found)
+        self.own.iter().chain(&self.ended).chain(&self.found)
     }
 
     fn shown_mut(&mut self) -> impl Iterator<Item = &mut Round> {
-        self.own.iter_mut().chain(&mut self.found)
+        let over = self.ended.iter_mut();
+        self.own.iter_mut().chain(over).chain(&mut self.found)
     }
 
     /// Whether the window's own refresh is open, which then answers a click
@@ -229,12 +246,12 @@ impl Refreshes {
         answered
     }
 
-    /// The click alone. It ends the offer standing, whatever comes of it,
+    /// The click alone. It ends the offers standing, whatever comes of it,
     /// its own included. With this window's own refresh open it is answered
     /// by that one, nothing started or offered, as a terminal runs one
     /// command at a time. One taken clears the refreshes that are over.
     async fn clicked(&mut self, click: Result<Click<'_>, Fault>) -> Result<bool, Fault> {
-        let stood = self.offered.take();
+        let stood = std::mem::take(&mut self.offered);
         let click = click?;
         if self.own_open() {
             return Ok(false);
@@ -249,7 +266,7 @@ impl Refreshes {
                     crate::frontend::realm(realm).map_err(|e| Fault::Other(anyhow::anyhow!(e)))?;
                 (command.request(realm, league)?, Some(command), None)
             }
-            Click::Offer(number) => match stood.filter(|offered| offered.number == number) {
+            Click::Offer(number) => match stood.into_iter().find(|one| one.number == number) {
                 Some(offered) => (offered.asked, None, Some(offered.requests)),
                 None => {
                     return Err(Fault::Other(anyhow::anyhow!(
@@ -271,10 +288,12 @@ impl Refreshes {
             })
         );
         let moved = was.is_some_and(|was| was != plan.logical_requests);
+        let of = (asked.realm, asked.league.clone());
+        self.pages_of = None;
         if !done && (pages || moved) {
             let since = was.filter(|_| moved);
             self.offer(asked, plan, since);
-            self.own = None;
+            self.retire(&of);
         } else {
             let whole = (command == Some(Command::Update) && done)
                 .then(|| Requested::whole(asked.realm, &asked.league, None));
@@ -285,13 +304,58 @@ impl Refreshes {
                     Ok::<_, Fault>((whole, first))
                 })
                 .transpose()?;
-            self.own = Some(opened.begin(asked, plan).await?);
+            let league_whole =
+                asked == Requested::whole(asked.realm, &asked.league, asked.request.age());
+            let begun = opened.begin(asked, plan).await?;
+            self.retire(&of);
+            // a spent plan's work is another refresh's, which offers nothing
+            self.pages_of = (league_whole && (done || begun.job_id().is_some())).then_some(of);
+            self.own = Some(begun);
             if let Some((whole, After::Next(plan))) = whole {
                 self.offer(whole, &plan, None);
             }
+            self.offer_pages();
         }
         self.found.retain(Round::open);
         Ok(true)
+    }
+
+    /// The window's own refresh no longer the last, as a click in the
+    /// league `of` is taken: kept as an end where it is another league's.
+    fn retire(&mut self, of: &(Realm, String)) {
+        self.ended.extend(self.own.take());
+        self.ended.retain(|round| !round.is_in(of.0, &of.1));
+    }
+
+    /// The pages of a league's map and unique tabs offered, those over a
+    /// day old, once the refresh that left them out has landed or had
+    /// nothing to fetch. One stopped or failed offers none, and so does
+    /// one whose pages cannot be counted, its end standing without them.
+    fn offer_pages(&mut self) {
+        if self.own_open() {
+            return;
+        }
+        let Some((realm, league)) = self.pages_of.take() else {
+            return;
+        };
+        let lands = |own: &Round| own.job_id().is_none() || own.succeeded();
+        if !self.own.as_ref().is_some_and(lands) {
+            return;
+        }
+        let offered = || {
+            let opened = self.opened.account.open_read_only().ok()?;
+            let update = Requested::whole(realm, &league, Some(UPDATED_WITHIN));
+            let first = opened.round_requested(&update, &Sent::default()).ok()?;
+            let (After::Next(plan) | After::Spent(plan) | After::Done(plan)) = &first;
+            let pages = Requested::of_pages_left_out(plan)?;
+            match opened.round_requested(&pages, &Sent::default()).ok()? {
+                After::Next(plan) => Some((pages, plan)),
+                _ => None,
+            }
+        };
+        if let Some((pages, plan)) = offered() {
+            self.offer(pages, &plan, None);
+        }
     }
 
     /// `asked` offered, `plan` its first round; `was` the count it was
@@ -299,7 +363,7 @@ impl Refreshes {
     fn offer(&mut self, asked: Requested, plan: &RefreshPlan, was: Option<u64>) {
         self.made += 1;
         let says = crate::words::offered_said(&asked, plan);
-        self.offered = Some(Offered {
+        self.offered.push(Offered {
             number: self.made,
             requests: plan.logical_requests,
             says: match was {
@@ -323,6 +387,7 @@ impl Refreshes {
         for round in self.shown_mut() {
             round.read().await;
         }
+        self.offer_pages();
         if watching || moved {
             self.look().await;
         }
@@ -343,6 +408,7 @@ impl Refreshes {
         for job in &open {
             let left = |round: &Round| round.unfinished() && round.job_id() == Some(job.id);
             self.own.take_if(|round| left(round));
+            self.ended.retain(|round| !left(round));
             self.found.retain(|round| !left(round));
             if !self.shown().any(|round| round.is_of(job.id)) {
                 self.found.push(Round::found(&self.opened.account, job));
@@ -375,18 +441,21 @@ impl Refreshes {
     pub fn document(&self, spelling: &dyn crate::ways::Spelling) -> RefreshesDocument {
         let said = |round: &Round| round.document(spelling);
         let round = self.own.as_ref().map(said);
+        let ended = self.ended.iter().map(said).collect();
         let others: Vec<RoundDocument> = self.found.iter().map(said).collect();
+        let offer = |offered: &Offered| OfferDocument {
+            number: offered.number,
+            realm: offered.asked.realm,
+            league: offered.asked.league.clone(),
+            requests: offered.requests,
+            says: offered.says.clone(),
+            button: "Download",
+        };
         RefreshesDocument {
             again: round.iter().chain(&others).filter_map(|r| r.again).min(),
-            offer: self.offered.as_ref().map(|offered| OfferDocument {
-                number: offered.number,
-                realm: offered.asked.realm,
-                league: offered.asked.league.clone(),
-                requests: offered.requests,
-                says: offered.says.clone(),
-                button: "Download",
-            }),
+            offers: self.offered.iter().map(offer).collect(),
             round,
+            ended,
             others,
         }
     }

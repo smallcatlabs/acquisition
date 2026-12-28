@@ -125,21 +125,21 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
         json!(["just now", "oldest download just now"])
     );
 
-    // a league with none of the player's characters is still offered, and
-    // Update there downloads it
-    page.cdp.eval(
-        "(() => { const select = document.getElementById('league'); \
-           select.selectedIndex = Array.from(select.options) \
-             .findIndex((one) => one.dataset.name === 'Hardcore'); \
-           select.dispatchEvent(new Event('change')); })()",
-    );
-    let update = "document.getElementById('update')";
+    // the pages it left out, every tab's in one click
+    let offer = "document.querySelector('#offer:not([hidden]) .one')";
     page.cdp.until(&format!(
-        "document.getElementById('updated').textContent.includes('not looked up') && !{update}.disabled"
+        "{offer}?.textContent.startsWith('The pages of the map and unique tabs in Standard') \
+         && !{offer}.querySelector('button').disabled"
     ));
-    page.cdp.click(update);
-    page.cdp
-        .until("document.getElementById('updated').textContent.startsWith('Every tab')");
+    page.cdp.click(&format!("{offer}.querySelector('button')"));
+    let over = "document.getElementById('stop').disabled \
+                && !document.getElementById('update').disabled \
+                && document.querySelector('#refresh [data-key=\"report\"]') !== null";
+    page.cdp.until(&format!("{offer} === null && {over}"));
+    let left = "refresh tabs --pages --older-than 1h --plan --realm pc --league Standard --json";
+    let left = harness::acq(&base, &left.split(' ').collect::<Vec<_>>());
+    let left: Value = serde_json::from_str(&left).expect("JSON");
+    assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
 
     let left = "refresh --older-than 1h --plan --realm pc --league Standard --json";
     let left = harness::acq(&base, &left.split(' ').collect::<Vec<_>>());
@@ -149,6 +149,56 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
         let asked = &left["plan"]["basis"]["request"][whole];
         assert_eq!(asked, &json!({}), "every one of them: {left}");
     }
+}
+
+/// A league with none of the player's characters is in the bar's box, and
+/// Update there downloads it; how that ended is there again once another
+/// league was refreshed since.
+#[test]
+fn a_league_of_no_character_is_downloaded_and_its_end_outlasts_anothers_refresh() {
+    let scratch = harness::scratch("secondleague");
+    let base = scratch.0.clone();
+    let _daemon = harness::daemon(&base, &[]);
+    harness::logged_in(&base, "alice");
+    harness::acq(&base, &["leagues"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
+    let mut page = Page::blank(&harness::profile_of(&scratch));
+    page.navigate(&desk.url);
+    let choose = |name: &str| {
+        format!(
+            "(() => {{ const select = document.getElementById('league'); \
+               select.selectedIndex = Array.from(select.options) \
+                 .findIndex((one) => one.dataset.name === '{name}'); \
+               select.dispatchEvent(new Event('change')); }})()"
+        )
+    };
+    let update = "document.getElementById('update')";
+    let over = |league: &str| {
+        format!(
+            "document.querySelector('#refresh [data-key=\"headed\"]')?.textContent \
+               === '{league} (Path of Exile 1)' \
+             && document.querySelector('#refresh [data-key=\"report\"]') !== null \
+             && !{update}.disabled"
+        )
+    };
+    page.cdp.until(&format!("!{update}.disabled"));
+    page.cdp.eval(&choose("Hardcore"));
+    page.cdp.until(&format!(
+        "document.getElementById('updated').textContent.includes('not looked up') && !{update}.disabled"
+    ));
+    page.cdp.click(update);
+    page.cdp.until(&over("Hardcore"));
+    page.cdp
+        .until("document.getElementById('updated').textContent.startsWith('Every tab')");
+
+    page.cdp.eval(&choose("Standard"));
+    let tab = "document.querySelector('#body .row[data-place=\"dump\"] .control')";
+    page.cdp
+        .until(&format!("{tab} !== null && !{tab}.disabled"));
+    page.cdp.click(tab);
+    page.cdp.until(&over("Standard"));
+    page.cdp.eval(&choose("Hardcore"));
+    page.cdp.until(&over("Hardcore"));
 }
 
 /// C232: a click on a league answers the download it started, where the

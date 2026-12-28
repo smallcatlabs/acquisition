@@ -130,20 +130,22 @@ said under the list, headed by the league's name, in the terminal's
 words, with Stop to cancel it. A
 click starts a refresh, and the daemon where none runs, as `acq` does.
 While it runs you can look at another league: its lines and Stop stay
-with you, and once it is over they show in its own league alone, as an
-offer and a refused click do.
+with you, and once it is over they show in its own league alone, until
+you refresh that league again, as an offer and a refused click do.
 
 The button at the end of a tab's, a page's or a character's row fetches
 that one, however recent: `acq refresh tabs ID` or `acq refresh
 characters ID`. A map or unique tab's is `acq refresh tabs ID --pages`,
 which can be many requests, so the window first says how many and gives
 a button that starts them; and where Update finds nothing over a day old
-it offers the whole league the same way. An offer is gone at your next
-click for a refresh. Update fetches no pages of map and unique tabs.
+it offers the whole league the same way. Update fetches no pages of map
+and unique tabs: once it is done, the window offers those not fetched in
+the last day, all of the league's in one click. An offer is gone at your
+next click for a refresh.
 
 If the daemon stops with a
-refresh unfinished, the window says so within seconds and its button is
-Update again: a click with anything left to fetch starts a daemon, which
+refresh unfinished, the window says so within seconds and Update can be
+clicked again: a click with anything left to fetch starts a daemon, which
 goes on with that refresh. Where another daemon has taken its place before
 the window looked, the refresh goes on with no click.
 

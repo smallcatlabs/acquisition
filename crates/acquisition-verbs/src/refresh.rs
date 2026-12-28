@@ -1017,6 +1017,8 @@ pub struct Round {
     left: Option<(Way, String)>,
     /// The round is over with its job unfinished, no daemon running it.
     unfinished: bool,
+    /// The round is over, its last job a success.
+    succeeded: bool,
 }
 
 /// What a round watching its job holds.
@@ -1191,6 +1193,7 @@ impl Round {
             landed: None,
             left: None,
             unfinished: false,
+            succeeded: false,
         }
     }
 
@@ -1240,6 +1243,17 @@ impl Round {
     /// Whether the round still watches its job.
     pub fn open(&self) -> bool {
         self.watched.is_some()
+    }
+
+    /// Whether the refresh is over and landed whole.
+    pub(crate) fn succeeded(&self) -> bool {
+        self.succeeded
+    }
+
+    /// Whether the refresh is of `league` of `realm` alone.
+    pub(crate) fn is_in(&self, realm: Realm, league: &str) -> bool {
+        let of = self.league.as_ref();
+        of.is_some_and(|of| of.realm == realm && of.name == league)
     }
 
     /// Whether the round is over with its job unfinished, no daemon running
@@ -1427,6 +1441,7 @@ impl Round {
         };
         let report = crate::words::job_report(&result, None) + &crate::words::way_on_said(&result);
         self.report = Some(report.trim_end().to_string());
+        self.succeeded = succeeded;
         self.watched = None;
         Ok(())
     }

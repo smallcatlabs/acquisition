@@ -38,6 +38,14 @@ pub fn realm_prefix(realm: Realm) -> String {
 /// does not hold.
 pub(crate) fn offered_said(asked: &Requested, plan: &RefreshPlan) -> String {
     let place = league_named(asked.realm.as_str(), &asked.league);
+    let whole = Requested::whole(asked.realm, &asked.league, None).request;
+    if asked.request.pages() && asked.request.tabs() == whole.tabs() {
+        return format!(
+            "The pages of the map and unique tabs in {place}, those not fetched in the last day: \
+             {}, as last listed.",
+            requests(plan.logical_requests)
+        );
+    }
     let what = match asked.request.pages() {
         true => {
             let named = plan.actions.iter().find_map(|action| match action {

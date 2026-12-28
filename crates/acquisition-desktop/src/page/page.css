@@ -108,7 +108,8 @@ main { grid-row: 3; }
 #others .refresh + .refresh { margin-top: 4px; }
 #others .lines { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #others button { flex: none; font: inherit; }
-#offer:not([hidden]) { display: flex; align-items: flex-start; gap: 8px; }
+#offer .one { display: flex; align-items: flex-start; gap: 8px; }
+#offer .one + .one { margin-top: 4px; }
 #offer .says { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #offer button { flex: none; font: inherit; }
 #status { border-top: 1px solid var(--line); color: var(--dim); }

@@ -1921,13 +1921,13 @@ async fn an_offers_click_starts_it_and_an_open_refresh_answers_every_click() {
     };
     assert!(shown.click(pages()).await.unwrap());
     let said = shown.document(&Plain);
-    let offer = said.offer.expect("the offer");
+    let offer = said.offers.first().cloned().expect("the offer");
     assert_eq!((offer.requests, said.round), (2, None), "{offer:?}");
 
     assert!(shown.click(Ok(Click::Offer(offer.number))).await.unwrap());
     let said = shown.document(&Plain);
     let own = said.round.and_then(|round| round.job_id).expect("a round");
-    assert_eq!(said.offer, None);
+    assert_eq!(said.offers, vec![]);
     // the league's list, and the tab
     held(&mut client, own, 2).await;
     let download = Click::Command {
@@ -1940,7 +1940,7 @@ async fn an_offers_click_starts_it_and_an_open_refresh_answers_every_click() {
         assert!(!shown.click(click).await.unwrap(), "answered by its own");
         let said = shown.document(&Plain);
         assert_eq!(said.round.and_then(|round| round.job_id), Some(own));
-        assert_eq!((said.offer, said.others), (None, vec![]));
+        assert_eq!((said.offers, said.others), (vec![], vec![]));
     }
 }
 
@@ -2003,7 +2003,7 @@ async fn refreshes_whose_daemon_stopped_are_shown_again_once_one_goes_on_with_th
         said.job_id.is_none() && said.applied.contains(&format!("in jobs {theirs}, {mine}")),
         "{said:?}"
     );
-    assert_eq!(shown.document(&Plain).offer, None, "held, not empty");
+    assert_eq!(shown.document(&Plain).offers, vec![], "held, not empty");
     assert_eq!(others(&shown), [theirs, mine]);
     assert!(open(&shown), "{:?}", shown.document(&Plain));
 
@@ -5917,7 +5917,7 @@ async fn a_click_on_a_league_of_a_first_run_downloads_it_and_ends_the_run() {
     let second = first.pick(&mut shown, "pc", "Hardcore").await;
     assert!(!second.expect("answered by the refresh open"));
     assert_eq!(own(&shown), Some(job));
-    assert_eq!(shown.document(&Plain).offer, None);
+    assert_eq!(shown.document(&Plain).offers, vec![]);
 
     assert!(shown.stop(job).await);
     let deadline = Instant::now() + harness::HANG;
@@ -6092,7 +6092,89 @@ mod clicks {
     }
 
     fn offer(shown: &Refreshes) -> OfferDocument {
-        shown.document(&Plain).offer.expect("an offer")
+        let offers = shown.document(&Plain).offers;
+        offers.into_iter().next().expect("an offer")
+    }
+
+    /// `league` listed and its one tab, a map tab of three pages, fetched
+    /// now: an Update there has nothing to fetch.
+    fn charted(account: &Account, league: &str) {
+        let params = json!({ "realm": "pc", "league": league });
+        let listed = Endpoint::Stashes {
+            realm: "pc".into(),
+            league: league.into(),
+        };
+        let tab = json!({ "id": "c1", "name": "Charts", "type": "MapStash" });
+        landed(account, listed, params.clone(), json!({ "stashes": [tab] }));
+        let fetched = Endpoint::Stash {
+            realm: "pc".into(),
+            league: league.into(),
+            id: "c1".into(),
+            sub: None,
+        };
+        let page = |id: &str| json!({ "id": id, "name": id, "type": "MapStash", "metadata": { "items": 1 } });
+        let body = json!({ "stash": { "id": "c1", "name": "Charts", "type": "MapStash", "items": [],
+                                      "children": [page("s1"), page("s2"), page("s3")] } });
+        landed(account, fetched, params, body);
+    }
+
+    /// A league's Update leaves the pages of its map and unique tabs out,
+    /// so once it has nothing left to fetch those never fetched are offered
+    /// in one command, beside the league whole; a click ends both.
+    #[tokio::test]
+    async fn a_leagues_update_offers_the_pages_it_leaves_out_in_one_command() {
+        let (_s, account) = world(Seeded::home());
+        charted(&account, "Fresh");
+        let mut shown = account.refreshes().unwrap();
+        let update = on("pc", "Fresh", Command::Update);
+        assert!(shown.click(Ok(update)).await.unwrap());
+        let said = shown.document(&Plain);
+        let offers: Vec<&str> = said.offers.iter().map(|one| one.says.as_str()).collect();
+        assert_eq!(offers.len(), 2, "{said:?}");
+        assert!(
+            offers[0].starts_with("Every tab and character in"),
+            "{offers:?}"
+        );
+        assert_eq!(
+            offers[1],
+            "The pages of the map and unique tabs in Fresh (Path of Exile 1), those not fetched \
+             in the last day: 3 requests, as last listed."
+        );
+        assert_ne!(said.offers[0].number, said.offers[1].number);
+        shown.click(Ok(Click::Offer(0))).await.unwrap_err();
+        assert_eq!(shown.document(&Plain).offers, vec![]);
+    }
+
+    /// How a refresh ended stays its league's: a click in another keeps it,
+    /// and the next in its own takes its place.
+    #[tokio::test]
+    async fn an_end_is_kept_until_its_own_league_is_clicked_again() {
+        let (_s, account) = world(Seeded::home());
+        charted(&account, "Fresh");
+        charted(&account, "Other");
+        let mut shown = account.refreshes().unwrap();
+        let leagues = |shown: &Refreshes| -> (Option<String>, Vec<String>) {
+            let said = shown.document(&Plain);
+            let of = |round: acquisition_verbs::RoundDocument| round.league.unwrap().name;
+            (said.round.map(of), said.ended.into_iter().map(of).collect())
+        };
+        let update = |league| Ok(on("pc", league, Command::Update));
+        shown.click(update("Fresh")).await.unwrap();
+        assert_eq!(leagues(&shown), (Some("Fresh".into()), vec![]));
+        shown.click(update("Other")).await.unwrap();
+        assert_eq!(
+            leagues(&shown),
+            (Some("Other".into()), vec!["Fresh".into()])
+        );
+        shown.click(update("Fresh")).await.unwrap();
+        assert_eq!(
+            leagues(&shown),
+            (Some("Fresh".into()), vec!["Other".into()])
+        );
+        // an offer takes the place of its own league's end alone
+        let maps = on("pc", "Fresh", place("c1", Fetch::Pages));
+        shown.click(Ok(maps)).await.unwrap();
+        assert_eq!(leagues(&shown), (None, vec!["Other".into()]));
     }
 
     /// `body` recorded as the answer of `endpoint`, now.
@@ -6149,7 +6231,7 @@ mod clicks {
             .await
             .unwrap_err();
         assert!(refused.to_string().contains("offered no more"), "{refused}");
-        assert_eq!(shown.document(&Plain).offer, None, "a click refused");
+        assert_eq!(shown.document(&Plain).offers, vec![], "a click refused");
         shown
             .click(Ok(Click::Offer(first.number)))
             .await

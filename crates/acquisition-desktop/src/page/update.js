@@ -83,7 +83,8 @@
   // the last answer drawn, and, where the last ask got none and a person
   // waits, that
   function draw() {
-    const round = said.round && (said.round.open || here(said.round.league)) ? said.round : {};
+    const over = [said.round, ...(said.ended ?? [])].filter((one) => one && here(one.league));
+    const round = said.round?.open ? said.round : over[0] ?? {};
     const texts = textsOf(round);
     if (said.refused && here(said.refused.league)) texts.push(['refused', said.refused.error]);
     if (lost && (unanswered || said.again !== undefined)) texts.push(['unanswered', Asker.NOT_ANSWERING]);
@@ -100,25 +101,26 @@
     retry.hidden = said.retry === undefined;
     retry.textContent = said.retry ?? '';
     document.body.classList.toggle('nobody', said.account === null);
-    const { offer: made } = said;
-    offered(made && here({ realm: made.realm, name: made.league }) ? made : undefined);
+    offered((said.offers ?? []).filter((one) => here({ realm: one.realm, name: one.league })));
     elsewhere(said.others ?? []);
     pickable(said.first);
     clickable();
   }
 
-  // the refresh offered, with its button; left as it stands while it is
-  // the one drawn
+  // the refreshes offered, each with its button; left as they stand while
+  // they are those drawn
   function offered(standing) {
-    offer.hidden = standing === undefined;
-    const text = JSON.stringify(standing ?? null);
+    offer.hidden = standing.length === 0;
+    const text = JSON.stringify(standing);
     if (written.get(offer) === text) return;
     written.set(offer, text);
-    offer.replaceChildren();
-    if (!standing) return;
-    const act = make('button', null, standing.button);
-    act.dataset.offer = standing.number;
-    offer.append(make('div', 'says', standing.says), act);
+    offer.replaceChildren(...standing.map((one) => {
+      const row = make('div', 'one');
+      const act = make('button', null, one.button);
+      act.dataset.offer = one.number;
+      row.append(make('div', 'says', one.says), act);
+      return row;
+    }));
   }
 
   // the first run: its words, the leagues to pick from, the others folded,
