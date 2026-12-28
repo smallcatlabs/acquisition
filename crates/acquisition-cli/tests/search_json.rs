@@ -1757,6 +1757,9 @@ fn describe_and_show_print_json_whole_and_text_from_it() {
     assert_eq!(s["item"]["unread"][0]["part"], "lines");
     assert!(s["body"].as_str().unwrap().contains("unreadable"));
     let mut t = Transcript::offline(&base);
+    t.quoted_one_way(
+        r##"name="Kaom's Heart" base="Glorious Plate" line("# to maximum Life" source=explicit arg1>=500)"##,
+    );
     let shown = text(&t.run(
         &["show", "r2"],
         &["\"# to maximum Life\"   arg1 20", "unread  nothing"],

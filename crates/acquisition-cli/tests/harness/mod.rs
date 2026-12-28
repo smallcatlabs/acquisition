@@ -575,6 +575,14 @@ impl Transcript {
             .push((value.to_string(), format!("<{name}>")));
     }
 
+    /// [`Transcript::placeholder`], for a word known but quoted another
+    /// way by each shell (one with an apostrophe): written as POSIX quotes
+    /// it, so the golden is one text on every platform.
+    pub fn quoted_one_way(&mut self, word: &str) {
+        self.placeholders
+            .push((word.to_string(), Shell::Posix.quoted(word)));
+    }
+
     /// Commands under [`offline_command`]'s, the world `world` itself.
     pub fn offline(world: &Path) -> Transcript {
         Transcript {
