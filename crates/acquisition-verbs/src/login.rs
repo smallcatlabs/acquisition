@@ -283,11 +283,13 @@ pub async fn forget(account: &Account, client: &mut Client) -> Result<Forgotten,
 /// What stands before a login's link.
 pub const OPEN: &str = "To sign in, open:";
 
-/// What a login says while it waits, the daemon's bound on it included,
-/// as it stands where nobody widened it (`ACQ_LOGIN_WITHIN`).
+/// What a login says while it waits, with the daemon's bound on the
+/// person's part in the browser, as it stands where nobody widened it
+/// (`ACQ_LOGIN_WITHIN`); what the daemon does after that part has bounds
+/// of its own, and the keyring's none (C148).
 pub fn waiting() -> String {
     format!(
-        "waiting for you to sign in there; after {} minutes this gives up, and you can start again",
+        "waiting for you to sign in there; if that is not done in {} minutes it ends, and you can start again",
         acquisition_protocol::provider::LOGIN_WITHIN_MINUTES
     )
 }

@@ -15,7 +15,7 @@ to stop listing an account that is not used here, a person forgets it from a ter
   "open": "To sign in, open:",
   "link": "<link>",
   "handed": "(asked your system to open it in your default browser; if no page appears, open the link above yourself)",
-  "waiting": "waiting for you to sign in there; after 5 minutes this gives up, and you can start again",
+  "waiting": "waiting for you to sign in there; if that is not done in 5 minutes it ends, and you can start again",
   "again": 1
 }
 == denied in the browser ==
@@ -29,7 +29,7 @@ to stop listing an account that is not used here, a person forgets it from a ter
   "open": "To sign in, open:",
   "link": "<link>",
   "handed": "(no browser could be started: open the link above in your browser)",
-  "waiting": "waiting for you to sign in there; after 5 minutes this gives up, and you can start again",
+  "waiting": "waiting for you to sign in there; if that is not done in 5 minutes it ends, and you can start again",
   "again": 1
 }
 == signed in ==
@@ -44,7 +44,7 @@ to stop listing an account that is not used here, a person forgets it from a ter
   "open": "To sign in, open:",
   "link": "<link>",
   "handed": "(this window opens no browser: open the link above in your browser)",
-  "waiting": "waiting for you to sign in there; after 5 minutes this gives up, and you can start again",
+  "waiting": "waiting for you to sign in there; if that is not done in 5 minutes it ends, and you can start again",
   "again": 1
 }
 == signed in as another ==
