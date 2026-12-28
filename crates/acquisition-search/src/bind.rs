@@ -467,7 +467,11 @@ pub(crate) fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-/// The known names a typed one may have meant, nearest first: an edit or
+/// The known names a typed one may have meant, nearest first: one with
+/// the word as a part of its own between its dots and underscores, a
+/// total that ends in it before another name that does, and that before
+/// one that holds it elsewhere, the fewest parts first, so `life` offers
+/// `pseudo.total_life`, which a player means by it; then an edit or
 /// two away — from the word or from a plural it may take, since the
 /// game's names are plural (G1) and `staff` means `Staves` — or one
 /// the start of the other, or, last, a name that holds the word whole
@@ -476,28 +480,37 @@ pub(crate) fn near<'a>(word: &str, known: &[&'a str]) -> Vec<&'a str> {
     let word = word.to_ascii_lowercase();
     let forms = plural_forms(&word);
     let budget = if word.chars().count() <= 3 { 1 } else { 2 };
-    let mut scored: Vec<(usize, &'a str)> = known
+    let mut scored: Vec<(usize, usize, &'a str)> = known
         .iter()
         .filter_map(|k| {
             let lower = k.to_ascii_lowercase();
+            let parts: Vec<&str> = lower.split(['.', '_']).collect();
+            if parts.len() > 1 && parts.contains(&word.as_str()) {
+                let rank = match (parts.ends_with(&[&word]), parts.contains(&"total")) {
+                    (true, true) => 0,
+                    (true, false) => 1,
+                    (false, _) => 2,
+                };
+                return Some((rank, parts.len(), *k));
+            }
             let d = forms
                 .iter()
                 .map(|form| distance(form, &lower))
                 .min()
                 .unwrap_or(usize::MAX);
             if d <= budget {
-                Some((d, *k))
+                Some((d + 3, 0, *k))
             } else if lower.starts_with(&word) || word.starts_with(&lower) {
-                Some((budget + 1, *k))
+                Some((budget + 4, 0, *k))
             } else if word.chars().count() >= 4 && forms.iter().any(|form| lower.contains(form)) {
-                Some((budget + 2, *k))
+                Some((budget + 5, 0, *k))
             } else {
                 None
             }
         })
         .collect();
     scored.sort();
-    scored.into_iter().map(|(_, k)| k).take(3).collect()
+    scored.into_iter().map(|(.., k)| k).take(3).collect()
 }
 
 /// The word, and the plurals a typed singular may take: a bare `s`, `es`,

@@ -529,13 +529,14 @@ impl Corpus {
     /// seen: that league's tab list, any case, and the character list;
     /// `None` where no list names the league.
     pub fn list_seen_in(&self, league: &str) -> Option<i64> {
+        let league = crate::bind::folded(league);
+        let names = |of: &str| crate::bind::folded(of) == league;
+        // the character list is of no league, so it names none
+        let mut leagues = self.listings.iter().filter_map(|l| l.league.as_deref());
+        leagues.any(names).then_some(())?;
         self.listings
             .iter()
-            .filter(|l| {
-                l.league
-                    .as_deref()
-                    .is_none_or(|of| crate::bind::folded(of) == crate::bind::folded(league))
-            })
+            .filter(|l| l.league.as_deref().is_none_or(names))
             .map(|l| l.fetched_at)
             .min()
     }

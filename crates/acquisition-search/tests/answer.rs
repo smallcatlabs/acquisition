@@ -1030,6 +1030,8 @@ fn c115_an_answer_unasked_carries_only_the_routes_a_next_step_hangs_on() {
 fn the_scopes_list_age_under_a_query_fixing_one_league_is_that_leagues() {
     let mut s = worked();
     list_tabs(&mut s, "pc", "Allflame", json!([]), 5);
+    // a character list newer than every tab list, which is of no league
+    list_characters(&mut s, "pc", json!([]), 20);
     let corpus = load(&s, Some("pc"));
     let fixed = as_json(&ask(&corpus, "league=Standard").unwrap());
     assert_eq!(fixed["scope"]["list_seen"], 10, "{}", fixed["scope"]);

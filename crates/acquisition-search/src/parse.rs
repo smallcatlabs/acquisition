@@ -764,6 +764,8 @@ impl<'a> Parser<'a> {
             return self.comparison(value, start);
         }
         let op = self.op().ok_or_else(|| self.unexpected("an operator"))?;
+        let spelled = tree::spelled(name);
+        let name = spelled.as_str();
         if name == "has" || name == "is" {
             if op != Op::Contains {
                 return Err(self.error(
@@ -783,7 +785,7 @@ impl<'a> Parser<'a> {
             }
             return Ok(Node::Has(what.to_string()));
         }
-        let field = tree::spelled(name);
+        let field = spelled;
         let operand = match crate::bind::is_text_field(&field) {
             true => Operand::Text(field.as_str()),
             false => Operand::Any,

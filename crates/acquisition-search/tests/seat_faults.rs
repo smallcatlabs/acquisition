@@ -779,6 +779,16 @@ fn f10_a_computed_value_is_named_in_any_case_and_a_near_one_is_offered() {
     let e = ask(&corpus, "has:psuedo.dps").unwrap_err().to_json();
     assert_eq!(e["kind"], "unknown_name");
     assert_eq!(e["readings"], json!(["has:pseudo.dps"]));
+    // a word that is a part of names offers the total it ends first (#392)
+    for (typed, first) in [
+        ("life>=90", "pseudo.total_life>=90"),
+        ("res>=60", "pseudo.total_res>=60"),
+        ("pseudo.life>=90", "pseudo.total_life"),
+        ("dps>=1", "pseudo.dps>=1"),
+    ] {
+        let e = ask(&corpus, typed).unwrap_err().to_json();
+        assert_eq!(e["readings"][0], first, "`{typed}`: {e}");
+    }
     let e = ask(&corpus, "psuedo.dps>=1").unwrap_err().to_json();
     assert_eq!(e["readings"], json!(["pseudo.dps>=1"]));
     // a total is offered behind `has:` as a derived field is, since it
@@ -839,6 +849,18 @@ fn f6_a_row_says_what_it_sorts_by() {
         .unwrap();
         a["rows"][0].clone()
     };
+    // a key that holds "by " is said once, and why the row is last (#683)
+    let key = r##"line("Socketed Gems are Supported by Level # Ice Bite").arg1"##;
+    let request = generated::request("rarity=rare", Some(key), true, 10);
+    let a = common::answer(&corpus, &serde_json::from_value(request).unwrap()).unwrap();
+    let (pieces, _) = acquisition_search::words::row_shows(&a, &a.rows[0]);
+    let Some(acquisition_search::words::RowPiece::Seen(said)) = pieces.first() else {
+        panic!("the row says how it sorts")
+    };
+    assert_eq!(
+        *said,
+        format!("sorts last: no satisfying occurrence ({key})")
+    );
     // a field: its name beside the number
     let row = sorted("ilvl");
     assert_eq!(row["id"], "i0");

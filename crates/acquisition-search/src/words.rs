@@ -636,23 +636,23 @@ pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<St
             continue;
         }
         let cell = value_cell(valued);
-        let by = match (valued.value.is_some() && valued.status.is_none(), sorts) {
-            (true, _) => format!("by {cell}"),
-            (false, true) => format!("last: {cell} ({key})"),
-            (false, false) => format!("{key}: {cell}"),
-        };
         // the first evidence names the cell only where it is the cell
         // itself, by its name or its number; else it stays as evidence (a
         // sum of several with no subtotal shows its first term's value)
         let mut rest = valued.shows.iter();
-        let named = match valued.shows.first() {
+        let name = match valued.shows.first() {
             Some(crate::answer::Evidence::Value { name, value })
                 if name == key || valued.value.as_ref() == Some(value) =>
             {
                 rest.next();
-                by.replacen("by ", &format!("by {name} "), 1)
+                name
             }
-            _ => by.replacen("by ", &format!("by {key} "), 1),
+            _ => key,
+        };
+        let named = match (valued.value.is_some() && valued.status.is_none(), sorts) {
+            (true, _) => format!("by {name} {cell}"),
+            (false, true) => format!("last: {cell} ({key})"),
+            (false, false) => format!("{key}: {cell}"),
         };
         let bare = named.strip_prefix("by ").unwrap_or(&named).to_string();
         let said = match sorts {

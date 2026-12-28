@@ -374,6 +374,17 @@ construct = "item.is"
 text = '''is:corrupted -is:identified'''
 canonical = '''is:corrupted -is:identified'''
 
+# In any case, as every name is read; what follows is a name of its own.
+[[case]]
+construct = "item.has"
+text = '''Has:note HAS:reqlevel'''
+canonical = '''has:note has:reqlevel'''
+
+[[case]]
+construct = "item.is"
+text = '''IS:corrupted -Is:identified'''
+canonical = '''is:corrupted -is:identified'''
+
 [[case]]
 construct = "item.place"
 text = '''league:Standard tab:"$ dump 1" character:Tom_the_Witch container:equipment'''
