@@ -1,12 +1,12 @@
 == an account the store does not hold ==
 no account listed here is named `bob`; the names known: alice (see `acq accounts`)
 == facts a newer build wrote ==
-facts file uses schema v12, newer than this build's v11
+the facts file was written by a newer Acquisition (schema v12, newer than this build's v11): install the newer one to open it
 == prices that do not open ==
 the file that keeps what you set by hand (prices, saved searches) could not be read or written (file is not a database): click Try again, and if it fails the same way, keep the file as it is and report it
 == a store an older daemon, or a command, holds ==
+alice's items are not open yet. An older Acquisition may still be running in the background: click Try again, which replaces it. If a command is using the store instead, let it finish first.
 the file of alice's items is in an older format, and is migrated before it is read, but this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, or one making or migrating an account's file), and the holder is not known to be a daemon of this build, the only one a file is migrated beside; the file was left as found
-An older Acquisition may still be running in the background: click Try again, which replaces it. If a command is using the store instead, let it finish first
 == a click on it where no daemon could start ==
 could not start the daemon <acqd>: the daemon exited during startup (exit status: 1); the world's lock names pid <pid>, and no daemon answered on its socket within 0s; the daemon log says:
   STARTUP: another process holds this world: <lock> is held by another process (pid <pid>) — it is a daemon, or a command that writes the store (a restore, a rebuild, or one making or migrating an account's file), and a daemon starts beside neither, so this one does not start: if a daemon is running, use it or stop it first; otherwise let the command finish

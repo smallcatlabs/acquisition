@@ -174,9 +174,10 @@ own Stop. The window looks for one as it opens, when something new
 lands in the store, at each click for a refresh, and while a refresh it
 shows is open; one that begins and ends between two looks shows only as
 changes in the list. Its report stays until you dismiss it or a click
-for a refresh is accepted. The window contacts the daemon at those times and while a
-login or that look-up waits, and at no other, so it never keeps an
-unused daemon running. Closing the window stops no request already
+for a refresh is accepted. The window contacts the daemon at those
+times, while a login or that look-up waits, and at a click on Try again
+where the store is in use, and at no other, so it never keeps an unused
+daemon running. Closing the window stops no request already
 handed to the daemon, but its own Update then goes no further: click
 Update again to fetch the rest.
 
@@ -189,9 +190,10 @@ the shop; `acq` does. A window left open across an update of Acquisition says to
 open it again before it reaches a daemon.
 
 An older release's daemon can still be running when you start the
-window after an update: it ends an hour after its last use. Your items are then not
-opened beside it, and the window says so and has a Try again button: one
-click replaces that daemon with this release's and shows your items.
+window after an update: it ends an hour after its last use. Your items
+are then not opened beside it, and the window says so and has a Try
+again button: one click replaces that daemon with this release's and
+shows your items.
 Whatever else keeps an account from opening is said there and on the
 terminal, with the same button to try again once you have put it right.
 

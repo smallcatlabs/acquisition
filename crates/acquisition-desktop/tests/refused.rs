@@ -169,11 +169,17 @@ fn a_window_whose_account_does_not_open_says_why_and_opens_it_once_it_can() {
     let words = |name: &str| &states.iter().find(|(n, _)| *n == name).expect(name).1;
     let older = words("a store an older daemon, or a command, holds");
     assert!(
-        older.contains("older Acquisition may still be running in the background")
-            && older.contains("click Try again")
+        older.starts_with(
+            "alice's items are not open yet. An older Acquisition may still be running"
+        ) && older
+            .lines()
+            .next()
+            .is_some_and(|way| way.contains("click Try again"))
             && !older.contains("acq daemon stop"),
         "{older}"
     );
+    let newer = words("facts a newer build wrote");
+    assert!(newer.contains("install the newer one"), "{newer}");
     let door = words("a click on it where no daemon could start");
     assert!(
         door.contains("another process holds this world") && door.ends_with("click Try again"),

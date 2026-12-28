@@ -225,7 +225,8 @@ impl std::fmt::Display for RefusedFactsFile {
         match self.why {
             Unwritable::Newer { found } => write!(
                 f,
-                "facts file uses schema v{found}, newer than this build's v{FACT_SCHEMA_VERSION}"
+                "the facts file was written by a newer Acquisition (schema v{found}, newer than \
+                 this build's v{FACT_SCHEMA_VERSION}): install the newer one to open it"
             ),
             Unwritable::Unstamped => write!(
                 f,

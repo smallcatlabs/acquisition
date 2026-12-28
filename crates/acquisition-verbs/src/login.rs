@@ -372,6 +372,13 @@ impl NoAccount {
                 let Some(again) = spelling.again() else {
                     return said;
                 };
+                // the way on first, as a player reads it: what was found
+                // of the holder is for whom it did not help
+                if let Fault::Held { username, next, .. } = refused {
+                    let way = spelling.act(&crate::ways::Act::FreeStore { next });
+                    let way = way.trim();
+                    return format!("{username}'s items are not open yet. {way}.\n{refused}");
+                }
                 let said = said.replace(RERUN, &again);
                 // a door's words are of the daemon alone: what became of
                 // the account, and the way on, where they name none
