@@ -3330,9 +3330,12 @@ fn no_row_moves_as_the_windows_lines_come_and_go() {
 #[test]
 fn no_control_moves_as_the_window_learns_its_account() {
     let (_scratch, desk, mut page) = opened_holding("learns", &harness::PC_STANDARD, 1000, 600);
+    // held from a page that sends nothing, so the first held is the window's
+    // own; the load is not waited for, as the page asks before it ends and
+    // that wait passes over a request held meanwhile
+    leave(&mut page);
     page.cdp.hold("*/update");
-    page.cdp.call("Page.reload", json!({}));
-    page.loaded_again();
+    page.cdp.call("Page.navigate", json!({ "url": desk.url }));
     let held = held_round(&mut page, &desk, "GET", "update");
     page.cdp
         .until("document.querySelector('#body .row[data-row=\"0\"]') !== null");
