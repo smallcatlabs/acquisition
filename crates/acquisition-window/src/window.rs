@@ -15,8 +15,8 @@ use acquisition_store::{Annotations, Revision, Store};
 
 use crate::columns::{self, Values};
 use crate::document::{
-    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List, More,
-    Refused, Row, SearchTab, StatGroup, StatSection,
+    Body, Card, Control, Copies, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice,
+    List, More, Refused, Row, SearchTab, StatGroup, StatSection,
 };
 use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
 use crate::kept::{Kept, Source};
@@ -147,7 +147,7 @@ impl Window {
         }
         let body = match (listed, &folded.meant) {
             (Some(listed), _) => {
-                let mut drawn = listed.drawn(ask.rows, reveal, now)?;
+                let mut drawn = listed.drawn(store, ask.rows, reveal, now)?;
                 drawn.says = says(
                     &drawn_form,
                     drawn.items,
@@ -404,7 +404,13 @@ impl Listed<'_> {
     }
 
     /// The list drawn for `wanted`.
-    fn drawn(&self, wanted: Wanted, reveal: Option<usize>, now: i64) -> Result<Drawn, SearchError> {
+    fn drawn(
+        &self,
+        store: &Store,
+        wanted: Wanted,
+        reveal: Option<usize>,
+        now: i64,
+    ) -> Result<Drawn, SearchError> {
         let outline = self.outline();
         let count = wanted.count.min(Wanted::MOST);
         let (from, reveal) = match wanted.at {
@@ -445,6 +451,10 @@ impl Listed<'_> {
             }
         }
         let picked = self.picked();
+        let card = match picked {
+            Some(held) => Some(card(held, self.copies(store, held)?)),
+            None => None,
+        };
         Ok(Drawn {
             query: self.meant.text().to_string(),
             items: self.counted.items(),
@@ -457,8 +467,26 @@ impl Listed<'_> {
                 reveal,
             },
             pick: picked.map(|held| held.id().to_string()),
-            card: picked.map(card),
+            card,
         })
+    }
+
+    /// What a card's button copies of `held`: written of its stored body,
+    /// which no corpus keeps, read here at the corpus's own state of the
+    /// store. A store that moved since fails as a moving one does.
+    fn copies(&self, store: &Store, held: ItemRef<'_>) -> Result<Option<Copies>, SearchError> {
+        let read = store
+            .read_corpus_item(&held.id().text())
+            .map_err(SearchError::Store)?;
+        let at = match read.found {
+            Ok(at) if read.revision == self.corpus.basis.snapshot => at,
+            _ => return Err(moved()),
+        };
+        let text = acquisition_search::game_text(held.place().realm(), &at.item.body, held.class());
+        Ok(text.map(|text| match text {
+            Ok(text) => Copies::Text(text),
+            Err(why) => Copies::Not(format!("This item cannot be copied: {why}")),
+        }))
     }
 
     /// The list's key (`List::key`): a digest of the basis, the league,
@@ -484,15 +512,16 @@ impl Listed<'_> {
 
 /// The picked item's card: its panel, of the corpus's item as a
 /// document (`ItemRef::document`), so no shown item is asked of the
-/// corpus; its name, its frame and its art; the query it gives; and where
-/// it lies.
-fn card(held: ItemRef<'_>) -> Card {
+/// corpus; its name, its frame and its art; what its button `copies`; the
+/// query it gives; and where it lies.
+fn card(held: ItemRef<'_>, copies: Option<Copies>) -> Card {
     let item = held.document();
     Card {
         id: item.facts.id.clone(),
         name: columns::names(&item.name, &item.typeline),
         frame: item.frame.clone(),
         icon: item.icon.clone(),
+        copies,
         more: acquisition_search::like(held).map(|like| More {
             label: "Find more like this",
             query: like.query,

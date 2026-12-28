@@ -385,6 +385,16 @@ pub struct More {
     pub left_out: Option<String>,
 }
 
+/// What the card's button "Copy item" copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Copies {
+    /// The item as the game writes it (`acquisition_search::game_text`).
+    Text(String),
+    /// Why there is no text and no button, in words.
+    Not(String),
+}
+
 /// An item as the game's panel draws it: its name, its frame, its art,
 /// and its panel (`acquisition_search::panel`), the blocks of lines in
 /// the order and blocks of GGG's own item template, every string the
@@ -402,6 +412,10 @@ pub struct Card {
     /// program never does (C140, item art is the browser's).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// The item as the game's own text; absent of a poe2 item, whose text
+    /// is not known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copies: Option<Copies>,
     /// The button that finds more like it; absent where nothing it
     /// displays can be searched by.
     #[serde(skip_serializing_if = "Option::is_none")]

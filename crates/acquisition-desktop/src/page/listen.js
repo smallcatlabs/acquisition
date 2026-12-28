@@ -136,8 +136,20 @@
     else if (row.dataset.id !== undefined) Asker.on({ pick: { item: row.dataset.id } });
   });
 
-  // the card's button asks its item's query in a search added for it
-  $('card').addEventListener('click', (event) => {
+  // the card's buttons: one puts its item's text on the clipboard, which a
+  // browser may refuse or lack; the other asks its item's query in a search
+  // added for it
+  $('card').addEventListener('click', async (event) => {
+    const copy = event.target.closest('.copy');
+    if (copy) {
+      try {
+        await navigator.clipboard.writeText(copy.dataset.text);
+        Drawer.copied(copy, true);
+      } catch {
+        Drawer.copied(copy, false);
+      }
+      return;
+    }
     const more = event.target.closest('.more');
     if (more) Asker.act({ more_like: { item: more.dataset.item, query: more.dataset.query } });
   });

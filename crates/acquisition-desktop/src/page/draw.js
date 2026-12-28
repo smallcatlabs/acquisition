@@ -585,10 +585,11 @@ const Drawer = (() => {
   }
 
   // the card `card`, or none: the head coloured by the item's frame, its
-  // art once it has loaded, the button that finds more like it, then the
-  // panel's blocks in the document's order, each line by its kind. A card
-  // the page holds drawn is kept, so its art is not asked for again with
-  // each answer.
+  // art once it has loaded, the button that copies it or why there is none,
+  // the button that finds more like it, then the panel's blocks in the
+  // document's order, each line by its kind. A card the page holds drawn is
+  // kept, so its art is not asked for again with each answer, and what
+  // became of a copy stands.
   function card(card) {
     const into = $('card');
     if (kept(into, card)) return;
@@ -609,15 +610,27 @@ const Drawer = (() => {
       art.src = card.icon;
       parts.unshift(art);
     }
+    // the buttons stand under the name, in view however long the card is
+    if (card.copies?.text !== undefined) {
+      const copy = make('button', 'copy', 'Copy item');
+      copy.type = 'button';
+      copy.dataset.text = card.copies.text;
+      parts.push(copy);
+    }
     if (card.more) {
-      // under the name, in view however long the card is
       const more = make('button', 'more', card.more.label);
       more.type = 'button';
       more.dataset.item = card.id;
       more.dataset.query = card.more.query;
       parts.push(more);
-      if (card.more.left_out) parts.push(make('p', 'left-out', card.more.left_out));
     }
+    if (card.copies?.text !== undefined) {
+      const says = make('p', 'copy-says');
+      says.setAttribute('role', 'status');
+      parts.push(says);
+    }
+    if (card.copies?.not) parts.push(make('p', 'copy-not', card.copies.not));
+    if (card.more?.left_out) parts.push(make('p', 'left-out', card.more.left_out));
     for (const block of card.blocks) {
       const el = make('div', 'block');
       el.append(...block.lines.map((line) => {
@@ -629,6 +642,25 @@ const Drawer = (() => {
     }
     parts.push(make('p', 'lies', card.lies));
     into.replaceChildren(...parts);
+  }
+
+  // what became of the copy a card's button asked for, under the button:
+  // refused, the text itself stands there, selected, to copy by hand
+  function copied(button, done) {
+    const says = button.parentElement?.querySelector('.copy-says');
+    if (!says) return; // another card is drawn
+    if (done) {
+      says.replaceChildren('Copied');
+      return;
+    }
+    const text = make('textarea', 'copy-text');
+    text.readOnly = true;
+    text.rows = 8;
+    text.setAttribute('aria-label', 'The item as the game writes it');
+    text.value = button.dataset.text;
+    says.replaceChildren('Your browser did not allow the copy. Copy the text from here:', text);
+    text.focus();
+    text.select();
   }
 
   function status(doc) {
@@ -652,6 +684,7 @@ const Drawer = (() => {
 
   return {
     make,
+    copied,
     draw(doc, editing) {
       if (doc.search !== search) {
         letGo();

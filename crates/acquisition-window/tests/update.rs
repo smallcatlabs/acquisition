@@ -1,7 +1,7 @@
 //! What each act leaves: the state, and the document of it.
 
 use acquisition_store::{Endpoint, FactsWriter};
-use acquisition_window::document::{Body, Control, Refused, Row};
+use acquisition_window::document::{Body, Control, Copies, Refused, Row};
 use serde_json::json;
 
 use crate::world::{NO_LEAGUE_HELD, NOW, drawn, list, seeded, standard, state, world};
@@ -612,6 +612,17 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     assert_eq!(drawn(&picked).pick.as_deref(), Some("r2"));
     assert_eq!(drawn(&picked).list.reveal, None, "a click moves no scroll");
 
+    // what its button copies: the game's text, of the body as stored
+    let Some(Copies::Text(text)) = &card.copies else {
+        panic!("no text: {:?}", card.copies);
+    };
+    assert!(
+        text.starts_with(
+            "Item Class: Rings\r\nRarity: Rare\r\nRune Coil\r\nTwo-Stone Ring\r\n--------\r\n"
+        ),
+        "{text}"
+    );
+
     // its button asks its query in a search added for it, the item its
     // pick, whatever the form held, and the search left keeps that
     let more = card.more.as_ref().expect("a query");
@@ -1016,4 +1027,19 @@ fn an_act_made_on_a_search_not_shown_as_its_turn_comes_is_not_done_and_the_acts_
         ]
     );
     assert_eq!(acted.search, "1");
+}
+
+/// A PoE2 item's card has no button that copies it, and says nothing of
+/// one: how the game writes such an item is not known.
+#[test]
+fn a_poe2_items_card_copies_nothing() {
+    let mut world = crate::world::poe2();
+    let picked = world.after(
+        &standard(),
+        r#"[{"league":{"realm":"poe2","name":"Standard"}},{"pick":{"item":"ring"}}]"#,
+    );
+    let card = drawn(&picked).card.as_ref().expect("a card");
+    assert_eq!(card.copies, None);
+    let said = serde_json::to_value(card).unwrap();
+    assert!(said.get("copies").is_none(), "{said}");
 }

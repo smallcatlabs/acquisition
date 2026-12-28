@@ -376,8 +376,11 @@ main {
 #card[data-frame="Quest"] .name { color: #3a8a2a; }
 #card[data-frame="Prophecy"] .name { color: #7d3fb5; }
 #card[data-frame="Foil"] .name, #card[data-frame="SupporterFoil"] .name { color: #6d8a1b; }
-#card .more { margin-top: 6px; font: inherit; }
-#card .left-out { margin: 2px 0 0; color: var(--dim); }
+#card .copy, #card .more { margin: 6px 6px 0 0; font: inherit; }
+#card .copy-says { margin: 2px 0 0; }
+#card .copy-says:empty { display: none; }
+#card .copy-text { display: block; box-sizing: border-box; width: 100%; font: inherit; }
+#card .copy-not, #card .left-out { margin: 2px 0 0; color: var(--dim); }
 #card .block { margin-top: 6px; }
 #card .block + .block { padding-top: 6px; border-top: 1px solid var(--line); }
 #card .block p { margin: 0; white-space: pre-line; }

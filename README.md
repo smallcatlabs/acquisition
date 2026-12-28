@@ -117,7 +117,9 @@ that reads an account's store or submits a job need `--account`.
 out as acquisition-qt lays them out: the search form, the items listed
 by tab or by item, and the picked item's card, whose "Find more like
 this" button opens a new search for the item's base and lines, each
-number a minimum, and a unique's name, for you to edit. It reads what has been
+number a minimum, and a unique's name, for you to edit. The card's "Copy
+item" button copies a Path of Exile 1 item as the text the game's own
+Ctrl+C gives, or the card says why it has none. It reads what has been
 fetched into the store on this computer. What it writes there is what
 `acq` writes to read it: a file the account lacks, and a file an older
 release wrote brought to this release's format, which the older release

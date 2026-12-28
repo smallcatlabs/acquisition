@@ -378,6 +378,110 @@ fn the_cards_button_finds_more_like_its_item() {
     page.cdp.until(&format!("{} !== null", item("k-less")));
 }
 
+/// What the program's card copies of the item picked, as `POST /ask`
+/// answers it.
+fn copies(desk: &Desktop, page: &mut Page) -> Value {
+    let document = desk.ask(&json!({ "address": address(page) }));
+    document["body"]["drawn"]["card"]["copies"].clone()
+}
+
+/// The browser's word on whether the page of `desk` may write the
+/// clipboard, or read it.
+fn clipboard(page: &mut Page, desk: &Desktop, name: &str, setting: &str) {
+    let origin = desk.url.split('/').take(3).collect::<Vec<_>>().join("/");
+    page.cdp.call(
+        "Browser.setPermission",
+        json!({ "origin": origin, "permission": { "name": name }, "setting": setting }),
+    );
+}
+
+/// The card's button puts its item's text on the clipboard, every byte of
+/// it as the window answers it, and the card says so until another card
+/// is drawn. An item with no text has the reason and no button.
+#[test]
+fn the_cards_button_copies_its_item_and_says_so() {
+    let mut cards = card_items();
+    // no art: nothing is asked of GGG's CDN
+    for card in &mut cards {
+        card.as_object_mut().unwrap().shift_remove("icon");
+    }
+    let (_scratch, desk, mut page) = opened_as(
+        "copy",
+        &cards,
+        &harness::PC_STANDARD,
+        1000,
+        600,
+        Page::blank,
+    );
+    clipboard(&mut page, &desk, "clipboard-read", "granted");
+    pick_card(&mut page, "k-unique");
+    let says = "document.querySelector('#card .copy-says').textContent";
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[document.querySelector('#card .copy').textContent, {says}]"
+        )),
+        json!(["Copy item", ""])
+    );
+    page.cdp.click("document.querySelector('#card .copy')");
+    page.cdp.until(&format!("{says} === 'Copied'"));
+    let text = copies(&desk, &mut page)["text"].clone();
+    assert!(
+        text.as_str()
+            .is_some_and(|text| text.starts_with("Item Class: Helmets\r\n")),
+        "{text}"
+    );
+    assert_eq!(page.cdp.eval("navigator.clipboard.readText()"), text);
+
+    pick_card(&mut page, "k-rare");
+    page.cdp
+        .until("document.querySelector('#card .copy-not') !== null");
+    assert_eq!(
+        page.cdp.eval(
+            "[document.querySelector('#card .copy-not').textContent, \
+             document.querySelectorAll('#card .copy, #card .copy-says').length]"
+        ),
+        json!([copies(&desk, &mut page)["not"], 0])
+    );
+    leave(&mut page);
+}
+
+/// A browser that refuses the clipboard: the card says so and shows the
+/// text, selected, to copy by hand.
+#[test]
+fn a_refused_clipboard_shows_the_text_to_copy_by_hand() {
+    let (_scratch, desk, mut page) = opened_as(
+        "copyrefused",
+        &[long_item()],
+        &harness::PC_STANDARD,
+        1000,
+        600,
+        Page::blank,
+    );
+    clipboard(&mut page, &desk, "clipboard-write", "denied");
+    pick_card(&mut page, "k-long");
+    page.cdp.click("document.querySelector('#card .copy')");
+    page.cdp
+        .until("document.querySelector('#card .copy-text') !== null");
+    // a text box holds each break as LF whatever it is given
+    let text = copies(&desk, &mut page)["text"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        page.cdp.eval(
+            "(() => { const box = document.querySelector('#card .copy-text'); \
+               return [document.querySelector('#card .copy-says').firstChild.textContent, box.value, \
+                 document.activeElement === box && box.selectionEnd - box.selectionStart === box.value.length]; })()"
+        ),
+        json!([
+            "Your browser did not allow the copy. Copy the text from here:",
+            text.replace("\r\n", "\n").replace('\r', "\n"),
+            true
+        ])
+    );
+    leave(&mut page);
+}
+
 /// The card drawn, block by block, each line its kind and its text.
 fn card_drawn(page: &mut Page) -> Value {
     page.cdp.eval(
