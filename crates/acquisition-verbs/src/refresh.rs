@@ -1477,7 +1477,7 @@ impl Round {
 pub(crate) const UPDATED_WITHIN: Age = Age::OlderThan(86_400);
 
 /// The way to what a refresh of `league` left, and that league as a
-/// window's chooser names it, its realm always said.
+/// window names it.
 fn way_to_what_is_left(
     account: &crate::frontend::Account,
     realm: Realm,
@@ -1489,7 +1489,7 @@ fn way_to_what_is_left(
             asked: Box::new(Requested::whole(realm, league, Some(UPDATED_WITHIN))),
             plan: false,
         },
-        format!("{league} ({})", realm.as_str()),
+        acquisition_search::words::league_named(realm.as_str(), league),
     )
 }
 

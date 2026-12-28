@@ -424,7 +424,7 @@ fn offers(opened: &Opened) -> Result<(Vec<Offer>, Vec<Offer>)> {
         .into_iter()
         .partition(|(_, (_, characters))| !characters.is_empty());
     let offer = |((realm, league), (_, characters)): ((Realm, String), (_, Vec<String>))| Offer {
-        name: crate::words::league_named(realm, &league),
+        name: acquisition_search::words::league_named(realm.as_str(), &league),
         has: has(realm, &characters),
         realm,
         league,

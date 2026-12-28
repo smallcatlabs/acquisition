@@ -14,17 +14,17 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
     // a store that lists a league says nothing of itself
     let said = serde_json::to_value(&opened).unwrap();
     assert!(said.get("notice").is_none(), "{said}");
-    let leagues: Vec<(&str, &str, bool)> = opened
+    let leagues: Vec<(&str, &str, &str, bool)> = opened
         .leagues
         .iter()
-        .map(|l| (l.realm.as_str(), l.name.as_str(), l.shown))
+        .map(|l| (l.realm.as_str(), l.name.as_str(), l.says.as_str(), l.shown))
         .collect();
     assert_eq!(
         leagues,
         [
-            ("pc", "Hardcore", false),
-            ("pc", "Standard", false),
-            ("poe2", "Standard", false)
+            ("pc", "Hardcore", "Hardcore (Path of Exile 1)", false),
+            ("pc", "Standard", "Standard (Path of Exile 1)", false),
+            ("poe2", "Standard", "Standard (Path of Exile 2)", false)
         ]
     );
     // the form is drawn all the same: the top row, which has no heading,

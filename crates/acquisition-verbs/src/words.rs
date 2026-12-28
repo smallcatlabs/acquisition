@@ -17,7 +17,7 @@ use acquisition_plan::{
 use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTimes, Outcome};
 use acquisition_protocol::realm::Realm;
 use acquisition_protocol::status::{Closure, ClosureKind};
-use acquisition_search::words::plural;
+use acquisition_search::words::{league_named, plural};
 use acquisition_store::age::{Age, window};
 use acquisition_store::bound::bounded;
 
@@ -32,22 +32,12 @@ pub fn realm_prefix(realm: Realm) -> String {
     }
 }
 
-/// A league as a player reads it: its name, with the game or the platform
-/// where that is not Path of Exile on pc.
-pub fn league_named(realm: Realm, league: &str) -> String {
-    match realm {
-        Realm::Pc => league.to_string(),
-        Realm::Poe2 => format!("{league} (Path of Exile 2)"),
-        console => format!("{league} ({console})"),
-    }
-}
-
 /// What the window says of a refresh it offers before it is started:
 /// `plan` its first round, `asked` the request, the league and the game
 /// named, the count GGG's lists as last fetched give, and what that count
 /// does not hold.
 pub(crate) fn offered_said(asked: &Requested, plan: &RefreshPlan) -> String {
-    let place = league_named(asked.realm, &asked.league);
+    let place = league_named(asked.realm.as_str(), &asked.league);
     let what = match asked.request.pages() {
         true => {
             let named = plan.actions.iter().find_map(|action| match action {

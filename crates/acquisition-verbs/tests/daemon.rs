@@ -1085,7 +1085,7 @@ async fn a_round_outlives_a_daemon_absent_once_and_ends_where_it_stays_gone() {
     assert!(
         over.fault
             .as_deref()
-            .is_some_and(|said| said.contains("choose Standard (pc) and click Update")),
+            .is_some_and(|said| said.contains("choose Standard (Path of Exile 1) and click Update")),
         "{over:?}"
     );
 
@@ -2677,7 +2677,7 @@ async fn the_rounds_document_at_each_state() {
     assert_eq!(
         seen.landed.as_deref(),
         Some(
-            "left: this window cannot say, as it did not start this refresh; to refresh what is left, choose Standard (pc) and click Update"
+            "left: this window cannot say, as it did not start this refresh; to refresh what is left, choose Standard (Path of Exile 1) and click Update"
         )
     );
     let seen = doc("started elsewhere, open");
@@ -5774,7 +5774,7 @@ mod clicks {
             (
                 // the league's list, the tab and its page
                 3,
-                "Maps and its pages in Standard, however recently fetched: 3 requests, as last listed."
+                "Maps and its pages in Standard (Path of Exile 1), however recently fetched: 3 requests, as last listed."
             )
         );
         assert_eq!(
@@ -5844,8 +5844,8 @@ mod clicks {
             .unwrap();
         assert_eq!(
             offer(&shown).says,
-            "Charts and its pages in Hardcore, however recently fetched: 2 requests, as last \
-             listed. None of its pages is known here yet: those it has follow, and are not counted."
+            "Charts and its pages in Hardcore (Path of Exile 1), however recently fetched: 2 requests, \
+             as last listed. None of its pages is known here yet: those it has follow, and are not counted."
         );
         assert!(
             matches!(frontend(&s.mock).observe().await, Ok(None)),
@@ -5854,8 +5854,7 @@ mod clicks {
     }
 
     /// C232: Update of a league with nothing a day old says so and offers
-    /// the league whole, whatever its age, the game named where it is not
-    /// Path of Exile 1.
+    /// the league whole, whatever its age.
     #[tokio::test]
     async fn an_update_with_nothing_to_fetch_offers_the_league_whole() {
         let (s, account) = world(Seeded::mage());

@@ -94,6 +94,9 @@ pub struct Refused {
 pub struct LeagueChoice {
     pub realm: String,
     pub name: String,
+    /// The league in words, the window's one name for it
+    /// (`acquisition_search::words::league_named`): what a page draws.
+    pub says: String,
     /// The one the window stands in.
     pub shown: bool,
 }

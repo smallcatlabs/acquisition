@@ -25,6 +25,20 @@ pub fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// A league as the desktop window names it, everywhere it does: its name,
+/// with the game it is of, or the platform on a console. `realm` is as the
+/// store spells it; a word it never writes is said as it is.
+pub fn league_named(realm: &str, league: &str) -> String {
+    let of = match realm {
+        "pc" => "Path of Exile 1",
+        "poe2" => "Path of Exile 2",
+        "xbox" => "Xbox",
+        "sony" => "PlayStation",
+        other => other,
+    };
+    format!("{league} ({of})")
+}
+
 /// The basis line every answer and every `show` prints (C98): the parts
 /// of the basis the line says, from the one list (`Basis::parts`).
 pub fn basis_text(b: &crate::Basis) -> String {
@@ -1361,6 +1375,21 @@ pub fn node_shows_words(node: &crate::show::AgainstNode) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every realm the search reads names its league apart from the
+    /// others', in no word of the wire's.
+    #[test]
+    fn a_league_is_named_with_its_game_or_its_platform() {
+        assert_eq!(
+            crate::corpus::REALMS.map(|realm| league_named(realm, "Standard")),
+            [
+                "Standard (Path of Exile 1)",
+                "Standard (Xbox)",
+                "Standard (PlayStation)",
+                "Standard (Path of Exile 2)",
+            ]
+        );
+    }
 
     /// C53 (an answer says the limit it applied): where a limit asked
     /// past the item rows' bound was lowered, the words name the bound and

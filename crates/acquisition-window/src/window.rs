@@ -8,7 +8,7 @@ use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Scope, ScopePlace, Total};
 use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread};
 use acquisition_search::places::{Kind, Reading};
-use acquisition_search::words::{plural, reason_to_a_player};
+use acquisition_search::words::{league_named, plural, reason_to_a_player};
 use acquisition_store::{Annotations, Revision, Store};
 
 use crate::columns::{self, Values};
@@ -530,6 +530,7 @@ fn choices(held: &[League], shown: Option<&League>) -> Vec<LeagueChoice> {
     held.iter()
         .map(|league| LeagueChoice {
             shown: shown == Some(league),
+            says: league_named(&league.realm, &league.name),
             realm: league.realm.clone(),
             name: league.name.clone(),
         })

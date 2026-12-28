@@ -40,7 +40,6 @@ const Drawer = (() => {
     if (text !== undefined && text !== null) el.textContent = text;
     return el;
   };
-  const leagueWords = (league) => `${league.name} (${league.realm})`;
 
   // what each node drawn whole from a part of a document was drawn from,
   // as text
@@ -95,13 +94,13 @@ const Drawer = (() => {
 
   function bar(doc) {
     const select = $('league');
-    if (!kept(select, doc.leagues.map(leagueWords))) {
+    if (!kept(select, doc.leagues.map((league) => league.says))) {
       select.replaceChildren();
       const none = make('option', null, 'Choose a league');
       none.disabled = true;
       select.append(none);
       for (const league of doc.leagues) {
-        const option = make('option', null, leagueWords(league));
+        const option = make('option', null, league.says);
         option.dataset.realm = league.realm;
         option.dataset.name = league.name;
         select.append(option);
@@ -523,7 +522,7 @@ const Drawer = (() => {
       const head = doc.notice ?? 'Choose a league:';
       if (!kept($('choose'), [head, doc.leagues])) {
         $('choose').replaceChildren(make('p', null, head), ...doc.leagues.map((league) => {
-          const button = make('button', null, leagueWords(league));
+          const button = make('button', null, league.says);
           button.dataset.realm = league.realm;
           button.dataset.name = league.name;
           return button;
