@@ -669,6 +669,7 @@ mod tests {
             &[],
         );
         let result = JobResult {
+            kept: None,
             job_id: 5,
             account: Some("alice".into()),
             outcome,
@@ -706,6 +707,7 @@ mod tests {
         let outcome = Outcome::failure(FailureKind::Children, "3 of 5 child jobs failed, 2 done");
         let way_on = acquisition_verbs::jobs::way_on(&outcome, 4, None, None, &failed);
         let result = JobResult {
+            kept: None,
             job_id: 4,
             account: None,
             outcome,

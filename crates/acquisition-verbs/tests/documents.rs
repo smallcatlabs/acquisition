@@ -2057,6 +2057,7 @@ fn c238_a_next_names_every_act_the_text_asks_for() {
         (FailureKind::NotRetried, false),
     ] {
         let result = JobResult {
+            kept: None,
             job_id: 4,
             account: None,
             outcome: Outcome::failure(kind, "words"),
@@ -2081,6 +2082,7 @@ fn c238_a_next_names_every_act_the_text_asks_for() {
 fn a_job_result_is_the_outcome_with_its_id_and_account() {
     let skipped = "not sent: the stash listing stored for pc \"Standard\" names no tab \"t7\"";
     let result = JobResult {
+        kept: None,
         job_id: 4,
         account: Some(USER.into()),
         outcome: Outcome::Failure {
@@ -2135,6 +2137,7 @@ fn a_job_result_is_the_outcome_with_its_id_and_account() {
 #[test]
 fn a_plain_failure_serialises_without_failed_children() {
     let result = JobResult {
+        kept: None,
         job_id: 9,
         account: None,
         outcome: Outcome::failure(FailureKind::NotFound, "GET /stash/Standard/t9 returned 404"),

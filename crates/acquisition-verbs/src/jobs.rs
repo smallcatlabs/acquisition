@@ -826,6 +826,10 @@ pub struct JobResult {
     /// before the kinds.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub offers: Vec<Value>,
+    /// What a cancelled refresh leaves, and how to get the rest
+    /// ([`Outcome::Cancelled`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<&'static str>,
     /// The person's act a failure asks for ([`JobResult::acted`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
@@ -834,13 +838,25 @@ pub struct JobResult {
     pub way_on: Option<WayOn>,
     /// The job's kind, as the record that gave the outcome names it:
     /// the ledger's row, or the daemon's status where it still holds the
-    /// job; `None` for a previous lifetime's job a daemon answers. A
+    /// job; `None` where neither names it. A
     /// renderer reads it here, never in a second read of the job.
     #[serde(skip)]
     pub kind: Option<String>,
 }
 
+/// What a cancelled refresh says of what had arrived.
+const KEPT: &str = "what had arrived is kept; to fetch the rest, ask for the same refresh again";
+
 impl JobResult {
+    /// The result of a job of `kind`, where one is known, with what that
+    /// kind's end leaves: a cancelled refresh keeps what had arrived.
+    fn of_kind(mut self, kind: Option<String>) -> JobResult {
+        let refresh = kind.as_deref() == Some("apply");
+        self.kept = (refresh && matches!(self.outcome, Outcome::Cancelled)).then_some(KEPT);
+        self.kind = kind;
+        self
+    }
+
     /// The result with the person's act its failure always asks for: a
     /// login where its account has no session. The login a 403 may ask
     /// for is a person's to judge, and stays in the way on's words.
@@ -1198,10 +1214,12 @@ pub async fn result_live(client: &mut Client, id: u64) -> Result<JobResult, Faul
         failed_children,
         skipped_children,
         offers: Vec::new(),
+        kept: None,
         next: None,
         way_on,
-        kind: job.map(|job| job.kind),
-    })
+        kind: None,
+    }
+    .of_kind(job.map(|job| job.kind)))
 }
 
 /// C23, C231 and C45: a parent's first failed children and its first
@@ -1337,7 +1355,15 @@ impl Frontend {
     /// when no daemon answers, with its id and account beside it.
     pub async fn result(&self, id: u64) -> Result<JobResult, Fault> {
         match self.observe().await? {
-            Some(mut client) => result_live(&mut client, id).await,
+            Some(mut client) => {
+                let result = result_live(&mut client, id).await?;
+                if result.kind.is_some() {
+                    return Ok(result);
+                }
+                // a previous lifetime's job, whose kind the ledger names
+                let kind = self.record(id).ok().map(|record| record.job.kind);
+                Ok(result.of_kind(kind))
+            }
             None => self.result_on_disk(id),
         }
     }
@@ -1399,10 +1425,12 @@ impl Frontend {
             failed_children,
             skipped_children,
             offers: Vec::new(),
+            kept: None,
             next: None,
             way_on,
-            kind: Some(job.kind),
-        })
+            kind: None,
+        }
+        .of_kind(Some(job.kind)))
     }
 
     /// [`child_live`] from the ledger.

@@ -695,7 +695,7 @@ impl Facts<'_> {
         };
         let fetched = tabs.iter().filter_map(|row| row.fetched_at);
         let oldest = fetched.chain(characters.iter().filter_map(|row| row.fetched_at));
-        Ok((tabs.len(), oldest.min()))
+        Ok((tabs.len(), outline::oldest_of(oldest)))
     }
 }
 

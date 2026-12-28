@@ -983,6 +983,20 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
     );
     assert!(end.report.is_some() && end.landed.is_some(), "{end:?}");
     let result = frontend.result(id).await.unwrap();
+    // the document says it too, from the daemon and from the ledger; a
+    // request of the refresh, cancelled with it, does not
+    let kept = |result: &acquisition_verbs::JobResult| {
+        serde_json::to_value(result).unwrap()["kept"].clone()
+    };
+    let on_disk = frontend.result_on_disk(id).unwrap();
+    assert!(
+        kept(&result)
+            .as_str()
+            .is_some_and(|said| said.starts_with("what had arrived is kept")),
+        "{result:?}"
+    );
+    assert_eq!(kept(&on_disk), kept(&result));
+    assert!(kept(&frontend.result(id + 1).await.unwrap()).is_null());
     assert!(matches!(result.outcome, Outcome::Cancelled), "{result:?}");
 
     round.stop().await;

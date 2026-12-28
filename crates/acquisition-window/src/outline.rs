@@ -71,12 +71,18 @@ pub struct Oldest {
     pub pages: Option<i64>,
 }
 
+/// The oldest of `fetches`, by the store's one rule (C162).
+pub(crate) fn oldest_of(fetches: impl IntoIterator<Item = i64>) -> Option<i64> {
+    let fetches = fetches.into_iter().map(|at| (at, ()));
+    acquisition_store::coverage::oldest(fetches).map(|(at, ())| at)
+}
+
 impl Oldest {
     fn of(places: &[Place]) -> Oldest {
         let every = every(places);
         let oldest = |page: bool| {
             let of = every.iter().filter(|p| (p.place == Kind::Page) == page);
-            of.filter_map(|place| place.fetched_at()).min()
+            oldest_of(of.filter_map(|place| place.fetched_at()))
         };
         Oldest {
             whole: oldest(false),
@@ -322,10 +328,10 @@ impl Spot {
             all: place.own + holds.iter().map(|spot| spot.all).sum::<usize>(),
             never_fetched: place.still_to_come,
             to_come: ToCome::of(&place.places),
-            fetched: every(std::slice::from_ref(place))
-                .iter()
-                .filter_map(|held| held.fetched_at())
-                .min(),
+            fetched: {
+                let held = every(std::slice::from_ref(place));
+                oldest_of(held.iter().filter_map(|held| held.fetched_at()))
+            },
             fetch: fetch(place),
             holds,
         })

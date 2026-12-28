@@ -508,8 +508,9 @@ fn nothing_requested(plan: &RefreshPlan, age: i64) -> (String, bool) {
             CharacterSkipReason::Fresh { age_seconds } => Some(age_seconds),
             _ => None,
         });
-        let oldest = tabs.chain(characters).max().unwrap_or_default();
-        // how old, since fresh to the request may be old to its reader
+        // how old, since fresh to the request may be old to its reader;
+        // a skip's age is the plan's moment's, so the plan's own is added
+        let oldest = tabs.chain(characters).max().unwrap_or_default() + age.max(0);
         let oldest = match fresh {
             1 => format!("fetched {} ago", dur(oldest)),
             _ => format!("the oldest fetched {} ago", dur(oldest)),
@@ -811,12 +812,8 @@ pub fn job_report(result: &JobResult, command: Option<&str>) -> String {
             out
         }
         Outcome::Cancelled => {
-            let kept = match result.kind.as_deref() {
-                Some("apply") => {
-                    "what had arrived is kept; to fetch the rest, ask for the same refresh again\n"
-                }
-                _ => "",
-            };
+            let kept = result.kept.map(|kept| format!("{kept}\n"));
+            let kept = kept.unwrap_or_default();
             format!("job {id} was cancelled\n{kept}")
         }
         Outcome::Skipped { reason } => format!("job {id} skipped: {reason}\n"),
@@ -1030,6 +1027,7 @@ mod tests {
     /// a tally of `ids` failed, and one detailed child.
     fn parent_failed(error: &str, ids: Vec<u64>) -> JobResult {
         JobResult {
+            kept: None,
             job_id: 4,
             account: None,
             outcome: Outcome::Failure {
@@ -1130,6 +1128,7 @@ mod tests {
         let way_on = crate::jobs::way_on(&outcome, 4, None, Some(("stash", &params)), &[]);
         assert!(way_on.is_some(), "a body not recorded has a way on");
         let result = JobResult {
+            kept: None,
             job_id: 4,
             account: None,
             outcome,
@@ -1225,6 +1224,7 @@ mod tests {
         let outcome = Outcome::failure(FailureKind::Children, "3 of 5 child jobs failed, 2 done");
         let way_on = crate::jobs::way_on(&outcome, 4, None, None, &failed);
         let result = JobResult {
+            kept: None,
             job_id: 4,
             account: None,
             outcome,
@@ -1369,7 +1369,7 @@ mod tests {
         );
         assert_eq!(
             render_nothing_to_do(&plan, plan.generated_at + 7_200, false),
-            "nothing to do in Standard: this 2h-old plan found that all 110 tabs and characters the request selects are fresh (under 1h), the oldest fetched 60s ago\n"
+            "nothing to do in Standard: this 2h-old plan found that all 110 tabs and characters the request selects are fresh (under 1h), the oldest fetched 2h ago\n"
         );
 
         plan.skipped_tabs.push(acquisition_plan::SkippedTab {

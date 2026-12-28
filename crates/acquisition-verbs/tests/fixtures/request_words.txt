@@ -60,7 +60,7 @@ skipped 1 selected tab(s): 1 fresh (per-tab reasons in the plan)
 nothing to do in Standard: the one tab the request selects is fresh (under 1d), fetched 2h ago
 facts: stash listed 2h before the plan; plan made 0s ago
 -- applied an hour on
-nothing to do in Standard: this 60m-old plan found that the one tab the request selects is fresh (under 1d), fetched 2h ago
+nothing to do in Standard: this 60m-old plan found that the one tab the request selects is fresh (under 1d), fetched 3h ago
 
 == {"tabs":{"folder":"nothing so named"},"never_fetched":true}
 never-fetched tabs, in a folder whose name contains "nothing so named"

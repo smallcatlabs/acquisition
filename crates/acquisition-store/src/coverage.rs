@@ -247,6 +247,12 @@ pub fn span(fetched: &[(i64, FetchedLocation)], listings: &[ListingSeen]) -> Fet
     span_of(fetched, listings, FetchedLocation::clone)
 }
 
+/// The oldest of `fetches`, the first on a tie: the one rule of a span's
+/// oldest fetch, for an answer that says that moment alone.
+pub fn oldest<L>(fetches: impl IntoIterator<Item = (i64, L)>) -> Option<(i64, L)> {
+    fetches.into_iter().min_by_key(|(at, _)| *at)
+}
+
 /// [`span`] of places each said as `L`, of which only the oldest and the
 /// newest are made a [`FetchedLocation`], by `located`: a set of many
 /// places makes two.
@@ -255,12 +261,12 @@ pub fn span_of<L>(
     listings: &[ListingSeen],
     located: impl Fn(&L) -> FetchedLocation,
 ) -> FetchSpan {
-    // the first on a tie, both ways: `min_by_key` keeps the first,
-    // `max_by_key` the last, so the newest reads the reversed order
-    let oldest = fetched.iter().min_by_key(|(at, _)| *at);
+    let oldest = oldest(fetched.iter().map(|(at, place)| (*at, place)));
+    // the first on a tie: `max_by_key` keeps the last, so the newest
+    // reads the reversed order
     let newest = fetched.iter().rev().max_by_key(|(at, _)| *at);
     FetchSpan {
-        oldest_fetch: oldest.map(|(at, _)| *at),
+        oldest_fetch: oldest.map(|(at, _)| at),
         oldest_fetch_age: None,
         oldest_fetch_location: oldest.map(|(_, l)| located(l)),
         newest_fetch: newest.map(|(at, _)| *at),
