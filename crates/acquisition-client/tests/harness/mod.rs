@@ -35,6 +35,7 @@
 #![allow(dead_code)] // each test binary uses the slice it needs
 
 mod diff;
+mod foreign;
 mod temp;
 
 use std::collections::{BTreeMap, HashMap};
@@ -52,6 +53,8 @@ use serde_json::Value;
 
 #[allow(unused_imports)] // the adapters re-export them for the goldens
 pub use diff::{same_text, unified};
+#[allow(unused_imports)] // each test binary uses the slice it needs
+pub use foreign::{Older, foreign_daemon};
 pub use temp::TEMP_VARS;
 
 // ---- scratch ------------------------------------------------------------
