@@ -1051,6 +1051,13 @@ fn start_once(exe: &Path, profile: &Path, limit: std::time::Duration) -> Result<
     });
     let deadline = std::time::Instant::now() + limit;
     let mut said = String::new();
+    let exited = |status: String, said: &str| {
+        NoStart::Exited(format!(
+            "the browser {} exited before its debugging protocol listened ({status}); it \
+             wrote:\n{said}",
+            exe.display()
+        ))
+    };
     let endpoint = loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         let line = match read.recv_timeout(left) {
@@ -1060,13 +1067,13 @@ fn start_once(exe: &Path, profile: &Path, limit: std::time::Duration) -> Result<
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
                 if let Some(status) = exited_by(&mut proc, deadline) =>
             {
-                return Err(NoStart::Exited(format!(
-                    "the browser {} exited before its debugging protocol listened ({status}); it \
-                     wrote:\n{said}",
-                    exe.display()
-                )));
+                return Err(exited(status, &said));
             }
             Err(_) => {
+                // exited, its stderr held open by a child it left
+                if let Some(status) = exited_by(&mut proc, deadline) {
+                    return Err(exited(status, &said));
+                }
                 // the child it waits for outlives it, found by its parent
                 // while that still stands
                 #[cfg(unix)]

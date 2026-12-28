@@ -24,6 +24,59 @@ fn a_browser_that_exits_before_it_listens_is_refused_at_once() {
     assert!(refused.contains(": 2)"), "{refused}");
 }
 
+/// Wait for a process that was killed to run no more: gone, or a zombie
+/// its new parent has yet to reap.
+#[cfg(unix)]
+fn ended(pid: &str) {
+    let deadline = std::time::Instant::now() + harness::HANG;
+    loop {
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", pid])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_string();
+        if state.is_empty() || state.starts_with('Z') {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "process {pid} still runs: {state}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// A browser that exits and leaves a child holding its standard error is
+/// one that exited, refused as such and not started again.
+#[cfg(unix)]
+#[test]
+fn a_browser_that_exits_leaving_a_child_is_refused_as_exited() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = harness::scratch("browserleft");
+    let profile = harness::profile_of(&scratch);
+    let exe = scratch.0.join("browser");
+    let left = scratch.0.join("left");
+    std::fs::write(
+        &exe,
+        format!(
+            "#!/bin/sh\nsleep 600 &\necho $! >> '{}'\nexit 2\n",
+            left.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let limit = std::time::Duration::from_secs(2);
+    let started = harness::start_browser_within(&exe, &profile, limit).map(|_| ());
+    let children = std::fs::read_to_string(&left).unwrap();
+    for child in children.lines() {
+        let _ = std::process::Command::new("kill").arg(child).status();
+        ended(child);
+    }
+    let refused = started.expect_err("it never listened");
+    assert!(refused.contains("exited before"), "{refused}");
+    assert_eq!(children.lines().count(), 1, "started once");
+}
+
 /// A browser that hangs as it starts, waiting for a child of its own, is
 /// ended with that child and another is started; one that hangs at every
 /// start is refused by name, with how often it was tried. A script stands
@@ -54,14 +107,6 @@ fn a_browser_that_hangs_as_it_starts_is_ended_and_started_again() {
         let read = std::fs::read_to_string(&pids).unwrap();
         read.lines().map(str::to_string).collect()
     };
-    let runs = |pid: &str| {
-        std::process::Command::new("kill")
-            .args(["-0", pid])
-            .stderr(std::process::Stdio::null())
-            .status()
-            .unwrap()
-            .success()
-    };
     let limit = std::time::Duration::from_secs(2);
 
     std::fs::write(&hangs, "1").unwrap();
@@ -72,8 +117,8 @@ fn a_browser_that_hangs_as_it_starts_is_ended_and_started_again() {
         panic!("two starts and one child: {:?}", started());
     };
     assert_eq!(browser.proc.id().to_string(), *second);
-    assert!(!runs(hung), "the browser that hung is ended");
-    assert!(!runs(child), "and so is the child it waited for");
+    ended(hung);
+    ended(child);
     drop(browser);
 
     std::fs::write(&hangs, "9").unwrap();
