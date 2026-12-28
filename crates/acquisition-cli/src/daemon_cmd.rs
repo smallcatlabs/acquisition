@@ -184,8 +184,9 @@ pub(crate) fn closures_text(
             ),
             ClosureKind::Limited => {}
         }
-        // the ladder's cap (C216): the status carries the length, not the cap
-        if closure.secs >= 3600 {
+        // the ladder's cap (C216), the store's to say: the status carries
+        // the length, not the cap
+        if closure.secs >= acquisition_store::closures::CAP_SECS {
             out.push_str(
                 "        at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up\n",
             );
@@ -243,7 +244,7 @@ mod tests {
         );
         assert!(!text.contains("cap"), "{text}");
         let mut capped = rails.clone();
-        capped.closures[0].secs = 3600;
+        capped.closures[0].secs = acquisition_store::closures::CAP_SECS;
         let at_cap = rails_text(&capped, 1_800_000_080);
         assert!(
             at_cap.contains("no longer keeps the daemon up")

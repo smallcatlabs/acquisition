@@ -1114,7 +1114,7 @@ pub(super) fn classify_api_body(
             403 | 503 => ApiError::Other(
                 FailureKind::NotRetried,
                 format!(
-                    "{evidence} — {}; NOT retrying (invariant 3)",
+                    "{evidence} — {}; NOT retrying: this request is not sent again",
                     shape.describe()
                 ),
             ),

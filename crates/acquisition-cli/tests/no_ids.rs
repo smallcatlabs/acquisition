@@ -18,7 +18,8 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 /// base the game names with one (`Enigmatic Assembly C5`) is in the class
 /// table, which no surface prints whole. A sitting is the same class in
 /// words ("for a sitting", "no sitting has asked"): the builders' name
-/// for a session with the site, which no user can look up.
+/// for a session with the site, which no user can look up; and so is an
+/// invariant by its number ("invariant 3").
 fn ids(text: &str) -> Vec<String> {
     let mut found: Vec<String> = text
         .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
@@ -36,6 +37,10 @@ fn ids(text: &str) -> Vec<String> {
         if text.contains(sitting) {
             found.push(sitting.to_string());
         }
+    }
+    let numbered = |rest: &str| rest.starts_with(|c: char| c.is_ascii_digit());
+    if text.split("nvariant ").skip(1).any(numbered) {
+        found.push("an invariant's number".to_string());
     }
     found
 }
@@ -302,6 +307,7 @@ fn h() { "after the tests, N47" }
         ["the rule (C81)", "raw \"T11\" here", "after the tests, N47"]
     );
     assert_eq!(ids("the rule (C81)"), ["C81"]);
+    assert_eq!(ids("NOT retrying (invariant 3)"), ["an invariant's number"]);
     assert_eq!(
         ids("armour.q20, Tier 16, acq1.abc, CLI, a sitting"),
         ["a sitting"]

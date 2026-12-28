@@ -15,7 +15,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-/// C216: the longest closure, in seconds.
+/// C216: the longest closure, in seconds. The help, the MCP's text and
+/// the refusals say it in words: `git grep -n "an hour"`.
 pub const CAP_SECS: u64 = 3600;
 
 /// What made a closure, and so what ends it (the ladder's `next_secs`).
