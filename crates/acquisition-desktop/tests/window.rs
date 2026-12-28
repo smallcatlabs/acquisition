@@ -3324,6 +3324,31 @@ fn no_row_moves_as_the_windows_lines_come_and_go() {
     lines(&mut page, "refresh", false);
 }
 
+/// The bar's controls and the list's first row stand where they stood once
+/// the program first says which account stands, though Sign in then reads
+/// Sign in again: a click aimed at one as the window opens lands on it.
+#[test]
+fn no_control_moves_as_the_window_learns_its_account() {
+    let (_scratch, desk, mut page) = opened_holding("learns", &harness::PC_STANDARD, 1000, 600);
+    page.cdp.hold("*/update");
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    let held = held_round(&mut page, &desk, "GET", "update");
+    page.cdp
+        .until("document.querySelector('#body .row[data-row=\"0\"]') !== null");
+    let places = format!(
+        "[{FIRST_ROW}, ...['adds', 'update', 'signin'].map((id) => \
+           document.getElementById(id).getBoundingClientRect().left)]"
+    );
+    let label = format!("{SIGN_IN}.textContent");
+    assert_eq!(page.cdp.eval(&label), "Sign in");
+    let stood = page.cdp.eval(&places);
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&held);
+    page.cdp.until(&format!("{label} === 'Sign in again'"));
+    assert_eq!(page.cdp.eval(&places), stood);
+}
+
 /// C232 and C187: a click on Update refreshes the league the page shows,
 /// so Update is clickable only while the page shows what its address
 /// holds. A league chosen, its ask unanswered: the button is not
@@ -4348,8 +4373,8 @@ const SIGN_IN: &str = "document.getElementById('signin')";
 /// The page, once it has drawn the login the program's answer `body`
 /// says: the account the window stands in named in the bar, nothing with
 /// none; its lines the login's texts in their order, then that no account
-/// stands, where the answer says so; its button Sign in, off exactly while
-/// the login waits. The login's document, null where there is none.
+/// stands, where the answer says so; its button Sign in, or Sign in
+/// again once an account stands, off exactly while the login waits. The login's document, null where there is none.
 fn draws_login(page: &mut Page, body: &str) -> Value {
     let said: Value = serde_json::from_str(body).expect("JSON");
     let login = said["login"].clone();
@@ -4364,12 +4389,16 @@ fn draws_login(page: &mut Page, body: &str) -> Value {
             .push(json!(["nobody", nobody]));
     }
     let waits = login["pending"] == true;
+    let signs = match said["account"].is_null() {
+        true => "Sign in",
+        false => "Sign in again",
+    };
     let hidden = lines.as_array().is_some_and(Vec::is_empty);
     page.cdp.until(&format!(
         "JSON.stringify([Array.from(document.querySelectorAll('#login > div'), \
          (l) => [l.dataset.key, l.textContent]), {SIGN_IN}.textContent, {SIGN_IN}.disabled, \
          document.getElementById('login').hidden]) === JSON.stringify({})",
-        json!([lines, "Sign in", waits, hidden])
+        json!([lines, signs, waits, hidden])
     ));
     let named = said["account"].as_str().unwrap_or_default();
     assert_eq!(page.cdp.eval(NAMED), named, "{body}");

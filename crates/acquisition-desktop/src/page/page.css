@@ -58,8 +58,9 @@ main { grid-row: 3; }
 /* Update, or Stop: at the bar's end, as wide in either word, so the bar
    breaks its line in both or in neither */
 #update { margin-left: auto; min-width: 5.5em; font: inherit; }
-/* Sign in: the last */
-#signin { font: inherit; }
+/* Sign in: the last, as wide in either of its texts, so what stands
+   before it is where it was once the program says an account stands */
+#signin { min-width: 8em; font: inherit; }
 /* with no account there is nothing to search, choose or refresh */
 .nobody main, .nobody #league, .nobody #by, .nobody #searches, .nobody #adds,
 .nobody #update { display: none; }

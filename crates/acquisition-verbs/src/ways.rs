@@ -123,6 +123,8 @@ pub fn login_spelled(text: &str, spelling: &dyn Spelling) -> String {
 /// the account once more; whole elsewhere.
 pub fn rerun_spelled(text: &str, spelling: &dyn Spelling) -> String {
     match spelling.login() {
+        // a way that says it already says it once
+        Some(way) if way.ends_with(" again") => text.replace("run the command again", &way),
         Some(way) => text.replace("run the command again", &format!("{way} again")),
         None => text.to_string(),
     }

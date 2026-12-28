@@ -196,7 +196,7 @@ fn update_is_refused_with_no_league_or_no_session() {
     );
     let clicked = click(&unsigned);
     let words = refused(&clicked, "not_logged_in");
-    assert!(words.ends_with("click Sign in"), "{words}");
+    assert!(words.ends_with("click Sign in again"), "{words}");
     assert_eq!(read(&unsigned), clicked.1);
 }
 

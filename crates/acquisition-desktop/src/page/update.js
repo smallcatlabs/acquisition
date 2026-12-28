@@ -91,6 +91,8 @@
     login.hidden = signing.length === 0;
     const name = said.account ?? '';
     if (account.textContent !== name) account.textContent = name;
+    const signs = said.account ? 'Sign in again' : 'Sign in';
+    if (signin.textContent !== signs) signin.textContent = signs;
     document.body.classList.toggle('nobody', said.account === null);
     const { offer: made } = said;
     offered(made && here({ realm: made.realm, name: made.league }) ? made : undefined);

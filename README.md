@@ -122,8 +122,12 @@ release wrote brought to this release's format, which the older release
 then cannot open. Its Update button is `acq refresh --older-than 1d` for
 the league on screen: every tab and character never fetched, or fetched
 over a day ago, until nothing is left to fetch, its progress and its end
-said under the bar in the terminal's words, with Stop to cancel it. A
+said under the list, headed by the league's name, in the terminal's
+words, with Stop to cancel it. A
 click starts a refresh, and the daemon where none runs, as `acq` does.
+While it runs you can look at another league: its lines and Stop stay
+with you, and once it is over they show in its own league alone, as an
+offer and a refused click do.
 
 The button at the end of a tab's, a page's or a character's row fetches
 that one, however recent: `acq refresh tabs ID` or `acq refresh
@@ -146,10 +150,13 @@ one: that is `acq refresh` for the league, every tab and every character of
 it, less the pages of map and unique tabs. A second league is chosen in
 the bar, once the store lists it, and
 downloaded by Update. A large account can take a while; what has arrived is
-listed as it comes, and what has not says it is not updated yet. An account that
+listed as it comes. The line beside each tab, folder and character says
+what under it is not updated yet, and the bottom of the window says how
+much of the league is not, whatever you search for. An account that
 signed in before with nothing fetched has a button for the look-up.
 
-Its Sign in button is `acq auth`: it asks your system to open GGG's
+Its Sign in button, which reads Sign in again once the window shows an
+account, is `acq auth`: it asks your system to open GGG's
 login page in your own browser, shows the link in case no page appears,
 and says it is waiting, five minutes by default. A window shows one
 account for as long as it is open, and its bar names it. With no
@@ -175,8 +182,9 @@ Update again to fetch the rest.
 
 The list redraws by itself within seconds of the store changing,
 whoever changed it: it stays scrolled where you left it, though items
-that come or go above move the rows you see, and your pick stays while
-the item is still in the league. The window does not price or render
+that come or go above move the rows you see. What the window says of a
+login or a refresh stands under the rows and moves none. Your pick stays
+while the item is still in the league. The window does not price or render
 the shop; `acq` does. A window left open across an update of Acquisition says to close it and
 open it again before it reaches a daemon.
 

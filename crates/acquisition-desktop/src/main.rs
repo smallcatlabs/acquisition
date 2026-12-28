@@ -105,8 +105,10 @@ const VIA: &str = "desktop";
 const UPDATE: &str = "Update";
 
 /// How the window's reader signs in (C143, a way on is a value each
-/// surface spells): its button, whose words the page writes.
+/// surface spells): its button, by the words the page writes on it with no
+/// account in the window, and once one stands.
 const SIGN_IN: &str = "click Sign in";
+const SIGN_IN_AGAIN: &str = "click Sign in again";
 
 /// A click on Update in a window that stands in no league.
 const NO_LEAGUE: &str = "Update refreshes the league the window stands in: choose a league first";
@@ -197,7 +199,8 @@ async fn main() -> ExitCode {
 enum Spelled {
     /// A refusal at the start, read on the terminal.
     Start,
-    Window,
+    /// In the window, an account standing in it or none.
+    Window { stands: bool },
 }
 
 impl acquisition_verbs::ways::Spelling for Spelled {
@@ -235,7 +238,11 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     }
 
     fn login(&self) -> Option<String> {
-        matches!(self, Spelled::Window).then(|| SIGN_IN.into())
+        match self {
+            Spelled::Start => None,
+            Spelled::Window { stands: false } => Some(SIGN_IN.into()),
+            Spelled::Window { stands: true } => Some(SIGN_IN_AGAIN.into()),
+        }
     }
 }
 
@@ -315,6 +322,15 @@ struct Shared {
     /// Whether a login's link is opened in the person's browser: not under
     /// `--no-window`.
     opens: bool,
+}
+
+impl Shared {
+    /// How the window spells a way on as it stands.
+    fn spelled(&self) -> Spelled {
+        Spelled::Window {
+            stands: self.stood.get().is_some(),
+        }
+    }
 }
 
 /// What the program keeps of the login and of the last click, and every
@@ -537,7 +553,7 @@ async fn login(State(desk): State<Desk>) -> Response {
             .await;
         match started {
             Ok(()) => bar.refused = None,
-            Err(fault) => bar.refuse_for(&fault, Shown::Everywhere),
+            Err(fault) => bar.refuse_for(&fault, &desk.spelled(), Shown::Everywhere),
         }
         answered(&desk, &bar).await
     })
@@ -637,7 +653,7 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
                 .map_or(Shown::Everywhere, |league| Shown::In(league.clone())),
             Clicked::League { .. } => Shown::Everywhere,
         };
-        bar.answers(&taken, shown);
+        bar.answers(&taken, &desk.spelled(), shown);
         let mut said = answered(&desk, &bar).await;
         if let Some(league) = stands {
             said["league"] = serde_json::json!(league);
@@ -774,29 +790,29 @@ impl Bar {
         self.refused = Some(refused);
     }
 
-    fn refuse_for(&mut self, fault: &Fault, shown: Shown) {
+    fn refuse_for(&mut self, fault: &Fault, spelled: &Spelled, shown: Shown) {
         self.refuse(
             fault.kind(),
-            &acquisition_verbs::ways::fault_words(fault, &Spelled::Window),
+            &acquisition_verbs::ways::fault_words(fault, spelled),
             shown,
         );
     }
 
     /// What came of a click that asks for a refresh, recorded.
-    fn answers(&mut self, clicked: &Result<bool, Fault>, shown: Shown) {
+    fn answers(&mut self, clicked: &Result<bool, Fault>, spelled: &Spelled, shown: Shown) {
         match clicked {
             Ok(_) => {
                 self.refused = None;
                 self.login.clear();
             }
-            Err(fault) => self.refuse_for(fault, shown),
+            Err(fault) => self.refuse_for(fault, spelled, shown),
         }
     }
 
     fn nobody_words(&self) -> Option<String> {
         self.nobody
             .as_ref()
-            .map(|nobody| nobody.words(&Spelled::Window))
+            .map(|nobody| nobody.words(&Spelled::Window { stands: false }))
     }
 }
 
@@ -821,9 +837,10 @@ impl Bar {
 /// stands.
 async fn answered(desk: &Desk, bar: &Bar) -> serde_json::Value {
     let stood = desk.stood.get();
+    let spelled = desk.spelled();
     let mut said = match stood {
         Some(stood) => {
-            serde_json::json!(stood.refreshes.lock().await.document(&Spelled::Window))
+            serde_json::json!(stood.refreshes.lock().await.document(&spelled))
         }
         None => serde_json::json!({}),
     };
@@ -831,9 +848,9 @@ async fn answered(desk: &Desk, bar: &Bar) -> serde_json::Value {
     if said["round"]["open"] == true {
         said["round"]["meanwhile"] = MEANWHILE.into();
     }
-    let login = bar.login.document(&Spelled::Window);
+    let login = bar.login.document(&spelled);
     let first = match stood {
-        Some(stood) => stood.first.lock().await.document(&Spelled::Window),
+        Some(stood) => stood.first.lock().await.document(&spelled),
         None => None,
     };
     let asked = [
@@ -906,12 +923,24 @@ mod tests {
     /// either end.
     #[test]
     fn every_faults_words_are_spaced_as_one_sentence() {
-        for fault in acquisition_verbs::ways::remedy_rows() {
-            let words = acquisition_verbs::ways::fault_words(&fault, &super::Spelled::Window);
-            assert!(!words.contains("  "), "{words:?}");
-            // how to sign in is the window's own way (C143)
-            assert!(!words.contains("acq auth"), "{words:?}");
-            assert_eq!(words.trim(), words, "{words:?}");
+        for stands in [false, true] {
+            let spelled = super::Spelled::Window { stands };
+            for fault in acquisition_verbs::ways::remedy_rows() {
+                let words = acquisition_verbs::ways::fault_words(&fault, &spelled);
+                assert!(!words.contains("  "), "{words:?}");
+                // how to sign in is the window's own way (C143), by the
+                // words its button then has
+                assert!(!words.contains("acq auth"), "{words:?}");
+                let named = words.contains("click Sign in");
+                let again = words.contains("click Sign in again");
+                assert!(!named || again == stands, "{words:?}");
+                assert_eq!(words.trim(), words, "{words:?}");
+            }
+            // told to do it once more, a way that says again says it once
+            assert_eq!(
+                acquisition_verbs::ways::rerun_spelled("run the command again", &spelled),
+                "click Sign in again"
+            );
         }
     }
 
