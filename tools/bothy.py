@@ -216,6 +216,10 @@ class Registry:
             if line.startswith("## "):
                 section = line[3:]
                 continue
+            if DEC_START.match(line):
+                self.fail("root", rel, n, f"a ruling's entry stands in its area's file, never in {ROOT}, which every session loads whole "
+                          "(C245, what the entry file holds); move it to `decisions/<area>.md`")
+                continue
             if section.startswith("Invariants"):
                 if INV_RE.match(line):
                     self.invariants.append((int(line.split(".")[0]), line, n))
@@ -223,9 +227,6 @@ class Registry:
                     k, text, at = self.invariants[-1]
                     self.invariants[-1] = (k, text + "\n" + line, at)
                 continue
-            if DEC_START.match(line):
-                self.fail("root", rel, n, f"a ruling's entry stands in its area's file, never in {ROOT}, which every session loads whole "
-                          "(C245, what the entry file holds); move it to `decisions/<area>.md`")
 
     def _read_area(self, area):
         rel = f"decisions/{area}.md"

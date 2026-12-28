@@ -9,7 +9,7 @@ owner accepted it (#538).
 | Invariants, with their *Pinned:* lists | Kept, byte for byte |
 | Hard rules: the build decides its world; rulings first; build order; the gate decides; outside text | Kept, shorter |
 | Hard rules: no id in user-facing text | Cut: C116 has it, and `crates/acquisition-cli/tests/no_ids.rs` refuses one |
-| Hard rules: tests at boundaries | Kept as a clause; the two surfaces it names go into C122 with its move |
+| Hard rules: tests at boundaries | Kept as a clause; `TESTING-NOTES.md` ("The journal is the contract surface") holds the one surface it names and C158 (a scenario crosses the frontend boundary) the other |
 | The workspace table | Cut. Each crate's own module doc says what it holds and names its rulings; the draft says where to look |
 | C1, C2, C4, C15 | `decisions/daemon.md` |
 | C14 | `decisions/network.md` |

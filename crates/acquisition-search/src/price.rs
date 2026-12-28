@@ -54,7 +54,7 @@
 //!   `Corpus::derived_fresh`).
 //! - **`price.amount` is the number the price states**: a decimal price's
 //!   decimal, a bulk ratio's `wanted` (C67); `price.lot` is the ratio's
-//!   lot, and a decimal price lacks it — never a lot of one invented (P2: 5
+//!   lot, and a decimal price lacks it — never a lot of one invented (5
 //!   and 5/1 stay two spellings, as the game keeps them).
 //! - **What the seller's item search shows of an item** (C117, `site`)
 //!   is the plan's rule's answer (`acquisition_plan::site`), asked once an

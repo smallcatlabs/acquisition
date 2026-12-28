@@ -1,6 +1,6 @@
 //! The README's tour is a hand-written copy of the CLI's shape, and a
-//! copy is honest only while something checks it (P5: structure over
-//! discipline). Every `acq …` line in the README's ```sh blocks — the
+//! copy is honest only while something checks it (C182,
+//! structure before a rule). Every `acq …` line in the README's ```sh blocks — the
 //! tour, the login, the agent's daemon — must resolve under clap: the
 //! verb path, and every `--flag` the line names on that subcommand (or a
 //! global). A verb's semantics is its `--help`; the tour shows the

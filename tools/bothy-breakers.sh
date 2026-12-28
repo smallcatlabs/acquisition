@@ -84,6 +84,7 @@ expect duplicate 'p=root/"decisions/store.md"; p.write_text(p.read_text().replac
 expect grammar   'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("- **@3 — The store sends nothing.**", "- **@3 The store sends nothing**"))'
 expect cite      'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("(@1)", "(@7)"))'
 expect root      'p=root/"AGENTS.md"; p.write_text(p.read_text() + "\n## Cross-cutting rulings\n\n- **@4 — A ruling for everyone.** *Why:* all must know. *Pinned:* nothing yet.\n")' "stands in its area's file"
+expect root      'p=root/"AGENTS.md"; p.write_text(p.read_text() + "- **@1 — Every rule has one home.** *Why:* two homes rot. *Pinned:* nothing yet.\n")' "stands in its area's file"
 expect missing   '(root/"AGENTS.md").unlink()'
 expect cite      'p=root/"decisions/store.md"; p.write_text(p.read_text().replace("not until the owner asks.", "not until the owner asks (@8)."))'
 expect entry     'p=root/"decisions/store.md"; p.write_text(p.read_text().replace(" *Why:* a read observes.", ""))'
