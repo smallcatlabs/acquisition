@@ -622,13 +622,19 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
         r#"[{"edit": {"input": "query", "text": "ilvl>=1"}},
             {"edit": {"input": "name", "text": "r"}}]"#,
     );
+    // another search stands after it, and the new one goes between them
+    let narrowed = world.after(
+        &narrowed.address,
+        r#"["add_search", {"show_search": {"search": "1"}}]"#,
+    );
     let act = json!([{ "more_like": { "item": "r2", "query": more.query } }]);
     let like = world.after(&narrowed.address, &act.to_string());
-    assert_eq!(tabs(&like), ["1 Search 1", "2* Search 2"]);
+    assert_eq!(tabs(&like), ["1 Search 1", "3* Search 3", "2 Search 2"]);
     assert_eq!(drawn(&like).query, more.query, "no filter of the first");
     assert_eq!(drawn(&like).pick.as_deref(), Some("r2"));
     assert!(list(&like).contains("r2"), "{}", list(&like));
-    let back = world.after(&like.address, r#"[{"close_search":{"search":"2"}}]"#);
+    let back = world.after(&like.address, r#"[{"close_search":{"search":"3"}}]"#);
+    assert_eq!(tabs(&back), ["1* Search 1", "2 Search 2"]);
     assert_eq!(of_its_search(&back), of_its_search(&narrowed));
 
     // a reload: the address alone, the rows around the pick wanted
@@ -815,18 +821,20 @@ fn a_search_is_added_shown_named_and_closed_by_its_own_key() {
     );
     assert_eq!(tabs(&blank), ["1 Search 1", "2* Search 2"]);
 
-    // closed where shown with one after: the one after is shown
+    // closed where shown with one before: the one before is shown
     let three = world.after(
         &named.address,
         r#"["add_search",{"show_search":{"search":"2"}}]"#,
     );
     assert_eq!(tabs(&three), ["1  Rings  ", "2* Search 2", "3 Search 3"]);
     let after = world.after(&three.address, r#"[{"close_search":{"search":"2"}}]"#);
-    assert_eq!(tabs(&after), ["1  Rings  ", "3* Search 3"]);
+    assert_eq!(tabs(&after), ["1*  Rings  ", "3 Search 3"]);
     // closed where not shown: the one shown stays
     let other = world.after(&three.address, r#"[{"close_search":{"search":"1"}}]"#);
     assert_eq!(tabs(&other), ["2* Search 2", "3 Search 3"]);
-    // closed where shown with only one before: the one before is shown
+    // closed where shown with only one after: the one after is shown
+    let first_closed = world.after(&after.address, r#"[{"close_search":{"search":"1"}}]"#);
+    assert_eq!(tabs(&first_closed), ["3* Search 3"]);
     let before = world.after(&after.address, r#"[{"close_search":{"search":"3"}}]"#);
     assert_eq!(tabs(&before), ["1*  Rings  "]);
     assert_eq!(of_its_search(&before), of_its_search(&first));
@@ -1007,5 +1015,5 @@ fn an_act_made_on_a_search_not_shown_as_its_turn_comes_is_not_done_and_the_acts_
             ("3".to_string(), String::new())
         ]
     );
-    assert_eq!(acted.search, "3");
+    assert_eq!(acted.search, "1");
 }

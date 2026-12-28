@@ -533,17 +533,19 @@ impl State {
         }
     }
 
-    /// A search added ([`State::add_search`]) for more items like
-    /// `item`: its query box holds `query`, and the item is its pick. The
-    /// search left keeps what it held. Nothing changes where none can be
-    /// added.
+    /// A search for more items like `item`, added beside the one shown
+    /// and shown: its query box holds `query`, and the item is its pick.
+    /// The search left keeps what it held, and closing the new one shows
+    /// it again. Nothing changes where the count has no room for a key.
     pub(crate) fn more_like(&mut self, item: &str, query: &str) {
-        let left = self.shown;
-        self.add_search();
-        if self.shown != left {
-            let search = self.search_mut();
+        if let Some(key) = self.next_key() {
+            let mut search = Search::new(key);
             search.edit(form::query_box(), query);
             search.pick = Some(item.to_string());
+            let left = self.searches.iter().position(|held| held.key == self.shown);
+            let beside = left.map_or(self.searches.len(), |at| at + 1);
+            self.searches.insert(beside, search);
+            self.shown = key;
         }
     }
 
@@ -566,7 +568,7 @@ impl State {
     }
 
     /// The search whose key is written `search` closed. Where it was
-    /// shown, the one after it is, else the one before. The only search
+    /// shown, the one before it is, else the one after. The only search
     /// closed leaves a new one, as one added, where the count has room
     /// for its key, and is kept where it has none. A key no search holds
     /// changes nothing.
@@ -583,7 +585,7 @@ impl State {
         }
         let closed = self.searches.remove(at);
         if closed.key == self.shown {
-            self.shown = self.searches[at.min(self.searches.len() - 1)].key;
+            self.shown = self.searches[at.saturating_sub(1)].key;
         }
     }
 
