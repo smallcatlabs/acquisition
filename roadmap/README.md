@@ -18,7 +18,6 @@ agent-friendly and agent-forward.
 - #702
 - #654
 - #686
-- #696
 - #477
 - #521
 - #519
