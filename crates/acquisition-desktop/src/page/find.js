@@ -40,6 +40,12 @@ const Finder = (() => {
     }
   }
 
+  // the list of a finder in the form brought into view as it opens under
+  // its box; the columns' own lies over the rows, in view already
+  function bring(finder) {
+    if (!finder.closest('#heads')) finder.scrollIntoView({ block: 'nearest' });
+  }
+
   // a finder's list emptied and its ask in flight retired
   function clear(finder) {
     Asker.unfind(finder);
@@ -79,11 +85,13 @@ const Finder = (() => {
       list.removeAttribute('aria-busy');
       if (found.failed !== undefined) {
         list.replaceChildren(make('p', 'failed', found.failed));
+        bring(finder);
         return;
       }
       const drawn = found.entries.map(entry);
       if (found.more > 0) drawn.push(make('p', 'more', `${found.more} more: type more of its words`));
       list.replaceChildren(...drawn);
+      bring(finder);
       mark(finder, list.querySelector('[role=option]'));
     });
   }

@@ -734,9 +734,8 @@ fn the_rows_in_view_are_those_the_window_answers() {
     // each head's tooltip what the document says of it, whatever its words
     let price = "document.querySelector('#heads > .head[data-column=\"price\"]')";
     page.cdp.click(price);
-    page.cdp.until(&format!(
-        "{price}.querySelector('.words').textContent === 'Price \u{25b2}'"
-    ));
+    page.cdp
+        .until(&format!("{price}.textContent === 'Price\u{25b2}'"));
     let document = desk.ask(&json!({ "address": address(&mut page) }));
     let columns = &document["body"]["drawn"]["list"]["columns"];
     assert_ne!(columns[1]["said"], "", "{document}");
@@ -911,8 +910,8 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
             .any(|row| row["id"] == "b1199"),
         "End's pick is out of view: {view}"
     );
-    // Home picks the first item's row, under the places' heads, and
-    // scrolls it into view at the top
+    // Home picks the first item and shows the top of the list, the heads
+    // over that item with it
     page.cdp.press("Home");
     page.cdp.until(&format!(
         "{} !== null && {}.classList.contains('picked')",
@@ -920,7 +919,8 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
         item("b0000")
     ));
     let home = shows_the_answer(&mut page, &desk, "after Home");
-    assert_eq!(home["rows"][0]["id"], "b0000", "{home}");
+    assert_eq!(home["first"], 0, "{home}");
+    assert!(home["rows"][0]["place"].is_string(), "{home}");
     // a page down and one more: the row a page and one below
     let page_rows = page.cdp.eval("Drawer.view().page").as_u64().unwrap();
     let below = format!("b{:04}", page_rows + 1);
@@ -952,6 +952,130 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
         shut,
         "closed again, the list is as long as before it opened"
     );
+}
+
+/// An order chosen by a head's click brings the list to its top, from its
+/// far end, and the rows there are those the window answers.
+#[test]
+fn an_order_chosen_brings_the_list_to_its_top() {
+    let (_scratch, desk, mut page) = opened("order-top", &harness::PC_STANDARD, 1000, 600);
+    open_bulk(&mut page);
+    page.cdp.click(LIST);
+    page.cdp.press("End");
+    page.cdp.until(&format!(
+        "{} !== null && {LIST}.scrollTop > 0",
+        item("b1199")
+    ));
+    page.cdp
+        .click("document.querySelector('#heads > .head[data-column=\"price\"]')");
+    page.cdp.until(
+        "document.querySelector('#heads .head[data-column=\"price\"]').textContent.includes('\u{25b2}')",
+    );
+    // the answer that marks the head is the one that moves the list
+    assert_eq!(page.cdp.eval(&format!("{LIST}.scrollTop")), json!(0));
+    let view = shows_the_answer(&mut page, &desk, "ordered from the end");
+    assert_eq!(view["first"], 0, "{view}");
+}
+
+/// At 768 wide: the arrow of the order stands whole in its column's head,
+/// the head's words cut short beside it; a place's count stands beside its
+/// name; and a choice of the form is wide enough to read.
+#[test]
+fn an_orders_arrow_a_places_count_and_a_forms_choice_stand_whole_in_a_narrow_window() {
+    let (_scratch, _desk, mut page) = opened("narrow", &harness::PC_STANDARD, 768, 800);
+    // the bar takes a second line at this width as the account is named, and
+    // moves what is under it
+    page.cdp.until(&format!("{NAMED} !== ''"));
+    page.cdp
+        .click("document.querySelector('#form .heading[data-group=\"type_filters\"]')");
+    const RARITY: &str = "document.querySelector('[data-input=\"type_filters.rarity.option\"]')";
+    page.cdp.until(&format!(
+        "{RARITY} !== null && {RARITY}.getClientRects().length > 0"
+    ));
+    // the words of its choice shown, and room beside them for its mark
+    let room = page.cdp.eval(&format!(
+        "(() => {{ const words = document.createElement('span'); \
+           words.style.font = getComputedStyle({RARITY}).font; words.style.position = 'absolute'; \
+           words.textContent = 'Any Non-Unique'; document.body.append(words); \
+           const wide = words.offsetWidth; words.remove(); \
+           return {RARITY}.clientWidth - wide; }})()"
+    ));
+    assert!(room.as_f64().unwrap() >= 16.0, "the choice's room: {room}");
+
+    let bulk = head(harness::BULK_TAB);
+    page.cdp.until(&format!("{bulk} !== null"));
+    let gap = page.cdp.eval(&format!(
+        "(() => {{ const words = document.createRange(); \
+           words.selectNodeContents({bulk}.querySelector('.name')); \
+           return {bulk}.querySelector('.count').getBoundingClientRect().left \
+             - words.getBoundingClientRect().right; }})()"
+    ));
+    let gap = gap.as_f64().unwrap();
+    assert!((0.0..=16.0).contains(&gap), "the count beside: {gap}");
+
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    const LEVEL: &str = "document.querySelector('#heads > .head[data-column=\"ilvl\"]')";
+    page.cdp.until(&format!("{LEVEL} !== null"));
+    page.cdp.eval(&format!(
+        "{LEVEL}.scrollIntoView({{ inline: 'end' }}); true"
+    ));
+    page.cdp.click(LEVEL);
+    page.cdp.until(&format!("/[▲▼]/.test({LEVEL}.textContent)"));
+    let stands = page.cdp.eval(&format!(
+        "(() => {{ const head = {LEVEL}; const words = head.querySelector('.words'); \
+           const arrow = head.querySelector('.arrow'); \
+           return [words.scrollWidth > words.clientWidth, arrow !== null \
+             && arrow.getBoundingClientRect().right <= head.getBoundingClientRect().right \
+             && arrow.scrollWidth <= arrow.getBoundingClientRect().width + 1]; }})()"
+    ));
+    assert_eq!(
+        stands,
+        json!([true, true]),
+        "the words are cut, the arrow not"
+    );
+}
+
+/// The card's pane takes the focus by Tab, after the list, and the keys
+/// scroll it to its end; and where a search leaves the card's item out,
+/// the card stands and says so.
+#[test]
+fn the_card_is_reached_and_scrolled_by_the_keys_and_says_when_the_list_lacks_its_item() {
+    const PANE: &str = "document.getElementById('card-pane')";
+    let (_scratch, desk, mut page) = opened_as(
+        "card-keys",
+        &[long_item()],
+        &harness::PC_STANDARD,
+        1000,
+        600,
+        Page::blank,
+    );
+    let id = long_item()["id"].as_str().unwrap().to_string();
+    pick_card(&mut page, &id);
+    page.cdp.eval(&format!("{LIST}.focus(); true"));
+    let mut tabs = 0;
+    while page.cdp.eval(&format!("document.activeElement === {PANE}")) != json!(true) {
+        tabs += 1;
+        assert!(tabs < 100, "Tab never reaches the card");
+        page.cdp.press("Tab");
+    }
+    assert_eq!(page.cdp.eval(&format!("{PANE}.scrollTop")), json!(0));
+    page.cdp.press("End");
+    page.cdp.until(&format!(
+        "{PANE}.scrollTop > 0 && {PANE}.scrollTop + {PANE}.clientHeight >= {PANE}.scrollHeight - 1"
+    ));
+
+    const SAYS: &str = "document.getElementById('unlisted').textContent";
+    assert_eq!(page.cdp.eval(SAYS), "");
+    page.cdp.click(NAME);
+    page.cdp.keys("bulk");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('bulk')");
+    let document = desk.ask(&json!({ "address": address(&mut page) }));
+    let unlisted = &document["body"]["drawn"]["unlisted"];
+    assert!(unlisted.is_string(), "{document}");
+    assert_eq!(page.cdp.eval(SAYS), *unlisted);
+    assert_eq!(card_drawn(&mut page), card_answered(&desk, &mut page));
 }
 
 /// A form that makes no query keeps the rows the page shows, dimmed,
@@ -1764,6 +1888,32 @@ fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
     shows_the_answer(&mut page, &desk, "the stats removed");
 }
 
+/// A finder low in the form: its list is brought wholly into the pane as
+/// it opens, and the box stays in view over it.
+#[test]
+fn a_finders_list_is_in_view_as_it_opens() {
+    let (_scratch, desk, mut page) = opened("finder-view", &harness::PC_STANDARD, 1000, 600);
+    page.cdp.click(STATS);
+    page.cdp.until(&format!(
+        "{LONE_FINDER} !== null && {LONE_FINDER}.getClientRects().length > 0"
+    ));
+    page.cdp
+        .click(&format!("{LONE_FINDER}.querySelector('input')"));
+    page.cdp.keys("maximum life");
+    let entries = found(&desk, "stat", "maximum life");
+    page.cdp.until(&format!(
+        "{LONE_FINDER}.querySelectorAll('[role=option]').length === {}",
+        entries.len()
+    ));
+    let stands = page.cdp.eval(&format!(
+        "(() => {{ const pane = document.getElementById('form-pane').getBoundingClientRect(); \
+           const list = {LONE_FINDER}.querySelector('[role=listbox]').getBoundingClientRect(); \
+           const box = {LONE_FINDER}.querySelector('input').getBoundingClientRect(); \
+           return [list.height > 100, list.bottom <= pane.bottom, box.top >= pane.top]; }})()"
+    ));
+    assert_eq!(stands, json!([true, true, true]));
+}
+
 /// The finder a column is added by, after the list's heads.
 const COLUMNS: &str = "document.querySelector('#heads > .finder')";
 
@@ -1772,7 +1922,8 @@ const COLUMNS: &str = "document.querySelector('#heads > .finder')";
 fn heads_drawn(page: &mut Page) -> Value {
     page.cdp.eval(
         "Array.from(document.querySelectorAll('#heads > .head'), (h) => [h.dataset.column, \
-           h.querySelector('.words').textContent, h.querySelector('.remove')?.dataset.column ?? null])",
+           h.querySelector('.words').textContent + (h.querySelector('.arrow')?.textContent ?? ''), \
+           h.querySelector('.remove')?.dataset.column ?? null])",
     )
 }
 
@@ -1786,8 +1937,8 @@ fn heads_answered(desk: &Desktop, address: &str) -> Value {
         .iter()
         .map(|c| {
             let mark = match c["ordered"].as_str() {
-                Some("asc") => " \u{25b2}",
-                Some("desc") => " \u{25bc}",
+                Some("asc") => "\u{25b2}",
+                Some("desc") => "\u{25bc}",
                 _ => "",
             };
             json!([

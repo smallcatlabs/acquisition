@@ -280,6 +280,11 @@ pub struct Drawn {
     /// The picked item's card, wherever `pick` stands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<Card>,
+    /// What a page says over the card where the search leaves its item out,
+    /// so the card is of no row of the list. An item whose place is only
+    /// closed is not left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unlisted: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -299,7 +304,8 @@ pub struct List {
     /// The rows drawn: those wanted that the list has, in order.
     pub drawn: Vec<Row>,
     /// A row to bring into view: the pick's, where a key moved it or the
-    /// page asked for the rows around it.
+    /// page asked for the rows around it, or the first, where a key asked
+    /// for the top or an order was chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reveal: Option<usize>,
 }

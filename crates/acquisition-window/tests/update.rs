@@ -1,6 +1,6 @@
 //! What each act leaves: the state, and the document of it.
 
-use acquisition_window::document::{Body, Control, Copies, Refused};
+use acquisition_window::document::{Body, Control, Copies, Refused, Row};
 use serde_json::json;
 
 use crate::world::{NO_LEAGUE_HELD, drawn, list, seeded, standard, state, world};
@@ -704,7 +704,9 @@ fn a_key_moves_the_pick_to_the_item_its_row_lands_on_and_reveals_it() {
     let (last, pick, row) = moved(&first, r#"{"by":100}"#);
     assert_eq!((pick.as_deref(), row), (Some("str"), Some(10)));
     assert_eq!(moved(&last, r#"{"by":1}"#).1.as_deref(), Some("str"));
-    assert_eq!(moved(&last, r#""first""#).2, Some(4));
+    // the first item is picked and the list's top shown, its heads with it
+    let (_, pick, row) = moved(&last, r#""first""#);
+    assert_eq!((pick.as_deref(), row), (Some("r1"), Some(0)));
     assert_eq!(moved(&first, r#""last""#).2, Some(10));
     assert_eq!(
         moved(&first, r#"{"by":-1}"#).1.as_deref(),
@@ -714,12 +716,55 @@ fn a_key_moves_the_pick_to_the_item_its_row_lands_on_and_reveals_it() {
     // every place closed: no item's row, and nothing changes
     let (unmoved, pick, row) = moved(&standard(), r#"{"by":1}"#);
     assert_eq!((unmoved, pick, row), (standard(), None, None));
+    let (unmoved, pick, row) = moved(&standard(), r#""first""#);
+    assert_eq!((unmoved, pick, row), (standard(), None, Some(0)));
     // an act after the move that changes nothing leaves its reveal
     let still = world.after(
         &first,
         r#"[{"move":"last"},{"toggle":{"place":"no-such-place"}}]"#,
     );
     assert_eq!(drawn(&still).list.reveal, Some(10));
+
+    // an order chosen shows the list's top and leaves the pick, the rows
+    // drawn being those there though the page wanted others
+    for by in ["price", "name"] {
+        let ask = serde_json::json!({ "address": last,
+            "acts": [{ "on": { "search": "1", "act": { "order": { "column": by } } } }],
+            "rows": { "at": { "row": 9 }, "count": 4 } });
+        let ordered = world.ask(&ask.to_string());
+        let at = drawn(&ordered);
+        assert_eq!((at.list.reveal, at.pick.as_deref()), (Some(0), Some("str")));
+        assert!(
+            matches!(at.list.drawn.first(), Some(Row::Head { row: 0, .. })),
+            "{}",
+            list(&ordered)
+        );
+    }
+}
+
+/// A card stands though the search leaves its item out, and the document
+/// says so then, not where the item's place is only closed.
+#[test]
+fn a_card_whose_item_the_search_leaves_out_says_so() {
+    let mut world = world();
+    let picked = world.after(&standard(), r#"[{"pick":{"item":"r2"}}]"#);
+    assert_eq!(drawn(&picked).unlisted, None, "its place is closed");
+    for (query, unlisted) in [
+        ("id=r2", None),
+        (
+            "id=r1",
+            Some("This search leaves this item out of its list."),
+        ),
+        (
+            "id=kaom",
+            Some("This search leaves this item out of its list."),
+        ),
+    ] {
+        let edit = serde_json::json!([{ "edit": { "input": "query", "text": query } }]);
+        let asked = world.after(&picked.address, &edit.to_string());
+        assert!(drawn(&asked).card.is_some(), "{query}");
+        assert_eq!(drawn(&asked).unlisted.as_deref(), unlisted, "{query}");
+    }
 }
 
 /// The tabs a document draws: each search's key and name, the shown one

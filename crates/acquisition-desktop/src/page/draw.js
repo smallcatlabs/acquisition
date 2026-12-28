@@ -166,6 +166,7 @@ const Drawer = (() => {
     for (const old of $('heads').querySelectorAll(':scope > .head')) old.remove();
     drawnFrom.delete($('heads'));
     card(null);
+    unlisted();
     delete $('card').dataset.frame;
     $('counted').textContent = '';
     $('query').textContent = '';
@@ -452,9 +453,10 @@ const Drawer = (() => {
     $('list').style.setProperty('--rest', String(Math.max(0, drawn.length - 2)));
     for (const old of into.querySelectorAll(':scope > .head')) old.remove();
     columns.before(...drawn.map((column) => {
-      const mark = column.ordered === 'asc' ? ' ▲' : column.ordered === 'desc' ? ' ▼' : '';
       const head = make('span', column.orders ? 'head orders' : 'head');
-      head.append(make('span', 'words', column.head + mark));
+      head.append(make('span', 'words', column.head));
+      // beside the words, so it stands however short they are cut
+      if (column.ordered) head.append(make('span', 'arrow', column.ordered === 'asc' ? '▲' : '▼'));
       head.title = column.said;
       head.dataset.column = column.name;
       if (column.added !== undefined) {
@@ -595,10 +597,10 @@ const Drawer = (() => {
 
   // the card `card`, or none: the head coloured by the item's frame, its
   // art once it has loaded, the button that copies it or why there is none,
-  // the button that finds more like it, its price's lines, then the panel's blocks in the
-  // document's order, each line by its kind. A card the page holds drawn is
-  // kept, so its art is not asked for again with each answer, and what
-  // became of a copy stands.
+  // the button that finds more like it, its price's lines, then the panel's
+  // blocks in the document's order, each line by its kind. A card the page
+  // holds drawn is kept, so its art is not asked for again with each answer,
+  // and what became of a copy stands.
   function card(card) {
     const into = $('card');
     if (kept(into, card)) return;
@@ -654,6 +656,12 @@ const Drawer = (() => {
     into.replaceChildren(...parts);
   }
 
+  // that the search leaves the card's item out, over the card, which is
+  // kept as it stands
+  function unlisted(words = '') {
+    if ($('unlisted').textContent !== words) $('unlisted').textContent = words;
+  }
+
   // what became of the copy a card's button asked for, under the button:
   // refused, the text itself stands there, selected, to copy by hand
   function copied(button, done) {
@@ -706,7 +714,10 @@ const Drawer = (() => {
         heads(doc);
         list(doc);
         // a refused form keeps the card, as it keeps the rows
-        if (!doc.body.refused) card(doc.body.drawn?.card ?? null);
+        if (!doc.body.refused) {
+          card(doc.body.drawn?.card ?? null);
+          unlisted(doc.body.drawn?.unlisted);
+        }
         status(doc);
       } catch (e) {
         // not drawn whole: no node is known to be what it was drawn from

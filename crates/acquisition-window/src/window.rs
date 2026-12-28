@@ -23,7 +23,9 @@ use crate::document::{
 };
 use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
 use crate::kept::{Kept, Source};
-use crate::outline::{self, Counted, Head, Listing, Outline, Segment, Stood, Stretch, Under};
+use crate::outline::{
+    self, Counted, Head, Items, Listing, Lying, Outline, Segment, Stood, Stretch, Under,
+};
 use crate::state::{Act, Ask, At, By, League, Move, Search, SearchAct, State, Wanted};
 use crate::stats;
 
@@ -67,11 +69,15 @@ impl Window {
     /// ([`crate::state`]). A toggle flips a place of the list, and a move
     /// picks the item of the row it lands on and reveals it, over the list
     /// as the acts before left it: with no list, or a place it does not
-    /// hold, each changes nothing. The document is then of the state the
+    /// hold, each changes nothing. A move to the first reveals the list's
+    /// top, the heads over its first item with it, and so does an order
+    /// chosen. The document is then of the state the
     /// acts left ([`Body`]), every part of it at one basis.
     ///
-    /// Rows wanted at the pick begin half the count above the pick's row
-    /// and reveal it; at most [`crate::Wanted::MOST`] are drawn.
+    /// Rows wanted at the pick begin half the count above the row the acts
+    /// reveal, else the pick's, and reveal it; rows wanted at a row begin
+    /// there, or about the row revealed where that is none of them. At
+    /// most [`crate::Wanted::MOST`] are drawn.
     ///
     /// Where the store moves while an ask reads it, the whole answer is
     /// made again (`corpus::reread`). A store that fails, or one that moves
@@ -98,21 +104,13 @@ impl Window {
     ) -> Result<Document, SearchError> {
         let mut state = State::read(&ask.address);
         let mut reveal = None;
-        // a move's row is revealed while no later act changes the state
+        // an act's row is revealed while no later act changes the state
         for act in &ask.acts {
-            let before = (!matches!(
-                act,
-                Act::On {
-                    act: SearchAct::Move(_),
-                    ..
-                }
-            ))
-            .then(|| state.clone());
+            let before = state.clone();
+            let mut reveals = None;
             match act {
                 Act::On { search, act } if *search == state.shown().to_string() => {
-                    if let Some(row) = self.act(store, intent, &mut state, act)? {
-                        reveal = Some(row);
-                    }
+                    reveals = self.act(store, intent, &mut state, act)?;
                 }
                 // made on a search not shown as its turn comes: not done
                 Act::On { .. } => {}
@@ -123,8 +121,8 @@ impl Window {
                 Act::NameSearch { search, name } => state.name_search(search, name),
                 Act::CloseSearch { search } => state.close_search(search),
             }
-            if before.is_some_and(|before| before != state) {
-                reveal = None;
+            if reveals.is_some() || before != state {
+                reveal = reveals;
             }
         }
         // the one fold of the form: the query the list is asked under, the
@@ -193,7 +191,8 @@ impl Window {
         })
     }
 
-    /// `act` done on the search `state` shows: the row a move lands on, where it is one.
+    /// `act` done on the search `state` shows, and the row it reveals: the
+    /// one a move lands on, or the list's top.
     fn act(
         &mut self,
         store: &Store,
@@ -220,6 +219,7 @@ impl Window {
                 let held = held.filter(|held| columns::read_in(realm, held) == *column);
                 let column = held.unwrap_or(column).to_string();
                 state.search_mut().order_by(&column);
+                return Ok(Some(0));
             }
             SearchAct::AddColumn { id } => search.add_column(id),
             SearchAct::RemoveColumn { id } => search.remove_column(id),
@@ -234,11 +234,15 @@ impl Window {
                 }
             }
             SearchAct::Move(by) => {
-                if let Some(listed) = self.listed(store, intent, state, &state.fold())?
-                    && let Some((row, id)) = listed.moved(*by)?
-                {
-                    state.search_mut().pick_item(Some(id));
-                    return Ok(Some(row));
+                if let Some(listed) = self.listed(store, intent, state, &state.fold())? {
+                    let row = listed.moved(*by)?.map(|(row, id)| {
+                        state.search_mut().pick_item(Some(id));
+                        row
+                    });
+                    return Ok(match by {
+                        Move::First => Some(0),
+                        Move::Last | Move::By(_) => row,
+                    });
                 }
             }
         }
@@ -419,11 +423,20 @@ impl Listed<'_> {
         let outline = self.outline();
         let count = wanted.count.min(Wanted::MOST);
         let (from, reveal) = match wanted.at {
-            At::Row(row) => (row, reveal),
-            At::Pick => match self.pick_row(&outline)? {
-                Some(row) => (row.saturating_sub(count / 2), Some(row)),
-                None => (0, reveal),
+            At::Row(row) => match reveal {
+                Some(at) if at < row || at >= row.saturating_add(count) => {
+                    (at.saturating_sub(count / 2), reveal)
+                }
+                _ => (row, reveal),
             },
+            At::Pick => {
+                let reveal = match reveal {
+                    Some(row) => Some(row),
+                    None => self.pick_row(&outline)?,
+                };
+                let from = reveal.map_or(0, |row| row.saturating_sub(count / 2));
+                (from, reveal)
+            }
         };
         let mut drawn = Vec::new();
         for (row, part) in outline.stretches(from, count) {
@@ -475,7 +488,33 @@ impl Listed<'_> {
             },
             pick: picked.map(|held| held.id().to_string()),
             card,
+            unlisted: match picked {
+                Some(held) if !self.lists(held)? => {
+                    Some("This search leaves this item out of its list.".to_string())
+                }
+                _ => None,
+            },
         })
+    }
+
+    /// Whether the query's answer holds the item `held`, its place open in
+    /// the list or closed.
+    fn lists(&self, held: ItemRef<'_>) -> Result<bool, SearchError> {
+        if !self.meant.filters() {
+            return Ok(true);
+        }
+        // a place the query left no item in is no spot of the count
+        let spot = self.counted.spot(held.place().id());
+        let Some(place) = spot.and_then(|spot| spot.place.clone()) else {
+            return Ok(false);
+        };
+        let items = Items {
+            scope: vec![place],
+            lying: Lying::Anywhere,
+            depth: 0,
+            count: 0,
+        };
+        Ok(outline::nth_of(self.under(), &items, &held.id().text())?.is_some())
     }
 
     /// What a card's button copies of `held`: written of its stored body,
