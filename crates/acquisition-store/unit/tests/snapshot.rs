@@ -1263,3 +1263,32 @@ fn the_pricing_frame_is_the_snapshot_but_its_items_and_reads_no_item_row() {
     );
     assert_eq!(frame.buyouts.len(), 1);
 }
+
+/// A character waits for its first fetch where its listing flags it neither
+/// deleted nor expired, a flag being `true` alone; the store's row says so
+/// as a snapshot does.
+#[test]
+fn a_character_listed_as_gone_waits_for_no_fetch() {
+    use crate::filter::ListedCharacter;
+    let mut s = store();
+    list_characters(
+        &mut s,
+        "pc",
+        json!([
+            { "id": "a", "name": "A", "league": "Standard" },
+            { "id": "b", "name": "B", "league": "Standard", "deleted": true },
+            { "id": "c", "name": "C", "league": "Standard", "expired": true },
+            { "id": "d", "name": "D", "league": "Standard", "deleted": "true" },
+        ]),
+        2,
+    );
+    fn waiting<T: ListedCharacter>(rows: &[T]) -> Vec<&str> {
+        let to_come = rows.iter().filter(|row| row.still_to_come());
+        to_come.map(ListedCharacter::name).collect()
+    }
+    let rows = s.characters(Some("pc"), Some("Standard")).unwrap();
+    assert_eq!(waiting(&rows), ["A", "D"]);
+    let a = Annotations::open_memory_for("u-1").unwrap();
+    let facts = s.refresh_facts("pc", "Standard", &a).unwrap();
+    assert_eq!(waiting(&facts.characters), ["A", "D"]);
+}

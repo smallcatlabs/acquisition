@@ -156,6 +156,7 @@ mod tests {
             fetched_at_age: None,
             item_count: items,
             fetched_items: fetched.then_some(items),
+            gone: false,
         }
     }
 

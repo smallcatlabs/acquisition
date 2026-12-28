@@ -1767,9 +1767,9 @@ impl<'a> Compile<'a> {
                 Err(CharacterSkipReason::AwaitingListing)
             } else if c.league.is_none() {
                 Err(CharacterSkipReason::NoLeague)
-            } else if listed_flag(c, "deleted") {
+            } else if c.flagged("deleted") {
                 Err(CharacterSkipReason::Deleted)
-            } else if listed_flag(c, "expired") {
+            } else if c.flagged("expired") {
                 Err(CharacterSkipReason::Expired)
             } else {
                 let evidence = Evidence::of_character(c);
@@ -2048,12 +2048,6 @@ impl Selected<'_> {
 enum Thing<'a> {
     Tab(&'a TabSnapshot),
     Character(&'a CharacterSnapshot),
-}
-
-/// A listing-entry flag (`deleted`, `expired`): documented as "always
-/// `true` if present", read as exactly that.
-fn listed_flag(c: &CharacterSnapshot, key: &str) -> bool {
-    c.listed.get(key).and_then(Value::as_bool) == Some(true)
 }
 
 #[cfg(test)]

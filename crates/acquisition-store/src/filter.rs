@@ -5,10 +5,12 @@
 //! ([`ListedTab`], [`ListedCharacter`]) and gets back its own rows, so
 //! what a list counts under a filter is what a refresh under it selects.
 //!
-//! Beside the choice stands what of a league waits for a fetch
-//! ([`TabRows::is_empty_page`], [`TabRows::still_to_come`]), read from the
-//! same rows: the planner spends no request on what a list does not say is
-//! to come.
+//! Beside the choice stands what of a league waits for its first fetch
+//! ([`TabRows::still_to_come`], [`ListedCharacter::still_to_come`]), read
+//! from the same rows. What the planner never fetches, whatever is asked,
+//! does not wait: a folder, a page listed empty
+//! ([`TabRows::is_empty_page`], which the planner reads here), a page whose
+//! tab has no row, and a character listed as deleted or expired.
 //!
 //! Neutral (C39): no policy, no plan and no request in it. An age, which
 //! a list applies beside a filter, is [`crate::age::Age`].
@@ -171,6 +173,15 @@ pub trait ListedCharacter {
     /// The store's own class column.
     fn class(&self) -> Option<&str>;
     fn league(&self) -> Option<&str>;
+    fn fetched_at(&self) -> Option<i64>;
+    /// Whether its listing entry flags it deleted or expired.
+    fn gone(&self) -> bool;
+
+    /// Whether what it holds is still to come: it was never fetched, and a
+    /// fetch would fill it.
+    fn still_to_come(&self) -> bool {
+        self.fetched_at().is_none() && !self.gone()
+    }
 }
 
 impl ListedCharacter for crate::CharacterRow {
@@ -183,6 +194,12 @@ impl ListedCharacter for crate::CharacterRow {
     fn league(&self) -> Option<&str> {
         self.league.as_deref()
     }
+    fn fetched_at(&self) -> Option<i64> {
+        self.fetched_at
+    }
+    fn gone(&self) -> bool {
+        self.gone
+    }
 }
 
 impl ListedCharacter for crate::CharacterSnapshot {
@@ -194,6 +211,12 @@ impl ListedCharacter for crate::CharacterSnapshot {
     }
     fn league(&self) -> Option<&str> {
         self.league.as_deref()
+    }
+    fn fetched_at(&self) -> Option<i64> {
+        self.fetched_at
+    }
+    fn gone(&self) -> bool {
+        self.flagged("deleted") || self.flagged("expired")
     }
 }
 
@@ -263,12 +286,15 @@ impl<'a, T: ListedTab> TabRows<'a, T> {
     }
 
     /// Whether what `row` holds is still to come: it was never fetched,
-    /// and it is neither a folder, which no fetch fills, nor a page listed
-    /// empty.
+    /// and a fetch would fill it, as none does a folder, a page listed
+    /// empty or a page whose tab has no row.
     pub fn still_to_come(&self, row: &T) -> bool {
         row.fetched_at().is_none()
-            && !crate::is_folder_type(row.tab_type())
-            && !self.is_empty_page(row)
+            && match self.standing(row) {
+                Standing::Tab { .. } => true,
+                Standing::Page { .. } => !self.is_empty_page(row),
+                Standing::Folder | Standing::Orphan => false,
+            }
     }
 }
 

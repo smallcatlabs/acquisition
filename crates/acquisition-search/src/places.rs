@@ -40,7 +40,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use acquisition_store::coverage::FetchSpan;
-use acquisition_store::filter::{Standing, TabRows, holds_pages};
+use acquisition_store::filter::{ListedCharacter as _, Standing, TabRows, holds_pages};
 use acquisition_store::{Annotations, CharacterRow, LeagueHeld, Store, TabRow};
 use serde::Serialize;
 
@@ -189,8 +189,8 @@ pub struct Place {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<Place>,
     /// Whether what it holds is still to come, by the store's one reading
-    /// of it (`acquisition_store::filter::TabRows::still_to_come`); a
-    /// character's is that it was never fetched. No document says it.
+    /// of a tab and of a character (`acquisition_store::filter`). No
+    /// document says it.
     #[serde(skip)]
     pub still_to_come: bool,
 }
@@ -563,7 +563,7 @@ impl Listing {
                 tabs
             }
             Listing::Characters(rows) => {
-                to_come.characters = rows.iter().filter(|c| c.fetched_at.is_none()).count();
+                to_come.characters = rows.iter().filter(|c| c.still_to_come()).count();
                 rows.len()
             }
         };
@@ -605,7 +605,7 @@ impl Listing {
             }
             Listing::Characters(rows) => rows
                 .iter()
-                .filter(|row| row.fetched_at.is_none())
+                .filter(|row| row.still_to_come())
                 .map(|row| row.id.clone())
                 .collect(),
         };

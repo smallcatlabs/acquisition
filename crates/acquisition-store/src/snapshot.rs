@@ -158,6 +158,14 @@ pub struct CharacterSnapshot {
     pub fetched: Value,
 }
 
+impl CharacterSnapshot {
+    /// A listing-entry flag (`deleted`, `expired`): documented as "always
+    /// `true` if present", read as exactly that.
+    pub fn flagged(&self, flag: &str) -> bool {
+        self.listed.get(flag).and_then(Value::as_bool) == Some(true)
+    }
+}
+
 /// A target's latest successful fetch, as a snapshot reads it from the
 /// response rows (C111, spent by response): the response it landed in,
 /// and that response's own time — never the target's current location's,

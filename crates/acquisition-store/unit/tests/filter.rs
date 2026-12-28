@@ -166,8 +166,9 @@ fn a_row_stands_as_a_page_a_folder_an_orphan_or_a_tab() {
 /// page the listing counts empty while the store holds nothing at it waits
 /// for none; one it counts items at, or gives no count, does, and so does
 /// one it counts empty where the store holds an item. A tab's count is no
-/// page's, a folder waits for nothing, and what was fetched is here. The
-/// store's rows and a snapshot's answer alike.
+/// page's, a folder waits for nothing, nor does a page whose tab has no row,
+/// which no request can name, and what was fetched is here. The store's
+/// rows and a snapshot's answer alike.
 #[test]
 fn a_page_listed_empty_waits_for_no_fetch_and_every_other_never_fetched_does() {
     let (mut rows, mut snapshots) = (tab_rows(), tab_snapshots());
@@ -199,7 +200,7 @@ fn a_page_listed_empty_waits_for_no_fetch_and_every_other_never_fetched_does() {
             of(&|row| !among.still_to_come(row)),
         )
     }
-    let said = (vec!["p1"], vec!["f1", "p1", "q1"]);
+    let said = (vec!["p1"], vec!["f1", "p1", "o1", "q1"]);
     assert_eq!(read(&rows), said);
     assert_eq!(read(&snapshots), said);
 }
@@ -236,6 +237,7 @@ fn c241_a_filter_chooses_characters_by_class_and_name() {
             fetched_at_age: None,
             item_count: 0,
             fetched_items: None,
+            gone: false,
         })
         .collect();
     let snapshots: Vec<CharacterSnapshot> = CHARACTERS

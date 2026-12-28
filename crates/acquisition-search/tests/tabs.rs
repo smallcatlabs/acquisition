@@ -875,7 +875,8 @@ fn folds(doc: &Value) -> (Vec<String>, Value, Vec<(String, Value)>) {
 /// What a place holds is still to come by the store's one reading, over
 /// the count its listing entry stored: a page listed empty is not, one
 /// listed with items or with no count is, and so are a tab in a folder and
-/// a character never fetched. No key of the document says it.
+/// a character never fetched, but not one GGG lists as deleted or expired,
+/// which no fetch fills. No key of the document says it.
 #[test]
 fn a_place_is_still_to_come_by_the_stores_reading_of_its_listing() {
     let mut s = stash_tree();
@@ -894,14 +895,19 @@ fn a_place_is_still_to_come_by_the_stores_reading_of_its_listing() {
             page("s2", json!({ "items": 1 })),
             page("empty", json!({ "items": 0 })),
             page("uncounted", json!({})),
-            page("odd", json!({ "items": "0" })) ] } }),
+            page("odd", json!({ "items": "0" })),
+            // past what a count is read as: none is known
+            page("vast", json!({ "items": 9_223_372_036_854_775_808_u64 })) ] } }),
         40,
     )
     .unwrap();
     list_characters(
         &mut s,
         "pc",
-        json!([{ "id": "ch1", "name": "High", "league": "Standard" }]),
+        json!([
+            { "id": "ch1", "name": "High", "league": "Standard" },
+            { "id": "ch2", "name": "Lost", "league": "Standard", "deleted": true },
+            { "id": "ch3", "name": "Old", "league": "Standard", "expired": true } ]),
         40,
     );
     let to_come = |listed: Listed| {
@@ -913,7 +919,7 @@ fn a_place_is_still_to_come_by_the_stores_reading_of_its_listing() {
     };
     let mut tabs = to_come(Listed::Tabs);
     tabs.sort();
-    assert_eq!(tabs, ["c2", "odd", "s2", "uncounted"]);
+    assert_eq!(tabs, ["c2", "odd", "s2", "uncounted", "vast"]);
     assert_eq!(to_come(Listed::Characters), ["ch1"]);
 }
 
