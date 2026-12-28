@@ -6,7 +6,9 @@
 # A mutant the tests miss is pinned as a test, or listed below with its
 # reason or issue; where it lives because nothing reads the code it
 # changes, that code is removed. One that hangs the suite (a step that
-# never starts a send) is reported as a timeout, and counts as caught.
+# never starts a send) is reported as a timeout, and counts as caught, as
+# does one that failed a test before the limit cut the suite: 169 of the
+# 181 of run 50815528249 had, and the weekly log lists the rest.
 #
 # Each mutant is judged by the three packages' tests, whichever crate's
 # file it is in (`test_package`): the daemon's hold the choke point's, the

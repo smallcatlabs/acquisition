@@ -6,8 +6,10 @@ name: Weekly
 #
 # cargo-mutants over the files `.cargo/mutants.toml` names, the code of
 # invariants 1 to 5, split six ways to keep each shard under the job's 300
-# minutes. A shard fails on a mutant the tests missed, never on a timeout
-# (a mutant that hangs the suite is caught). Nothing here talks to GGG: the
+# minutes. A shard fails on a mutant the tests missed, never on a timeout:
+# most had failed a test before the limit cut the suite, and one that had
+# not hung a suite of seconds, which the gate's own bound on a test would
+# fail. The shard's log lists those apart. Nothing here talks to GGG: the
 # daemon's tests send to local servers only.
 #
 # The pacing simulation's seeds past the gate's thousand, from this run's
@@ -67,6 +69,11 @@ jobs:
         run: |
           echo "Timed out, which counts as caught:"
           cat mutants.out/timeout.txt
+          echo "Of those, with no test failed before the limit: its tests hung"
+          jq -r '.outcomes[] | select(.summary == "Timeout") | [.log_path, .scenario.Mutant.name] | @tsv' mutants.out/outcomes.json |
+            while IFS=$'\t' read -r log name; do
+              grep -q 'FAIL.*\[' "mutants.out/${log#mutants.out/}" || echo "$name"
+            done
           echo "Missed, which fails this shard:"
           cat mutants.out/missed.txt
           test ! -s mutants.out/missed.txt
