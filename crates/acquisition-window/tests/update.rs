@@ -766,7 +766,7 @@ fn of_its_search(document: &acquisition_window::Document) -> serde_json::Value {
 /// named by its key; each search keeps its own form, order, open
 /// places and pick through a switch; a name is kept as typed, a blank
 /// one giving the default; a closed search hands the shown one to the
-/// search after it, else the one before, and the only search closed
+/// search before it, else the one after, and the only search closed
 /// leaves a new one. A key is never made twice over a run of adds and
 /// closes, and an act naming a key no search holds changes nothing.
 #[test]

@@ -535,8 +535,9 @@ impl State {
 
     /// A search for more items like `item`, added beside the one shown
     /// and shown: its query box holds `query`, and the item is its pick.
-    /// The search left keeps what it held, and closing the new one shows
-    /// it again. Nothing changes where the count has no room for a key.
+    /// The search left keeps what it held, and is the one before the new
+    /// one, which closing it shows, until another is added between them.
+    /// Nothing changes where the count has no room for a key.
     pub(crate) fn more_like(&mut self, item: &str, query: &str) {
         if let Some(key) = self.next_key() {
             let mut search = Search::new(key);
