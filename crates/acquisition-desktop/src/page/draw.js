@@ -475,7 +475,7 @@ const Drawer = (() => {
       if (head.never_fetched) el.classList.add('never');
       const mark = head.open === true ? '▾' : head.open === false ? '▸' : '';
       el.append(make('span', 'mark', mark), make('span', 'name', head.name),
-        make('span', 'count', head.never_fetched ? 'not updated yet' : String(head.count)));
+        make('span', 'count', head.counted));
       if (head.control) {
         // clickable once the bar says so (`update.js`)
         const control = make('button', 'control', head.control.label);
@@ -623,12 +623,20 @@ const Drawer = (() => {
 
   function status(doc) {
     const drawn = doc.body.drawn;
+    const updated = doc.updated ?? '';
+    if ($('updated').textContent !== updated) {
+      $('updated').textContent = updated;
+      $('updated').title = updated;
+    }
     if (doc.body === 'choose') {
       $('counted').textContent = '';
       $('query').textContent = '';
     } else if (drawn) {
       $('counted').textContent = `${drawn.items} item${drawn.items === 1 ? '' : 's'}`;
-      if ($('query').textContent !== drawn.query) $('query').textContent = drawn.query;
+      if ($('query').textContent !== drawn.query) {
+        $('query').textContent = drawn.query;
+        $('query').title = drawn.query;
+      }
     }
   }
 

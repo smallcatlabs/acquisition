@@ -921,6 +921,253 @@ fn with_the_list_full_a_column_added_and_the_orders_value_are_drawn_and_the_quer
     }
 }
 
+/// A stash response of pc's `league`.
+fn stash_of(
+    league: &str,
+    id: &str,
+    sub: Option<&str>,
+    stash: serde_json::Value,
+) -> seeded::Response {
+    seeded::Response {
+        endpoint: acquisition_store::Endpoint::Stash {
+            realm: seeded::PC.into(),
+            league: league.into(),
+            id: id.into(),
+            sub: sub.map(str::to_string),
+        },
+        body: serde_json::json!({ "stash": stash }),
+        age: 0,
+    }
+}
+
+/// The stash listing of pc's `league`.
+fn stashes_of(league: &str, stashes: serde_json::Value) -> seeded::Response {
+    seeded::Response {
+        endpoint: acquisition_store::Endpoint::Stashes {
+            realm: seeded::PC.into(),
+            league: league.into(),
+        },
+        body: serde_json::json!({ "stashes": stashes }),
+        age: 0,
+    }
+}
+
+/// pc's character listing.
+fn characters_of(characters: serde_json::Value) -> seeded::Response {
+    seeded::Response {
+        endpoint: acquisition_store::Endpoint::Characters {
+            realm: seeded::PC.into(),
+        },
+        body: serde_json::json!({ "characters": characters }),
+        age: 0,
+    }
+}
+
+/// A league part way through its download, pc's `Arriving`: a folder of a
+/// tab that is here, one that is not and a map tab whose page is not; a map
+/// tab with a page here, one to come and one GGG lists empty; and a
+/// character listed alone.
+fn arriving() -> Vec<seeded::Response> {
+    use serde_json::json;
+    let page = |id: &str, items: usize| json!({ "id": id, "name": id, "type": "MapStash", "metadata": { "items": items } });
+    let of = |id: &str, sub, stash| stash_of("Arriving", id, sub, stash);
+    vec![
+        stashes_of(
+            "Arriving",
+            json!([
+                { "id": "fd", "name": "Folder", "type": "Folder", "index": 0, "children": [
+                    { "id": "here", "name": "Here", "type": "PremiumStash", "index": 1 },
+                    { "id": "wait", "name": "Wait", "type": "PremiumStash", "index": 2 },
+                    { "id": "in", "name": "Maps inside", "type": "MapStash", "index": 3 }] },
+                { "id": "mt", "name": "Maps", "type": "MapStash", "index": 4 },
+            ]),
+        ),
+        of(
+            "here",
+            None,
+            json!({ "id": "here", "name": "Here", "type": "PremiumStash", "items": [seeded::orb("a-1", None)] }),
+        ),
+        of(
+            "in",
+            None,
+            json!({ "id": "in", "name": "Maps inside", "type": "MapStash", "items": [], "children": [page("in-1", 2)] }),
+        ),
+        of(
+            "mt",
+            None,
+            json!({ "id": "mt", "name": "Maps", "type": "MapStash", "items": [],
+                "children": [page("mt-1", 1), page("mt-2", 4), page("mt-0", 0)] }),
+        ),
+        of(
+            "mt",
+            Some("mt-1"),
+            json!({ "id": "mt-1", "name": "mt-1", "type": "MapStash", "items": [seeded::orb("a-2", None)] }),
+        ),
+        characters_of(json!([
+            { "id": "ch1", "name": "Exile", "league": "Standard" },
+            { "id": "ch9", "name": "Newcomer", "league": "Arriving" }
+        ])),
+    ]
+}
+
+/// What a head says beside its name while its league arrives: its count,
+/// and what under it is still to come, at any depth, a folder's pages of
+/// the tabs it holds among them; that itself is not updated yet; and its
+/// plain count where nothing is to come, 0 of a page GGG lists empty.
+/// Under a query a head says the same of the places the query leaves out,
+/// and the one head of a list by item says it of the whole league.
+#[test]
+fn a_head_says_beside_its_count_what_under_it_is_still_to_come() {
+    let mut world = crate::world::world_with(arriving());
+    let mut heads = |acts: serde_json::Value| -> Vec<(String, String)> {
+        let mut all = vec![serde_json::json!({ "league": { "realm": "pc", "name": "Arriving" } })];
+        all.extend(acts.as_array().unwrap().iter().cloned());
+        let document = world.after(&standard(), &serde_json::Value::from(all).to_string());
+        let rows = drawn(&document).list.drawn.iter();
+        rows.filter_map(|row| match row {
+            Row::Head { place, counted, .. } => Some((place.clone(), counted.clone())),
+            Row::Item { .. } => None,
+        })
+        .collect()
+    };
+    let said = |heads: &[(&str, &str)]| -> Vec<(String, String)> {
+        let own = |&(place, counted): &(&str, &str)| (place.to_string(), counted.to_string());
+        heads.iter().map(own).collect()
+    };
+    const FOLDER: (&str, &str) = ("fd", "1 · 1 tab and 1 page not updated yet");
+    const MAPS: (&str, &str) = ("mt", "1 · 1 page not updated yet");
+    assert_eq!(
+        heads(
+            serde_json::json!([{ "toggle": { "place": "in" } }, { "toggle": { "place": "mt" } }])
+        ),
+        said(&[
+            FOLDER,
+            ("here", "1"),
+            ("wait", "not updated yet"),
+            ("in", "0 · 1 page not updated yet"),
+            ("in-1", "not updated yet"),
+            MAPS,
+            ("mt-1", "1"),
+            ("mt-2", "not updated yet"),
+            ("mt-0", "0"),
+            ("ch9", "not updated yet"),
+        ])
+    );
+    // every orb matches, and each place that holds none is left out
+    let query = serde_json::json!({ "edit": { "input": "query", "text": "stack>=1" } });
+    assert_eq!(
+        heads(serde_json::json!([query])),
+        said(&[FOLDER, ("here", "1"), MAPS, ("mt-1", "1")])
+    );
+    for acts in [
+        serde_json::json!([{ "by": "item" }]),
+        serde_json::json!([{ "by": "item" }, query]),
+    ] {
+        assert_eq!(
+            heads(acts),
+            said(&[("", "2 · 1 tab, 2 pages and 1 character not updated yet")])
+        );
+    }
+}
+
+/// How much of a league is here, in one sentence beside its count: the
+/// same whatever is asked of the league, a query that matches nothing and
+/// one that cannot be read among them, and by tab as by item. A listing
+/// never seen is not looked up, and nothing is then said to be all here;
+/// the pages Update leaves out are told apart; and of Path of Exile 2, which
+/// shares no stash, the characters alone are spoken of.
+#[test]
+fn the_document_says_how_much_of_its_league_is_here_whatever_is_asked() {
+    use serde_json::json;
+    let one = |league: &str, items: serde_json::Value| {
+        vec![
+            stashes_of(
+                league,
+                json!([{ "id": "o", "name": "One", "type": "MapStash", "index": 0 }]),
+            ),
+            stash_of(
+                league,
+                "o",
+                None,
+                json!({ "id": "o", "name": "One", "type": "MapStash", "items": [], "children": [
+                    { "id": "o-1", "name": "o-1", "type": "MapStash", "metadata": { "items": items } },
+                    { "id": "o-2", "name": "o-2", "type": "MapStash", "metadata": { "items": items } }] }),
+            ),
+        ]
+    };
+    let mut held = arriving();
+    held.extend(one("Paged", json!(3)));
+    held.extend(one("Whole", json!(0)));
+    held.push(stashes_of("Bare", json!([])));
+    let stash_alone = crate::world::alone_with(one("Paged", json!(3)));
+    let characters_alone = crate::world::alone_with(vec![characters_of(
+        json!([{ "id": "ch9", "name": "Newcomer", "league": "Known" }]),
+    )]);
+    let mut worlds = [
+        crate::world::world_with(held),
+        stash_alone,
+        characters_alone,
+        crate::world::logged_in_alone(),
+        crate::world::poe2(),
+    ];
+    for (at, realm, league, says) in [
+        (
+            0,
+            "pc",
+            "Arriving",
+            "1 tab and 1 character are not updated yet; 2 pages of map and unique tabs are not updated yet.",
+        ),
+        (0, "pc", "Standard", "1 tab is not updated yet."),
+        (0, "pc", "Whole", "Every tab has been updated."),
+        (
+            0,
+            "pc",
+            "Paged",
+            "Every tab has been updated; 2 pages of map and unique tabs are not updated yet.",
+        ),
+        (0, "pc", "Bare", "There is no tab and no character here."),
+        (
+            1,
+            "pc",
+            "Paged",
+            "The characters are not looked up yet; 2 pages of map and unique tabs are not updated yet.",
+        ),
+        (
+            2,
+            "pc",
+            "Known",
+            "The tabs are not looked up yet; 1 character is not updated yet.",
+        ),
+        (
+            3,
+            "pc",
+            "Standard",
+            "The tabs and characters are not looked up yet.",
+        ),
+        (
+            3,
+            "poe2",
+            "Standard",
+            "The characters are not looked up yet.",
+        ),
+        (4, "poe2", "Standard", "Every character has been updated."),
+    ] {
+        let stand = json!({ "league": { "realm": realm, "name": league } });
+        let asks = |text: &str| json!({ "edit": { "input": "query", "text": text } });
+        for acts in [
+            json!([stand]),
+            json!([stand, { "by": "item" }]),
+            json!([stand, asks("name:\"no such item\"")]),
+            json!([stand, asks("ilvl>=")]),
+        ] {
+            let document = worlds[at].after(&standard(), &acts.to_string());
+            assert_eq!(document.updated.as_deref(), Some(says), "{acts}");
+        }
+    }
+    // in no league there is none to speak of
+    assert_eq!(worlds[0].ask("{}").updated, None);
+}
+
 /// What a list says where the one ring whose implicit lines cannot be read
 /// is undecided under its search.
 const UNREAD: &str = "1 item could not be checked against this search, so this list leaves it out: part of what GGG sent could not be read.";
@@ -929,10 +1176,11 @@ const UNREAD: &str = "1 item could not be checked against this search, so this l
 /// item that does not match. A list says how many it leaves out so and
 /// why, whether it holds others or none, in its own league alone, and
 /// that no item matches only where every item was decided. A league whose
-/// tabs are listed and none fetched is said as that, not as no match.
+/// tabs are listed and none fetched never says that none matches: the
+/// document's own sentence says it is not updated yet.
 #[test]
 fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
-    use acquisition_window::window::{NO_MATCH, NOT_UPDATED};
+    use acquisition_window::window::NO_MATCH;
     const POE2: &str = "2 items could not be checked against this search, so this list leaves them out: Acquisition has no Path of Exile 2 data for what the search asks.";
     const NEW_BASE: &str = "1 item could not be checked against this search, so this list leaves it out: Acquisition's game data does not hold the base type.";
     const SITE: &str = "1 item could not be checked against this search, so this list leaves it out: what is known of the item and of the trade site does not settle whether the site shows it.";
@@ -1016,7 +1264,7 @@ fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
         ("pc", "Standard", query(&life(90)), 2, vec![UNREAD]),
         ("pc", "Standard", query(&life(600)), 0, vec![UNREAD]),
         ("pc", "Hardcore", query(&life(90)), 0, vec![NO_MATCH]),
-        ("pc", "Listed", query("rarity=rare"), 0, vec![NOT_UPDATED]),
+        ("pc", "Listed", query("rarity=rare"), 0, vec![]),
         // a rule the trade site's own evidence leaves open
         ("pc", "Standard", query("site=search"), 0, vec![SITE]),
         // and two of them at once, two reasons to a player
@@ -1035,6 +1283,10 @@ fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
             let drawn = drawn(&document);
             assert_eq!(drawn.items, items, "{acts}");
             assert_eq!(drawn.says, says, "{acts}");
+            if league == "Listed" {
+                let updated = document.updated.as_deref();
+                assert_eq!(updated, Some("1 tab is not updated yet."), "{acts}");
+            }
         }
     }
 }

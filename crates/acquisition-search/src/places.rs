@@ -40,7 +40,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use acquisition_store::coverage::FetchSpan;
-use acquisition_store::filter::{TabRows, holds_pages};
+use acquisition_store::filter::{Standing, TabRows, holds_pages};
 use acquisition_store::{Annotations, CharacterRow, LeagueHeld, Store, TabRow};
 use serde::Serialize;
 
@@ -226,6 +226,58 @@ impl Holds {
     }
 }
 
+/// Places counted whose items are still to come ([`Place::still_to_come`]),
+/// each kind on its own: a page is no tab to a player, and Update fetches
+/// none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ToCome {
+    pub tabs: usize,
+    pub pages: usize,
+    pub characters: usize,
+}
+
+impl ToCome {
+    fn add(&mut self, kind: Kind) {
+        match kind {
+            Kind::Folder => {}
+            Kind::Tab => self.tabs += 1,
+            Kind::Page => self.pages += 1,
+            Kind::Character => self.characters += 1,
+        }
+    }
+
+    /// What `places` hold still to come, themselves and every place under
+    /// them, listed under a query or not.
+    pub fn of(places: &[Place]) -> ToCome {
+        fn walk(places: &[Place], to_come: &mut ToCome) {
+            for place in places {
+                if place.still_to_come {
+                    to_come.add(place.place);
+                }
+                walk(&place.places, to_come);
+            }
+        }
+        let mut to_come = ToCome::default();
+        walk(places, &mut to_come);
+        to_come
+    }
+}
+
+/// A league's two listings and what they name that is still to come: what
+/// says how much of the league the store holds, whatever is asked of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Arrival {
+    /// Whether a listing of its stash was ever seen. One never seen is
+    /// unknown, and no count of it says it is empty.
+    pub stash_seen: bool,
+    /// Whether a listing of its realm's characters was ever seen.
+    pub characters_seen: bool,
+    /// The tabs its rows name, no folder and no page.
+    pub tabs: usize,
+    pub characters: usize,
+    pub to_come: ToCome,
+}
+
 impl Place {
     pub fn id(&self) -> &str {
         match &self.row {
@@ -334,6 +386,7 @@ pub struct HeldPlaces {
     basis: Basis,
     tabs: Listing,
     characters: Listing,
+    arrival: Arrival,
 }
 
 /// A league's two places documents, asked one query at one time.
@@ -358,7 +411,25 @@ impl HeldPlaces {
                 Listing::characters(at.store, realm, league)?,
             ))
         })?;
+        let seen = |kind: &str, of: Option<&str>| {
+            let mut listings = corpus.listings.iter();
+            listings.any(|seen| {
+                seen.realm == realm && seen.kind == kind && seen.league.as_deref() == of
+            })
+        };
+        let ((held, stash), (named, worn)) = (tabs.arrived(), characters.arrived());
+        let arrival = Arrival {
+            stash_seen: seen("stash", Some(league)),
+            characters_seen: seen("character", None),
+            tabs: held,
+            characters: named,
+            to_come: ToCome {
+                characters: worn.characters,
+                ..stash
+            },
+        };
         Ok(HeldPlaces {
+            arrival,
             realm: realm.to_string(),
             league: league.to_string(),
             basis: corpus.basis.clone(),
@@ -371,6 +442,11 @@ impl HeldPlaces {
     /// [`HeldPlaces::asked`] takes is of it.
     pub fn basis(&self) -> &Basis {
         &self.basis
+    }
+
+    /// How much of the league the store holds.
+    pub fn arrival(&self) -> &Arrival {
+        &self.arrival
     }
 
     /// The league's two documents asked `query`'s text (none or blank, no
@@ -461,6 +537,37 @@ impl Listing {
             .characters(Some(realm), Some(league))
             .map(Listing::Characters)
             .map_err(SearchError::Store)
+    }
+
+    /// The tabs or the characters its rows name, no folder and no page,
+    /// and what of them is still to come.
+    fn arrived(&self) -> (usize, ToCome) {
+        let mut to_come = ToCome::default();
+        let named = match self {
+            Listing::Tabs { rows, .. } => {
+                let among = TabRows::of(rows);
+                let mut tabs = 0;
+                for row in rows {
+                    let kind = match among.standing(row) {
+                        Standing::Tab { .. } => Kind::Tab,
+                        Standing::Folder => Kind::Folder,
+                        // the tree stands a page whose tab is not held as
+                        // a page still
+                        Standing::Page { .. } | Standing::Orphan => Kind::Page,
+                    };
+                    tabs += usize::from(kind == Kind::Tab);
+                    if among.still_to_come(row) {
+                        to_come.add(kind);
+                    }
+                }
+                tabs
+            }
+            Listing::Characters(rows) => {
+                to_come.characters = rows.iter().filter(|c| c.fetched_at.is_none()).count();
+                rows.len()
+            }
+        };
+        (named, to_come)
     }
 
     /// The document of these places, each place's request made under

@@ -6,8 +6,10 @@ use std::sync::Arc;
 
 use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Scope, ScopePlace, Total};
-use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread};
-use acquisition_search::places::{Kind, Reading};
+use acquisition_search::corpus::{
+    Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread, shares_stash,
+};
+use acquisition_search::places::{Arrival, Kind, Reading, ToCome};
 use acquisition_search::words::{league_named, plural, reason_to_a_player};
 use acquisition_store::{Annotations, Revision, Store};
 
@@ -18,7 +20,7 @@ use crate::document::{
 };
 use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
 use crate::kept::{Kept, Source};
-use crate::outline::{self, Counted, Listing, Outline, Segment, Stood, Stretch, Under};
+use crate::outline::{self, Counted, Head, Listing, Outline, Segment, Stood, Stretch, Under};
 use crate::state::{Act, Ask, At, By, League, Move, Search, SearchAct, State, Wanted};
 use crate::stats;
 
@@ -125,12 +127,23 @@ impl Window {
         // form drawn and what the list says of itself are all made of it
         let folded = state.fold();
         let drawn_form = form(state.search(), &folded);
-        let listed = self.listed(store, intent, &state, &folded)?;
-        // the list's corpus's, else the store's as it stands
-        let basis = match &listed {
-            Some(listed) => listed.corpus.basis.clone(),
-            None => Basis::standing(store, intent)?,
+        // the league's corpus's, else the store's as it stands
+        let (basis, updated) = match state.league() {
+            Some(league) => {
+                let (corpus, listing) =
+                    stands(&self.holder, &mut self.listing, store, intent, league)?;
+                let said = updated_says(&league.realm, listing.arrival());
+                (corpus.basis.clone(), Some(said))
+            }
+            None => (Basis::standing(store, intent)?, None),
         };
+        let listed = self.listed(store, intent, &state, &folded)?;
+        // one document is of one state of the store
+        if let Some(listed) = &listed
+            && listed.corpus.basis != basis
+        {
+            return Err(moved());
+        }
         let body = match (listed, &folded.meant) {
             (Some(listed), _) => {
                 let mut drawn = listed.drawn(ask.rows, reveal, now)?;
@@ -158,6 +171,7 @@ impl Window {
             basis,
             leagues,
             notice,
+            updated,
             searches: state
                 .searches()
                 .iter()
@@ -241,24 +255,7 @@ impl Window {
         let Ok(meant) = folded.meant.clone() else {
             return Ok(None);
         };
-        let live = Request {
-            scope: Scope {
-                realm: Some(Realm::One(league.realm.clone())),
-                ..Scope::default()
-            },
-            ..Request::default()
-        };
-        let at = Reading {
-            store,
-            intent,
-            holder: &self.holder,
-        };
-        let corpus = at.holder.corpus(&live, store, intent)?;
-        let stood = Stood {
-            at,
-            corpus: &corpus,
-        };
-        let listing = self.listing.of((stood, league), Listing::read)?;
+        let (corpus, listing) = stands(&self.holder, &mut self.listing, store, intent, league)?;
         let counted = self
             .counted
             .of((corpus.as_ref(), listing, &meant), Counted::of)?;
@@ -276,6 +273,37 @@ impl Window {
             values,
         }))
     }
+}
+
+/// The corpus of `league`'s realm as the store stands, and the league's
+/// listing at its basis: what the league's sentence and its list are both
+/// read of, a form that makes no query or not.
+fn stands<'k>(
+    holder: &Holder,
+    listing: &'k mut Kept<(Basis, League), Listing>,
+    store: &Store,
+    intent: &Annotations,
+    league: &League,
+) -> Result<(Arc<Corpus>, &'k Listing), SearchError> {
+    let live = Request {
+        scope: Scope {
+            realm: Some(Realm::One(league.realm.clone())),
+            ..Scope::default()
+        },
+        ..Request::default()
+    };
+    let at = Reading {
+        store,
+        intent,
+        holder,
+    };
+    let corpus = holder.corpus(&live, store, intent)?;
+    let stood = Stood {
+        at,
+        corpus: &corpus,
+    };
+    let listing = listing.of((stood, league), Listing::read)?;
+    Ok((corpus, listing))
 }
 
 /// One list: the corpus it stands at, the league, the query, the
@@ -395,6 +423,7 @@ impl Listed<'_> {
                     kind: head.kind,
                     count: head.count,
                     open: head.open,
+                    counted: counted_says(head),
                     never_fetched: head.never_fetched,
                     control: head.fetch.map(Into::into),
                 }),
@@ -481,8 +510,8 @@ fn lies(place: &acquisition_search::corpus::Place) -> String {
 }
 
 /// The store at a facts revision: the state the leagues it holds are
-/// read in and kept under, the facts half of every basis (C98). A form
-/// that makes no query stands at no corpus, so the revision is the
+/// read in and kept under, the facts half of every basis (C98). A
+/// window in no league stands at no corpus, so the revision is the
 /// window's one word of the store's state on every ask.
 #[derive(Clone, Copy)]
 struct Facts<'a> {
@@ -543,9 +572,10 @@ fn choices(held: &[League], shown: Option<&League>) -> Vec<LeagueChoice> {
 /// stat of one whose group runs, that the search does not run it, by the
 /// label the form draws it under and with what it is told; then what the
 /// search left undecided (`undecided`), or, where it decided every item
-/// and the list holds none (`items`), that no item matches, or, where
-/// nothing of the league is filled yet (`filled`), that: absent, undecided
-/// and not fetched are never one word (C93).
+/// and the list holds none (`items`), that no item matches, but not where
+/// nothing of the league is filled yet (`filled`): absent, undecided and
+/// not fetched are never one word (C93), and the last is the document's to
+/// say (`updated_says`).
 fn says(drawn: &[FormGroup], items: usize, filled: bool, undecided: Option<&str>) -> Vec<String> {
     let not_run = |label: &str, told: &Told| {
         let words = told.words.join(" ");
@@ -587,11 +617,95 @@ fn says(drawn: &[FormGroup], items: usize, filled: bool, undecided: Option<&str>
     }
     match undecided {
         Some(undecided) => says.push(undecided.to_string()),
-        None if items == 0 && !filled => says.push(NOT_UPDATED.to_string()),
-        None if items == 0 => says.push(NO_MATCH.to_string()),
+        None if items == 0 && filled => says.push(NO_MATCH.to_string()),
         None => {}
     }
     says
+}
+
+/// The words of what is still to come, a kind at a time in the order a
+/// window lists them; none where nothing is.
+fn to_come_words(to_come: ToCome) -> Option<String> {
+    let kinds = [
+        (to_come.tabs, "tab", "tabs"),
+        (to_come.pages, "page", "pages"),
+        (to_come.characters, "character", "characters"),
+    ];
+    let said: Vec<String> = kinds
+        .into_iter()
+        .filter(|(count, ..)| *count > 0)
+        .map(|(count, one, many)| plural(count, one, many))
+        .collect();
+    let (last, before) = said.split_last()?;
+    Some(match before {
+        [] => last.clone(),
+        _ => format!("{} and {last}", before.join(", ")),
+    })
+}
+
+/// What stands beside a head's name (`Row::Head`'s `counted`).
+fn counted_says(head: &Head) -> String {
+    if head.never_fetched {
+        return "not updated yet".to_string();
+    }
+    match to_come_words(head.to_come) {
+        Some(words) => format!("{} · {words} not updated yet", head.count),
+        None => head.count.to_string(),
+    }
+}
+
+/// How much of a league the store holds ([`Document::updated`]), of its two
+/// listings. One never seen is unknown and never said to be empty, so
+/// nothing is then said to be all here. The pages of map and unique tabs
+/// are told apart, as Update leaves them out. Where GGG shares no stash
+/// (`shares_stash`) the characters alone are spoken of.
+fn updated_says(realm: &str, arrival: &Arrival) -> String {
+    let stash = shares_stash(realm);
+    let unseen = match (stash && !arrival.stash_seen, !arrival.characters_seen) {
+        (true, true) => Some("tabs and characters"),
+        (true, false) => Some("tabs"),
+        (false, true) => Some("characters"),
+        (false, false) => None,
+    };
+    let mut said = Vec::new();
+    if let Some(unseen) = unseen {
+        said.push(format!("the {unseen} are not looked up yet"));
+    }
+    let not_updated = |to_come: ToCome, of: &str| {
+        let one = to_come.tabs + to_come.pages + to_come.characters == 1;
+        let are = if one { "is" } else { "are" };
+        to_come_words(to_come).map(|words| format!("{words}{of} {are} not updated yet"))
+    };
+    let whole = ToCome {
+        pages: 0,
+        ..arrival.to_come
+    };
+    match not_updated(whole, "") {
+        Some(words) => said.push(words),
+        None if unseen.is_none() => said.push(
+            match (arrival.tabs > 0, arrival.characters > 0) {
+                (true, true) => "every tab and character has been updated",
+                (true, false) => "every tab has been updated",
+                (false, true) => "every character has been updated",
+                (false, false) if stash => "there is no tab and no character here",
+                (false, false) => "there is no character here",
+            }
+            .to_string(),
+        ),
+        None => {}
+    }
+    let pages = ToCome {
+        pages: arrival.to_come.pages,
+        ..ToCome::default()
+    };
+    said.extend(not_updated(pages, " of map and unique tabs"));
+    let mut said = said.join("; ");
+    // a sentence begins with a capital, or with a count
+    if let Some(first) = said.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    said.push('.');
+    said
 }
 
 /// What a list says of the items its search left undecided, true of a
@@ -622,10 +736,6 @@ pub(crate) fn undecided_says(total: &Total) -> Option<String> {
         },
     )
 }
-
-/// What a list says where no tab and no character of its league is filled:
-/// there is nothing yet for a search to match.
-pub const NOT_UPDATED: &str = "No tab or character of this league has been updated yet.";
 
 /// What a list that holds no item says, where its search decided every
 /// one.

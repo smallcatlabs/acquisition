@@ -125,6 +125,14 @@ pub const DERIVATION: u32 = 14;
 /// The realms GGG has (the owner: "the full list").
 pub const REALMS: [&str; 4] = ["pc", "xbox", "sony", "poe2"];
 
+/// Whether GGG shares the stash of `realm`'s accounts: Path of Exile 2's
+/// items are on its characters alone. The protocol's table of the realms a
+/// route takes says the same (`Family::accepts`), which no crate that may
+/// not link it can ask; the verbs' `tests/` holds the two equal.
+pub fn shares_stash(realm: &str) -> bool {
+    !crate::properties::is_poe2(realm)
+}
+
 /// Which realms a request covers (C96): the scope, never a term.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Realm {

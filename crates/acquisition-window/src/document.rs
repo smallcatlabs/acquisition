@@ -32,7 +32,7 @@ pub struct Document {
     /// its URL and sends it back with its next ask, unread.
     pub address: String,
     /// The basis everything here was made at: the corpus's where the body
-    /// is a list, else the store's as it stood.
+    /// is a league's, else the store's as it stood.
     pub basis: Basis,
     /// The leagues the store lists, a realm's after another's, each in
     /// name order (`Store::leagues_held`): what a person chooses where
@@ -47,6 +47,12 @@ pub struct Document {
     /// body's, so no body can be drawn without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
+    /// How much of the league shown the store holds, in one sentence that
+    /// always stands, whatever the query, the layout or the body: what is
+    /// not updated yet, what was never looked up, or that all is here.
+    /// Absent where no league is shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated: Option<String>,
     /// The searches, in order.
     pub searches: Vec<SearchTab>,
     /// The key of the search shown. All a page holds between documents
@@ -252,8 +258,8 @@ pub struct Drawn {
     /// and is not run, by the label the form draws it under and with what
     /// it is told, so a list drawn without it says so; then how many items
     /// the search could not decide and why, or, where it decided every one
-    /// and the list holds none, that no item matches, or that nothing of
-    /// the league has been updated yet.
+    /// and the list holds none, that no item matches, but where nothing of
+    /// the league has been updated yet, which [`Document::updated`] says.
     /// Empty for a list that is the whole answer and holds an item.
     pub says: Vec<String>,
     pub list: List,
@@ -332,7 +338,12 @@ pub enum Row {
         name: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<Kind>,
+        /// The items under it that the query matches, of those here.
         count: usize,
+        /// What a page draws beside the name: the count, and beside it what
+        /// under the head is not updated yet, or, of a place whose own items
+        /// are still to come, that it is not.
+        counted: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         open: Option<bool>,
         never_fetched: bool,

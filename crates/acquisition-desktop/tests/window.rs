@@ -139,14 +139,8 @@ fn answered(desk: &Desktop, address: &str, first: u64, count: u64) -> Vec<Value>
         .expect("the rows drawn")
         .iter()
         .map(|row| match (&row["head"], &row["item"]) {
-            (head, Value::Null) => {
-                let count = match head["never_fetched"] == true {
-                    true => "not updated yet".to_string(),
-                    false => head["count"].to_string(),
-                };
-                json!({ "row": head["row"], "place": head["place"], "name": head["name"],
-                                           "count": count })
-            }
+            (head, Value::Null) => json!({ "row": head["row"], "place": head["place"],
+                "name": head["name"], "count": head["counted"] }),
             (_, item) => json!({ "row": item["row"], "id": item["id"], "cells": item["cells"] }),
         })
         .collect()
@@ -2684,6 +2678,67 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
         answered["body"]["drawn"]["says"],
         "a search that matches nothing says so"
     );
+}
+
+/// The status line says how much of the league shown is here, beside its
+/// count, and nothing in no league. It is one line of one height whatever
+/// it says and however narrow the window: the text cut short is whole in
+/// its tooltip, and a long query gives way before it.
+#[test]
+fn the_status_line_says_how_much_of_the_league_is_here_in_one_height() {
+    let (_scratch, desk, mut page) = opened("updated", &harness::PC_STANDARD, 1000, 600);
+    const FOOT: &str = "(() => { const at = (id) => document.getElementById(id); \
+         return { tall: at('status').offsetHeight, says: at('updated').textContent, \
+                  title: at('updated').title, cut: at('updated').scrollWidth > at('updated').clientWidth, \
+                  counted: at('counted').getBoundingClientRect().right <= innerWidth, \
+                  query: at('query').clientWidth }; })()";
+    let says = "document.getElementById('updated').textContent";
+    page.cdp.until(&format!("{says} !== ''"));
+    let wide = page.cdp.eval(FOOT);
+    let answered = desk.ask(&json!({ "address": address(&mut page) }));
+    assert_eq!(wide["says"], answered["updated"], "{wide}");
+    assert_eq!(
+        (&wide["title"], &wide["cut"]),
+        (&wide["says"], &json!(false))
+    );
+
+    page.cdp.click(QUERY);
+    let long = "name:\"no such item\" ".repeat(8);
+    page.cdp.keys(long.trim());
+    page.cdp
+        .until("document.getElementById('counted').textContent === '0 items'");
+    let queried = page.cdp.eval(FOOT);
+    assert_eq!(
+        (&queried["says"], &queried["cut"], &queried["tall"]),
+        (&wide["says"], &json!(false), &wide["tall"]),
+        "the query gives way first: {queried}"
+    );
+    size(&mut page, 200, 600);
+    let narrow = page.cdp.eval(FOOT);
+    assert_eq!(
+        [
+            &narrow["title"],
+            &narrow["cut"],
+            &narrow["counted"],
+            &narrow["tall"]
+        ],
+        [&wide["says"], &json!(true), &json!(true), &wide["tall"]],
+        "{narrow}"
+    );
+    assert_eq!(narrow["query"], 0, "{narrow}");
+
+    // another league's own; and in none, the line stands empty
+    size(&mut page, 1000, 600);
+    page.navigate(&desk.root());
+    let hardcore = "document.querySelector('#choose [data-name=\"Hardcore\"]')";
+    page.cdp.until(&format!("{hardcore} !== null"));
+    let nowhere = page.cdp.eval(FOOT);
+    assert_eq!(nowhere["says"], "", "{nowhere}");
+    page.cdp.click(hardcore);
+    page.cdp.until(&format!("{says} !== ''"));
+    let other = page.cdp.eval(FOOT);
+    assert_ne!(other["says"], wide["says"]);
+    assert_eq!(other["tall"], wide["tall"], "{other}");
 }
 
 /// A search's tab is a control the keyboard reaches, and it says how a

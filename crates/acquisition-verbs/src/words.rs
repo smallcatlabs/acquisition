@@ -939,6 +939,21 @@ mod tests {
         }
     }
 
+    /// The search says which realms share a stash, for the window's rules,
+    /// which do not link the protocol; the protocol's table is the one a
+    /// route is refused by.
+    #[test]
+    fn the_searchs_realms_with_a_stash_are_those_the_protocol_asks_for_one() {
+        use acquisition_protocol::realm::Family;
+        for realm in Realm::ALL {
+            assert_eq!(
+                acquisition_search::corpus::shares_stash(realm.as_str()),
+                Family::Stashes.accepts(realm),
+                "{realm}"
+            );
+        }
+    }
+
     /// C216: a progress line carries each closure that can hold its job
     /// in the status's words ([`closure_words`], which the status's
     /// golden holds), after what it said before.

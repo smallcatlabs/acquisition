@@ -19,7 +19,9 @@ use acquisition_search::answer::{
     PlaceKind, QueryInput, Request, Row, Rows, Scope, ScopePlace, Shape, View, ViewOut,
 };
 use acquisition_search::corpus::{Basis, Corpus};
-use acquisition_search::places::{HeldPlaces, Kind, Place, Reading, Row as PlaceRow};
+use acquisition_search::places::{
+    Arrival, HeldPlaces, Kind, Place, Reading, Row as PlaceRow, ToCome,
+};
 use acquisition_store::coverage::location_name;
 use acquisition_store::filter::holds_pages;
 
@@ -75,6 +77,11 @@ impl Listing {
     pub fn league(&self) -> &League {
         &self.league
     }
+
+    /// How much of the league the store holds.
+    pub fn arrival(&self) -> &Arrival {
+        self.places.arrival()
+    }
 }
 
 impl Source for &Listing {
@@ -95,6 +102,9 @@ pub struct Counted {
     key: (Basis, (Basis, League), String),
     spots: Vec<Spot>,
     items: usize,
+    /// Every place of the league still to come, listed under the query or
+    /// not.
+    to_come: ToCome,
     /// Whether a fetch has filled any tab, page or character of the
     /// league, listed under the query or not.
     filled: bool,
@@ -128,8 +138,12 @@ pub struct Spot {
     pub own: usize,
     /// Its own and those of every place it holds: what its head counts.
     pub all: usize,
-    /// Listed, and no fetch has filled it.
+    /// What it holds itself is still to come
+    /// ([`Place::still_to_come`]).
     pub never_fetched: bool,
+    /// The places under it still to come, at any depth, the places the
+    /// query leaves out among them: what an arrived count leaves unsaid.
+    pub to_come: ToCome,
     /// What its own control fetches; none for a folder, never fetched.
     pub fetch: Option<Fetch>,
     /// The places it holds, in the store's order: a folder's tabs, a
@@ -166,6 +180,7 @@ impl Spot {
             own,
             all: own + holds.iter().map(|spot| spot.all).sum::<usize>(),
             never_fetched: place.still_to_come,
+            to_come: ToCome::of(&place.places),
             fetch: fetch(place),
             holds,
         })
@@ -245,7 +260,12 @@ impl Counted {
                 _ => scope_place(place).into_iter().collect::<Vec<_>>(),
             })
             .collect();
+        let [stash, characters] = [&places[0], &places[1]].map(|places| ToCome::of(places));
         Ok(Counted {
+            to_come: ToCome {
+                characters: characters.characters,
+                ..stash
+            },
             filled: places.iter().flatten().any(filled),
             key: (corpus, listing, meant).key(),
             items: spots.iter().map(|spot| spot.all).sum(),
@@ -309,6 +329,8 @@ pub struct Head {
     /// Whether it stands open; none where it cannot be closed.
     pub open: Option<bool>,
     pub never_fetched: bool,
+    /// The places under it still to come ([`Spot::to_come`]).
+    pub to_come: ToCome,
     /// What its own control fetches; none where it has none.
     pub fetch: Option<Fetch>,
 }
@@ -396,6 +418,7 @@ impl Outline {
                     count: spot.all,
                     open: Some(open),
                     never_fetched: spot.never_fetched,
+                    to_come: spot.to_come,
                     fetch: spot.fetch,
                 }));
                 if !open {
@@ -430,6 +453,7 @@ impl Outline {
                     count: counted.items,
                     open: None,
                     never_fetched: false,
+                    to_come: counted.to_come,
                     fetch: None,
                 }));
                 if counted.items > 0 {
@@ -636,6 +660,7 @@ mod tests {
             own,
             all: own + holds.iter().map(|s| s.all).sum::<usize>(),
             never_fetched: false,
+            to_come: Default::default(),
             fetch: None,
             holds,
         }
@@ -661,6 +686,7 @@ mod tests {
             name: "Standard".to_string(),
         };
         Counted {
+            to_come: Default::default(),
             filled: true,
             key: (basis.clone(), (basis, league), String::new()),
             items: spots.iter().map(|s| s.all).sum(),

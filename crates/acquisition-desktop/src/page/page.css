@@ -83,10 +83,14 @@ main { grid-row: 6; }
 #offer .says { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #offer button { flex: none; font: inherit; }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
-/* a failure's words wrap, and a long query gives way, cut short, so
-   the words and their Try again stand in view at any width */
+/* one line whatever is said: a long query gives way first, then how much
+   of the league is here, each cut short with its whole text the tooltip,
+   so the count, and a failure's words, which wrap, and their Try again
+   stand in view at any width */
+#status #counted { flex: none; }
+#status #updated { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #status #failed { color: var(--fault-line); white-space: normal; }
-#status #query { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#status #query { flex-shrink: 1000; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #again { flex: none; font: inherit; }
 /* The searches' tabs scroll themselves past their share of the bar or
    three lines of tabs, so the bar and the document never do. A tab's name

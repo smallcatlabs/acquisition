@@ -92,7 +92,7 @@ pub fn poe2() -> World {
 
 /// Alice alone, her facts her profile and `responses`, her intent file
 /// made and holding nothing.
-fn alone_with(responses: Vec<seeded::Response>) -> World {
+pub fn alone_with(responses: Vec<seeded::Response>) -> World {
     let dir = tempfile::tempdir().unwrap();
     let mut alone = seeded::Seeded::owner()
         .alone(seeded::ALICE)
