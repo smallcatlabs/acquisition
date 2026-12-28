@@ -41,6 +41,7 @@ What someone would propose and the project declines, each until the trigger it n
 - A gate check that counts the reviews of an artifact: not until a review past its count is saved without the owner's quoted word.
 - A test-line budget in the gate: not until a crate that a deletion step shrank is back to its size before that step; a cap set before the deletion steps would freeze today's size or stop a session about once a day (the owner, 2026-12-22; issue #600).
 - A byte budget on `AGENTS.md` or on a registry entry: refused; the count of cross-cutting rulings and the entry's shape hold what the bytes stood in for.
+- The process tests' last small worlds moved onto the shared seeded one: not until a change to the store's ingest has to be made in several of them at once. Each is a few rows its test needs narrow (one account with nothing fetched, two that make a name ambiguous), and a wider world would hide what the test asks.
 - A ledger file of closed steps: refused; the close commits are the ledger, and `roadmap/LEDGER.md` stands as written to 2026-11-09.
 - A skill for driving workers across sessions: not until a second harness needs the procedure; one harness's traps stay in the agent's memory (C183, where a rule lives).
 - A sealed trial of another costly ritual, run with its output unread to count what it alone catches: not until the owner asks what a review round, an audit or a breaker suite is worth. The one trial held led to a brief getting one review (C176, how many reviews), and another takes a series of steps (#469).
