@@ -695,8 +695,9 @@ fn updated_says(realm: &str, arrival: &Arrival) -> String {
             said.push(match arrival.gone {
                 0 => all.to_string(),
                 gone => format!(
-                    "{all}, but {} deleted or expired",
-                    plural(gone, "character", "characters")
+                    "{all}, except {} deleted or expired before {} could be",
+                    plural(gone, "character", "characters"),
+                    if gone == 1 { "it" } else { "they" }
                 ),
             });
         }

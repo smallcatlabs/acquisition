@@ -159,7 +159,7 @@ pub struct CharacterSnapshot {
 }
 
 impl CharacterSnapshot {
-    /// A flag of its listing entry ([`flagged`]).
+    /// Whether its listing entry flags it so: `deleted`, `expired`.
     pub fn flagged(&self, flag: &str) -> bool {
         flagged(&self.listed, flag)
     }

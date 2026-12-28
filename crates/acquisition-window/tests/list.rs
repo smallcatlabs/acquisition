@@ -1105,9 +1105,19 @@ fn the_document_says_how_much_of_its_league_is_here_whatever_is_asked() {
         { "id": "ch1", "name": "Exile", "league": "Standard" },
         { "id": "ch9", "name": "Newcomer", "league": "Arriving" },
         { "id": "g1", "name": "Lost", "league": "Gone", "deleted": true },
+        { "id": "g4", "name": "Kept", "league": "Gone", "expired": true },
         { "id": "g2", "name": "Old", "league": "Whole", "expired": true },
         { "id": "g3", "name": "Older", "league": "Whole", "deleted": true }
     ])));
+    // one that expired once it was here: it was updated, and is not counted
+    held.push(seeded::Response {
+        endpoint: acquisition_store::Endpoint::Character {
+            realm: seeded::PC.into(),
+            name: "Kept".into(),
+        },
+        body: json!({ "character": { "id": "g4", "name": "Kept", "league": "Gone", "equipment": [], "inventory": [] } }),
+        age: 0,
+    });
     let stash_alone = crate::world::alone_with(one("Paged", json!(3)));
     let characters_alone = crate::world::alone_with(vec![characters_of(
         json!([{ "id": "ch9", "name": "Newcomer", "league": "Known" }]),
@@ -1131,13 +1141,13 @@ fn the_document_says_how_much_of_its_league_is_here_whatever_is_asked() {
             0,
             "pc",
             "Whole",
-            "Every tab and character has been updated, but 2 characters deleted or expired.",
+            "Every tab and character has been updated, except 2 characters deleted or expired before they could be.",
         ),
         (
             0,
             "pc",
             "Gone",
-            "Every character has been updated, but 1 character deleted or expired.",
+            "Every character has been updated, except 1 character deleted or expired before it could be.",
         ),
         (
             0,
