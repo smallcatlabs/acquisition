@@ -275,6 +275,9 @@ pub struct Arrival {
     /// The tabs its rows name, no folder and no page.
     pub tabs: usize,
     pub characters: usize,
+    /// Of the characters, those never fetched that no fetch fills: GGG
+    /// lists them as deleted or expired.
+    pub gone: usize,
     pub to_come: ToCome,
 }
 
@@ -418,7 +421,15 @@ impl HeldPlaces {
             })
         };
         let ((held, stash), (named, worn)) = (tabs.arrived(), characters.arrived());
+        let gone = match &characters {
+            Listing::Characters(rows) => {
+                let never = rows.iter().filter(|row| row.fetched_at.is_none());
+                never.filter(|row| !row.still_to_come()).count()
+            }
+            Listing::Tabs { .. } => 0,
+        };
         let arrival = Arrival {
+            gone,
             stash_seen: seen("stash", Some(league)),
             characters_seen: seen("character", None),
             tabs: held,

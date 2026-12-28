@@ -1099,6 +1099,15 @@ fn the_document_says_how_much_of_its_league_is_here_whatever_is_asked() {
     held.extend(one("Paged", json!(3)));
     held.extend(one("Whole", json!(0)));
     held.push(stashes_of("Bare", json!([])));
+    held.push(stashes_of("Gone", json!([])));
+    // the last listing is the one that stands: arriving's, and those gone
+    held.push(characters_of(json!([
+        { "id": "ch1", "name": "Exile", "league": "Standard" },
+        { "id": "ch9", "name": "Newcomer", "league": "Arriving" },
+        { "id": "g1", "name": "Lost", "league": "Gone", "deleted": true },
+        { "id": "g2", "name": "Old", "league": "Whole", "expired": true },
+        { "id": "g3", "name": "Older", "league": "Whole", "deleted": true }
+    ])));
     let stash_alone = crate::world::alone_with(one("Paged", json!(3)));
     let characters_alone = crate::world::alone_with(vec![characters_of(
         json!([{ "id": "ch9", "name": "Newcomer", "league": "Known" }]),
@@ -1118,7 +1127,18 @@ fn the_document_says_how_much_of_its_league_is_here_whatever_is_asked() {
             "1 tab and 1 character are not updated yet; 2 pages of map and unique tabs are not updated yet.",
         ),
         (0, "pc", "Standard", "1 tab is not updated yet."),
-        (0, "pc", "Whole", "Every tab has been updated."),
+        (
+            0,
+            "pc",
+            "Whole",
+            "Every tab and character has been updated, but 2 characters deleted or expired.",
+        ),
+        (
+            0,
+            "pc",
+            "Gone",
+            "Every character has been updated, but 1 character deleted or expired.",
+        ),
         (
             0,
             "pc",

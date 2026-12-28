@@ -30,7 +30,6 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 /// One filter word's values, alternatives of each other. Where a document
 /// says them, one is a string and several are a list, and a word with
@@ -157,7 +156,7 @@ impl ListedTab for crate::TabSnapshot {
         &self.r#type
     }
     fn listed_items(&self) -> Option<i64> {
-        self.metadata.get("items").and_then(Value::as_i64)
+        crate::snapshot::listed_items(&self.metadata)
     }
     fn item_count(&self) -> i64 {
         self.item_count
@@ -216,7 +215,7 @@ impl ListedCharacter for crate::CharacterSnapshot {
         self.fetched_at
     }
     fn gone(&self) -> bool {
-        self.flagged("deleted") || self.flagged("expired")
+        crate::snapshot::listed_gone(&self.listed)
     }
 }
 

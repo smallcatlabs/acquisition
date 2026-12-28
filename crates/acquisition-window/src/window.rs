@@ -658,7 +658,8 @@ fn counted_says(head: &Head) -> String {
 /// How much of a league the store holds ([`Document::updated`]), of its two
 /// listings. One never seen is unknown and never said to be empty, so
 /// nothing is then said to be all here. The pages of map and unique tabs
-/// are told apart, as Update leaves them out. Where GGG shares no stash
+/// are told apart, as Update leaves them out, and so are the characters
+/// that went before they were ever fetched, which nothing brings. Where GGG shares no stash
 /// (`shares_stash`) the characters alone are spoken of.
 fn updated_says(realm: &str, arrival: &Arrival) -> String {
     let stash = shares_stash(realm);
@@ -683,16 +684,22 @@ fn updated_says(realm: &str, arrival: &Arrival) -> String {
     };
     match not_updated(whole, "") {
         Some(words) => said.push(words),
-        None if unseen.is_none() => said.push(
-            match (arrival.tabs > 0, arrival.characters > 0) {
+        None if unseen.is_none() => {
+            let all = match (arrival.tabs > 0, arrival.characters > 0) {
                 (true, true) => "every tab and character has been updated",
                 (true, false) => "every tab has been updated",
                 (false, true) => "every character has been updated",
                 (false, false) if stash => "there is no tab and no character here",
                 (false, false) => "there is no character here",
-            }
-            .to_string(),
-        ),
+            };
+            said.push(match arrival.gone {
+                0 => all.to_string(),
+                gone => format!(
+                    "{all}, but {} deleted or expired",
+                    plural(gone, "character", "characters")
+                ),
+            });
+        }
         None => {}
     }
     let pages = ToCome {

@@ -1217,6 +1217,14 @@ fn held_in(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// A listing entry as a list's row reads it: null where none was kept, and
+/// where it does not parse, which a refresh reports and a list does not
+/// fail over.
+fn listing_entry(kept: Option<String>) -> Value {
+    kept.and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
 /// A league's live tabs in listing order (folder children after their
 /// folder, substashes after their tab), over `conn`: the store's own
 /// connection, or a read transaction a document's reads share.
@@ -1227,7 +1235,7 @@ fn tabs_in(conn: &Connection, realm: &str, league: &str) -> Result<Vec<TabRow>> 
                 (SELECT count(*) FROM items i WHERE i.realm = t.realm AND i.league = t.league AND i.location_kind = 'stash' AND i.location_id = t.id AND i.removed_at IS NULL),
                 CASE WHEN t.fetched_at IS NULL THEN NULL
                      ELSE COALESCE(json_extract(t.json, '$.stash._split.items'), json_extract(t.json, '$._split.items')) END,
-                CASE WHEN json_valid(t.listed_json) THEN json_extract(t.listed_json, '$.metadata.items') END
+                t.listed_json
            FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND {TAB_GONE} IS NULL ORDER BY {TAB_ORDER_KEYS}"
     ))?;
     let rows = stmt.query_map([realm, league], |r| {
@@ -1247,12 +1255,7 @@ fn tabs_in(conn: &Connection, realm: &str, league: &str) -> Result<Vec<TabRow>> 
             removed_at_age: None,
             item_count: r.get(10)?,
             fetched_items: r.get(11)?,
-            // an integer or no count, as a snapshot reads it: SQLite gives
-            // one past its range as a real
-            listed_items: match r.get(12)? {
-                rusqlite::types::Value::Integer(n) => Some(n),
-                _ => None,
-            },
+            listed_items: snapshot::listed_items(&listing_entry(r.get(12)?)["metadata"]),
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -2547,8 +2550,7 @@ impl Store {
                     (SELECT count(*) FROM items i WHERE i.realm = c.realm AND i.location_kind = 'character' AND i.location_id = c.id AND i.removed_at IS NULL),
                     CASE WHEN c.fetched_at IS NULL OR json_type(c.json, '$._split') IS NULL THEN NULL
                          ELSE (SELECT COALESCE(SUM(value), 0) FROM json_each(json_extract(c.json, '$._split'))) END,
-                    COALESCE(CASE WHEN json_valid(c.listed_json)
-                         THEN json_type(c.listed_json, '$.deleted') IS 'true' OR json_type(c.listed_json, '$.expired') IS 'true' END, 0)
+                    c.listed_json
                FROM characters c
               WHERE c.removed_at IS NULL AND (?1 IS NULL OR c.realm = ?1) AND (?2 IS NULL OR c.league = ?2)
               ORDER BY c.realm, c.league, c.level DESC, c.name",
@@ -2567,7 +2569,7 @@ impl Store {
                 fetched_at_age: None,
                 item_count: r.get(8)?,
                 fetched_items: r.get(9)?,
-                gone: r.get(10)?,
+                gone: snapshot::listed_gone(&listing_entry(r.get(10)?)),
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)

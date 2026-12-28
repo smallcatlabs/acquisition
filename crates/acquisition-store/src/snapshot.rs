@@ -159,11 +159,29 @@ pub struct CharacterSnapshot {
 }
 
 impl CharacterSnapshot {
-    /// A listing-entry flag (`deleted`, `expired`): documented as "always
-    /// `true` if present", read as exactly that.
+    /// A flag of its listing entry ([`flagged`]).
     pub fn flagged(&self, flag: &str) -> bool {
-        self.listed.get(flag).and_then(Value::as_bool) == Some(true)
+        flagged(&self.listed, flag)
     }
+}
+
+/// The items a listing entry's `metadata` counts: an integer, or no count.
+/// The one reading of it, a list row's ([`crate::TabRow`]) and a
+/// snapshot's, so a list and a plan agree on which pages are empty.
+pub(crate) fn listed_items(metadata: &Value) -> Option<i64> {
+    metadata.get("items").and_then(Value::as_i64)
+}
+
+/// A listing entry's flag (`deleted`, `expired`): documented as "always
+/// `true` if present", read as exactly that. The one reading of it, as
+/// [`listed_items`] is of a count.
+fn flagged(entry: &Value, flag: &str) -> bool {
+    entry.get(flag).and_then(Value::as_bool) == Some(true)
+}
+
+/// Whether a character's listing entry says no fetch fills it.
+pub(crate) fn listed_gone(entry: &Value) -> bool {
+    flagged(entry, "deleted") || flagged(entry, "expired")
 }
 
 /// A target's latest successful fetch, as a snapshot reads it from the

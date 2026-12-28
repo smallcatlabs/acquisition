@@ -896,7 +896,8 @@ fn a_place_is_still_to_come_by_the_stores_reading_of_its_listing() {
             page("empty", json!({ "items": 0 })),
             page("uncounted", json!({})),
             page("odd", json!({ "items": "0" })),
-            // past what a count is read as: none is known
+            // read as no count, as the planner reads them
+            page("false", json!({ "items": false })),
             page("vast", json!({ "items": 9_223_372_036_854_775_808_u64 })) ] } }),
         40,
     )
@@ -919,7 +920,7 @@ fn a_place_is_still_to_come_by_the_stores_reading_of_its_listing() {
     };
     let mut tabs = to_come(Listed::Tabs);
     tabs.sort();
-    assert_eq!(tabs, ["c2", "odd", "s2", "uncounted", "vast"]);
+    assert_eq!(tabs, ["c2", "false", "odd", "s2", "uncounted", "vast"]);
     assert_eq!(to_come(Listed::Characters), ["ch1"]);
 }
 
