@@ -567,8 +567,8 @@ pub struct ByState {
 
 /// The counts `acq jobs` prints on its last line, made over every job a
 /// list holds before any cut: how many, by state, and of the waiting
-/// jobs predicted to start later than now the soonest and the latest
-/// start, in seconds from now — a start, never an end. A waiting job with
+/// jobs the soonest and the latest predicted start, in seconds from now,
+/// 0 for one due now (C244) — a start, never an end. A waiting job with
 /// no estimate may start before or after any other, so while one waits
 /// neither is named (C216).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -615,7 +615,7 @@ impl JobCounts {
         let etas = || {
             waiting()
                 .filter_map(|j| j.eta_seconds)
-                .filter(|e| *e > 0 && estimated)
+                .filter(|_| estimated)
         };
         JobCounts {
             total: jobs.len(),

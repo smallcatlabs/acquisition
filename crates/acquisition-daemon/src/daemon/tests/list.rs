@@ -270,8 +270,8 @@ fn a_waiting_job_that_sends_has_no_estimate_under_a_halt() {
 /// C216 and C166: the counts' soonest and latest start are over every
 /// waiting job or none. A job behind a trial on the wire has no
 /// estimate, and may start before or after every estimated one, so while
-/// one waits the list names neither; a job due now (0) is no start later
-/// than now, and leaves the range as it is.
+/// one waits the list names neither. C244: a job due now is a start in 0
+/// seconds, the soonest there is.
 #[test]
 fn a_waiting_job_with_no_estimate_leaves_the_counts_no_start_range() {
     use crate::ladder::{Admit, Heard, Lane};
@@ -348,8 +348,8 @@ fn a_waiting_job_with_no_estimate_leaves_the_counts_no_start_range() {
     let fetch: Vec<u64> = fetch.into_iter().map(Option::unwrap).collect();
     assert_eq!(
         range,
-        (fetch.iter().min().copied(), fetch.iter().max().copied()),
-        "a job due now leaves the range to the later ones"
+        (Some(0), fetch.iter().max().copied()),
+        "a job due now is the soonest start"
     );
     finish_harness(None, &log);
 }
@@ -467,9 +467,9 @@ async fn c166_a_page_is_one_state_newest_first_and_the_counts_are_the_whole_list
         failed: 1,
         cancelled: 1,
         skipped: 0,
-        // a sleep sends nothing: it starts now, which is no wait
-        soonest_eta_seconds: None,
-        latest_eta_seconds: None,
+        // a sleep sends nothing: both waiting are due now (C244)
+        soonest_eta_seconds: Some(0),
+        latest_eta_seconds: Some(0),
     };
 
     let bare = page(&daemon, json!({ "req": "list" })).await;

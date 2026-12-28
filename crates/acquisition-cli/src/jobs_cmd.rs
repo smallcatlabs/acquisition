@@ -492,15 +492,23 @@ fn summary_text(counts: &JobCounts, counted: Counted) -> String {
     };
     let mut parts = vec![running];
     let waiting = by.waiting;
-    parts.push(
-        match (counts.next_starts_in_seconds, counts.last_starts_in_seconds) {
-            (Some(next), Some(last)) if last > next => {
-                format!("{waiting} waiting (next starts in ~{next}s, the last in ~{last}s)")
-            }
-            (Some(next), _) => format!("{waiting} waiting (next starts in ~{next}s)"),
-            _ => format!("{waiting} waiting"),
-        },
-    );
+    // C244 (a job due now counts): a start in 0 seconds is now
+    let next = counts.next_starts_in_seconds.map(|next| match next {
+        0 => "next starts now".to_string(),
+        next => format!("next starts in ~{next}s"),
+    });
+    let last = counts.last_starts_in_seconds.filter(|last| {
+        counts
+            .next_starts_in_seconds
+            .is_some_and(|next| *last > next)
+    });
+    parts.push(match (next, last) {
+        (Some(next), Some(last)) => {
+            format!("{waiting} waiting ({next}, the last in ~{last}s)")
+        }
+        (Some(next), None) => format!("{waiting} waiting ({next})"),
+        (None, _) => format!("{waiting} waiting"),
+    });
     if counted == Counted::Ledger {
         return format!(
             "{} on disk: {}; done not recorded\n",
@@ -612,6 +620,23 @@ mod tests {
         assert!(
             one.ends_with("1 job: 0 running, 1 waiting (next starts in ~3s), 0 done\n"),
             "{one}"
+        );
+        // C244: one due now is the next, and the later one the last
+        let due = JobInfo {
+            eta_seconds: Some(0),
+            ..job(4, JobState::Waiting)
+        };
+        let now = table_text(std::slice::from_ref(&due));
+        assert!(
+            now.ends_with("1 job: 0 running, 1 waiting (next starts now), 0 done\n"),
+            "{now}"
+        );
+        let then = table_text(&[job(3, JobState::Waiting), due]);
+        assert!(
+            then.ends_with(
+                "2 jobs: 0 running, 2 waiting (next starts now, the last in ~3s), 0 done\n"
+            ),
+            "{then}"
         );
         // a waiting job with no estimate (its route's trial is out) may
         // start before or after the other: no start is named

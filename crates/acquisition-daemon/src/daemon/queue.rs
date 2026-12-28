@@ -96,9 +96,9 @@ pub(super) fn tally(counts: &mut ListCounts, state: JobState) {
 
 impl Shared {
     /// C166: the counts over every job of the list: memory's by state,
-    /// the evicted beside them, and of the waiting jobs predicted to start
-    /// later than now the soonest and the latest start, from `etas`. A
-    /// waiting job `etas` leaves out has no estimate (C216, its route's
+    /// the evicted beside them, and of the waiting jobs the soonest and
+    /// the latest start, from `etas`, a job due now counting as 0 (C244).
+    /// A waiting job `etas` leaves out has no estimate (C216, its route's
     /// trial is out) and may start before or after any other, so while
     /// one waits the counts name neither.
     pub(super) fn counts(&self, etas: &HashMap<JobId, u64>) -> ListCounts {
@@ -111,7 +111,6 @@ impl Shared {
             }
             match etas.get(&e.info().id) {
                 None => unestimated = true,
-                Some(&0) => {}
                 Some(&eta) => {
                     counts.soonest_eta_seconds =
                         Some(counts.soonest_eta_seconds.map_or(eta, |s| s.min(eta)));

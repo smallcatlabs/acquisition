@@ -438,9 +438,9 @@ pub struct ListCounts {
     /// moot before their send. Zero from a daemon before the state.
     #[serde(default)]
     pub skipped: u64,
-    /// Of the waiting jobs predicted to start later than now (an
-    /// `eta_seconds` above 0), the soonest start, in seconds from now.
-    /// Absent when none is, and absent while any waiting job has no
+    /// C244 (a job due now counts): of the waiting jobs, the soonest
+    /// predicted start, in seconds from now, 0 where one is due now.
+    /// Absent when none waits, and absent while any waiting job has no
     /// `eta_seconds` (its route's trial is out, C216, or the daemon is
     /// halted, C25): that job may start before or after every estimated
     /// one, or not in this lifetime.
