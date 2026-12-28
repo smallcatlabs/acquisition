@@ -396,8 +396,9 @@ fn clipboard(page: &mut Page, desk: &Desktop, name: &str, setting: &str) {
 }
 
 /// The card's button puts its item's text on the clipboard, every byte of
-/// it as the window answers it, and the card says so until another card
-/// is drawn. An item with no text has the reason and no button.
+/// it as the window answers it (Windows' clipboard makes a lone line feed
+/// a carriage return and a line feed), and the card says so until another
+/// card is drawn. An item with no text has the reason and no button.
 #[test]
 fn the_cards_button_copies_its_item_and_says_so() {
     let mut cards = card_items();
@@ -430,7 +431,16 @@ fn the_cards_button_copies_its_item_and_says_so() {
             .is_some_and(|text| text.starts_with("Item Class: Helmets\r\n")),
         "{text}"
     );
-    assert_eq!(page.cdp.eval("navigator.clipboard.readText()"), text);
+    let held = match cfg!(windows) {
+        true => json!(
+            text.as_str()
+                .unwrap()
+                .replace("\r\n", "\n")
+                .replace('\n', "\r\n")
+        ),
+        false => text,
+    };
+    assert_eq!(page.cdp.eval("navigator.clipboard.readText()"), held);
 
     pick_card(&mut page, "k-rare");
     page.cdp
