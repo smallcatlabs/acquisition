@@ -189,6 +189,57 @@ pub fn facts_stem_of(username: &str) -> String {
     name.strip_suffix(".db").unwrap_or(&name).to_string()
 }
 
+/// A file of an account's that stands in a store directory, known by its
+/// name alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AccountFile {
+    /// A facts file.
+    Facts(PathBuf),
+    /// An intent file, which is named by the account's id (C50).
+    Intent { id: String },
+}
+
+/// Every account file that stands in the store directory `dir`, by name,
+/// whatever the index says of it: for a diagnosis, which takes out of a
+/// public report an account the index does not hold or cannot give.
+/// Whatever picks or opens an account reads the index. A directory that
+/// cannot be read holds none.
+pub fn account_files(dir: &Path) -> Vec<AccountFile> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut paths: Vec<PathBuf> = entries.map(|entry| entry.path()).collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let name = path.file_name()?.to_str()?;
+            let stem = name.strip_suffix(".db")?;
+            if let Some(id) = stem.strip_suffix(".annotations") {
+                return Some(AccountFile::Intent { id: id.to_string() });
+            }
+            let own = RESERVED_STEMS.contains(&stem.to_ascii_lowercase().as_str());
+            (!own).then(|| AccountFile::Facts(path.clone()))
+        })
+        .collect()
+}
+
+/// The username a facts file's stem reads as, for a file that does not
+/// open and so gives its name alone: [`facts_stem_of`] turned back, its
+/// last `_` before digits read as the discriminator's `#`. Any other
+/// character the stem had to change stays `_`.
+pub fn username_of_stem(stem: &str) -> String {
+    let stem = stem.strip_prefix(ESCAPE).unwrap_or(stem);
+    match stem.rsplit_once('_') {
+        Some((name, digits))
+            if !name.is_empty()
+                && !digits.is_empty()
+                && digits.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            format!("{name}#{digits}")
+        }
+        _ => stem.to_string(),
+    }
+}
+
 /// C201: the facts file's name made from an account's uuid, for a
 /// username whose file another account already has. `~`, the escape, is
 /// outside [`filename_safe`]'s alphabet and starts no reserved stem with

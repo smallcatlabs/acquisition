@@ -387,6 +387,13 @@ async fn rails(client: &mut Client) -> Result<RailsStatus, Fault> {
     }
 }
 
+/// The account a route's key names, by what follows its `@`
+/// (`stash@<account id>`, C211; a name in a journal an earlier build
+/// wrote): none for a route no account owns.
+pub(crate) fn owner_of(route: &str) -> Option<&str> {
+    route.split_once('@').map(|(_, owner)| owner)
+}
+
 /// The closures among `closures` that can hold a job of `account`: one
 /// over every route (a block's, C216), and one naming a route of its own
 /// (`route@<account id>`, C211) or a route no account owns (the token
@@ -396,13 +403,10 @@ fn of_account(closures: Vec<Closure>, account: Option<&str>) -> Vec<Closure> {
         .into_iter()
         .filter(|closure| {
             closure.routes.is_empty()
-                || closure
-                    .routes
-                    .iter()
-                    .any(|route| match route.split_once('@') {
-                        Some((_, owner)) => Some(owner) == account,
-                        None => true,
-                    })
+                || closure.routes.iter().any(|route| match owner_of(route) {
+                    Some(owner) => Some(owner) == account,
+                    None => true,
+                })
         })
         .collect()
 }

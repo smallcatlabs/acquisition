@@ -3946,6 +3946,223 @@ async fn a_diagnosis_with_the_daemon_running_reads_its_report() {
     );
 }
 
+/// Ids of accounts the index never held, one keying a dead grant's mark
+/// and one a closure's route.
+const PLANTED_MARKED: &str = "u-diagnose-marked-1c5a";
+const PLANTED_CLOSED: &str = "u-diagnose-closed-8e2d";
+
+/// Panics where the document or `text`, redacted, holds one of `planted`.
+fn holds_none(
+    diagnosis: &acquisition_verbs::Diagnosis,
+    text: &str,
+    planted: &[&str],
+) -> serde_json::Value {
+    let document = diagnosis.document();
+    let (text, _) = diagnosis.redact_text(text);
+    for planted in planted {
+        assert!(
+            !document.to_string().contains(planted) && !text.contains(planted),
+            "the diagnosis holds {planted:?}: {document:#}\n{text}"
+        );
+    }
+    document
+}
+
+/// With a daemon running, a mark and a closure for accounts the index
+/// lacks are taken out, each its own placeholder, with the index whole
+/// and with one that does not read. Then the names come from the facts
+/// files, and where one does not open, from the daemon's sessions.
+#[tokio::test]
+async fn a_diagnosis_with_a_daemon_names_no_account_its_index_lacks_or_cannot_give() {
+    let s = session("diagnose-running-lacks");
+    let mock = s.base.join("store").join("mock");
+    std::fs::create_dir_all(&mock).unwrap();
+    std::fs::write(
+        mock.join("rails.json"),
+        json!({ "refresh_failed_by_id": {
+            PLANTED_MARKED: "refresh token rejected with HTTP 400" } })
+        .to_string(),
+    )
+    .unwrap();
+    let now = harness::now();
+    std::fs::write(
+        mock.join("closures.json"),
+        json!({ "closures": [{ "kind": "limited", "since": now, "secs": 3600,
+            "until": now + 3600, "routes": [format!("stash@{PLANTED_CLOSED}")] }] })
+        .to_string(),
+    )
+    .unwrap();
+    let _daemon = start_daemon_in_process(&s, &acqd_built()).await;
+    let frontend = Frontend::agent("test").unwrap();
+    let mut client = frontend.connect().await.expect("the daemon");
+    for user in ["alice", "robert"] {
+        login_in_process(&mut client, Some(user)).await;
+    }
+    let ids = ["alice", "robert"].map(|user| harness::indexed_id(&s.base, user));
+    let log = World::observe().unwrap().log_path("mock");
+    let log = std::fs::read_to_string(log).unwrap();
+    for (user, id) in ["alice", "robert"].iter().zip(&ids) {
+        assert!(
+            log.contains(&format!("logged in as {user}")) && log.contains(id.as_str()),
+            "{log}"
+        );
+    }
+    let planted = [
+        "alice",
+        "robert",
+        &ids[0],
+        &ids[1],
+        PLANTED_MARKED,
+        PLANTED_CLOSED,
+    ];
+    let tails = acquisition_verbs::Tails::both(500);
+    // the mark's and the closure's placeholders, and that they are two
+    let told_apart = |document: &serde_json::Value| {
+        for rails in [&document["rails"], &document["daemon"]["rails"]] {
+            let marked = rails["refresh_failed"].as_str().unwrap_or("");
+            let marked = marked.split_once(": ").expect("a mark").0;
+            let closed = rails["closures"][0]["routes"][0].as_str().unwrap_or("");
+            let closed = closed.strip_prefix("stash@").expect("the route kept");
+            assert!(marked.starts_with("<account "), "{document:#}");
+            assert!(closed.starts_with("<account "), "{document:#}");
+            assert_ne!(marked, closed, "{document:#}");
+        }
+    };
+
+    told_apart(&holds_none(&frontend.diagnose(tails).await, &log, &planted));
+
+    // Each account is one, its name and its id under one number, though
+    // its intent file, which gives the id alone, is listed first.
+    std::fs::write(mock.join("accounts.json"), "{torn").unwrap();
+    for id in &ids {
+        let intent = acquisition_store::annotations::annotations_path(&mock, id);
+        std::fs::write(intent, "no database").unwrap();
+    }
+    let document = holds_none(&frontend.diagnose(tails).await, &log, &planted);
+    assert!(document["store"]["unread"].is_string(), "{document:#}");
+    told_apart(&document);
+    let lines = document["log"]["lines"].to_string();
+    for one in [
+        "logged in as <account 1> (<account 1 uuid>)",
+        "logged in as <account 2> (<account 2 uuid>)",
+    ] {
+        assert!(lines.contains(one), "{one:?}: {document:#}");
+    }
+
+    // Neither the index nor a facts file gives an id: the sessions do.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        for user in ["alice", "robert"] {
+            let facts = acquisition_store::index::account_path(&mock, user);
+            std::fs::set_permissions(&facts, std::fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        told_apart(&holds_none(&frontend.diagnose(tails).await, &log, &planted));
+    }
+}
+
+/// With no daemon and an index that does not read, is gone or gives no
+/// id, the accounts are those of the files that stand: a facts file's ids and
+/// names, the one before a rename too, and for one that does not open its
+/// own name and its intent file's. A mark is its own account's, and a
+/// rails field this build does not know is said by its name alone.
+#[tokio::test]
+async fn a_diagnosis_with_no_daemon_and_no_index_names_no_account_whose_files_stand() {
+    const UNOPENED: &str = "Dora_Lee#3456";
+    const UNOPENED_ID: &str = "u-diagnose-unopened-6f70";
+    const UNDER_A_NAME: &str = "Edgar#7890";
+    let s = session("diagnose-absent-lacks");
+    let mock = s.base.join("store").join("mock");
+    let file = acquisition_store::index::account_path(&mock, PLANTED_EARLIER);
+    let mut facts = acquisition_store::FactsWriter::open(&file).unwrap();
+    for name in [PLANTED_EARLIER, PLANTED_USER] {
+        let profile = json!({ "uuid": PLANTED_UUID, "name": name });
+        facts
+            .record(
+                &acquisition_store::Endpoint::Profile,
+                &json!({}),
+                200,
+                &profile,
+                1_000,
+            )
+            .unwrap();
+    }
+    drop(facts);
+    let unopened = acquisition_store::index::account_path(&mock, UNOPENED);
+    std::fs::write(&unopened, "no database").unwrap();
+    std::fs::write(
+        acquisition_store::annotations::annotations_path(&mock, UNOPENED_ID),
+        "no database",
+    )
+    .unwrap();
+    std::fs::write(
+        mock.join("rails.json"),
+        json!({ "refresh_failed_by_id": { PLANTED_MARKED: "refresh token rejected" },
+                "refresh_failed_by_account": { UNDER_A_NAME: "400" } })
+        .to_string(),
+    )
+    .unwrap();
+    let world = World::observe().unwrap();
+    let log = world.log_path("mock");
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    let said = format!(
+        "[    1s] logged in as {PLANTED_EARLIER} ({PLANTED_UUID})\n\
+         [    2s] logged in as {PLANTED_USER} ({PLANTED_UUID})\n\
+         [    3s] logged in as {UNOPENED} ({UNOPENED_ID}), facts in {}\n\
+         [    4s] AUTH: Dora_Lee: refresh token rejected; {PLANTED_MARKED}\n",
+        unopened.display()
+    );
+    std::fs::write(&log, &said).unwrap();
+    let frontend = Frontend::agent("test").unwrap();
+    let index = mock.join("accounts.json");
+    // an entry an index file from before ids holds, its file named
+    let without_id = json!({ "accounts": [{ "username": PLANTED_USER, "last_login": 1,
+        "persisted": false, "facts_file": "Alma_1234.db" }] })
+    .to_string();
+    for text in [Some("{torn"), None, Some(&without_id)] {
+        match text {
+            Some(text) => std::fs::write(&index, text).unwrap(),
+            None => std::fs::remove_file(&index).unwrap(),
+        }
+        let diagnosis = frontend.diagnose(acquisition_verbs::Tails::DEFAULT).await;
+        let document = holds_none(
+            &diagnosis,
+            &said,
+            &[
+                "Alice",
+                "Alma",
+                PLANTED_UUID,
+                "Dora",
+                UNOPENED_ID,
+                PLANTED_MARKED,
+                "Edgar",
+            ],
+        );
+        let shown = |line: &serde_json::Value| line.as_str().unwrap_or("").replace('\\', "/");
+        let lines = &document["log"]["lines"];
+        // Read by name: `Alma_1234.db`, `Dora_Lee_3456.db`, the intent.
+        assert_eq!(
+            [&lines[0], &lines[1], &lines[2], &lines[3]].map(shown),
+            [
+                "[    1s] logged in as <account 1> (<account 1 uuid>)",
+                "[    2s] logged in as <account 1> (<account 1 uuid>)",
+                "[    3s] logged in as <account 2> (<account 3>), facts in <store>/mock/<account 2>.db",
+                "[    4s] AUTH: <account 2>: refresh token rejected; <account 4>",
+            ],
+            "{document:#}"
+        );
+        assert_eq!(
+            document["rails"]["state"]["refresh_failed_by_id"],
+            json!({ "<account 4>": "refresh token rejected" }),
+            "{document:#}"
+        );
+        assert!(
+            document["rails"]["state"]["refresh_failed_by_account"].is_string(),
+            "{document:#}"
+        );
+    }
+}
+
 /// An index entry with an empty uuid makes an empty needle, which would
 /// match at every position and advance none, so the diagnosis would
 /// never end. It ends, and an empty string is replaced nowhere. The

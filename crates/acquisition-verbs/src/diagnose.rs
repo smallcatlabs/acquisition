@@ -18,22 +18,34 @@
 //! log: every token the daemon holds is its `auth::Secret`, whose text no
 //! log line can format, and the log has one writer. The token redaction here
 //! is a belt over both, never the one line; it also takes out what a public
-//! issue should not carry: the account names and uuids (from the index,
-//! those it lists and those a person had it forget, the journal's route
-//! keys and the rails' marks), the names an account had before a rename
-//! at GGG, where its facts file records them (`earlier_names` says
-//! which it cannot know), the store root, this world's log directory
-//! and the home directory. Each is replaced by a placeholder that tells
-//! instances apart (`<account 1>`, `<account 2>`, `<token 1>`), so a
-//! reader can still see that two sends were one account's. Character,
-//! league and tab names are kept: they are what a fault is usually about.
+//! issue should not carry: the account names and uuids, the store root,
+//! this world's log directory and the home directory. Each is replaced by
+//! a placeholder that tells instances apart (`<account 1>`, `<account 2>`,
+//! `<token 1>`), so a reader can still see that two sends were one
+//! account's. Character, league and tab names are kept: they are what a
+//! fault is usually about.
+//!
+//! The accounts are those the index lists and those a person had it
+//! forget; those of the account files that stand in the world, each by
+//! the ids and the names its profiles record and by the file's name, so
+//! an index that is gone or damaged hides no less than a whole one;
+//! those the running daemon has a session for; and those the journal's
+//! routes, the rails' marks and the closures' routes are keyed by.
+//!
+//! What it cannot know, and so leaves in the log's tail: a name no
+//! profile was read under (a token refresh brought it, and the account
+//! was renamed again before a login); and, where an account's facts file
+//! is gone or does not open, what neither the index nor the daemon
+//! says: its earlier names, its id where it has no intent file, and a
+//! name whose file name spells it otherwise (a letter outside ASCII).
 
 use std::collections::BTreeMap;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use acquisition_protocol::protocol::Response;
+use acquisition_protocol::protocol::{Request, Response};
 use acquisition_protocol::status::RailsStatus;
+use acquisition_store::index::{AccountFile, username_of_stem};
 use acquisition_store::world::{RailsState, World};
 use acquisition_store::{Status, Store};
 use serde::Serialize;
@@ -41,6 +53,7 @@ use serde_json::{Value, json};
 
 use crate::daemon::DaemonReport;
 use crate::frontend::{Frontend, JournalKnob};
+use crate::jobs::owner_of;
 
 /// How many lines of each file's end the document carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -301,56 +314,65 @@ impl Frontend {
 
         // Every account the document can carry: each index row, listed or
         // forgotten (C237), an account of its own whatever name it shares
-        // (C210); and a key met in the journal (`stash@<account id>`, C211;
-        // a name in a line an earlier build wrote) or the rails, where no
-        // row holds it.
+        // (C210); then what no row holds, from each place that can name
+        // it: the account files that stand in the world, the running
+        // daemon's sessions, and the ids the journal's routes, the rails'
+        // marks and the closures are keyed by (C211; a name in a journal
+        // line an earlier build wrote).
         let listed = known.iter().flat_map(|known| &known.accounts);
         let listed = listed.map(|row| (&*row.username, row.uuid.as_deref(), row.store.clone()));
         let forgotten = index.iter().flat_map(|index| index.forgotten());
         let forgotten = forgotten.map(|(name, id, file)| (name, Some(id), self.dir().join(file)));
-        let mut accounts: Vec<Named> = listed
-            .chain(forgotten)
-            .filter(|(name, ..)| !name.is_empty())
-            .map(|(name, id, facts)| Named {
-                name: name.to_string(),
-                id: id.map(str::to_string),
-                // C201: the facts file the entry names, which a rename
-                // left under an older name
-                file: facts.file_stem().map(|s| s.to_string_lossy().into_owned()),
-                earlier: earlier_names(&facts),
-            })
-            .collect();
-        let mut add = |name: &str| {
-            let held = |known: &Named| {
-                known.name == name
-                    || known.id.as_deref() == Some(name)
-                    || known.earlier.iter().any(|earlier| earlier == name)
-            };
-            if !name.is_empty() && !accounts.iter().any(held) {
-                accounts.push(Named {
-                    name: name.to_string(),
-                    ..Named::default()
-                });
+        let mut met = Met::default();
+        let mut claimed = Vec::new();
+        for (name, id, facts) in listed.chain(forgotten) {
+            match name.is_empty() {
+                true => id.into_iter().for_each(|id| met.key(id)),
+                false => met.row(name, id, &facts),
             }
-        };
-        if let Ok(tail) = &journal {
-            for line in &tail.lines {
-                if let JournalLine::Send(send) = line
-                    && let Some((_, name)) = send["route"].as_str().and_then(|r| r.split_once('@'))
-                {
-                    add(name);
-                }
+            claimed.push(facts);
+        }
+        let mut intents = Vec::new();
+        for file in acquisition_store::index::account_files(&self.dir()) {
+            match file {
+                AccountFile::Facts(facts) if !claimed.contains(&facts) => met.file(&facts),
+                AccountFile::Facts(_) => {}
+                AccountFile::Intent { id } => intents.push(id),
             }
         }
-        if let Ok(Rails::Disk {
-            state: Some(state), ..
-        }) = &rails
-        {
-            let mut marked: Vec<&String> = state.refresh_failed_by_id.keys().collect();
-            marked.sort();
-            for name in marked {
-                add(name);
+        if matches!(&rails, Ok(Rails::Daemon(_))) {
+            for (name, id) in self.sessions().await {
+                met.account(Some(&id), vec![name], None);
             }
+        }
+        // An id alone, so after each place that says whose it is.
+        intents.iter().for_each(|id| met.key(id));
+        for line in journal.iter().flat_map(|tail| &tail.lines) {
+            if let JournalLine::Send(send) = line
+                && let Some(owner) = send["route"].as_str().and_then(owner_of)
+            {
+                met.key(owner);
+            }
+        }
+        match &rails {
+            Ok(Rails::Daemon(status)) => {
+                for id in marked(status) {
+                    met.key(id);
+                }
+                for route in status.closures.iter().flat_map(|closure| &closure.routes) {
+                    owner_of(route).into_iter().for_each(|id| met.key(id));
+                }
+            }
+            Ok(Rails::Disk {
+                state: Some(state), ..
+            }) => {
+                let mut ids: Vec<&String> = state.refresh_failed_by_id.keys().collect();
+                ids.sort();
+                for id in ids {
+                    met.key(id);
+                }
+            }
+            _ => {}
         }
 
         // Absolute paths alone: a relative root (`ACQ_STORE_DIR=store`)
@@ -392,10 +414,37 @@ impl Frontend {
             rails,
             journal,
             log,
-            redactor: Redactor::new(&accounts, &paths),
+            redactor: Redactor::new(&met.0, &paths),
+        }
+    }
+
+    /// The accounts the running daemon has a session for, each its name
+    /// and its id, and the one its last login registered: what an index
+    /// that is damaged, or was never written, does not say. None where it
+    /// does not answer, which the client bounds.
+    async fn sessions(&self) -> Vec<(String, String)> {
+        let Ok(Some(mut client)) = self.observe().await else {
+            return Vec::new();
+        };
+        match client.request(&Request::AuthStatus {}).await {
+            Ok(Response::Auth {
+                accounts,
+                login_ok,
+                login_uuid,
+                ..
+            }) => accounts
+                .into_iter()
+                .map(|session| (session.username, session.uuid))
+                .chain(login_ok.zip(login_uuid))
+                .collect(),
+            _ => Vec::new(),
         }
     }
 }
+
+/// What the document carries under a rails field this build does not know.
+const UNKNOWN_FIELD: &str =
+    "kept for the build that wrote it, and left out here: this build does not know what it holds";
 
 /// How the daemon's rails report a journal it could not open (`rails.rs`,
 /// the status's `journal`): its words, which name no path (C152).
@@ -417,17 +466,102 @@ fn rails_on_disk(path: &Path) -> Result<Rails, String> {
         })
 }
 
-/// The names the account whose facts file is `facts` logged in under, as
-/// the file's profiles record them, for the log's older lines. None where
-/// the file is gone, or another build's format: a diagnosis reads what it
-/// can and migrates nothing (C124, a read never migrates). So an
-/// earlier name is not known, and stays where the log says it, when no
-/// profile was read under it (a token refresh brought it, and the account
-/// was renamed again before a login) or when the file cannot be read.
-fn earlier_names(facts: &Path) -> Vec<String> {
-    Store::open_read_only(facts)
-        .and_then(|store| store.profile_names())
-        .unwrap_or_default()
+/// The ids a running daemon's report says a mark for: its words are
+/// `<id>: <cause>`, joined by `; ` (`rails.rs`, the status's
+/// `refresh_failed`). An id holds no space, so no part of a cause is
+/// taken for one.
+fn marked(status: &RailsStatus) -> impl Iterator<Item = &str> {
+    let words = status.refresh_failed.iter().flat_map(|all| all.split("; "));
+    words
+        .filter_map(|mark| mark.split_once(": "))
+        .map(|(id, _)| id)
+        .filter(|id| !id.contains(char::is_whitespace))
+}
+
+/// The accounts met so far, each once, in the order their placeholders
+/// number them.
+#[derive(Default)]
+struct Met(Vec<Named>);
+
+impl Met {
+    /// An index row's account. Its facts file, the one its entry names,
+    /// which a rename left under an older name (C201), gives the names it
+    /// had before, and its id where the row has none.
+    fn row(&mut self, name: &str, id: Option<&str>, facts: &Path) {
+        let (ids, earlier) = recorded(facts);
+        self.0.push(Named {
+            name: name.to_string(),
+            id: id.map(str::to_string).or_else(|| ids.first().cloned()),
+            file: stem_of(facts),
+            earlier,
+        });
+        ids.iter().for_each(|id| self.key(id));
+    }
+
+    /// The account of a facts file no index row names.
+    fn file(&mut self, facts: &Path) {
+        let (ids, names) = recorded(facts);
+        self.account(ids.first().map(String::as_str), names, stem_of(facts));
+        ids.iter().for_each(|id| self.key(id));
+    }
+
+    /// An account by its id and its names, the present one last: joined to
+    /// the one met under that id, or under one of those names with no id.
+    fn account(&mut self, id: Option<&str>, mut names: Vec<String>, file: Option<String>) {
+        let id = id.filter(|id| !id.is_empty());
+        let same = |known: &Named| match (id, known.id.as_deref()) {
+            (Some(id), Some(of)) => id == of,
+            _ => names.contains(&known.name),
+        };
+        if let Some(known) = self.0.iter_mut().find(|known| same(known)) {
+            known.id = known.id.take().or(id.map(str::to_string));
+            known.earlier.extend(names.into_iter().chain(file));
+            return;
+        }
+        let Some(name) = names.pop() else { return };
+        self.0.push(Named {
+            name,
+            id: id.map(str::to_string),
+            file,
+            earlier: names,
+        });
+    }
+
+    /// An account known by one key alone, an id or a name.
+    fn key(&mut self, key: &str) {
+        let held = |known: &Named| {
+            known.name == key
+                || known.id.as_deref() == Some(key)
+                || known.earlier.iter().any(|earlier| earlier == key)
+        };
+        if !key.is_empty() && !self.0.iter().any(held) {
+            self.0.push(Named {
+                name: key.to_string(),
+                ..Named::default()
+            });
+        }
+    }
+}
+
+fn stem_of(facts: &Path) -> Option<String> {
+    facts.file_stem().map(|s| s.to_string_lossy().into_owned())
+}
+
+/// The ids and the names of the account whose facts file is `facts`, the
+/// names earliest first: the one its file's name reads as, then those its
+/// profiles record. The first alone where the file is gone, or another
+/// build's format: a diagnosis reads what it can and migrates nothing
+/// (C124, a read never migrates).
+fn recorded(facts: &Path) -> (Vec<String>, Vec<String>) {
+    let mut names: Vec<String> = stem_of(facts)
+        .map(|stem| username_of_stem(&stem))
+        .into_iter()
+        .collect();
+    let Ok(store) = Store::open_read_only(facts) else {
+        return (Vec::new(), names);
+    };
+    names.extend(store.profile_names().unwrap_or_default());
+    (store.account_uuids().unwrap_or_default(), names)
 }
 
 /// The last `n` lines of the file at `path`, read from its end so a
@@ -499,7 +633,14 @@ impl Diagnosis {
                 doc
             }
             Rails::Disk { path, state } => {
-                json!({ "from": "disk", "path": path, "state": state })
+                let mut held = json!(state);
+                // Said by its name alone, as the text does: what is under
+                // a field this build does not know may name an account
+                // where nothing here can tell.
+                for field in state.iter().flat_map(|state| state.unknown.keys()) {
+                    held[field] = json!(UNKNOWN_FIELD);
+                }
+                json!({ "from": "disk", "path": path, "state": held })
             }
         });
         let mut document = json!({

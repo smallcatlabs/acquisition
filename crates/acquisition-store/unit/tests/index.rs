@@ -647,3 +647,37 @@ fn a_world_file_holding_an_earlier_builds_account_facts_is_refused_naming_the_mo
     assert_eq!(std::fs::read(dir.join("user.db")).unwrap(), user_bytes);
     assert_eq!(std::fs::read(&queue).unwrap(), daemon_bytes);
 }
+
+/// Every account file is found by its name, the world's own files aside,
+/// and a stem reads back as a username that gives it, its discriminator
+/// told by its digits.
+#[test]
+fn the_account_files_that_stand_are_found_by_name_and_a_stem_reads_as_its_username() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    assert_eq!(account_files(&dir.join("none")), []);
+    for name in [
+        "accounts.json",
+        "Alice_1234.db",
+        "Alice_1234.db-wal",
+        "daemon.db",
+        "u-a.annotations.db",
+        "User.db",
+        "~user.db",
+    ] {
+        std::fs::write(dir.join(name), "").unwrap();
+    }
+    assert_eq!(
+        account_files(dir),
+        [
+            AccountFile::Facts(dir.join("Alice_1234.db")),
+            AccountFile::Intent { id: "u-a".into() },
+            AccountFile::Facts(dir.join("~user.db")),
+        ]
+    );
+    for username in ["Alice#1234", "Dora_Lee#1", "alice", "user", "a_b"] {
+        let stem = facts_stem_of(username);
+        assert_eq!(username_of_stem(&stem), username, "{stem}");
+    }
+    assert_eq!(username_of_stem("_12"), "_12", "no name before the digits");
+}
