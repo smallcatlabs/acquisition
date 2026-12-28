@@ -161,7 +161,10 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
 /// C216 (the ladder): each closure in the shared words, then what to do,
 /// which is to wait; at the hour's cap its waiting work no longer keeps the
 /// daemon up (C217).
-fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -> String {
+pub(crate) fn closures_text(
+    closures: &[acquisition_protocol::status::Closure],
+    now: i64,
+) -> String {
     use acquisition_protocol::status::ClosureKind;
     let mut out = String::new();
     for closure in closures {

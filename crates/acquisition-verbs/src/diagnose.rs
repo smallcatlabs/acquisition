@@ -8,8 +8,9 @@
 //! through the observe door: never a spawn, C10), the store (`store
 //! status`'s counts for every account the index knows, opened read-only:
 //! a diagnosis migrates nothing, C124's door), the rails (the daemon's
-//! report when this client's daemon runs, else the world's file), and the
-//! tails of the send journal and the daemon log. A section that could not
+//! report when this client's daemon runs, else the world's files: the
+//! rails' and the closures', C243), and the tails of the send journal and
+//! the daemon log. A section that could not
 //! be read says why in its place (C146), and the document is total: a
 //! diagnosis that fails is no diagnosis, so building one never fails.
 //!
@@ -44,7 +45,8 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use acquisition_protocol::protocol::{Request, Response};
-use acquisition_protocol::status::RailsStatus;
+use acquisition_protocol::status::{Closure, ClosureKind, RailsStatus};
+use acquisition_store::closures::{Closures, Kind as ClosureOnDisk, bounded};
 use acquisition_store::index::{AccountFile, username_of_stem};
 use acquisition_store::world::{RailsState, World};
 use acquisition_store::{Status, Store};
@@ -104,11 +106,16 @@ pub enum JournalLine {
 pub enum Rails {
     /// This client's daemon runs: its report (`daemon status`'s rails).
     Daemon(RailsStatus),
-    /// No daemon of this client's runs: the world's rails file, `None`
-    /// when there is none (nothing held).
+    /// No daemon of this client's runs: what the last one left on disk,
+    /// each file read or why not.
     Disk {
         path: PathBuf,
-        state: Option<RailsState>,
+        /// The world's rails file at `path`, `None` when there is none
+        /// (nothing held).
+        state: Result<Option<RailsState>, String>,
+        /// The closures the world keeps (C243), as a daemon started now
+        /// would hold them; empty where none stands.
+        closures: Result<Vec<Closure>, String>,
     },
 }
 
@@ -247,7 +254,11 @@ impl Frontend {
             ),
             None => match &world {
                 Ok(world) => (
-                    rails_on_disk(&world.rails_state_path(self.provider)),
+                    Ok(Rails::Disk {
+                        path: world.rails_state_path(self.provider),
+                        state: rails_on_disk(&world.rails_state_path(self.provider)),
+                        closures: closures_on_disk(&world.closures_path(self.provider)),
+                    }),
                     // The journal a daemon started from this frontend's
                     // environment writes: the world's default, the
                     // override, or none.
@@ -354,26 +365,29 @@ impl Frontend {
                 met.key(owner);
             }
         }
-        match &rails {
+        let closures = match &rails {
             Ok(Rails::Daemon(status)) => {
-                for id in marked(status) {
-                    met.key(id);
-                }
-                for route in status.closures.iter().flat_map(|closure| &closure.routes) {
-                    owner_of(route).into_iter().for_each(|id| met.key(id));
-                }
+                marked(status).for_each(|id| met.key(id));
+                status.closures.as_slice()
             }
             Ok(Rails::Disk {
-                state: Some(state), ..
+                state, closures, ..
             }) => {
-                let mut ids: Vec<&String> = state.refresh_failed_by_id.keys().collect();
+                let marks = state
+                    .iter()
+                    .flatten()
+                    .map(|held| &held.refresh_failed_by_id);
+                let mut ids: Vec<&String> = marks.flat_map(|marks| marks.keys()).collect();
                 ids.sort();
-                for id in ids {
-                    met.key(id);
-                }
+                ids.into_iter().for_each(|id| met.key(id));
+                closures.as_deref().unwrap_or_default()
             }
-            _ => {}
-        }
+            Err(_) => &[],
+        };
+        let routes = closures.iter().flat_map(|closure| &closure.routes);
+        routes
+            .filter_map(|route| owner_of(route))
+            .for_each(|id| met.key(id));
 
         // Absolute paths alone: a relative root (`ACQ_STORE_DIR=store`)
         // would take the word wherever it stands.
@@ -452,18 +466,41 @@ const JOURNAL_NOT_WRITTEN: &str = "NOT WRITTEN";
 
 /// The world's rails file as the store's one format reads it (C1: the
 /// daemon's own reader); none is nothing held.
-fn rails_on_disk(path: &Path) -> Result<Rails, String> {
-    RailsState::read(path)
-        .map(|state| Rails::Disk {
-            path: path.to_path_buf(),
-            state,
+fn rails_on_disk(path: &Path) -> Result<Option<RailsState>, String> {
+    RailsState::read(path).map_err(|unread| {
+        format!(
+            "{unread}; a daemon refuses to start over it: {}",
+            unread.remedy()
+        )
+    })
+}
+
+/// The world's closures as the store's one format reads them (C243), each
+/// end held to the bound a daemon started now would hold it to, in the
+/// wire's type, so a frontend says them as it says a running daemon's.
+fn closures_on_disk(path: &Path) -> Result<Vec<Closure>, String> {
+    let file = Closures::read(path).map_err(|unread| {
+        format!("{unread}; a daemon that starts reads it as holding none, and sends")
+    })?;
+    let now = acquisition_store::now();
+    let held = file.unwrap_or_default().closures.into_iter();
+    Ok(held
+        .map(|closure| {
+            let (until, secs) = bounded(closure.until, closure.secs, now);
+            Closure {
+                kind: match closure.kind {
+                    ClosureOnDisk::Block => ClosureKind::Block,
+                    ClosureOnDisk::Limited => ClosureKind::Limited,
+                    ClosureOnDisk::Run => ClosureKind::Run,
+                },
+                routes: closure.routes,
+                since: closure.since,
+                secs,
+                until,
+                trial_out: false,
+            }
         })
-        .map_err(|unread| {
-            format!(
-                "{unread}; a daemon refuses to start over it: {}",
-                unread.remedy()
-            )
-        })
+        .collect())
 }
 
 /// The ids a running daemon's report says a mark for: its words are
@@ -632,15 +669,29 @@ impl Diagnosis {
                 doc["from"] = json!("daemon");
                 doc
             }
-            Rails::Disk { path, state } => {
-                let mut held = json!(state);
-                // Said by its name alone, as the text does: what is under
-                // a field this build does not know may name an account
-                // where nothing here can tell.
-                for field in state.iter().flat_map(|state| state.unknown.keys()) {
-                    held[field] = json!(UNKNOWN_FIELD);
+            Rails::Disk {
+                path,
+                state,
+                closures,
+            } => {
+                let mut doc = json!({
+                    "from": "disk",
+                    "path": path,
+                    "closures": section(closures.as_ref().map(|held| json!(held))),
+                });
+                match state {
+                    Ok(state) => {
+                        doc["state"] = json!(state);
+                        // Said by its name alone, as the text does: what is
+                        // under a field this build does not know may name an
+                        // account where nothing here can tell.
+                        for field in state.iter().flat_map(|state| state.unknown.keys()) {
+                            doc["state"][field] = json!(UNKNOWN_FIELD);
+                        }
+                    }
+                    Err(why) => doc["unread"] = json!(why),
                 }
-                json!({ "from": "disk", "path": path, "state": held })
+                doc
             }
         });
         let mut document = json!({

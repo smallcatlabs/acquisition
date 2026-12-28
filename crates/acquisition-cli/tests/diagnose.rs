@@ -79,6 +79,7 @@ fn seed(base: &Path) {
 /// the last log, the store's counts, the world's rails file, the journal
 /// with its torn line reported, the log — and nothing planted is in the
 /// text; `--json` is the whole document; both exit 0 and start nothing.
+/// Then the closures on disk, and a file of them that does not read.
 #[test]
 fn a_diagnosis_with_no_daemon_prints_every_section_and_nothing_planted() {
     let scratch = harness::scratch("diagnose");
@@ -161,6 +162,52 @@ fn a_diagnosis_with_no_daemon_prints_every_section_and_nothing_planted() {
             .is_some_and(|why| why.contains("ACQ_JOURNAL=0")),
         "{document:#}"
     );
+
+    // C243: the closures on disk, one of each kind and a mark, their ids
+    // no other place's: each said in `daemon status`'s words, the ended
+    // one too.
+    let mock = base.join("store").join("mock");
+    let now = harness::now();
+    std::fs::write(
+        mock.join("closures.json"),
+        json!({ "closures": [
+            { "kind": "block", "since": now - 90, "secs": 720, "until": now + 630 },
+            { "kind": "limited", "routes": ["stash-list@u-closed", "stash@u-closed"],
+              "since": now - 30, "secs": 3_600, "until": now + 3_570 },
+            { "kind": "run", "routes": ["league@u-closed"],
+              "since": now - 180, "secs": 60, "until": now - 120 },
+        ] })
+        .to_string(),
+    )
+    .unwrap();
+    t.run(
+        &["diagnose", "--lines", "0"],
+        &[
+            "holds\nno mark: no account's refresh disabled\n3 closures on disk, which the next daemon starts under:\n",
+            "CLOSED: every route — a block: Cloudflare answered in GGG's place; closed ",
+            " for 12m; until ~10m from now, when one send goes as its trial\n",
+            "no verb opens it sooner; work under it waits\n        the job Cloudflare answered failed for good",
+            "CLOSED: stash-list@<account 2>, stash@<account 2> — a limit: ",
+            " for 60m; until ~59m from now",
+            "CLOSED: league@<account 2> — a run: ",
+            "ended: the next send on it is its trial",
+        ],
+    );
+    // A file that is not the format is said as one, and the mark prints.
+    std::fs::write(mock.join("closures.json"), "{torn").unwrap();
+    std::fs::write(
+        mock.join("rails.json"),
+        json!({ "refresh_failed_by_id": { "u-marked": "refresh token rejected" } }).to_string(),
+    )
+    .unwrap();
+    t.run(
+        &["diagnose", "--lines", "0"],
+        &[
+            "holds\nrefresh disabled for <account 2>: refresh token rejected",
+            "closures not read: <store>/mock/closures.json is not readable (",
+        ],
+    );
+
     assert!(no_daemon_appeared(&base), "a diagnosis started a daemon");
     golden(file!(), "no_daemon", &t);
 }

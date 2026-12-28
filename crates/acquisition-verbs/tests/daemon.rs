@@ -4102,6 +4102,14 @@ async fn a_diagnosis_with_no_daemon_and_no_index_names_no_account_whose_files_st
         .to_string(),
     )
     .unwrap();
+    let now = harness::now();
+    std::fs::write(
+        mock.join("closures.json"),
+        json!({ "closures": [{ "kind": "limited", "since": now, "secs": 60,
+            "until": now + 60, "routes": [format!("stash@{PLANTED_CLOSED}")] }] })
+        .to_string(),
+    )
+    .unwrap();
     let world = World::observe().unwrap();
     let log = world.log_path("mock");
     std::fs::create_dir_all(log.parent().unwrap()).unwrap();
@@ -4109,7 +4117,8 @@ async fn a_diagnosis_with_no_daemon_and_no_index_names_no_account_whose_files_st
         "[    1s] logged in as {PLANTED_EARLIER} ({PLANTED_UUID})\n\
          [    2s] logged in as {PLANTED_USER} ({PLANTED_UUID})\n\
          [    3s] logged in as {UNOPENED} ({UNOPENED_ID}), facts in {}\n\
-         [    4s] AUTH: Dora_Lee: refresh token rejected; {PLANTED_MARKED}\n",
+         [    4s] AUTH: Dora_Lee: refresh token rejected; {PLANTED_MARKED}\n\
+         [    5s] CLOSED: stash@{PLANTED_CLOSED}\n",
         unopened.display()
     );
     std::fs::write(&log, &said).unwrap();
@@ -4135,6 +4144,7 @@ async fn a_diagnosis_with_no_daemon_and_no_index_names_no_account_whose_files_st
                 "Dora",
                 UNOPENED_ID,
                 PLANTED_MARKED,
+                PLANTED_CLOSED,
                 "Edgar",
             ],
         );
@@ -4142,12 +4152,13 @@ async fn a_diagnosis_with_no_daemon_and_no_index_names_no_account_whose_files_st
         let lines = &document["log"]["lines"];
         // Read by name: `Alma_1234.db`, `Dora_Lee_3456.db`, the intent.
         assert_eq!(
-            [&lines[0], &lines[1], &lines[2], &lines[3]].map(shown),
+            [&lines[0], &lines[1], &lines[2], &lines[3], &lines[4]].map(shown),
             [
                 "[    1s] logged in as <account 1> (<account 1 uuid>)",
                 "[    2s] logged in as <account 1> (<account 1 uuid>)",
                 "[    3s] logged in as <account 2> (<account 3>), facts in <store>/mock/<account 2>.db",
                 "[    4s] AUTH: <account 2>: refresh token rejected; <account 4>",
+                "[    5s] CLOSED: stash@<account 5>",
             ],
             "{document:#}"
         );
@@ -4160,7 +4171,76 @@ async fn a_diagnosis_with_no_daemon_and_no_index_names_no_account_whose_files_st
             document["rails"]["state"]["refresh_failed_by_account"].is_string(),
             "{document:#}"
         );
+        assert_eq!(
+            document["rails"]["closures"][0]["routes"],
+            json!(["stash@<account 5>"]),
+            "{document:#}"
+        );
     }
+}
+
+/// C243: with no daemon, the document holds each closure on disk in the
+/// wire's shape, an end and a length past the hour held to the bound a
+/// daemon would hold them to; none is an empty list; and of the rails'
+/// file and the closures', one that does not read says why and the other
+/// is still there.
+#[tokio::test]
+async fn c243_a_diagnosis_with_no_daemon_holds_the_closures_on_disk() {
+    let s = session("diagnose-closures");
+    let mock = s.base.join("store").join("mock");
+    std::fs::create_dir_all(&mock).unwrap();
+    let (rails, closures) = (mock.join("rails.json"), mock.join("closures.json"));
+    let frontend = Frontend::agent("test").unwrap();
+    let read = async || {
+        let diagnosis = frontend.diagnose(acquisition_verbs::Tails::both(0)).await;
+        diagnosis.document()["rails"].clone()
+    };
+    let marks = json!({ "refresh_failed_by_id": { "u-marked": "rejected" } });
+    std::fs::write(&rails, marks.to_string()).unwrap();
+    assert_eq!(read().await["closures"], json!([]), "no file is none");
+
+    let now = harness::now();
+    let block = json!({ "kind": "block", "since": now, "secs": 120, "until": now + 120 });
+    let run = json!({ "kind": "run", "routes": ["league@u-a"], "since": now - 100, "secs": 60,
+        "until": now - 40 });
+    let far = json!({ "kind": "limited", "routes": ["stash@u-a"], "since": now,
+        "secs": 90_000, "until": now + 90_000 });
+    let file = json!({ "closures": [block, run, far] });
+    std::fs::write(&closures, file.to_string()).unwrap();
+    std::fs::write(&rails, "{torn").unwrap();
+    let held = read().await;
+    assert!(
+        held["unread"]
+            .as_str()
+            .is_some_and(|why| why.contains("rails.json is not the format this build reads")),
+        "{held:#}"
+    );
+    let until = held["closures"][2]["until"].as_i64().unwrap();
+    assert!((now + 3600..now + 3600 + 600).contains(&until), "{held:#}");
+    assert_eq!(
+        held["closures"],
+        json!([
+            { "kind": "block", "since": now, "secs": 120, "until": now + 120, "trial_out": false },
+            { "kind": "run", "routes": ["league@<account 1>"], "since": now - 100, "secs": 60,
+              "until": now - 40, "trial_out": false },
+            { "kind": "limited", "routes": ["stash@<account 1>"], "since": now, "secs": 3600,
+              "until": until, "trial_out": false },
+        ])
+    );
+
+    std::fs::write(&rails, marks.to_string()).unwrap();
+    std::fs::write(&closures, "{torn").unwrap();
+    let held = read().await;
+    assert_eq!(
+        held["state"]["refresh_failed_by_id"],
+        json!({ "<account 1>": "rejected" })
+    );
+    assert!(
+        held["closures"]["unread"]
+            .as_str()
+            .is_some_and(|why| why.contains("closures.json is not readable (")),
+        "{held:#}"
+    );
 }
 
 /// An index entry with an empty uuid makes an empty needle, which would

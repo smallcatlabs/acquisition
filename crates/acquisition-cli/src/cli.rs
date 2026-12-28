@@ -288,8 +288,10 @@ summary."
     /// Everything a bug report needs, in one document to paste into the
     /// issue: the build and its platform, the daemon as `daemon status`
     /// reports it (with none running, what the queue on disk holds), each
-    /// account's store counts as `store status` prints them, the rails,
-    /// then the last lines of the send journal and of the daemon log.
+    /// account's store counts as `store status` prints them, the rails
+    /// (with none running, the refreshes disabled and the closures that
+    /// stand on disk), then the last lines of the send journal and of the
+    /// daemon log.
     /// Account names and uuids, the store and log directories, the home
     /// directory and anything shaped like a token are replaced by
     /// placeholders that still tell two accounts apart (`<account 1>`,

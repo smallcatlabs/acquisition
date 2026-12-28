@@ -51,3 +51,74 @@ nothing: no account's refresh disabled
 [    6s] body {"code": "<token 3>"}
 [    6s] body {"code":	"<token 4>"}
 [    6s] Authorization: Bearer	<token 5>
+
+$ acq diagnose --lines 0
+# holds "holds\nno mark: no account's refresh disabled\n3 closures on disk, which the next daemon starts under:\n"
+# holds "CLOSED: every route — a block: Cloudflare answered in GGG's place; closed "
+# holds " for 12m; until ~10m from now, when one send goes as its trial\n"
+# holds "no verb opens it sooner; work under it waits\n        the job Cloudflare answered failed for good"
+# holds "CLOSED: stash-list@<account 2>, stash@<account 2> — a limit: "
+# holds " for 60m; until ~59m from now"
+# holds "CLOSED: league@<account 2> — a run: "
+# holds "ended: the next send on it is its trial"
+--- stdout
+acq diagnose: read it, then paste all of it into the issue, between two lines of three backticks.
+Replaced before printing: 4 occurrences of account names and uuids, 5 occurrences of this machine's paths, 0 occurrences of token-shaped strings; character, league and tab names are kept, and a name an account had before it was renamed may be too.
+
+== build
+acq <version> (contract <contract>), provider mock, <platform>
+
+== daemon
+daemon is not running; no queue on disk
+last log: <logs>/mock/daemon.log
+
+== store
+<store>/mock/<account 1>.db  (0.1 MB)
+responses 1  league ids seen across every league fetch: 0 (never fetched)  characters 0  tabs 0 (every realm and league)  items 0 (+0 removed)  events 0
+facts: no locations; no location list seen
+
+== rails
+no daemon of this client's runs; the world's rails file (<store>/mock/rails.json) holds
+no mark: no account's refresh disabled
+3 closures on disk, which the next daemon starts under:
+CLOSED: every route — a block: Cloudflare answered in GGG's place; closed <age> ago for 12m; until ~10m from now, when one send goes as its trial
+        nothing to run: each wait is at most an hour, then one send goes as its trial, and no verb opens it sooner; work under it waits
+        the job Cloudflare answered failed for good: do not submit it again
+CLOSED: stash-list@<account 2>, stash@<account 2> — a limit: GGG answered 429 or reported a restriction; closed <age> ago for 60m; until ~59m from now, when one send goes as its trial
+        nothing to run: each wait is at most an hour, then one send goes as its trial, and no verb opens it sooner; work under it waits
+        at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up
+CLOSED: league@<account 2> — a run: five sends on it in a row failed, answered as failed or not at all; closed <age> ago for 60s; ended: the next send on it is its trial
+        nothing to run: each wait is at most an hour, then one send goes as its trial, and no verb opens it sooner; work under it waits
+        once it reopens, list the league again: what was fetched just before may be older than GGG's state
+
+== journal: <logs>/mock/sends.jsonl (the world's) holds no sends in the lines asked for (`--lines N` carries more)
+
+== log: <logs>/mock/daemon.log (the world's) holds no lines in the lines asked for (`--lines N` carries more)
+
+$ acq diagnose --lines 0
+# holds "holds\nrefresh disabled for <account 2>: refresh token rejected"
+# holds "closures not read: <store>/mock/closures.json is not readable ("
+--- stdout
+acq diagnose: read it, then paste all of it into the issue, between two lines of three backticks.
+Replaced before printing: 2 occurrences of account names and uuids, 6 occurrences of this machine's paths, 0 occurrences of token-shaped strings; character, league and tab names are kept, and a name an account had before it was renamed may be too.
+
+== build
+acq <version> (contract <contract>), provider mock, <platform>
+
+== daemon
+daemon is not running; no queue on disk
+last log: <logs>/mock/daemon.log
+
+== store
+<store>/mock/<account 1>.db  (0.1 MB)
+responses 1  league ids seen across every league fetch: 0 (never fetched)  characters 0  tabs 0 (every realm and league)  items 0 (+0 removed)  events 0
+facts: no locations; no location list seen
+
+== rails
+no daemon of this client's runs; the world's rails file (<store>/mock/rails.json) holds
+refresh disabled for <account 2>: refresh token rejected — a login with `acq auth` clears it
+closures not read: <store>/mock/closures.json is not readable (key must be a string at line 1 column 2); a daemon that starts reads it as holding none, and sends
+
+== journal: <logs>/mock/sends.jsonl (the world's) holds no sends in the lines asked for (`--lines N` carries more)
+
+== log: <logs>/mock/daemon.log (the world's) holds no lines in the lines asked for (`--lines N` carries more)

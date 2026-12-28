@@ -7,6 +7,7 @@
 
 use std::fmt::Write as _;
 
+use acquisition_store::world::RailsState;
 use acquisition_verbs::Tails;
 use acquisition_verbs::diagnose::{Diagnosis, JournalLine, Rails, Tail};
 use anyhow::Result;
@@ -88,32 +89,41 @@ fn text(d: &Diagnosis) -> String {
         Ok(Rails::Daemon(_)) => {
             out.push_str("the running daemon's, printed under daemon above\n");
         }
-        Ok(Rails::Disk { path, state }) => {
-            let _ = writeln!(
-                out,
-                "no daemon of this client's runs; the world's rails file ({}) holds",
-                path.display()
-            );
+        Ok(Rails::Disk {
+            path,
+            state,
+            closures,
+        }) => {
+            let no_closure = closures.as_ref().is_ok_and(Vec::is_empty);
             match state {
-                Some(state) if !state.holds_nothing() => {
-                    let mut marks: Vec<_> = state.refresh_failed_by_id.iter().collect();
-                    marks.sort();
-                    for (account, cause) in marks {
-                        let _ = writeln!(
-                            out,
-                            "refresh disabled for {account}: {cause} — a login with `acq auth` clears it"
-                        );
-                    }
-                    if !state.unknown.is_empty() {
-                        let names: Vec<&str> = state.unknown.keys().map(String::as_str).collect();
-                        let _ = writeln!(
-                            out,
-                            "kept for the build that wrote them, and read by none here: {}",
-                            names.join(", ")
-                        );
+                Ok(state) => {
+                    let _ = writeln!(
+                        out,
+                        "no daemon of this client's runs; the world's rails file ({}) holds",
+                        path.display()
+                    );
+                    match state {
+                        Some(state) if !state.holds_nothing() => marks(&mut out, state),
+                        _ if no_closure => out.push_str("nothing: no account's refresh disabled\n"),
+                        _ => out.push_str("no mark: no account's refresh disabled\n"),
                     }
                 }
-                _ => out.push_str("nothing: no account's refresh disabled\n"),
+                Err(why) => unread(&mut out, why),
+            }
+            match closures {
+                Ok(_) if no_closure => {}
+                Ok(closures) => {
+                    let _ = writeln!(
+                        out,
+                        "{} on disk, which the next daemon starts under:",
+                        counted(closures.len(), "closure")
+                    );
+                    let now = acquisition_store::now();
+                    out.push_str(&crate::daemon_cmd::closures_text(closures, now));
+                }
+                Err(why) => {
+                    let _ = writeln!(out, "closures not read: {why}");
+                }
             }
         }
         Err(why) => unread(&mut out, why),
@@ -154,6 +164,26 @@ fn text(d: &Diagnosis) -> String {
         }
     }
     out
+}
+
+/// What the world's rails file holds.
+fn marks(out: &mut String, state: &RailsState) {
+    let mut marks: Vec<_> = state.refresh_failed_by_id.iter().collect();
+    marks.sort();
+    for (account, cause) in marks {
+        let _ = writeln!(
+            out,
+            "refresh disabled for {account}: {cause} — a login with `acq auth` clears it"
+        );
+    }
+    if !state.unknown.is_empty() {
+        let names: Vec<&str> = state.unknown.keys().map(String::as_str).collect();
+        let _ = writeln!(
+            out,
+            "kept for the build that wrote them, and read by none here: {}",
+            names.join(", ")
+        );
+    }
 }
 
 fn unread(out: &mut String, why: &str) {
