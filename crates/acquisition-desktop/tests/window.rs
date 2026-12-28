@@ -124,6 +124,7 @@ fn in_view(page: &mut Page) -> Value {
              rows.push(el.dataset.id !== undefined \
                ? { row: at, top: el.offsetTop, id: el.dataset.id, cells: Array.from(el.children, (c) => c.textContent) } \
                : { row: at, top: el.offsetTop, place: el.dataset.place ?? '', name: el.querySelector('.name').textContent, \
+                   beside: el.querySelector('.beside')?.textContent ?? null, title: el.querySelector('.name').title, \
                    count: el.querySelector('.count').textContent }); } \
            return { first: v.first, shown: v.shown, h: v.h, rows }; })()",
     )
@@ -140,7 +141,9 @@ fn answered(desk: &Desktop, address: &str, first: u64, count: u64) -> Vec<Value>
         .iter()
         .map(|row| match (&row["head"], &row["item"]) {
             (head, Value::Null) => json!({ "row": head["row"], "place": head["place"],
-                "name": head["name"], "count": head["counted"] }),
+                "name": head["name"],
+                "beside": head["beside"].as_str().map(|beside| format!("({beside})")),
+                "title": head.get("hint").unwrap_or(&head["name"]), "count": head["counted"] }),
             (_, item) => json!({ "row": item["row"], "id": item["id"], "cells": item["cells"] }),
         })
         .collect()
@@ -492,11 +495,13 @@ fn a_refused_clipboard_shows_the_text_to_copy_by_hand() {
     leave(&mut page);
 }
 
-/// The card drawn, block by block, each line its kind and its text.
+/// The card drawn: the lines of its price, then block by block, each line
+/// its kind and its text.
 fn card_drawn(page: &mut Page) -> Value {
     page.cdp.eval(
-        "Array.from(document.querySelectorAll('#card .block'), (b) => \
-           Array.from(b.children, (p) => [p.dataset.kind, p.textContent]))",
+        "[Array.from(document.querySelectorAll('#card .priced'), (p) => p.textContent), \
+          ...Array.from(document.querySelectorAll('#card .block'), (b) => \
+            Array.from(b.children, (p) => [p.dataset.kind, p.textContent]))]",
     )
 }
 
@@ -505,7 +510,13 @@ fn card_drawn(page: &mut Page) -> Value {
 fn card_answered(desk: &Desktop, page: &mut Page) -> Value {
     let document =
         desk.ask(&json!({ "address": address(page), "rows": { "at": "pick", "count": 4 } }));
-    let blocks = document["body"]["drawn"]["card"]["blocks"]
+    let card = &document["body"]["drawn"]["card"];
+    assert_ne!(
+        card["priced"],
+        json!([]),
+        "a line of the trade site: {card}"
+    );
+    let blocks = card["blocks"]
         .as_array()
         .expect("a card's blocks")
         .iter()
@@ -515,10 +526,13 @@ fn card_answered(desk: &Desktop, page: &mut Page) -> Value {
                 .unwrap()
                 .iter()
                 .map(|l| json!([l["kind"], l["text"]]))
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
-    json!(blocks)
+                .collect()
+        });
+    json!(
+        std::iter::once(card["priced"].clone())
+            .chain(blocks)
+            .collect::<Vec<Value>>()
+    )
 }
 
 /// The computed colour of the first element `selector` names.
@@ -565,7 +579,8 @@ fn a_picked_items_card_draws_its_blocks_by_kind_and_its_art_once_loaded() {
     let rules = page.cdp.eval(
         "Array.from(document.querySelectorAll('#card .block'), (b) => getComputedStyle(b).borderTopStyle !== 'none' && getComputedStyle(b).borderTopWidth !== '0px')",
     );
-    let blocks = card_drawn(&mut page).as_array().unwrap().len();
+    // the price's lines stand before the blocks
+    let blocks = card_drawn(&mut page).as_array().unwrap().len() - 1;
     let mut expected = vec![false];
     expected.resize(blocks, true);
     assert_eq!(rules, json!(expected));
@@ -951,6 +966,13 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
             .eval("document.getElementById('spacer').offsetHeight"),
         shut,
         "closed again, the list is as long as before it opened"
+    );
+    // every head in view, a character's with what marks it as one
+    let heads = shows_the_answer(&mut page, &desk, "closed again");
+    let marked = |row: &Value| row["beside"] == "(character)";
+    assert!(
+        heads["rows"].as_array().unwrap().iter().any(marked),
+        "{heads}"
     );
 }
 
@@ -2877,6 +2899,26 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
             "!document.getElementById('choose').hidden \
                && document.querySelectorAll('#choose button').length > 0 \
                && document.getElementById('by').value === 'item'",
+        );
+        // each league with how much it holds
+        let offered = desk.ask(&json!({ "address": by_item }))["leagues"].clone();
+        let offered: Vec<String> = offered
+            .as_array()
+            .expect("the leagues")
+            .iter()
+            .map(|l| {
+                format!(
+                    "{}{}",
+                    l["says"].as_str().unwrap(),
+                    l["holds"].as_str().unwrap()
+                )
+            })
+            .collect();
+        assert_eq!(
+            page.cdp.eval(
+                "Array.from(document.querySelectorAll('#choose button'), (b) => b.textContent)"
+            ),
+            json!(offered)
         );
         // each ask the page sends from here on, counted
         page.cdp.eval(
