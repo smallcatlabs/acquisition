@@ -864,6 +864,21 @@ pub(crate) fn line_exactly(template: &str, twin: bool, kind: LineKind<'_>) -> No
     })
 }
 
+/// The lines of one template and one source whose number in each slot of
+/// `least` is no smaller than the one given for it (`like.rs`).
+pub(crate) fn line_at_least(template: &str, source: &str, least: Vec<(String, f64)>) -> Node {
+    let mut all = vec![
+        Member::text("template", Op::Eq, template),
+        Member::text("source", Op::Eq, source),
+    ];
+    all.extend(least.into_iter().map(|(slot, n)| Member::Test {
+        attr: slot,
+        op: Op::Ge,
+        value: Value::Number(Number::from_f64(n)),
+    }));
+    Node::lines(Member::All(all))
+}
+
 /// A total's row as the group it is (`totals.rs`, C94): the template,
 /// exact, and the source and the flag where the row names them — bound
 /// here, so that what a row admits, selects and says of one occurrence is

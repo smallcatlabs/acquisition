@@ -1,0 +1,46 @@
+== a unique
+name="Alpha's Howl" base="Sinner Tricorne" line("# to Level of Socketed Aura Gems" source=explicit arg1>=2) line("#% increased Evasion Rating" source=explicit arg1>=87) line("#% to Cold Resistance" source=explicit arg1>=25) line("Cannot be Frozen" source=explicit) line("#% chance to Avoid being Chilled" source=explicit arg1>=25) line("#% increased Mana Reservation Efficiency of Skills" source=explicit arg1>=16)
+
+== a unique not identified
+base="Onyx Amulet"
+
+== a rare
+base="Coral Ring" line("# to Strength" source=explicit arg1>=16) line("# to maximum Life" source=explicit arg1>=78) line("# to maximum Mana" source=explicit arg1>=66) line("#% to all Elemental Resistances" source=explicit arg1>=15) line("#% to Cold and Chaos Resistances" source=explicit arg1>=15) line("# to maximum Life" source=implicit arg1>=22)
+
+== ranged lines
+base="Imperial Claw" line("Adds # to # Physical Damage" source=explicit avg>=15.5) line("Adds # to # Fire Damage" source=explicit avg>=1.875)
+
+== lines of one template, two of them equal
+base="Two-Stone Ring" line("# to maximum Life" source=explicit arg1>=75) line("# to maximum Life" source=explicit arg1>=20) line("#% to Fire Resistance" source=explicit arg1>=-30) line("# to maximum Life" source=implicit arg1>=20)
+
+== a veiled line
+base="Coral Ring" line("# to maximum Life" source=explicit arg1>=50) line("Veiled Suffix" source=veiled)
+
+== a line over two rows
+name="Alpha's Howl" base="Sinner Tricorne" line("Adds # to # Fire Damage\nto Attacks" source=explicit avg>=1.5) line("Cannot be Frozen" source=explicit)
+
+== lines of several numbers
+base="Two-Stone Ring" line("Has # of # parts and # more" source=explicit arg1>=3) line("Adds # to # Fire Damage and # to # Cold Damage" source=explicit arg1>=16 arg2>=22 arg3>=16 arg4>=22)
+
+== a gem
+base=Smite line("#% of Physical Damage Converted to Lightning Damage" source=explicit arg1>=50) line("Base duration is # seconds" source=explicit arg1>=4) line("#% less Area Damage" source=explicit arg1>=10) line("Base radius is # metres" source=explicit arg1>=2.1) line("Base Aura radius is # metres" source=explicit arg1>=4.2) line("Lightning strikes # target within # metres" source=explicit avg>=3) line("Aura grants # to # added Lightning Damage" source=explicit avg>=116) line("Aura grants #% chance to Shock" source=explicit arg1>=19)
+
+== a currency
+base="Mirror Shard"
+
+== a map
+base="Map (Tier 16)" line("Area has increased monster variety" source=explicit) line("Players are Cursed with Temporal Chains" source=explicit) line("Monsters deal #% extra Physical Damage as Cold" source=explicit arg1>=106) line("Players have #% less Armour" source=explicit arg1>=30) line("Players have #% reduced Chance to Block" source=explicit arg1>=40) line("Map contains Drox's Citadel\nItem Quantity increases amount of Rewards Drox drops by #% of its value" source=implicit arg1>=20)
+
+== a jewel
+base="Viridian Jewel" line("#% increased Totem Damage" source=explicit arg1>=16) line("#% increased Global Accuracy Rating" source=explicit arg1>=12) line("#% increased maximum Life" source=explicit arg1>=7)
+
+== a flask
+base="Granite Flask" line("#% reduced Charges per use" source=explicit arg1>=25) line("# to Armour" source=utility arg1>=1500)
+
+== a number unread, and a source the search has no word for
+base="Iron Ring" line("# to Strength" source=explicit) line("# to maximum Mana" source=explicit arg1>=20)
+left out: 1
+
+== a PoE2 item
+base="Rattling Sceptre" line("# to Spirit" source=explicit arg1>=31) line("Allies in your Presence deal # to # added Attack Fire Damage" source=explicit avg>=5.5) line("#% to Fire Resistance" source=rune arg1>=12)
+

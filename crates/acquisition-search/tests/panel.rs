@@ -17,7 +17,7 @@ mod diff;
 const EXTRACT: &str = include_str!("../../../search/trade-query/data/item-template-2026-09-12.txt");
 
 /// The items a seat meets: the mock daemon's.
-const MOCK_ITEMS: &str = include_str!("../../acquisition-daemon/src/mock-items.json");
+pub(crate) const MOCK_ITEMS: &str = include_str!("../../acquisition-daemon/src/mock-items.json");
 
 fn facts(id: &str) -> Facts {
     Facts {
@@ -448,7 +448,7 @@ fn each_state_draws_its_word_and_an_unread_flag_none() {
 /// The golden `<stem>/<name>.txt` under `tests/goldens/` (`file` is the
 /// test file's `file!()`), as the crates' goldens are (C122): compared,
 /// or written under `ACQ_UPDATE_FIXTURES=1`.
-fn golden(file: &str, name: &str, actual: &str) {
+pub(crate) fn golden(file: &str, name: &str, actual: &str) {
     let stem = std::path::Path::new(file)
         .file_stem()
         .and_then(|s| s.to_str())
@@ -468,6 +468,8 @@ fn golden(file: &str, name: &str, actual: &str) {
         &expected,
         actual,
         &shown,
-        "ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-search --test main panel",
+        &format!(
+            "ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-search --test main {stem}"
+        ),
     );
 }

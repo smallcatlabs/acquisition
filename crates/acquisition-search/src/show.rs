@@ -31,6 +31,10 @@
 //! (`line_value`), and `number_fields`, each number field the item displays
 //! with its number.
 //!
+//! **What finds more like it** (`like.rs`) stands on [`Shown`], a request
+//! as a count's route is one, and never on [`ShownItem`]: a rows view
+//! asking `item` would make a query for each of its rows.
+//!
 //! **`--against '<query>'`** (C100: the why-not) puts beside the item the query's canonical
 //! text and tree, the root's outcome on this item — match, no match,
 //! undecided — and the outcome of each node of the query that has one on
@@ -51,15 +55,16 @@ use acquisition_store::corpus::{ItemAt, Missed};
 use acquisition_store::{Annotations, Store};
 use serde::Serialize;
 
-use crate::answer::{QueryInput, QueryOut, is_zero};
+use crate::answer::{QueryInput, QueryOut, Request, Scope, is_zero};
 use crate::bind::{Bound, Query};
 use crate::class::Classed;
-use crate::corpus::{Basis, Place, Table, kept_of, reread, still_at, tables};
+use crate::corpus::{Basis, Place, Realm, Table, kept_of, reread, still_at, tables};
 use crate::corpus::{BodyRef, ItemRef, Lone};
 use crate::derive::{Item, Line};
 use crate::error::SearchError;
 use crate::eval::number_json;
 use crate::eval::{self, Evidence, Outcome, Truth};
+use crate::like::Like;
 use crate::price::{self, Priced};
 
 fn without_lines<S: serde::Serializer>(item: &Item, to: S) -> Result<S::Ok, S::Error> {
@@ -76,6 +81,10 @@ pub struct Shown {
     pub place: Place,
     #[serde(flatten)]
     pub shown: ShownItem,
+    /// The search that finds more items like this one, to edit before it
+    /// is sent. Absent where nothing the item displays can be searched by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more_like_this: Option<MoreLikeThis>,
     /// Why the item does or does not match a query, when one is given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub against: Option<Against>,
@@ -87,6 +96,40 @@ pub struct Shown {
     /// ([`crate::answer::snapshot_age`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot_at_age: Option<String>,
+}
+
+/// The item's query (`like.rs`), of a unique its name, and its base and
+/// its lines, each number a minimum.
+#[derive(Debug, Clone, Serialize)]
+pub struct MoreLikeThis {
+    /// The query over the item's realm, as a search takes it whole: over
+    /// the live items, where a removed item is not.
+    pub request: Request,
+    /// The terms the item's name, base and lines make that the query is
+    /// without, as the search does not match this item by them.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub left_out: usize,
+}
+
+impl MoreLikeThis {
+    fn of(held: ItemRef<'_>, account: &str) -> Option<MoreLikeThis> {
+        let Like { query, left_out } = crate::like::like(held)?;
+        Some(MoreLikeThis {
+            request: Request {
+                scope: Scope {
+                    account: Some(account.to_string()),
+                    realm: Some(Realm::One(held.place().realm().to_string())),
+                    ..Default::default()
+                },
+                query: QueryInput {
+                    text: Some(query),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            left_out,
+        })
+    }
 }
 
 /// What `show` carries of one item ([`Shown`]) and a rows view asking
@@ -155,7 +198,7 @@ impl ShownItem {
                     .into_iter()
                     .map(|(w, n)| (w, n.map_or(serde_json::Value::Null, number_json)))
                     .collect(),
-                value: line_value(&line),
+                value: line_value(&line).map(|value| crate::print::print_value(&value)),
                 limit: (line.source == "veiled").then_some(crate::describe::VEILED),
                 line,
             })
@@ -208,7 +251,7 @@ pub struct ShownLine {
 /// mean pair, two such at their halves; for a stat the game also shows with
 /// the opposite word, its sum less that word's lines. None where a slot it
 /// reads holds no number of the line.
-fn line_value(line: &Line) -> Option<String> {
+pub(crate) fn line_value(line: &Line) -> Option<crate::tree::ValueRef> {
     let value = match trade_value(line) {
         Some(found) => found,
         None => {
@@ -227,12 +270,12 @@ fn line_value(line: &Line) -> Option<String> {
     for slot in slots_summed(&value)? {
         read.iter().find(|(word, n)| *word == slot && n.is_some())?;
     }
-    Some(crate::print::print_value(&value))
+    Some(value)
 }
 
 /// The slots a line's value reads: a sum's one, or each term's of a sum
 /// of such sums; none for any other value, which reads no line's slot.
-fn slots_summed(value: &crate::tree::ValueRef) -> Option<Vec<&str>> {
+pub(crate) fn slots_summed(value: &crate::tree::ValueRef) -> Option<Vec<&str>> {
     use crate::tree::ValueRef;
     match value {
         ValueRef::Sum { slot, .. } => Some(vec![slot.as_str()]),
@@ -527,7 +570,7 @@ fn read_one(
     // hold the item; then the held item asked by the one evaluator
     let against = against
         .map(|input| -> Result<Against, SearchError> {
-            let realm = crate::corpus::Realm::One(held.place().realm().to_string());
+            let realm = Realm::One(held.place().realm().to_string());
             let read = input.read(Some(&realm))?;
             let mut against = against_held(&read.query, held);
             against.query.trade = read
@@ -537,6 +580,7 @@ fn read_one(
         })
         .transpose()?;
     Ok(Shown {
+        more_like_this: MoreLikeThis::of(held, &basis.account),
         basis,
         place: held.place().made(),
         shown: ShownItem::of(held, categories),
@@ -704,7 +748,8 @@ mod tests {
                     continue;
                 }
                 checked += 1;
-                let got = line_value(&line_of(&template, source));
+                let got = line_value(&line_of(&template, source))
+                    .map(|value| crate::print::print_value(&value));
                 if got.as_deref() != Some(compared.text.as_str()) {
                     wrong.push(format!(
                         "{stat} \"{template}\": {} for {}",

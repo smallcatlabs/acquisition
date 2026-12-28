@@ -25,6 +25,7 @@ mod generated_routes;
 mod generated_rows;
 mod kept;
 mod language;
+mod like;
 mod membership;
 mod moved_world;
 mod next;
