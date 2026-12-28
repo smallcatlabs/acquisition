@@ -4926,16 +4926,22 @@ fn canonical_number(text: &str) -> bool {
 }
 
 /// One Windows PowerShell 5.1 word (C156). 5.1 hands a native program
-/// the string it read, wrapped in double quotes when it holds
-/// whitespace, an inner double quote unescaped; the program splits its
-/// command line by the C runtime's rules. So the string is written for
-/// those rules and then quoted as PowerShell 7.3's
-/// word is. An empty word, which 5.1 drops, is two double quotes.
+/// the string it read, an inner double quote unescaped, and the program
+/// splits its command line by the C runtime's rules, so the string is
+/// written for those rules and then quoted as PowerShell 7.3's word is.
+/// 5.1 wraps the string in double quotes only where some whitespace has
+/// an even number of double quotes before it, one behind a backslash
+/// counted too: `name=\"a b\"` is never wrapped, and is two words. So in a
+/// word that holds whitespace an inner quote is `""`, which keeps the
+/// count even and is one quote inside a wrapped word. An empty word,
+/// which 5.1 drops, is two double quotes.
 pub fn powershell5_quoted(text: &str) -> String {
     if text.is_empty() {
         return "'\"\"'".to_string();
     }
-    powershell_quoted(&crt_escaped(text, text.contains([' ', '\t'])))
+    let wrapped = text.contains([' ', '\t']);
+    let quote = if wrapped { "\"\"" } else { "\\\"" };
+    powershell_quoted(&crt_escaped(text, wrapped, quote))
 }
 
 /// One cmd.exe word (C156). cmd reads no single quote, and the program
@@ -4954,7 +4960,7 @@ pub fn cmd_quoted(text: &str) -> String {
     if plain {
         return text.to_string();
     }
-    cmd_escaped(&format!("\"{}\"", crt_escaped(text, true)))
+    cmd_escaped(&format!("\"{}\"", crt_escaped(text, true, "\\\"")))
 }
 
 /// A PowerShell string expression: always single-quoted, a quote inside
@@ -4985,26 +4991,25 @@ fn cmd_escaped(text: &str) -> String {
 }
 
 /// `text` as the C runtime's command-line split reads it back: an inner
-/// `"` is `\"`, the backslashes before it doubled, and where the word
+/// `"` is `quote` (`\"`, or `""` in a wrapped word), the backslashes before it doubled, and where the word
 /// will stand inside double quotes (`wrapped`) the backslashes that end
 /// it are doubled too, so the closing quote stays a quote.
-fn crt_escaped(text: &str, wrapped: bool) -> String {
+fn crt_escaped(text: &str, wrapped: bool, quote: &str) -> String {
     let mut out = String::new();
     let mut slashes = 0;
     for c in text.chars() {
         match c {
             '\\' => slashes += 1,
             '"' => {
-                out.push_str(&"\\".repeat(slashes * 2 + 1));
+                out.push_str(&"\\".repeat(slashes * 2));
+                out.push_str(quote);
                 slashes = 0;
             }
             _ => {
                 out.push_str(&"\\".repeat(slashes));
+                out.push(c);
                 slashes = 0;
             }
-        }
-        if c != '\\' {
-            out.push(c);
         }
     }
     out.push_str(&"\\".repeat(if wrapped { slashes * 2 } else { slashes }));
