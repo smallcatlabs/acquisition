@@ -1436,9 +1436,65 @@ pub fn node_shows_words(node: &crate::show::AgainstNode) -> String {
         .join(" · ")
 }
 
+/// The canonical text of a value read off one stat line, in words: the
+/// line as the game writes it, with the source and the number the value
+/// names and that it is a sum where it is one, so no two such values are
+/// said alike. None for any other value, which only its text says.
+pub fn stat_value_words(value: &str) -> Option<String> {
+    let of = crate::group::of_one_template(crate::parse_value(value).ok()?)?;
+    let number = match (of.slot.as_str(), of.template.matches('#').count()) {
+        ("arg1", 1) => None,
+        ("arg1", _) => Some("first number".to_string()),
+        ("arg2", _) => Some("second number".to_string()),
+        (slot, _) => Some(slot.to_string()),
+    };
+    let sum = of.summed.then(|| "added up".to_string());
+    let notes: Vec<String> = [of.source, number, sum].into_iter().flatten().collect();
+    Some(match notes.is_empty() {
+        true => of.template,
+        false => format!("{} ({})", of.template, notes.join(", ")),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A value of one stat line is headed by the line's words, each apart
+    /// from the others; one that picks its lines another way has none.
+    #[test]
+    fn a_stat_lines_value_is_headed_by_its_words() {
+        let life = r##"line("# to maximum Life").arg1"##;
+        let cases = [
+            (life, "# to maximum Life"),
+            (
+                r##"line(template="# to maximum Life" source=implicit).arg1"##,
+                "# to maximum Life (implicit)",
+            ),
+            (
+                r##"sum("# to maximum Life")"##,
+                "# to maximum Life (added up)",
+            ),
+            (
+                r##"line("Adds # to # Fire Damage").arg1"##,
+                "Adds # to # Fire Damage (first number)",
+            ),
+            (
+                r##"line("Adds # to # Fire Damage").arg2"##,
+                "Adds # to # Fire Damage (second number)",
+            ),
+        ];
+        for (value, head) in cases {
+            assert_eq!(stat_value_words(value).as_deref(), Some(head), "{value}");
+        }
+        for value in [
+            "line(template:resistance).arg1",
+            "ilvl",
+            "pseudo.total_life",
+        ] {
+            assert_eq!(stat_value_words(value), None, "{value}");
+        }
+    }
 
     /// Every realm the search reads names its league apart from the
     /// others', in no word of the wire's.

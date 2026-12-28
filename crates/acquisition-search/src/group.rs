@@ -864,6 +864,55 @@ pub(crate) fn line_exactly(template: &str, twin: bool, kind: LineKind<'_>) -> No
     })
 }
 
+/// What a value read off the lines of one template is: the template, the
+/// source where it names one, the slot, and whether every such line's
+/// number is added.
+pub(crate) struct OfOneTemplate {
+    pub template: String,
+    pub source: Option<String>,
+    pub slot: String,
+    pub summed: bool,
+}
+
+/// `value` as one ([`OfOneTemplate`]); none for a value of an item, or one
+/// that selects its lines by anything but a whole template and a source.
+pub(crate) fn of_one_template(value: ValueRef) -> Option<OfOneTemplate> {
+    let (lines, slot, summed) = match value {
+        ValueRef::Projection { lines, slot } => (lines, slot, false),
+        ValueRef::Sum { lines, slot } => (lines, slot, true),
+        _ => return None,
+    };
+    let tests = match *lines {
+        Member::All(tests) => tests,
+        one => vec![one],
+    };
+    let (mut template, mut source) = (None, None);
+    for test in tests {
+        let Member::Test {
+            attr,
+            op: Op::Eq,
+            value: Value::Text(text),
+        } = test
+        else {
+            return None;
+        };
+        let named = match attr.as_str() {
+            "template" => &mut template,
+            "source" => &mut source,
+            _ => return None,
+        };
+        if named.replace(text).is_some() {
+            return None;
+        }
+    }
+    Some(OfOneTemplate {
+        template: template?,
+        source,
+        slot,
+        summed,
+    })
+}
+
 /// The lines of one template and one source whose number in each slot of
 /// `least` is no smaller than the one given for it (`like.rs`).
 pub(crate) fn line_at_least(template: &str, source: &str, least: Vec<(String, f64)>) -> Node {

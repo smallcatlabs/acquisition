@@ -47,6 +47,8 @@
 //! **A head is said by one rule** ([`heads`]): the label of the form line
 //! that compares the value, else the text of a stat line the search
 //! holds that reads it, else the text of the entry a person added it by,
+//! else what a value read off one stat line says in words
+//! (`words::stat_value_words`),
 //! else the value's own text. A head a person added carries the id that
 //! removes it, and a column both added and compared stays when the add
 //! is removed.
@@ -65,7 +67,7 @@ use acquisition_search::answer::{
 };
 use acquisition_search::corpus::{Corpus, REALMS, Realm};
 use acquisition_search::trade::vocabulary::{ValueEntry, value_entry, value_in, value_of};
-use acquisition_search::words::{Line, price_amount};
+use acquisition_search::words::{Line, price_amount, stat_value_words};
 
 use crate::document::{ColumnHead, Ordered};
 use crate::form::{self, Asks};
@@ -330,6 +332,7 @@ fn head_of(
                 .map(|(_, text)| text.clone())
         })
         .or_else(|| added.reads(value).map(|c| c.text.clone()))
+        .or_else(|| stat_value_words(value))
         .unwrap_or_else(|| value.to_string())
 }
 
@@ -501,6 +504,10 @@ mod tests {
         assert_eq!(head_of(&value, none, &lines, &added), "Stat line");
         assert_eq!(head_of(&value, none, &[], &added), text);
         assert_eq!(text, "+# to maximum Life");
-        assert_eq!(head_of(&value, none, &[], &Added::default()), value);
+        assert_eq!(
+            head_of(&value, none, &[], &Added::default()),
+            "# to maximum Life (explicit, added up)"
+        );
+        assert_eq!(head_of("ilvl", none, &[], &Added::default()), "ilvl");
     }
 }
