@@ -3096,6 +3096,18 @@ fn held_click(page: &mut Page) -> Value {
     }
 }
 
+/// A click on Update, taken, with every reading after it held until the
+/// test lets one go. A daemon that sends no more (C25) holds the refresh
+/// open for one reading alone: a second, half a second on, finds it
+/// stranded and ends it, so a page left to read by itself gives a test a
+/// second or two to reach Stop, which a slow machine takes.
+fn update_with_readings_held(page: &mut Page) {
+    page.cdp.hold("*/update");
+    page.cdp.click(UPDATE);
+    let click = held_click(page);
+    page.cdp.let_go(&click);
+}
+
 /// From here on, the page keeps each ask of the round it starts, held or
 /// not, as its method and route (`started`), and counts each `POST /ask`
 /// it starts (`asks_started`).
@@ -3183,7 +3195,7 @@ fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
     };
     let headed = "document.querySelector('#refresh > div:first-child').textContent";
 
-    page.cdp.click(UPDATE);
+    update_with_readings_held(&mut page);
     page.cdp.until(&format!(
         "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
     ));
@@ -3193,8 +3205,12 @@ fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
     to(&mut page, 'h', "Hardcore");
     assert_eq!(page.cdp.eval(&open), named, "open, it stands in another");
 
-    // over, it is gone there and back in its own
+    // over, it is gone there and back in its own; the reading held is let
+    // go once Stop has retired it
+    let retired = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.hold_no_more();
     page.cdp.click(UPDATE);
+    page.cdp.let_go(&retired);
     page.cdp
         .until(&format!("{UPDATE}.textContent === 'Update'"));
     assert_eq!(page.cdp.eval(LINES), json!([[], ""]));
@@ -3266,7 +3282,7 @@ fn no_row_moves_as_the_windows_lines_come_and_go() {
     let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
     harness::logged_in(&base, "alice");
     let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
-    let mut page = Page::blank(&harness::profile_of(&scratch));
+    let mut page = Page::blank_holding(&harness::profile_of(&scratch));
     size(&mut page, 1000, 600);
     page.navigate(&desk.url);
     page.cdp
@@ -3300,11 +3316,13 @@ fn no_row_moves_as_the_windows_lines_come_and_go() {
     lines(&mut page, "offer", true);
     lines(&mut page, "login", false);
     page.cdp.until(&format!("!{UPDATE}.disabled"));
-    page.cdp.click(UPDATE);
+    update_with_readings_held(&mut page);
     lines(&mut page, "refresh", true);
     lines(&mut page, "offer", false);
-    // a reading of the open refresh looks, and finds it
+    // the one reading of the open refresh looks, and finds it
+    let read = held_round(&mut page, &desk, "GET", "update");
     harness::elsewhere(&base, "alice");
+    page.cdp.let_go(&read);
     lines(&mut page, "others", true);
     page.cdp.until(&format!(
         "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
@@ -3317,6 +3335,8 @@ fn no_row_moves_as_the_windows_lines_come_and_go() {
     page.cdp.until(&format!(
         "{OTHER}.textContent === 'Dismiss' && !{OTHER}.disabled"
     ));
+    // both are over: the page reads by itself after this click
+    page.cdp.hold_no_more();
     page.cdp.click(OTHER);
     lines(&mut page, "others", false);
     // an offer takes the place of the refresh that is over
