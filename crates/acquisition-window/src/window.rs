@@ -752,7 +752,7 @@ fn kind_words(section: &StatSection, kind: &'static str) -> &'static str {
         .map_or(kind, |(_, words)| *words)
 }
 
-/// What a refused search says over its list (`Refused::says`), read off
+/// What a refused search says of its list (`Refused::says`), read off
 /// the form as drawn: that it is not run until the input refused can be
 /// read, by its line's label and its part, then the refusal's words. A
 /// refused input always stands drawn, since a group that holds a text

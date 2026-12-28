@@ -792,7 +792,7 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
 /// the list's notice that the search is not run until the input can be
 /// read: the words `POST /ask` answers for the same text. So does a text
 /// a number box cannot read: `seventy` in a stat's min keeps the rows,
-/// dimmed, with the refusal under that line, the sentence over the list
+/// dimmed, with the refusal under that line, the sentence in the list's notice
 /// and the text in the address, and `70` typed over it draws the list it
 /// narrows to and clears both; a weighted sum's own min stands its
 /// refusal under the group's head. At 800 x 600, a stat with a long
@@ -878,7 +878,7 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
         answered
     };
     // what the page draws when the window refuses: the refusal's words
-    // under the input, the one sentence over the list
+    // under the input, the one sentence in the list's notice
     let refused_as_answered = |page: &mut Page, desk: &Desktop| {
         let answered = desk.ask(&json!({ "address": address(page) }));
         let body = &answered["body"]["refused"];
@@ -2563,7 +2563,7 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
     }
 }
 
-/// What the list says of itself stands over it, out of what scrolls: a
+/// What the list says of itself stands under it, out of what scrolls: a
 /// filter the search does not run, and a search that matches nothing,
 /// are said beside the list, never left to a list drawn without them or
 /// a blank one. A total picked into a group made a weighted sum, its
@@ -2574,13 +2574,14 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
 /// to show. The line removed, the notice is gone; a name nothing holds
 /// says no item matches.
 #[test]
-fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
+fn what_the_list_leaves_out_is_said_under_it_and_gone_with_the_line() {
     let (_scratch, desk, mut page) = opened("says", &harness::PC_STANDARD, 1000, 600);
     const SAYS: &str = "document.getElementById('says')";
     open_bulk(&mut page);
     page.cdp.click(STATS);
     page.cdp
         .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    let stood = page.cdp.eval(FIRST_ROW);
     pick(&mut page, &desk, LONE_FINDER, "total to fire", FIRE_TOTAL);
     let min = "document.querySelector('[data-input=\"2.min\"]')";
     page.cdp.until(&format!("document.activeElement === {min}"));
@@ -2598,6 +2599,7 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
     page.cdp.until(&format!(
         "!{SAYS}.hidden && {SAYS}.textContent.includes('is not run')"
     ));
+    assert_eq!(page.cdp.eval(FIRST_ROW), stood, "the notice came");
     let answered = desk.ask(&json!({ "address": address(&mut page) }));
     assert_eq!(
         page.cdp.eval(&format!(
@@ -2624,7 +2626,7 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
                const says = box({SAYS}), list = box({LIST}), pane = box(document.getElementById('list-pane')); \
                const hit = document.elementFromPoint(says.left + 4, says.top + 4); \
                return {{ inPane: says.top >= pane.top && says.bottom <= pane.bottom, \
-                 overList: says.bottom <= list.top, seen: says.height > 0 && {SAYS}.contains(hit), \
+                 underList: says.top >= list.bottom, seen: says.height > 0 && {SAYS}.contains(hit), \
                  atEnd: {LIST}.scrollTop > 0 && {LIST}.scrollTop + {LIST}.clientHeight >= {LIST}.scrollHeight - 1, \
                  panes: Array.from(document.querySelectorAll('main > .pane'), (p) => box(p).bottom <= innerHeight && box(p).right <= innerWidth), \
                  rows: Math.floor({LIST}.clientHeight / Drawer.view().h) }}; }})()"
@@ -2632,12 +2634,12 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
         assert_eq!(
             [
                 &seen["inPane"],
-                &seen["overList"],
+                &seen["underList"],
                 &seen["seen"],
                 &seen["atEnd"]
             ],
             [&json!(true); 4],
-            "{at}: the notice stands whole in the pane, over the list scrolled to its end: {seen}"
+            "{at}: the notice stands whole in the pane, under the list scrolled to its end: {seen}"
         );
         assert!(
             seen["panes"]
@@ -2663,6 +2665,9 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
         "{SAYS}.hidden && {SAYS}.children.length === 0 \
            && document.querySelector('.line.stat[data-key=\"2\"]') === null"
     ));
+    page.cdp.eval(&format!("{LIST}.scrollTop = 0; true"));
+    page.cdp.until("Drawer.shows()");
+    assert_eq!(page.cdp.eval(FIRST_ROW), stood, "the notice went");
 
     page.cdp.click(NAME);
     page.cdp.keys("no such item at all");
@@ -2857,6 +2862,10 @@ fn a_cell_cut_short_shows_its_whole_text_as_its_tooltip() {
 
 /// The button that is Update, or Stop while a round is open.
 const UPDATE: &str = "document.getElementById('update')";
+
+/// Where the list's first row stands in the window.
+const FIRST_ROW: &str =
+    "document.querySelector('#body .row[data-row=\"0\"]').getBoundingClientRect().top";
 
 /// The control beside a failure's words that asks again, and whether it
 /// stands on the page.
@@ -3242,6 +3251,77 @@ fn a_leagues_lines_stand_in_their_league_and_an_open_refresh_everywhere() {
     page.cdp.click(hardcore);
     page.cdp.until(&format!("!{UPDATE}.disabled"));
     assert_eq!(page.cdp.eval(LINES), json!([[], ""]));
+}
+
+/// No row moves as what comes and goes by itself does: the list's first row
+/// stands where it stood once a login's lines, a refresh's, an offer's and
+/// those of one started elsewhere have come, each in view under the panes
+/// and over the status line, and once each has gone. The notice's own is
+/// its test's ([`FIRST_ROW`]).
+#[test]
+fn no_row_moves_as_the_windows_lines_come_and_go() {
+    let scratch = harness::scratch("unmoved");
+    let base = scratch.0.clone();
+    // the setup's sends: a daemon that sends no more holds each refresh open
+    let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
+    harness::logged_in(&base, "alice");
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
+    let mut page = Page::blank(&harness::profile_of(&scratch));
+    size(&mut page, 1000, 600);
+    page.navigate(&desk.url);
+    page.cdp
+        .until(&format!("!{UPDATE}.disabled && Drawer.shows()"));
+    let stood = page.cdp.eval(FIRST_ROW);
+    let lines = |page: &mut Page, id: &str, shown: bool| {
+        page.cdp.until(&format!(
+            "document.getElementById('{id}').hidden === {}",
+            !shown
+        ));
+        let seen = page.cdp.eval(&format!(
+            "(() => {{ const box = (el) => el.getBoundingClientRect(); \
+               const at = box(document.getElementById('{id}')); \
+               return [{FIRST_ROW}, !{shown} || (at.height > 0 \
+                 && at.top >= box(document.querySelector('main')).bottom \
+                 && at.bottom <= box(document.getElementById('status')).top)]; }})()"
+        ));
+        assert_eq!(seen, json!([stood, true]), "{id}, shown: {shown}");
+    };
+    let offer = json!({ "address": address(&mut page), "place": "maps", "fetch": "pages" });
+
+    page.cdp.click(SIGN_IN);
+    lines(&mut page, "login", true);
+    let link = reading(&desk).1;
+    let link: Value = serde_json::from_str(&link).expect("JSON");
+    let link = link["login"]["link"].as_str().expect("a link");
+    harness::deny(link.strip_prefix("To log in, open: ").expect("its words"));
+    page.cdp
+        .until("document.querySelector('#login > [data-key=\"ended\"]') !== null");
+    desk.post("update", &offer.to_string());
+    lines(&mut page, "offer", true);
+    lines(&mut page, "login", false);
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    page.cdp.click(UPDATE);
+    lines(&mut page, "refresh", true);
+    lines(&mut page, "offer", false);
+    // a reading of the open refresh looks, and finds it
+    harness::elsewhere(&base, "alice");
+    lines(&mut page, "others", true);
+    page.cdp.until(&format!(
+        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
+    ));
+    page.cdp.click(UPDATE);
+    page.cdp.until(&format!(
+        "{UPDATE}.textContent === 'Update' && !{OTHER}.disabled"
+    ));
+    page.cdp.click(OTHER);
+    page.cdp.until(&format!(
+        "{OTHER}.textContent === 'Dismiss' && !{OTHER}.disabled"
+    ));
+    page.cdp.click(OTHER);
+    lines(&mut page, "others", false);
+    // an offer takes the place of the refresh that is over
+    desk.post("update", &offer.to_string());
+    lines(&mut page, "refresh", false);
 }
 
 /// C232 and C187: a click on Update refreshes the league the page shows,
@@ -3973,7 +4053,7 @@ fn a_refresh_started_elsewhere_is_drawn_with_a_button_of_its_own() {
     assert!(draws_others(&mut page, &body).is_empty(), "{body}");
 }
 
-/// What a click was refused for stands under the bar until the next click
+/// What a click was refused for stands under the panes until the next click
 /// through every reading that completes no login: through one that is
 /// answered, one that fails and the one after it, it is the very node it
 /// was, a selection in it kept. It is the program's to keep, so a page loaded again draws it.
@@ -4318,6 +4398,11 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     page.cdp.until(&format!("!{SIGN_IN}.disabled"));
     let (_, body) = reading(&desk);
     draws_login(&mut page, &body);
+    // under the bar, since there are no panes to stand under
+    const UNDER_THE_BAR: &str = "(() => { const at = document.getElementById('login').getBoundingClientRect(); \
+         return at.height > 0 && at.bottom <= innerHeight \
+           && at.top === document.getElementById('bar').getBoundingClientRect().bottom; })()";
+    assert_eq!(page.cdp.eval(UNDER_THE_BAR), true);
     const REACHED: &str = "Array.from(document.querySelectorAll('button, select, input, a, [tabindex]'))\
         .filter((n) => n.getClientRects().length > 0).map((n) => n.id)";
     assert_eq!(page.cdp.eval(REACHED), json!(["signin"]));
@@ -4343,6 +4428,7 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
         "the link is text"
     );
     assert_eq!(page.cdp.eval(fits), true, "the link wraps");
+    assert_eq!(page.cdp.eval(UNDER_THE_BAR), true);
     let link = login["link"].as_str().expect("a link");
     let link = link.strip_prefix("To log in, open: ").expect("its words");
     harness::approve(link, Some(NEWCOMER));

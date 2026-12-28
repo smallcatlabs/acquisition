@@ -510,7 +510,7 @@ const Drawer = (() => {
     const pane = $('list-pane');
     const body = doc.body;
     // what the store says of itself, whatever body stands: in the leagues'
-    // place where they are chosen, else first over the list
+    // place where they are chosen, else first in the list's notice
     const notice = doc.notice === undefined ? [] : [doc.notice];
     $('choose').hidden = body !== 'choose';
     $('list').hidden = body === 'choose';

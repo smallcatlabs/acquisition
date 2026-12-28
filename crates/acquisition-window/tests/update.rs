@@ -252,7 +252,7 @@ fn a_text_an_input_cannot_read_as_its_kind_stops_the_search_naming_that_input() 
             "Weighted Sum max",
         ),
     ];
-    // what a refused search says over its list, which names `label` and
+    // what a refused search says of its list, which names `label` and
     // no key of the site's query
     let says = |refused: &Refused, label: &str| {
         let says = &refused.says;

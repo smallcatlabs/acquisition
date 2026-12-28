@@ -116,7 +116,7 @@ const NO_LEAGUE: &str = "Update refreshes the league the window stands in: choos
 const NOTHING_YET: &str = "None of this account's leagues has been updated yet.";
 
 /// What is said of the window's own refresh while it is open.
-const MEANWHILE: &str = "This can take a while: what has arrived is in the list below, and the \
+const MEANWHILE: &str = "This can take a while: what has arrived is in the list above, and the \
                          download goes on to its end only while this window is open.";
 
 /// Your items in a window of their own: search, browse and read them from

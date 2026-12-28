@@ -9,7 +9,7 @@
 //! still moves on (every act leaves a state), the form still says each
 //! text as typed, and there is nothing a page could draw in the list's
 //! place, so it keeps what it shows until a text that binds draws, and
-//! says over it the one sentence the refusal carries ([`Refused::says`]).
+//! says beside it the one sentence the refusal carries ([`Refused::says`]).
 //! It keeps it within one search: a document for another search than
 //! the one a page holds ([`Document::search`]) lets go all it held.
 //!
@@ -46,7 +46,8 @@ pub struct Document {
     /// place: where it lists no league of the account's items, the one
     /// sentence the program that holds the window gives
     /// ([`crate::Window::ask`]), which a page draws in place of the
-    /// leagues to choose from, or first over a list or a refused search.
+    /// leagues to choose from, or first in the notice of a list or a refused
+    /// search.
     /// Absent where a league is listed. It is the document's, not a
     /// body's, so no body can be drawn without it.
     #[serde(skip_serializing_if = "Option::is_none")]

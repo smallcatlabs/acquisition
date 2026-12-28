@@ -1,5 +1,8 @@
 /* The window's layout, as the C++ app's: a bar, then the form, the list
-   and the card side by side, then a status line. The document never
+   and the card side by side, then a status line. What comes and goes by
+   itself (a login's, a refresh's and an offer's lines, the list's notice)
+   stands under the rows and takes its height from the list's end, so no
+   row moves under a person's pointer. The document never
    scrolls; each pane scrolls itself. Every row of the list is one
    height, which the drawer reads from --row. */
 :root {
@@ -23,7 +26,7 @@ html, body {
 
 body {
   display: grid;
-  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto auto auto;
   font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--ground);
@@ -38,20 +41,23 @@ body {
   overflow: hidden;
 }
 #bar { border-bottom: 1px solid var(--line); }
-/* the rows stand where they are placed, so the bar's lines, hidden
-   while there are none, leave no row the panes move into */
+/* each stands where it is placed, so lines hidden while there are none
+   leave no row another moves into; a login's stand under the bar with no
+   account, where there are no panes */
 #bar { grid-row: 1; }
-#login { grid-row: 2; }
-#refresh { grid-row: 3; }
-#offer { grid-row: 4; }
-#others { grid-row: 5; }
-main { grid-row: 6; }
-#status { grid-row: 7; }
+.nobody #login { grid-row: 2; }
+main { grid-row: 3; }
+#login { grid-row: 4; }
+#refresh { grid-row: 5; }
+#offer { grid-row: 6; }
+#others { grid-row: 7; }
+#status { grid-row: 8; }
 /* whose items these are: first, whole while the bar has the width */
 #account { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 #account:empty { display: none; }
-/* Update, or Stop: at the bar's end */
-#update { margin-left: auto; font: inherit; }
+/* Update, or Stop: at the bar's end, as wide in either word, so the bar
+   breaks its line in both or in neither */
+#update { margin-left: auto; min-width: 5.5em; font: inherit; }
 /* Sign in: the last */
 #signin { font: inherit; }
 /* with no account there is nothing to search, choose or refresh */
@@ -67,7 +73,7 @@ main { grid-row: 6; }
   padding: 4px 8px;
   white-space: pre-wrap;
   background: var(--pane);
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
 /* a login's link is one word of several lines, and the words under it
    stand in view with it */
@@ -243,7 +249,7 @@ main {
 
 /* the list */
 #list-pane { display: flex; flex-direction: column; overflow: hidden; }
-/* what the list says of itself, over it and outside what scrolls, in a
+/* what the list says of itself, under it and outside what scrolls, in a
    told's colour: never more than a third of the pane, past which it
    scrolls itself */
 #says {
@@ -251,7 +257,7 @@ main {
   max-height: 33%;
   overflow: auto;
   padding: 3px 8px;
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   font-size: 11px;
   color: var(--fault-line);
   overflow-wrap: anywhere;

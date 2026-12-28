@@ -23,20 +23,16 @@
   <button id="update" type="button" disabled>Update</button>
   <button id="signin" type="button" disabled>Sign in</button>
 </header>
-<div id="login" role="status" aria-label="Sign in" hidden></div>
-<div id="refresh" role="status" aria-label="Refresh" hidden></div>
-<section id="offer" aria-label="Download offered" hidden></section>
-<section id="others" aria-label="Refreshes started elsewhere" hidden></section>
 <main>
   <section id="form-pane" class="pane" aria-label="Search">
     <form id="form" autocomplete="off"></form>
   </section>
   <section id="list-pane" class="pane" aria-label="Items">
-    <div id="says" role="status" hidden></div>
     <div id="list" tabindex="0">
       <div id="heads"></div>
       <div id="body"><div id="spacer"></div></div>
     </div>
+    <div id="says" role="status" hidden></div>
     <div id="choose" hidden></div>
     <div id="first" role="region" aria-label="Your leagues" hidden></div>
   </section>
@@ -44,6 +40,10 @@
     <article id="card"></article>
   </section>
 </main>
+<div id="login" role="status" aria-label="Sign in" hidden></div>
+<div id="refresh" role="status" aria-label="Refresh" hidden></div>
+<section id="offer" aria-label="Download offered" hidden></section>
+<section id="others" aria-label="Refreshes started elsewhere" hidden></section>
 <footer id="status">
   <span id="counted"></span>
   <span id="updated"></span>
