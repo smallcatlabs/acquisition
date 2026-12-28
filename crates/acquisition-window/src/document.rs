@@ -233,11 +233,11 @@ pub struct ColumnHead {
     /// The order the list stands in by this column, where it does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ordered: Option<Ordered>,
-    /// That order in the search's words, where the column is an order
-    /// word's (`OrderWord::said`: the price's says its currency comes
-    /// first); a value's says none, its arrow largest or smallest first.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub said: Option<String>,
+    /// What a pointer resting on it says: the order the list stands in by
+    /// it, in the search's words where the column is an order word's
+    /// (`OrderWord::said`: the price's says its currency comes first), or
+    /// what its head says; and by tab, that its order is within each place.
+    pub said: String,
     /// Where a person added it, the id of the entry it was added by: what
     /// its control that removes it sends.
     #[serde(skip_serializing_if = "Option::is_none")]

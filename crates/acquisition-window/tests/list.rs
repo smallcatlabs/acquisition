@@ -635,27 +635,40 @@ fn a_league_that_holds_no_place_asks_no_list_and_heads_the_orders_value_alone() 
     assert!(price.orders);
     assert_eq!(price.ordered, Some(Ordered::Asc));
     // the standing order said in the search's words for it (its table's
-    // phrase, `OrderWord::said`), each way; a column the list is not
-    // ordered by says none
+    // phrase, `OrderWord::said`), each way; a value's by its head; and by
+    // tab, ordered or not, that a column orders within each place, which
+    // the list as one run of items does not say
     let said = |word: &str, desc: bool| {
         acquisition_search::answer::order_word(word)
-            .map(|word| word.said(desc))
+            .map(|word| format!("{}, within each place", word.said(desc)))
             .unwrap()
     };
-    assert_eq!(price.said.as_deref(), Some(said("price", false)));
-    assert_eq!(drawn(&clicked).list.columns[0].said, None);
+    assert_eq!(price.said, said("price", false));
+    assert_eq!(
+        drawn(&clicked).list.columns[0].said,
+        "Name: orders the items within each place"
+    );
     let turned = world.after(&clicked.address, r#"[{"order":{"column":"price"}}]"#);
-    assert_eq!(
-        drawn(&turned).list.columns[1].said.as_deref(),
-        Some(said("price", true))
-    );
+    assert_eq!(drawn(&turned).list.columns[1].said, said("price", true));
     let named = world.after(&clicked.address, r#"[{"order":{"column":"name"}}]"#);
+    assert_eq!(drawn(&named).list.columns[0].said, said("name", false));
+    let level = drawn(&ordered).list.columns[2].clone();
+    let way = match level.ordered.expect("the order's column") {
+        Ordered::Asc => "smallest first",
+        Ordered::Desc => "largest first",
+    };
     assert_eq!(
-        drawn(&named).list.columns[0].said.as_deref(),
-        Some(said("name", false))
+        level.said,
+        format!("{}, {way}, within each place", level.head)
     );
-    // a value's column says no words: its arrow says largest or smallest
-    assert_eq!(drawn(&ordered).list.columns[2].said, None);
+    let one_run = world.after(&ordered.address, r#"[{"by":"item"}]"#);
+    let said: Vec<String> = drawn(&one_run)
+        .list
+        .columns
+        .iter()
+        .map(|column| column.said.clone())
+        .collect();
+    assert_eq!(said, ["Name", "Price", &format!("{}, {way}", level.head)]);
 }
 
 /// Entries of the value listing, by their ids: `+# to maximum Life`,

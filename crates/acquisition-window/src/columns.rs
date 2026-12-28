@@ -41,7 +41,8 @@
 //! The name's column and the price's are keyed by their order words
 //! (`acquisition_search::answer::ORDER_WORDS`), and a click on either
 //! orders by its word; the standing order of either is said in the
-//! search's words for it.
+//! search's words for it. By tab, an order stands within each place and
+//! moves no head, which every column's head says.
 //!
 //! **A head is said by one rule** ([`heads`]): the label of the form line
 //! that compares the value, else the text of a stat line the search
@@ -70,7 +71,7 @@ use crate::document::{ColumnHead, Ordered};
 use crate::form::{self, Asks};
 use crate::kept::Source;
 use crate::outline::Counted;
-use crate::state::{Order, Search};
+use crate::state::{By, Order, Search};
 use crate::stats;
 use crate::window::undecided_says;
 
@@ -398,7 +399,21 @@ pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
     let lines = stat_lines(search);
     let head = |name: &str, head: String| {
         let ordered = order.sort() == Some(name);
+        // the standing order in the search's words where it is a word's, and
+        // by tab, that it stands within each place
+        let said = match (ordered, order_word(name), order.desc()) {
+            (true, Some(word), desc) => word.said(desc).to_string(),
+            (true, None, true) => format!("{head}, largest first"),
+            (true, None, false) => format!("{head}, smallest first"),
+            (false, ..) => head.clone(),
+        };
+        let said = match (search.by(), ordered) {
+            (By::Item, _) => said,
+            (By::Tab, true) => format!("{said}, within each place"),
+            (By::Tab, false) => format!("{said}: orders the items within each place"),
+        };
         ColumnHead {
+            said,
             name: name.to_string(),
             head,
             orders: true,
@@ -406,10 +421,6 @@ pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
                 true => Ordered::Desc,
                 false => Ordered::Asc,
             }),
-            // the standing order in the search's words, where it is a word's
-            said: order_word(name)
-                .filter(|_| ordered)
-                .map(|word| word.said(order.desc()).to_string()),
             added: added.reads(name).map(|c| c.id.clone()),
         }
     };
