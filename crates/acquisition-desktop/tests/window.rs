@@ -2925,7 +2925,8 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
             .collect();
         assert_eq!(
             page.cdp.eval(
-                "Array.from(document.querySelectorAll('#choose button'), (b) => b.textContent)"
+                "Array.from(document.querySelectorAll('#choose button'), \
+                   (b) => b.firstChild.data + b.querySelector('.holds').textContent)"
             ),
             json!(offered)
         );

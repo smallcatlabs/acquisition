@@ -82,7 +82,10 @@ fn c206_the_leagues_offered_are_read_once_a_state_of_the_store_and_again_when_it
             .collect()
     };
     let before = names(&world.after(&standard(), "[]"));
-    assert_eq!(before, ["pc Hardcore", "pc Standard", "poe2 Standard"]);
+    assert_eq!(
+        before,
+        ["pc Hardcore", "pc Standard", "poe2 Standard", "pc Settlers"]
+    );
 
     // a character's league changed with no response recorded: the
     // store's revision stands, so the corpus does, and so do the leagues

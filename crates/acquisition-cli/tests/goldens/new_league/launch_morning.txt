@@ -70,7 +70,7 @@ job <j4> (00000000-0000-4000-8000-85b8bb136b8e): 7/7 done; submitted <age> ago, 
 $ acq refresh --older-than 1h --plan --league Rehearsal
 # holds "nothing to do in Rehearsal:"
 --- stdout
-nothing to do in Rehearsal: all 7 tabs and characters the request selects are fresh (under 1h)
+nothing to do in Rehearsal: all 7 tabs and characters the request selects are fresh (under 1h), the oldest fetched <age> ago
 facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
 request: tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
 selected: 7, fetched <age> before the plan
@@ -153,7 +153,7 @@ no characters in Rehearsal: the 2 known are in Standard (run `acq characters --a
 $ acq refresh --older-than 1h --plan --league Standard
 # holds "nothing to do in Standard:"
 --- stdout
-nothing to do in Standard: all 9 tabs and characters the request selects are fresh (under 1h)
+nothing to do in Standard: all 9 tabs and characters the request selects are fresh (under 1h), the oldest fetched <age> ago
 facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
 request: tabs fetched longer ago than 1h, or never; characters fetched longer ago than 1h, or never
 selected: 9, fetched <age> before the plan

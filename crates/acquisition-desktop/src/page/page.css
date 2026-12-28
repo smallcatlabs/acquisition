@@ -117,6 +117,8 @@ main { grid-row: 3; }
    stand in view at any width */
 #status #counted { flex: none; }
 #status #updated { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#status #ages { flex-shrink: 10; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#status #ages .aged + .aged::before { content: '; '; }
 #status #failed { color: var(--fault-line); white-space: normal; }
 #status #query { flex-shrink: 1000; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #again { flex: none; font: inherit; }
@@ -356,6 +358,7 @@ main {
 .row.place .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .row.place .beside, .row.place .count { flex: none; color: var(--dim); font-weight: normal; }
 .row.place .count { margin-left: 8px; }
+.row.place .aged { flex: none; margin-left: 12px; color: var(--dim); font-weight: normal; }
 /* what fetches this place alone: at the row's end, whatever its name */
 .row.place .control { flex: none; margin-left: auto; padding: 0 6px; font-size: 11px; line-height: 16px; }
 .row.place.never .name { color: var(--dim); }
@@ -370,6 +373,7 @@ main {
    scrolls where it is taller */
 #choose { flex: 1; min-height: 0; overflow: auto; padding: 8px; overflow-wrap: anywhere; }
 #choose button { display: block; margin: 4px 0; font: inherit; }
+#choose .aged { margin-left: 12px; color: var(--dim); white-space: nowrap; }
 #choose .holds { margin-left: 8px; color: var(--dim); white-space: nowrap; }
 /* a first run stands alone but for the bar's lines: there is nothing yet
    to choose, search or refresh */

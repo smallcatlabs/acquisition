@@ -3,7 +3,7 @@
 use acquisition_window::document::{Body, Control, Copies, Refused, Row};
 use serde_json::json;
 
-use crate::world::{NO_LEAGUE_HELD, drawn, list, seeded, standard, state, world};
+use crate::world::{NO_LEAGUE_HELD, drawn, list, seeded, standard, state, world, world_with};
 
 #[test]
 fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen() {
@@ -23,7 +23,8 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
         [
             ("pc", "Hardcore", "Hardcore (Path of Exile 1)", false),
             ("pc", "Standard", "Standard (Path of Exile 1)", false),
-            ("poe2", "Standard", "Standard (Path of Exile 2)", false)
+            ("poe2", "Standard", "Standard (Path of Exile 2)", false),
+            ("pc", "Settlers", "Settlers (Path of Exile 1)", false)
         ]
     );
     // the form is drawn all the same: the top row, which has no heading,
@@ -62,6 +63,89 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
         list(&chosen),
         "- f1 [2]\n  + c1 [2]\n+ m1 [2]\n+ t1 [2]\n+ t2 [4]\n+ t3 [0]\n+ ch1 [1]\n"
     );
+}
+
+/// A league the account's league list names and the store holds nothing
+/// of is offered after those it holds something of, the newest first, so
+/// a second league is reached with no terminal; and chosen, the window
+/// stands in it and says it was never looked up. A league, a place and the
+/// window say when the oldest of what they hold was fetched, a page apart
+/// from the rest of its league.
+#[test]
+fn a_league_only_named_is_offered_too_and_what_is_held_says_when_it_was_fetched() {
+    use crate::world::NOW;
+    use acquisition_store::Endpoint;
+    let response = |endpoint, body, age| seeded::Response {
+        endpoint,
+        body,
+        age,
+    };
+    let page = |sub: Option<&str>, body| {
+        let endpoint = Endpoint::Stash {
+            realm: seeded::PC.into(),
+            league: seeded::STANDARD.into(),
+            id: "m1".into(),
+            sub: sub.map(String::from),
+        };
+        response(endpoint, json!({ "stash": body }), -60)
+    };
+    let mut world = world_with(vec![
+        response(
+            Endpoint::Leagues,
+            json!({ "leagues": [
+                { "id": "Standard", "realm": "pc", "startAt": "2013-01-23T21:00:00Z" },
+                { "id": "Older", "realm": "pc", "startAt": "2025-01-01T00:00:00Z" },
+                { "id": "Newer", "realm": "pc", "startAt": "2026-01-01T00:00:00Z" },
+            ] }),
+            0,
+        ),
+        // the map tab's page, a minute after everything else
+        page(
+            Some("s1"),
+            json!({ "id": "s1", "parent": "m1", "name": "1", "type": "MapStash", "items": [] }),
+        ),
+    ]);
+    let written = NOW - 3600;
+    let opened = world.after(&standard(), "[]");
+    let said = serde_json::to_value(&opened).unwrap();
+    let offered: Vec<_> = said["leagues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| json!([one["name"], one["holds"], one["oldest"]["at"]]))
+        .collect();
+    assert_eq!(offered[0], json!(["Hardcore", "1 tab", written]), "{said}");
+    assert_eq!(
+        offered[offered.len() - 2..],
+        [
+            json!(["Newer", "nothing downloaded yet", null]),
+            json!(["Older", "nothing downloaded yet", null]),
+        ]
+    );
+    assert_eq!(
+        said["ages"],
+        json!([
+            // a character of the seeded world, fetched before the rest
+            { "says": "oldest download", "at": written - 20 },
+            { "says": "oldest page of a map or unique tab", "at": written + 60 },
+        ])
+    );
+    let heads = &drawn(&opened).list.drawn;
+    let maps = heads.iter().find_map(|row| match row {
+        Row::Head { place, fetched, .. } if place == "m1" => Some(*fetched),
+        _ => None,
+    });
+    assert_eq!(maps, Some(Some(written)), "its own fetch is the older");
+
+    let chosen = world.after(
+        &opened.address,
+        r#"[{"league":{"realm":"pc","name":"Newer"}}]"#,
+    );
+    assert_eq!(
+        chosen.updated.as_deref(),
+        Some("The tabs are not looked up yet.")
+    );
+    assert!(chosen.ages.is_empty() && chosen.notice.is_none());
 }
 
 /// A store that lists no league of the account's items (#480): an

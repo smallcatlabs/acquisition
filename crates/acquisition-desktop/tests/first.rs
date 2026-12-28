@@ -117,6 +117,30 @@ fn a_new_player_goes_from_sign_in_to_every_item_of_a_league_in_one_click() {
             "{holds} under {name}: {names}"
         );
     }
+    // how old it is stands beside each place and for the league
+    let aged = "['.row.place .aged', '#ages .aged'].map((at) => \
+                document.querySelector(at)?.textContent.replace(/[0-9]+ min ago/, 'just now'))";
+    assert_eq!(
+        page.cdp.eval(aged),
+        json!(["just now", "oldest download just now"])
+    );
+
+    // a league with none of the player's characters is still offered, and
+    // Update there downloads it
+    page.cdp.eval(
+        "(() => { const select = document.getElementById('league'); \
+           select.selectedIndex = Array.from(select.options) \
+             .findIndex((one) => one.dataset.name === 'Hardcore'); \
+           select.dispatchEvent(new Event('change')); })()",
+    );
+    let update = "document.getElementById('update')";
+    page.cdp.until(&format!(
+        "document.getElementById('updated').textContent.includes('not looked up') && !{update}.disabled"
+    ));
+    page.cdp.click(update);
+    page.cdp
+        .until("document.getElementById('updated').textContent.startsWith('Every tab')");
+
     let left = "refresh --older-than 1h --plan --realm pc --league Standard --json";
     let left = harness::acq(&base, &left.split(' ').collect::<Vec<_>>());
     let left: Value = serde_json::from_str(&left).expect("JSON");

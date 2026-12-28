@@ -85,7 +85,7 @@
   "headed": "Standard (Path of Exile 1)",
   "applied": "applying 7 requests as job 11",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
-  "report": "job 11 was cancelled",
+  "report": "job 11 was cancelled\nwhat had arrived is kept; to fetch the rest, ask for the same refresh again",
   "landed": "changed: no items — 0 responses recorded, nothing added, changed, moved, or removed"
 }
 == started elsewhere, stopped ==
@@ -99,7 +99,7 @@
   "headed": "Standard (Path of Exile 1)",
   "applied": "job 11: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
-  "report": "job 11 was cancelled"
+  "report": "job 11 was cancelled\nwhat had arrived is kept; to fetch the rest, ask for the same refresh again"
 }
 == over on the halt ==
 {
@@ -182,5 +182,5 @@
     "name": "Standard"
   },
   "headed": "Standard (Path of Exile 1)",
-  "applied": "nothing to do in Standard: the one tab the request selects is fresh (under 1h)\nfacts: stash listed 0s before the plan; plan made 0s ago"
+  "applied": "nothing to do in Standard: the one tab the request selects is fresh (under 1h), fetched 0s ago\nfacts: stash listed 0s before the plan; plan made 0s ago"
 }

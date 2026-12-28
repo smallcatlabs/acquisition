@@ -38,9 +38,10 @@ pub struct Document {
     /// in none. What a page shows a league's own lines by.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub league: Option<League>,
-    /// The leagues the store lists, a realm's after another's, each in
-    /// name order (`Store::leagues_held`): what a person chooses where
-    /// the window stands from.
+    /// What a person chooses where the window stands from: the leagues the
+    /// store lists something of, a realm's after another's, each in name
+    /// order (`Store::leagues_held`); then the others the account's league
+    /// list names (`Store::league_list`), the newest first.
     pub leagues: Vec<LeagueChoice>,
     /// What the store says of itself, whatever stands in the list's
     /// place: where it lists no league of the account's items, the one
@@ -48,7 +49,7 @@ pub struct Document {
     /// ([`crate::Window::ask`]), which a page draws in place of the
     /// leagues to choose from, or first in the notice of a list or a refused
     /// search.
-    /// Absent where a league is listed. It is the document's, not a
+    /// Absent where the store lists something of a league. It is the document's, not a
     /// body's, so no body can be drawn without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
@@ -58,6 +59,10 @@ pub struct Document {
     /// Absent where no league is shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated: Option<String>,
+    /// How old what the store holds of that league is; none where no
+    /// league is shown, or nothing of it was fetched.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ages: Vec<Aged>,
     /// The searches, in order.
     pub searches: Vec<SearchTab>,
     /// The key of the search shown. All a page holds between documents
@@ -101,6 +106,15 @@ pub struct Refused {
     pub says: String,
 }
 
+/// A moment, and what it was: a page draws the words, then how long ago
+/// that is by its own clock, since a document stands on a page for hours.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Aged {
+    pub says: &'static str,
+    /// Seconds since 1970.
+    pub at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LeagueChoice {
     pub realm: String,
@@ -111,6 +125,10 @@ pub struct LeagueChoice {
     /// How many tabs and characters the store lists of it, in words: a
     /// folder and a page are no tab to a player.
     pub holds: String,
+    /// When the oldest of its tabs and characters was fetched; none before
+    /// one was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oldest: Option<Aged>,
     /// The one the window stands in.
     pub shown: bool,
 }
@@ -367,6 +385,10 @@ pub enum Row {
         /// under the head is not updated yet, or, of a place whose own items
         /// are still to come, that it is not.
         counted: String,
+        /// When the oldest under it was fetched, seconds since 1970; none
+        /// before anything was, and on the head of every item.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fetched: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         open: Option<bool>,
         never_fetched: bool,

@@ -120,6 +120,32 @@ const Drawer = (() => {
     searches(doc);
   }
 
+  // how long ago `at` was, in seconds since 1970, by this computer's clock
+  function ago(at) {
+    const minutes = Math.floor((Date.now() / 1000 - at) / 60);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
+    return `${Math.floor(minutes / (24 * 60))} days ago`;
+  }
+
+  // a node that says how long ago `at` was, after `says`, and goes on
+  // saying it while it stands on the page
+  function aged(says, at) {
+    const el = make('span', 'aged', ago(at));
+    if (says !== '') el.prepend(`${says} `);
+    el.dataset.at = String(at);
+    el.title = new Date(at * 1000).toLocaleString();
+    return el;
+  }
+
+  setInterval(() => {
+    for (const el of document.querySelectorAll('.aged')) {
+      const words = ago(Number(el.dataset.at));
+      if (el.lastChild.data !== words) el.lastChild.data = words;
+    }
+  }, 20000);
+
   // a search's tab as first built: its name, its count, and the control
   // that closes it. The tab is a control the Tab key reaches
   function tab(drawn) {
@@ -487,6 +513,7 @@ const Drawer = (() => {
       el.append(make('span', 'mark', mark), name);
       if (head.beside !== undefined) el.append(make('span', 'beside', `(${head.beside})`));
       el.append(make('span', 'count', head.counted));
+      if (head.fetched !== undefined) el.append(aged('', head.fetched));
       if (head.control) {
         // clickable once the bar says so (`update.js`)
         const control = make('button', 'control', head.control.label);
@@ -536,6 +563,7 @@ const Drawer = (() => {
         $('choose').replaceChildren(make('p', null, head), ...doc.leagues.map((league) => {
           const button = make('button', null, league.says);
           button.append(make('span', 'holds', league.holds));
+          if (league.oldest) button.append(aged(league.oldest.says, league.oldest.at));
           button.dataset.realm = league.realm;
           button.dataset.name = league.name;
           return button;
@@ -689,6 +717,10 @@ const Drawer = (() => {
     if ($('updated').textContent !== updated) {
       $('updated').textContent = updated;
       $('updated').title = updated;
+    }
+    const ages = doc.ages ?? [];
+    if (!kept($('ages'), ages)) {
+      $('ages').replaceChildren(...ages.map((one) => aged(one.says, one.at)));
     }
     if (doc.body === 'choose') {
       $('counted').textContent = '';

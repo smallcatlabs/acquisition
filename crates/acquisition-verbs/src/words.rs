@@ -499,7 +499,23 @@ fn nothing_requested(plan: &RefreshPlan, age: i64) -> (String, bool) {
     };
     let (said, skips) = if whole(fresh) {
         let under = window(plan.max_age_seconds);
-        (format!("{} fresh (under {under})", every(fresh)), false)
+        let tabs = plan.skipped_tabs.iter().filter_map(|t| match t.reason {
+            SkipReason::Fresh { age_seconds } => Some(age_seconds),
+            _ => None,
+        });
+        let characters = plan.skipped_characters.iter();
+        let characters = characters.filter_map(|c| match c.reason {
+            CharacterSkipReason::Fresh { age_seconds } => Some(age_seconds),
+            _ => None,
+        });
+        let oldest = tabs.chain(characters).max().unwrap_or_default();
+        // how old, since fresh to the request may be old to its reader
+        let oldest = match fresh {
+            1 => format!("fetched {} ago", dur(oldest)),
+            _ => format!("the oldest fetched {} ago", dur(oldest)),
+        };
+        let every = every(fresh);
+        (format!("{every} fresh (under {under}), {oldest}"), false)
     } else if whole(fetched) {
         (format!("{} fetched already", every(fetched)), false)
     } else if selected == 0 && skipped + unknown == 0 {
@@ -794,7 +810,15 @@ pub fn job_report(result: &JobResult, command: Option<&str>) -> String {
             ));
             out
         }
-        Outcome::Cancelled => format!("job {id} was cancelled\n"),
+        Outcome::Cancelled => {
+            let kept = match result.kind.as_deref() {
+                Some("apply") => {
+                    "what had arrived is kept; to fetch the rest, ask for the same refresh again\n"
+                }
+                _ => "",
+            };
+            format!("job {id} was cancelled\n{kept}")
+        }
         Outcome::Skipped { reason } => format!("job {id} skipped: {reason}\n"),
     }
 }
@@ -1341,11 +1365,11 @@ mod tests {
         let text = render_nothing_to_do(&plan, plan.generated_at, false);
         assert_eq!(
             text,
-            "nothing to do in Standard: all 110 tabs and characters the request selects are fresh (under 1h)\n"
+            "nothing to do in Standard: all 110 tabs and characters the request selects are fresh (under 1h), the oldest fetched 60s ago\n"
         );
         assert_eq!(
             render_nothing_to_do(&plan, plan.generated_at + 7_200, false),
-            "nothing to do in Standard: this 2h-old plan found that all 110 tabs and characters the request selects are fresh (under 1h)\n"
+            "nothing to do in Standard: this 2h-old plan found that all 110 tabs and characters the request selects are fresh (under 1h), the oldest fetched 60s ago\n"
         );
 
         plan.skipped_tabs.push(acquisition_plan::SkippedTab {

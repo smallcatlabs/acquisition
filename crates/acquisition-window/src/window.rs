@@ -18,13 +18,13 @@ use acquisition_store::{Annotations, Revision, Store};
 
 use crate::columns::{self, Values};
 use crate::document::{
-    Body, Card, Control, Copies, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice,
-    List, More, Refused, Row, SearchTab, StatGroup, StatSection,
+    Aged, Body, Card, Control, Copies, Document, Drawn, FormGroup, FormInput, FormLine,
+    LeagueChoice, List, More, Refused, Row, SearchTab, StatGroup, StatSection,
 };
 use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
 use crate::kept::{Kept, Source};
 use crate::outline::{
-    self, Counted, Head, Items, Listing, Lying, Outline, Segment, Stood, Stretch, Under,
+    self, Counted, Head, Items, Listing, Lying, Oldest, Outline, Segment, Stood, Stretch, Under,
 };
 use crate::state::{Act, Ask, At, By, League, Move, Search, SearchAct, State, Wanted};
 use crate::stats;
@@ -130,14 +130,14 @@ impl Window {
         let folded = state.fold();
         let drawn_form = form(state.search(), &folded);
         // the league's corpus's, else the store's as it stands
-        let (basis, updated) = match state.league() {
+        let (basis, updated, oldest) = match state.league() {
             Some(league) => {
                 let (corpus, listing) =
                     stands(&self.holder, &mut self.listing, store, intent, league)?;
                 let said = updated_says(&league.realm, listing.arrival());
-                (corpus.basis.clone(), Some(said))
+                (corpus.basis.clone(), Some(said), listing.oldest())
             }
-            None => (Basis::standing(store, intent)?, None),
+            None => (Basis::standing(store, intent)?, None, Oldest::default()),
         };
         let listed = self.listed(store, intent, &state, &folded)?;
         // one document is of one state of the store
@@ -167,7 +167,8 @@ impl Window {
         let held = self.leagues.of(Facts { store, revision }, Facts::leagues)?;
         let leagues = choices(held, state.league());
         // what the store says of itself, whatever body stands
-        let notice = leagues.is_empty().then(|| no_league_held.to_string());
+        let none_held = held.iter().all(|league| !league.held);
+        let notice = none_held.then(|| no_league_held.to_string());
         Ok(Document {
             address: state.address(),
             basis,
@@ -175,6 +176,7 @@ impl Window {
             leagues,
             notice,
             updated,
+            ages: ages(oldest),
             searches: state
                 .searches()
                 .iter()
@@ -452,6 +454,7 @@ impl Listed<'_> {
                     count: head.count,
                     open: head.open,
                     counted: counted_says(head),
+                    fetched: head.fetched,
                     never_fetched: head.never_fetched,
                     control: head.fetch.map(Into::into),
                 }),
@@ -620,9 +623,10 @@ impl Source for Facts<'_> {
 }
 
 impl Facts<'_> {
-    /// The leagues the store lists, a realm's after another's, each by
-    /// its name (`Store::leagues_held`; a realm's characters with no
-    /// league are none). Where the store no longer stands at the
+    /// The leagues the store lists something of, a realm's after another's,
+    /// each by its name (`Store::leagues_held`; a realm's characters with
+    /// no league are none), then the others the account's league list
+    /// names, so one nothing was fetched of can be chosen. Where the store no longer stands at the
     /// revision after the read, it moved between the two and this fails
     /// as a moving store does (`corpus::moved`), so the leagues are never
     /// kept under a revision they were not read at.
@@ -632,8 +636,11 @@ impl Facts<'_> {
             for held in self.store.leagues_held(realm).map_err(SearchError::Store)? {
                 if let Some(name) = held.league {
                     let characters = usize::try_from(held.characters).unwrap_or_default();
+                    let (tabs, oldest) = self.tabs(realm, &name, characters)?;
                     leagues.push(Offered {
-                        holds: holds(self.tabs(realm, &name)?, characters),
+                        held: true,
+                        holds: holds(tabs, characters),
+                        oldest,
                         league: League {
                             realm: realm.to_string(),
                             name,
@@ -642,6 +649,22 @@ impl Facts<'_> {
                 }
             }
         }
+        let listed = self.store.league_list().map_err(SearchError::Store)?;
+        let mut listed = listed.map(|list| list.entries).unwrap_or_default();
+        listed.retain(|entry| {
+            let known = |one: &Offered| entry.holds(&one.league.realm, &one.league.name);
+            REALMS.contains(&entry.realm.as_str()) && !leagues.iter().any(known)
+        });
+        listed.sort_by_key(|entry| std::cmp::Reverse(entry.started_at));
+        leagues.extend(listed.into_iter().map(|entry| Offered {
+            held: false,
+            holds: "nothing downloaded yet".to_string(),
+            oldest: None,
+            league: League {
+                realm: entry.realm,
+                name: entry.id,
+            },
+        }));
         if self.store.revision().map_err(SearchError::Store)? != self.revision {
             return Err(moved());
         }
@@ -649,14 +672,30 @@ impl Facts<'_> {
     }
 
     /// The tabs of a league as a player counts them: the store's own count
-    /// is of its rows, a folder's and each page's among them.
-    fn tabs(self, realm: &str, league: &str) -> Result<usize, SearchError> {
+    /// is of its rows, a folder's and each page's among them. And the
+    /// oldest fetch of those tabs and of its `characters`.
+    fn tabs(
+        self,
+        realm: &str,
+        league: &str,
+        characters: usize,
+    ) -> Result<(usize, Option<i64>), SearchError> {
         let rows = self.store.tabs(realm, league).map_err(SearchError::Store)?;
         let among = TabRows::of(&rows);
-        let tabs = rows
+        let tabs: Vec<_> = rows
             .iter()
-            .filter(|row| matches!(among.standing(row), Standing::Tab { .. }));
-        Ok(tabs.count())
+            .filter(|row| matches!(among.standing(row), Standing::Tab { .. }))
+            .collect();
+        let characters = match characters {
+            0 => Vec::new(),
+            _ => self
+                .store
+                .characters(Some(realm), Some(league))
+                .map_err(SearchError::Store)?,
+        };
+        let fetched = tabs.iter().filter_map(|row| row.fetched_at);
+        let oldest = fetched.chain(characters.iter().filter_map(|row| row.fetched_at));
+        Ok((tabs.len(), oldest.min()))
     }
 }
 
@@ -674,10 +713,25 @@ fn holds(tabs: usize, characters: usize) -> String {
     }
 }
 
-/// A league the store lists, and how many tabs and characters it lists of
-/// it, in words.
+/// What a page says before how long ago the oldest fetch of tabs and
+/// characters was.
+const OLDEST: &str = "oldest download";
+
+/// How old what is held of a league is, as a page draws it.
+fn ages(oldest: Oldest) -> Vec<Aged> {
+    let aged = |says, at: Option<i64>| at.map(|at| Aged { says, at });
+    let pages = "oldest page of a map or unique tab";
+    let all = [aged(OLDEST, oldest.whole), aged(pages, oldest.pages)];
+    all.into_iter().flatten().collect()
+}
+
+/// A league a window offers, and how many tabs and characters the store
+/// lists of it, in words.
 #[derive(Debug)]
 struct Offered {
+    /// Whether the store lists anything of it, not its name alone.
+    held: bool,
+    oldest: Option<i64>,
     league: League,
     holds: String,
 }
@@ -686,13 +740,21 @@ struct Offered {
 /// them, the one it stands in shown.
 fn choices(held: &[Offered], shown: Option<&League>) -> Vec<LeagueChoice> {
     held.iter()
-        .map(|Offered { league, holds }| LeagueChoice {
-            shown: shown == Some(league),
-            holds: holds.clone(),
-            says: league_named(&league.realm, &league.name),
-            realm: league.realm.clone(),
-            name: league.name.clone(),
-        })
+        .map(
+            |Offered {
+                 league,
+                 holds,
+                 oldest,
+                 ..
+             }| LeagueChoice {
+                oldest: oldest.map(|at| Aged { says: OLDEST, at }),
+                shown: shown == Some(league),
+                holds: holds.clone(),
+                says: league_named(&league.realm, &league.name),
+                realm: league.realm.clone(),
+                name: league.name.clone(),
+            },
+        )
         .collect()
 }
 

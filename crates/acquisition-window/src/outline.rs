@@ -58,6 +58,31 @@ pub struct Listing {
     places: HeldPlaces,
     /// What each place is called, by its id.
     called: HashMap<String, Called>,
+    oldest: Oldest,
+}
+
+/// When what the store holds of a league was fetched: the oldest fetch of
+/// each kind there is one of, seconds since 1970. The pages of map and
+/// unique tabs stand apart, as Update leaves them out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Oldest {
+    /// Of its tabs and characters.
+    pub whole: Option<i64>,
+    pub pages: Option<i64>,
+}
+
+impl Oldest {
+    fn of(places: &[Place]) -> Oldest {
+        let every = every(places);
+        let oldest = |page: bool| {
+            let of = every.iter().filter(|p| (p.place == Kind::Page) == page);
+            of.filter_map(|place| place.fetched_at()).min()
+        };
+        Oldest {
+            whole: oldest(false),
+            pages: oldest(true),
+        }
+    }
 }
 
 /// What a place is called, on its head in the list and on the card of an
@@ -182,6 +207,7 @@ impl Listing {
         Ok(Listing {
             league: league.clone(),
             called: called(places.places()),
+            oldest: Oldest::of(places.places()),
             places,
         })
     }
@@ -193,6 +219,10 @@ impl Listing {
     /// What the place `id` is called; none for one the listing lacks.
     pub fn called(&self, id: &str) -> Option<&Called> {
         self.called.get(id)
+    }
+
+    pub fn oldest(&self) -> Oldest {
+        self.oldest
     }
 
     /// How much of the league the store holds.
@@ -261,6 +291,10 @@ pub struct Spot {
     /// The places under it still to come, at any depth, the places the
     /// query leaves out among them: what an arrived count leaves unsaid.
     pub to_come: ToCome,
+    /// When the oldest of what it holds, itself among them, was fetched,
+    /// seconds since 1970; none before a fetch, and of a place the query
+    /// leaves out it says as much.
+    pub fetched: Option<i64>,
     /// What its own control fetches; none for a folder, never fetched.
     pub fetch: Option<Fetch>,
     /// The places it holds, in the store's order: a folder's tabs, a
@@ -288,6 +322,10 @@ impl Spot {
             all: place.own + holds.iter().map(|spot| spot.all).sum::<usize>(),
             never_fetched: place.still_to_come,
             to_come: ToCome::of(&place.places),
+            fetched: every(std::slice::from_ref(place))
+                .iter()
+                .filter_map(|held| held.fetched_at())
+                .min(),
             fetch: fetch(place),
             holds,
         })
@@ -428,6 +466,9 @@ pub struct Head {
     pub never_fetched: bool,
     /// The places under it still to come ([`Spot::to_come`]).
     pub to_come: ToCome,
+    /// When the oldest under it was fetched ([`Spot::fetched`]); none on
+    /// the head of every item, whose league says it.
+    pub fetched: Option<i64>,
     /// What its own control fetches; none where it has none.
     pub fetch: Option<Fetch>,
 }
@@ -516,6 +557,7 @@ impl Outline {
                     open: Some(open),
                     never_fetched: spot.never_fetched,
                     to_come: spot.to_come,
+                    fetched: spot.fetched,
                     fetch: spot.fetch,
                 }));
                 if !open {
@@ -555,6 +597,7 @@ impl Outline {
                     open: None,
                     never_fetched: false,
                     to_come: counted.to_come,
+                    fetched: None,
                     fetch: None,
                 }));
                 if counted.items > 0 {
@@ -766,6 +809,7 @@ mod tests {
             all: own + holds.iter().map(|s| s.all).sum::<usize>(),
             never_fetched: false,
             to_come: Default::default(),
+            fetched: None,
             fetch: None,
             holds,
         }

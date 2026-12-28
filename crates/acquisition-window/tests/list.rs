@@ -1223,6 +1223,7 @@ fn a_place_is_called_the_same_by_its_head_and_by_the_card_whatever_is_asked() {
             ("Named (Path of Exile 1)", "3 tabs, 1 character"),
             ("Standard (Path of Exile 1)", "5 tabs, 1 character"),
             ("Standard (Path of Exile 2)", "1 tab"),
+            ("Settlers (Path of Exile 1)", "nothing downloaded yet"),
         ]
     );
 }
