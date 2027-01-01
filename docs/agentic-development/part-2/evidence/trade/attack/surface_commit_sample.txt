@@ -1,0 +1,36 @@
+2026-W44	068044f0	README: the idle exit as the verdict checks it	README.md
+2026-W44	81c40943	plan: a price set in a substash says the shop blocks it (league seat fault 4)	MCP-REFERENCE.md crates/acquisition-cli/tests/goldens/price_json/an_unreadable_row_refused_blind.txt
+2026-W44	43cad6ff	mcp: `refresh_plan` says its notes are a policy plan's	MCP-REFERENCE.md
+2026-W44	e5dbedb0	ages: the rest of the inventory — refused, events, jobs, the policy and its notes, the plan beside its envelop	MCP-REFERENCE.md
+2026-W44	8de554bf	store: the fixed 5 s waits under one knob, ACQ_STORE_WAIT, each expiry pinned at zero (#148)	README.md
+2026-W44	4e53584d	search: describe-slices fix round — the pattern example portable, the describe words held by their golden alon	CLI-REFERENCE.md README.md crates/acquisition-cli/tests/goldens/search_json/describe_at_a_terminal.txt
+2026-W45	39a6d7b7	search: describe and the price notes speak the request's words; the MCP rule holds every text (roadmap/briefs/	crates/acquisition-cli/tests/goldens/search_json/describe_at_a_terminal.txt
+2026-W45	f87e645d	answer facts: the seat round's review fixed, every printed line counted (seat fix round 2)	crates/acquisition-cli/tests/goldens/seat_faults/count_heading_counts_every_line.txt crates/acquisition-cli/tests/goldens/seat_faults/count_heading_counts_its_n
+2026-W45	a4d1fc99	pricing: a receipt's counts never fail the write that landed	crates/acquisition-cli/tests/goldens/price_json/a_receipt_uncounted.txt
+2026-W45	a82d00e0	cli: every text refusal that offers accounts prints them as ready commands	crates/acquisition-cli/tests/goldens/seat_faults/account_to_pick_every_path.txt
+2026-W45	f562ca83	web: the answer page's rows are cards by default, the item page one card	README.md crates/acquisition-cli/src/web/assets/page.css crates/acquisition-cli/tests/goldens/web/answer_ways.txt crates/acquisition-cli/tests/goldens/web/moved
+2026-W45	63913171	protocol, daemon, verbs: a name the account index never held is unknown_account	CLI-REFERENCE.md MCP-REFERENCE.md
+2026-W46	b3861051	cli: acq web's help says its answer is cards, a table on asking (#243)	CLI-REFERENCE.md
+2026-W46	23f225c1	trade: a clause that matches nothing keeps what it still reads, and says why (#150, the cold review of b1bdc4d	crates/acquisition-cli/tests/goldens/seat_faults/trade_over_line.txt
+2026-W46	849ccbab	search: the sort among a row's twelve values, and the order said on every answer (#38)	CLI-REFERENCE.md README.md crates/acquisition-cli/tests/goldens/journey/a_first_session.txt crates/acquisition-cli/tests/goldens/search_json/a_price_set_by_hand
+2026-W46	a3bc5c38	frontends: a main account, taken where several are known and none is named (#246)	CLI-REFERENCE.md MCP-REFERENCE.md README.md crates/acquisition-cli/tests/goldens/seat_faults/account_to_pick.txt crates/acquisition-cli/tests/goldens/seat_fault
+2026-W46	7ff7e08c	workspace: serde_json keeps a document's key order, and refuses a removal that breaks it (#200)	crates/acquisition-cli/tests/goldens/diagnose/no_daemon.txt crates/acquisition-cli/tests/goldens/new_league/launch_morning.txt crates/acquisition-cli/tests/gold
+2026-W46	a52a0c44	frontends: a job names its account among several, refused before any daemon is reached (#246)	CLI-REFERENCE.md README.md
+2026-W47	5ea8db2d	search: `atlas_drops`, a 3.30 map's quantity, is a field (#275)	crates/acquisition-cli/tests/goldens/search_json/describe_at_a_terminal.txt
+2026-W47	01cdf862	saved search: the row keeps its source, its text derived at every read (C194, #193)	CLI-REFERENCE.md MCP-REFERENCE.md README.md crates/acquisition-cli/tests/goldens/saved_json/list_show_set_and_clear.txt crates/acquisition-cli/tests/goldens/web
+2026-W47	a879ceb2	web: a place page with no league to offer keeps its own in the control	crates/acquisition-cli/tests/goldens/web/refresh_loop.txt
+2026-W47	5124b1c5	web: a card's place link lands at the card's own row	crates/acquisition-cli/tests/goldens/web/answer_ways.txt crates/acquisition-cli/tests/goldens/web/grouped.txt crates/acquisition-cli/tests/goldens/web/moved_wor
+2026-W47	fc0f2f63	web: a place page stands at one basis and says it, and names a league as held	crates/acquisition-cli/tests/goldens/web/grouped.txt
+2026-W47	d572f30a	web: the jobs page renders its document, and a submit lands at its job	crates/acquisition-cli/tests/goldens/web/jobs_halted.txt crates/acquisition-cli/tests/goldens/web/jobs_opened.txt crates/acquisition-cli/tests/goldens/web/refre
+2026-W48	28e19bbb	search: a location is its full coordinate in the place order, and the default list's words name `stack` (#296)	CLI-REFERENCE.md
+2026-W48	2060bbae	web: "Add a column", the value finder, orders a page by a value picked by name	crates/acquisition-cli/src/web/assets/lists.js crates/acquisition-cli/src/web/assets/page.css crates/acquisition-cli/tests/goldens/web/answer_ways.txt crates/ac
+2026-W48	906e69f4	search: `name` orders rows by the name a person reads (#401)	CLI-REFERENCE.md MCP-REFERENCE.md crates/acquisition-mcp/tests/goldens/counted_tasks.txt
+2026-W48	49df1784	web: a site search's link has a league of its own, beside it	crates/acquisition-cli/src/web/assets/link.js crates/acquisition-cli/tests/goldens/web/answer_ways.txt crates/acquisition-cli/tests/goldens/web/moved_world.txt 
+2026-W48	42dfe873	web: 4-full-1-sitting-round answers its first cold review	crates/acquisition-cli/tests/goldens/web/answer_ways.txt crates/acquisition-cli/tests/goldens/web/moved_world.txt crates/acquisition-cli/tests/goldens/web/saved
+2026-W48	076191ee	web: the quality box, "assume 20% quality", ticked by default (4-full-1-form-rides, Decision 1)	crates/acquisition-cli/tests/goldens/web/search_form.txt crates/acquisition-cli/tests/goldens/web/search_pages.txt
+2026-W49	c0023793	window, desktop: a refused search says so over its list	crates/acquisition-desktop/src/page/draw.js
+2026-W49	bf39eba6	desktop: a search's tab is a control the keys reach, show and name	crates/acquisition-desktop/src/page/draw.js crates/acquisition-desktop/src/page/index.html crates/acquisition-desktop/src/page/listen.js crates/acquisition-desk
+2026-W49	452ba66f	verbs, cli, mcp: the sync policy takes a clear, and its conflict offers the write at the revision that stands 	CLI-REFERENCE.md MCP-REFERENCE.md README.md crates/acquisition-cli/tests/goldens/seat_faults/a_policy_write_refused_for_its_revision.txt crates/acquisition-mcp/
+2026-W49	30ffbedb	desktop: the rows wanted as a league is chosen fill the list's view	crates/acquisition-desktop/src/page/draw.js
+2026-W49	957f64b2	store: a location's rows alone, and a place beside the facts for what a reader derived	CLI-REFERENCE.md
+2026-W49	26f6a196	cli, mcp: the Base and Location heads and the MCP's JSON-RPC errors say what is true (part of #402, part of #3	MCP-REFERENCE.md crates/acquisition-cli/tests/goldens/web/answer_ways.txt crates/acquisition-cli/tests/goldens/web/grouped.txt crates/acquisition-cli/tests/gold

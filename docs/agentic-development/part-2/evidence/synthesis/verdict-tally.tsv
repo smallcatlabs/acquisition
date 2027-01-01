@@ -1,0 +1,61 @@
+# Hand tally by the cross-reader of each attack's "verdict by verdict" section.
+# class: stands | narrowed | not_separated | does_not_stand | other. tested: yes | no (the attack says it did not attack or re-derive it).
+# Source: cases/<case>/attack.md. Mixed verdicts are classed by their weaker half and noted.
+case	id	attack_verdict	class	tested	note
+forgetting	1a	stands narrowed	narrowed	yes	90% is of the case's own 24 events, which hold 17% of removed lines
+forgetting	1b	stands narrowed	narrowed	yes	six time bounds dropped with no replacement
+forgetting	1d	stands narrowed	narrowed	yes	0.7% reproduced; reach on the reading path fell 74%
+forgetting	1e	stands for presence, narrowed for findability	narrowed	yes	20 of 20 present; first listed line is the reason in 36 of 53
+forgetting	1f	second half does not stand	does_not_stand	yes	the rise in CI time can be assigned (self-tests of one check, 105 s to 950 s)
+rebuilds	2a	stands	stands	yes	23 of 27 clock hours reproduced
+rebuilds	2b	not separated from a rival	not_separated	yes	real opening, wrong remedy
+rebuilds	2c	stands, narrowed	narrowed	yes	one outside estimate now exists
+rebuilds	2d	stands	stands	no	
+rebuilds	2e	stands	stands	yes	5 of 6 re-classed agree
+rebuilds	2f	stands	stands	no	not re-derived
+rebuilds	2g	stands	stands	no	
+delegation	3a	stands narrowed	narrowed	yes	
+delegation	3b	stands narrowed	narrowed	yes	4x falls to 2.4x; 9 to 12 absences
+delegation	3c	stands narrowed; headline not separated	narrowed	yes	8% to 27% rests on a rule that moved
+delegation	3d	stands	stands	no	
+delegation	3e	does not stand as framed	does_not_stand	yes	16-second click; mutation run
+delegation	3f	stands	stands	no	
+delegation	3g	stands as light	stands	no	
+delegation	hindsight-cautious	stands narrowed	narrowed	yes	
+delegation	hindsight-40h	does not stand	does_not_stand	yes	he had asked for the wait
+delegation	fold-in	stands	stands	no	
+review	4a	stands, with one correction	stands	yes	86% is 83%
+review	4b	stands	stands	no	not re-derived
+review	4c	does not stand as posed; stands narrowed after re-cutting	does_not_stand	yes	record-only plus nobody is 12 of 100
+review	4d	stands narrowed	narrowed	yes	69% survival is the all-commit baseline
+review	4e	stands (cannot tell)	stands	yes	
+review	4f	stands	stands	no	not tested further
+review	4g	does not stand as drift; stands narrowed	does_not_stand	yes	flat under one definition but for one day
+delivery	5a	stands narrowed	narrowed	yes	
+delivery	5b	stands for the facts; the why not separated	not_separated	yes	
+delivery	5c	stands narrowed	narrowed	yes	hours not settled
+delivery	5d	stands; one claim does not stand	stands	yes	the claim that he never sat at the window
+delivery	5e	delivery stands narrowed; production not separated	not_separated	yes	
+delivery	5f	stands narrowed	narrowed	yes	
+delivery	5g	stands (fails as "main")	stands	yes	
+trade	prose-moved	does not stand	does_not_stand	yes	all-channel prose per line fell a third
+trade	tree-prose	stands	stands	yes	
+trade	6b	stands narrowed	narrowed	yes	
+trade	time-split	stands narrowed	narrowed	yes	
+trade	hour-flat	stands narrowed	narrowed	yes	two stand-ins disagree
+trade	brief-size	stands, with a cost the case omits	stands	yes	
+trade	6a	stands narrowed	narrowed	yes	
+trade	6c	stands	stands	no	
+trade	6d	does not stand as cut	does_not_stand	yes	
+trade	6e	stands narrowed	narrowed	yes	z = 1.6 without one word
+trade	6f	stands narrowed	narrowed	yes	
+trade	6g	stands	stands	no	
+trade	open-question	answers a nearby question	other	yes	
+self-study	R1-first-test	not separated from a rival	not_separated	yes	17 of 17 rows coded with an outside check
+self-study	R1-shrink	stands narrowed	narrowed	yes	the hopes were agents' numbers
+self-study	R1-step-level	does not stand	does_not_stand	yes	interval -0.93 to +0.28
+self-study	R2	stands	stands	yes	
+self-study	R3	stands	stands	yes	
+self-study	R4	stands narrowed	narrowed	yes	about half fully done
+self-study	R5	stands narrowed	narrowed	yes	
+self-study	cost	reproduced	stands	yes	83 of 369 to 371 clock hours

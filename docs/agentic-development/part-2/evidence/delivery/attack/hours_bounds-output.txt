@@ -1,0 +1,4 @@
+hours read: {'WIN': 73.2, 'CLI': 6.8, 'AGT': 2.4, 'ANY': 24.4, 'SAFE': 11.6, 'NONE': 84.6, '(unassigned-governance)': 73.9, '(unassigned-other)': 19.4, '(no commit)': 58.5} total 354.8
+case rule: machinery (NONE + untied governance) 158.5 (45%); outward 118.4 (33%); pages+window 73.2 (21%)
+bounds if every untied-other and no-commit hour went one way: machinery 45%..67%; outward 33%..55%; pages+window 21%..43%
+path rule (briefs/reviews files name their step): machinery 133.4 (38%); outward 143.5 (40%); pages+window 85.1 (24%)

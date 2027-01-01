@@ -1,0 +1,31 @@
+fid	class	evidence
+seat-issues-b-fixes-a0bd4726#1	NEW	The fix for the realm finding added a places-of lookup to pricing; the null-league drop is in that new use (places_of called from pricing only from THIS).
+sheet-zh-fixes-8fc69fa5#3	NEW	The cited sentence is absent at PREV (git grep "seat met" bdd99ace: none) and present at THIS.
+frontends-480-fixes-48ced9ae#2	NEW	The chooser's two commands were added by the fix for the previous round's command finding (diff 3eaf1e62..48ced9ae, draw.js).
+next-a2-fixes-85c74395#1	NEW	Checking every answer for a fact was the fix of the previous round (the close says so); the receipt-satisfies-task-9 hole comes from that change.
+values-1-fixes-8e02bd58#3	NEW	A misleading reason in an assertion the fix added.
+4-full-1-saved-fixes-0ca39d50#2	NEW	The move-the-database instruction was the fix of the previous round's reserved-name finding; its WAL hole is in that instruction.
+273-fixes-270d3cb4#1	NEW	Module doc made false by the fix's canonicalisation (a sentence the fix left standing).
+c135-fixes-9f222231#1	NEW	The restore sentence on the dashboard was added by the fix for dash.rs:236.
+time-residue-fixes-2d855904#1	NEW	unsafe set_var absent at PREV (git grep set_var 2afd10b8 mockggg.rs: 0), added by the fix.
+process-470-fixes-8b28220e#2	OLD-MISSED	LIMIT = 1000 and the delete-what-is-absent rule are at PREV (tools/road.py:56, :99); the first review named the same line for another fault and not this one.
+t5-r6-fixes-a11c604b#1	NEW	About the fix: its guards have no test.
+2g-r4-fixes-ec4c8166#1	INCOMPLETE	The same loss was named for the MCP sibling in the previous round; the CLI path was already broken then; the fix covered MCP only.
+4-0-life-fixes-d61997a9#1	INCOMPLETE	The previous round named the idle-shutdown race; the fix narrowed it and the race remains in a smaller window.
+t4-fixes-02935da8#1	INCOMPLETE	Repeats the previous round's finding word for word: not fixed.
+desktop-window-w2-e352cc51#1	NEW	The beacon code is a new amendment after a clean round (no "bye" at 2c2bf2e1); fourth review stopped for the owner.
+r3-fixes-719c86e9#1	NEW	The widened listing range is the fix's change.
+next-a2-fixes-ed5161eb#2	INCOMPLETE	Round 1 named "failed rows discard the answer reached"; the generic missed-fact text still discards it.
+trade-150-fixes-23f225c1#1	INCOMPLETE	Round 1 named the vanishing inverted-pair note; the fix recognised one spelling only.
+values-1-fixes-bfa29c60#3	INCOMPLETE	Round 1 named the renderer consuming the first evidence value; the fix left the incomplete-cell path.
+process-286-fixes-a387d438#1	NEW	Revision-based attribution was the previous fix's (cleanup armed before mutation).
+desktop-window-w2b-fixes-23526a56#2	INCOMPLETE	Round 1 named the same intermediate-page wait at window-bar.py:1166.
+56-list-paging-fixes-d9be0d31#1	NEW	list_rows_built absent at PREV; it is the fix's pin, and does not pin.
+desktop-window-w2b-fixes-cbfb30d8#1	NEW	The silent cut was introduced by the fix to the reload-wait finding.
+tempdir-fixes-893677a3#1	INCOMPLETE	Round 1 named the missing unwind guard at diagnostics.rs:29; two sibling sites still lack it (one converted by the fix).
+2g-r2-fixes-a01e748e#2	INCOMPLETE	The reviewer says so: prior finding 1 incompletely fixed.
+next-a2-fixes-85c74395#3	NEW	hex_band_undecided absent at PREV; a test the fix added.
+seat-issues-b-fixes-a0bd4726#4	NEW	Comments made false by the fix's change of contract (sibling sentences left standing).
+frontends-300-ad9f1d92#2	NEW	A ruling amended in the fix round contradicts the code.
+process-286-fixes-aef881ea#3	OLD-MISSED	The false sentence is at PREV (tools/tracer-rung.sh:151 at 882d7a66); the first review named a neighbouring fault on the same path.
+search-276-fixes-32f55034#1	INCOMPLETE	Round 1 named the same overclaim in the table header; the loader doc and the tool repeat it.

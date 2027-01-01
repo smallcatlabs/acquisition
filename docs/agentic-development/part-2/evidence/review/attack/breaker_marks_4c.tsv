@@ -1,0 +1,41 @@
+item	class	second	likely	reason
+002	GGG		UNLIKELY	after a restart the daemon would send a bearer GGG already rejected; needs 401 then stop before refresh
+004	CONV		LIKELY	a saved plan's expanded view shows an age without saying which clock; misleading to a reader
+011	AGENT		UNLIKELY	MCP agent gets a recovery instruction in CLI spelling it cannot use
+014	NOBODY		UNLIKELY	needs GGG to send an absurd Retry-After; only a log line
+017	CONV		UNLIKELY	corrupt file gives a message with no next step
+019	BUILDER			a project tool's guards have no self-test
+020	RECORD	BUILDER		reasoning in a drafted ruling about a future decision
+026	BUILDER		UNLIKELY	architecture check bypassable by a deliberate alias
+027	BUILDER		UNLIKELY	architecture check misses multiline re-export
+030	BUILDER	RECORD		tests do not cover what the checklist retirement claims
+031	CONV		LIKELY	tree indentation lost on screen; unclear if only in a spike
+033	CONV	AGENT	UNLIKELY	wrong reason shown for a missing child result after a mid-request stop
+034	BUILDER		UNLIKELY	project road tool reads a fork's issue under GH_REPO
+036	NOBODY		UNLIKELY	overflow only with absurd multiplied sums
+038	BUILDER		UNLIKELY	architecture check misses timer spellings
+039	CONV	AGENT	LIKELY	printed command fails with two accounts known
+040	CONV		UNLIKELY	printed command uses old account name after a rename
+041	CONV		UNLIKELY	stalled disk read could stall the daemon's other requests
+042	BUILDER			test bypasses the boundary it claims to hold
+043	BUILDER			module doc omits a condition the code has
+049	BUILDER			test predicates check word presence only
+052	AGENT		LIKELY	JSON field removed from an answer an agent reads
+056	NOBODY		UNLIKELY	precision loss only at absurd magnitudes
+061	CONV	DATA	UNLIKELY	parent job reports success though a child was dropped on restore
+063	AGENT		LIKELY	MCP returns a plan the daemon will refuse for poe2 tabs
+069	BUILDER			test drives scroll programmatically, would pass a broken strip
+075	AGENT	CONV	LIKELY	refusal loses main-account attribution in JSON and stderr
+076	BUILDER	DATA	UNLIKELY	a project driver leaves a temporary selection in the store it ran against
+078	BUILDER			two doc comments contradict
+083	CONV		UNLIKELY	printed remedy ambiguous only with two same-name accounts
+085	BUILDER			spike measuring rig can miss a misplaced row
+087	BUILDER			test bypasses the boundary it claims to hold (same as 042)
+088	BUILDER			driver's fixes lack regression tests
+090	BUILDER	DATA	UNLIKELY	driver reports pass with selection still stored under a lock race
+091	BUILDER	RECORD		session-close skill gives two orders for one case
+094	CONV	AGENT	UNLIKELY	failed facts read shown as holding nothing; newer-schema file needed
+095	NOBODY	DATA	UNLIKELY	needs a hand-written noncanonical price on disk
+096	CONV		UNLIKELY	web table block stuck pending after a failed local fetch
+097	BUILDER			spike runner can hang without recording timeout
+098	AGENT	CONV	UNLIKELY	search says a place is not held while returning its items, membership removed/all only

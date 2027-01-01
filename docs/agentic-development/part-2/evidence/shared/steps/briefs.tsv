@@ -1,0 +1,213 @@
+path	first_commit	first_date	bytes_at_first_commit	peak_bytes	bytes_at_freeze_or_deleted	commits_touching_all_history	commits_touching_in_range	present_at_base
+roadmap/briefs/102-queue-leftovers.md	23511c25	2026-11-04	6034	6034	6034	1	1	
+roadmap/briefs/102-sticky-delete.md	fc657318	2026-11-05	4790	4790	4790	1	1	
+roadmap/briefs/103-observe-bound.md	1af8c861	2026-10-28	17684	19280	19280	5	5	
+roadmap/briefs/104-schema-trim.md	828705a2	2026-11-04	4830	4830	4830	2	2	
+roadmap/briefs/108-client-env.md	201bc7a5	2026-11-04	5314	5314	5314	1	1	
+roadmap/briefs/115-login-guard.md	9080f022	2026-10-29	12980	13163	13163	2	2	
+roadmap/briefs/125-windows-dependabot.md	8cc244fa	2026-10-29	9739	9739	9739	1	1	
+roadmap/briefs/146-declared-shell.md	ec67e7ed	2026-10-31	18229	18392	18392	3	3	
+roadmap/briefs/151-component-waits.md	8e2ab68e	2026-11-02	15094	20645	20645	4	4	
+roadmap/briefs/151-stuck-verdict.md	e1a0dcb8	2026-11-01	27951	38970	38970	5	5	
+roadmap/briefs/155-coverage-fold.md	6544366c	2026-11-03	13882	21203	21203	3	3	
+roadmap/briefs/155-subject-block.md	263ab9db	2026-11-03	13694	25225	25225	4	4	
+roadmap/briefs/156-facts-blocks.md	aa2e6f88	2026-11-04	11273	21438	21438	3	3	
+roadmap/briefs/157-leagues-held.md	dae7aa60	2026-11-04	14579	24694	24694	4	4	
+roadmap/briefs/175-one-test-clock.md	4c43d9e0	2026-11-05	9112	9112	9112	1	1	
+roadmap/briefs/18-store-refused.md	85d8c77a	2026-11-04	5330	5330	5330	1	1	
+roadmap/briefs/277-tables-and-bodies.md	56b37ff1	2026-11-17	7402	7929	7929	2	2	
+roadmap/briefs/2a-build.md	05100056	2026-10-21	15438	16005	16005	3	0	yes
+roadmap/briefs/2a-design.md	05100056	2026-10-21	32104	32875	32875	2	0	yes
+roadmap/briefs/2a-function-layer.md	a987d02f	2026-10-19	3835	4005	4005	2	0	yes
+roadmap/briefs/2b-build.md	9501f750	2026-10-21	15742	16726	16726	2	0	yes
+roadmap/briefs/2b-design.md	9501f750	2026-10-21	30830	31985	31985	3	0	yes
+roadmap/briefs/2c-build.md	4d2932fb	2026-10-21	17123	19571	19571	3	0	yes
+roadmap/briefs/2c-design.md	4d2932fb	2026-10-21	28857	32615	32615	4	0	yes
+roadmap/briefs/2d-build.md	dc993ddb	2026-10-21	15921	20716	20716	3	0	yes
+roadmap/briefs/2d-design.md	dc993ddb	2026-10-21	33547	35602	35602	3	0	yes
+roadmap/briefs/2d-oracle.md	e93017e8	2026-10-21	8754	9252	9252	2	0	yes
+roadmap/briefs/2e-build.md	53ec784f	2026-10-21	15924	15924	15924	1	0	yes
+roadmap/briefs/2e-design.md	08c0907a	2026-10-21	31883	34200	34200	3	0	yes
+roadmap/briefs/2f-review.md	d9e3f820	2026-10-23	6556	6556	6556	1	0	yes
+roadmap/briefs/2g-build.md	3691766e	2026-10-27	37082	89404	89404	9	9	
+roadmap/briefs/2g-design.md	e11768e2	2026-10-27	36599	36599	36599	1	1	
+roadmap/briefs/4-0-design.md	4f7b1b85	2026-10-31	19423	23702	23702	7	7	
+roadmap/briefs/4-0-door.md	e4e6b305	2026-10-31	8992	29272	29272	5	5	
+roadmap/briefs/4-0-life.md	5a2c1725	2026-10-31	26055	34785	34785	6	6	
+roadmap/briefs/4-0-spike.md	ad1828d4	2026-10-31	8691	18536	18536	4	4	
+roadmap/briefs/4-full-1-answer.md	cacfe12e	2026-11-08	33845	51857	51857	4	4	
+roadmap/briefs/4-full-1-cards.md	dbe99100	2026-11-08	40463	54823	54823	4	4	
+roadmap/briefs/4-full-1-design.md	2db2a07d	2026-11-06	22962	23757	23757	7	7	
+roadmap/briefs/4-full-1-form-abyssal.md	852cdadd	2026-11-23	7342	7999	7999	3	3	
+roadmap/briefs/4-full-1-form-design.md	199ae54e	2026-11-21	15400	23099	23099	4	4	
+roadmap/briefs/4-full-1-form-editor.md	f05dd546	2026-11-21	7970	7999	7983	3	3	
+roadmap/briefs/4-full-1-form-index.md	4c0d8c6f	2026-11-23	7336	7922	7922	3	3	
+roadmap/briefs/4-full-1-form-landing.md	70397d7b	2026-11-23	7735	7994	7947	3	3	
+roadmap/briefs/4-full-1-form-link.md	d4ab30ff	2026-11-23	7949	7993	7956	4	4	
+roadmap/briefs/4-full-1-form-place.md	5473336c	2026-11-23	7592	7925	7925	2	2	
+roadmap/briefs/4-full-1-form-rides.md	e45863e0	2026-11-23	6894	7993	7993	4	4	
+roadmap/briefs/4-full-1-form-rows.md	5b23dcf8	2026-11-23	7988	7994	7978	3	3	
+roadmap/briefs/4-full-1-form-source.md	fc653771	2026-11-21	7262	7896	7896	2	2	
+roadmap/briefs/4-full-1-form-values.md	5bb3633d	2026-11-23	7409	7994	7994	3	3	
+roadmap/briefs/4-full-1-mcp.md	6da0c34b	2026-11-07	23403	26961	26961	4	4	
+roadmap/briefs/4-full-1-pages.md	86ea550e	2026-11-07	31464	42371	41702	5	5	
+roadmap/briefs/4-full-1-saved.md	57d9361c	2026-11-06	17245	28903	28903	7	7	
+roadmap/briefs/4-full-1-sitting-round.md	da202f3a	2026-11-24	5824	6884	6884	2	2	
+roadmap/briefs/4-full-1-step6-5-run.md	f9f3f1fb	2026-11-18	6571	7504	7504	2	2	
+roadmap/briefs/4-full-1-step6-check.md	7cb3f6a7	2026-11-12	6407	7702	7702	3	3	
+roadmap/briefs/4-full-1-step6-count.md	4b1fd088	2026-11-11	6991	6991	6991	1	1	
+roadmap/briefs/4-full-1-step6-design.md	74d8a058	2026-11-11	9407	11200	11200	5	5	
+roadmap/briefs/4-full-1-step6-driver.md	5b74928b	2026-11-11	5582	7991	7991	4	4	
+roadmap/briefs/4-full-1-step6-grouped.md	6c476e51	2026-11-18	7987	7994	7989	4	4	
+roadmap/briefs/4-full-1-step6-places.md	92f0be8e	2026-11-18	7997	7998	7998	2	2	
+roadmap/briefs/4-full-1-step6-plan-jobs.md	82b66b49	2026-11-18	7749	7986	7986	4	4	
+roadmap/briefs/4-full-1-step6-row.md	5e4d34e3	2026-11-19	7855	7998	7998	4	4	
+roadmap/briefs/4-full-1-step6-sort.md	79069880	2026-11-12	7026	7026	7026	1	1	
+roadmap/briefs/4-full-1-step6-spike.md	00810666	2026-11-11	7929	7983	6592	5	5	
+roadmap/briefs/4-full-1-step6-table.md	9ffa164d	2026-11-12	6907	7994	7984	3	3	
+roadmap/briefs/4-full-1-step6-values.md	08f485c4	2026-11-11	7959	8190	8190	3	3	
+roadmap/briefs/4-full-design-prompt-critique.md	5c6a8522	2026-11-06	27552	27552	27552	2	2	
+roadmap/briefs/4-full-design-prompt.md	f74ed339	2026-11-06	9547	24575	24575	4	4	
+roadmap/briefs/43-prune-ruling.md	042b3cc1	2026-10-30	5861	8465	8465	2	2	
+roadmap/briefs/44-folder-once.md	6f2e3337	2026-11-04	3560	3560	3560	1	1	
+roadmap/briefs/4a-design.md	54d9f957	2026-10-24	4513	13286	13286	2	0	yes
+roadmap/briefs/4b-build.md	f1deb782	2026-10-25	14059	14931	14931	4	0	yes
+roadmap/briefs/4b-sitting-round.md	eef9e3f0	2026-10-25	14284	14556	14556	2	0	yes
+roadmap/briefs/53-defence-generator.md	b9cc4695	2026-10-28	12220	12220	12220	1	1	
+roadmap/briefs/56-frame-internals.md	bb210538	2026-11-04	4701	4701	4701	1	1	
+roadmap/briefs/56-list-paging.md	408292cc	2026-11-05	13117	13117	13117	1	1	
+roadmap/briefs/63-store-remainder.md	ca767d92	2026-10-28	23409	23912	23912	2	2	
+roadmap/briefs/68-login-callback.md	942d2ee7	2026-10-28	13235	14266	14266	3	3	
+roadmap/briefs/70-windows-gate.md	dd9b7859	2026-10-24	6531	6531	6531	1	0	yes
+roadmap/briefs/85-fuzz.md	7d4e225f	2026-10-28	13363	13560	13560	3	3	
+roadmap/briefs/86-weekly-automation.md	d95c50d3	2026-10-28	11438	12037	12037	5	5	
+roadmap/briefs/87-gate-refuses.md	241d5c5d	2026-10-28	9618	9833	9833	2	2	
+roadmap/briefs/89-orphan-tools.md	96b47cc5	2026-10-29	13278	13278	13278	1	1	
+roadmap/briefs/90-unknown-kind.md	27ebe98c	2026-10-28	7078	7216	7216	2	2	
+roadmap/briefs/91-frontend-hygiene.md	6ffb4ca4	2026-10-29	10761	12197	12197	3	3	
+roadmap/briefs/94-journal-path.md	d632d8fe	2026-10-28	14464	14909	14909	2	2	
+roadmap/briefs/96-tour-leak.md	1ab4bc2f	2026-10-28	9819	10046	10046	2	2	
+roadmap/briefs/97-c143-reach.md	4f01dee2	2026-11-05	11037	11081	11081	2	2	
+roadmap/briefs/97-own-terms.md	c07ed081	2026-11-05	5788	5788	5788	1	1	
+roadmap/briefs/99-web-leftovers.md	f25fd461	2026-11-04	5285	5285	5285	1	1	
+roadmap/briefs/BRIEF-REVIEW-PROMPT.md	8bd924bb	2026-11-09	2330	2389	2389	2	2	
+roadmap/briefs/REVIEW-PROMPT.md	9ec14155	2026-10-19	1671	4472	4472	13	8	yes
+roadmap/briefs/TEMPLATE.md	a987d02f	2026-10-19	1794	8390	5246	35	19	yes
+roadmap/briefs/account-id-design.md	779ad7b3	2026-12-02	7948	7988	7965	4	4	
+roadmap/briefs/answer-facts-seat-fixes-2.md	aee07f64	2026-11-04	4916	4916	4916	1	1	
+roadmap/briefs/answer-facts-seat-fixes.md	1fd8f985	2026-11-04	8159	8161	8161	2	2	
+roadmap/briefs/c135-round.md	9a6a3c63	2026-10-27	25102	25102	25102	1	1	
+roadmap/briefs/clock-tests.md	fd5c2cf3	2026-10-29	8002	8210	8210	2	2	
+roadmap/briefs/cut-293-5-history.md	8af45eea	2026-11-20	4136	4136	deleted 2026-11-20	2	2	
+roadmap/briefs/cut-293-5.md	3a9c634c	2026-11-20	7394	7394	7394	1	1	
+roadmap/briefs/daemon-safety.md	756dec3f	2026-10-29	12372	12372	12372	2	2	
+roadmap/briefs/describe-slices.md	4f879174	2026-11-01	27830	37155	37155	5	5	
+roadmap/briefs/desktop-design.md	e2118821	2026-11-27	9307	10505	10505	3	3	
+roadmap/briefs/desktop-spike.md	bf92b425	2026-11-27	8021	8021	7997	2	2	
+roadmap/briefs/desktop-window-design.md	871853cd	2026-11-28	7953	7961	7817	21	21	
+roadmap/briefs/desktop-window-g1.md	2ad9c07d	2026-11-28	7227	7972	7972	2	2	
+roadmap/briefs/desktop-window-g2.md	70b8f548	2026-11-28	7128	7917	7917	3	3	
+roadmap/briefs/desktop-window-seat1.md	93c282da	2026-12-01	7359	7848	7848	3	3	
+roadmap/briefs/desktop-window-slip.md	d573d0d1	2026-12-01	6971	7892	7892	2	2	
+roadmap/briefs/desktop-window-w1.md	e0a6f436	2026-11-28	5933	6605	6605	2	2	
+roadmap/briefs/desktop-window-w2.md	681216e1	2026-11-29	7987	7992	7987	3	3	
+roadmap/briefs/desktop-window-w2b.md	7fb48368	2026-11-29	7863	7999	7995	3	3	
+roadmap/briefs/desktop-window-w3.md	fe9726f8	2026-11-29	6807	7633	7633	2	2	
+roadmap/briefs/desktop-window-w3b.md	516ec151	2026-11-29	6134	6906	6906	2	2	
+roadmap/briefs/desktop-window-w4a.md	0d5de3d1	2026-11-30	7117	7982	7982	2	2	
+roadmap/briefs/desktop-window-w4b.md	8df1dd09	2026-11-30	5493	6694	6694	2	2	
+roadmap/briefs/desktop-window-w4c.md	2169f6ce	2026-12-01	5313	6500	6500	2	2	
+roadmap/briefs/desktop-window-w5.md	0aabb193	2026-12-01	7621	7993	7993	2	2	
+roadmap/briefs/every-epoch-words.md	b03b3e78	2026-11-03	12576	22120	22120	6	6	
+roadmap/briefs/facts-door.md	d6f52904	2026-12-07	7924	7999	7999	2	2	
+roadmap/briefs/gate-four-rulings.md	de25be69	2026-11-23	7934	7995	7989	3	3	
+roadmap/briefs/governance-tools-1.md	8bd924bb	2026-11-09	5630	7040	7040	2	2	
+roadmap/briefs/governance-tools-2.md	8bd924bb	2026-11-09	5603	6303	6303	2	2	
+roadmap/briefs/h1-build.md	efc6e745	2026-10-25	12115	12115	12115	1	0	yes
+roadmap/briefs/h1-fixes.md	cd97b005	2026-10-26	5876	5876	5876	1	0	yes
+roadmap/briefs/h1-last.md	87985238	2026-10-26	3770	3770	3770	1	0	yes
+roadmap/briefs/h1-tail.md	6a0ca670	2026-10-26	6712	6712	6712	1	0	yes
+roadmap/briefs/h2-build.md	d1a251c7	2026-10-26	6868	6868	6868	1	0	yes
+roadmap/briefs/h2-fixes.md	186948ab	2026-10-26	5815	5815	5815	1	0	yes
+roadmap/briefs/h2-tail.md	694cf8ac	2026-10-26	3003	3003	3003	1	0	yes
+roadmap/briefs/h3-build.md	03fb86b5	2026-10-26	5620	5620	5620	1	0	yes
+roadmap/briefs/h3-fixes.md	e6306f33	2026-10-26	4883	4883	4883	1	0	yes
+roadmap/briefs/h3-last.md	14a20abe	2026-10-26	4324	4324	4324	1	0	yes
+roadmap/briefs/hindsight-1.md	ba7d29e0	2026-12-03	7997	7997	7826	12	12	
+roadmap/briefs/hindsight-1a.md	ca2166bc	2026-12-03	6619	7038	7038	2	2	
+roadmap/briefs/hindsight-1b.md	b25da1e7	2026-12-03	6843	6843	6834	3	3	
+roadmap/briefs/hindsight-1c.md	d0ac9245	2026-12-03	5914	7073	7073	3	3	
+roadmap/briefs/hindsight-1d.md	d0ea4dd4	2026-12-03	7297	7951	7951	3	3	
+roadmap/briefs/hindsight-1e.md	9132748f	2026-12-03	6585	7008	7008	3	3	
+roadmap/briefs/hindsight-1f.md	84f54fc1	2026-12-03	6700	7495	7495	3	3	
+roadmap/briefs/hindsight-1g.md	efc13f65	2026-12-03	7370	7833	7833	3	3	
+roadmap/briefs/hindsight-2.md	c39c03a4	2026-12-03	7977	7990	7990	3	3	
+roadmap/briefs/hindsight-4-design.md	2eb1fb44	2026-12-03	9189	35007	35007	19	19	
+roadmap/briefs/hindsight.md	63280e29	2026-12-05	8197	11422	11422	6	6	
+roadmap/briefs/league-buildables.md	dbbbe1a6	2026-10-29	10632	10632	10632	1	1	
+roadmap/briefs/league-seat-fixes.md	77f169c2	2026-11-01	16210	16908	16908	2	2	
+roadmap/briefs/map-before-seam.md	b037db6c	2026-10-30	7123	7123	7123	1	1	
+roadmap/briefs/next-a1.md	4e0cf51f	2026-11-25	7693	7998	7998	2	2	
+roadmap/briefs/next-a2.md	e55a41db	2026-11-25	7223	7685	7685	3	3	
+roadmap/briefs/next-a3.md	33586b6f	2026-11-25	6945	7586	7586	2	2	
+roadmap/briefs/next-b2.md	1d09d9de	2026-11-28	6124	6831	6831	2	2	
+roadmap/briefs/next-b3.md	6f541548	2026-11-27	4899	5682	5682	2	2	
+roadmap/briefs/next-b6.md	f62b8db0	2026-11-28	6694	6694	6677	2	2	
+roadmap/briefs/p0-process.md	69e37e48	2026-10-26	7160	7161	7161	2	0	yes
+roadmap/briefs/p1-roadmap-sweep.md	cc55ac0e	2026-10-28	22384	26367	26367	2	2	
+roadmap/briefs/p82-held-corpus.md	500e4468	2026-10-27	16941	16941	16941	1	1	
+roadmap/briefs/p83-surface-trimmed.md	1dd3dfdb	2026-10-27	21125	21125	21125	1	1	
+roadmap/briefs/p88-one-feature-graph.md	87dcb51a	2026-10-27	18901	18901	18901	1	1	
+roadmap/briefs/poe2-prep.md	c3c54f7c	2026-11-27	4420	5637	5637	2	2	
+roadmap/briefs/process-340.md	c822101a	2026-11-27	6524	6524	6524	1	1	
+roadmap/briefs/process-343.md	1689c185	2026-11-27	7171	7171	7171	1	1	
+roadmap/briefs/process-345.md	ec51125f	2026-11-27	7191	7191	7191	1	1	
+roadmap/briefs/process-347.md	5fd38bb1	2026-11-27	6503	6503	6503	1	1	
+roadmap/briefs/process-349.md	4ad59f04	2026-11-27	6711	6711	6711	1	1	
+roadmap/briefs/process-350.md	28080812	2026-11-27	7298	7298	7298	1	1	
+roadmap/briefs/r1-windows-gate.md	69e37e48	2026-10-26	4236	4236	4236	1	0	yes
+roadmap/briefs/r2-build.md	193c2c21	2026-10-26	10218	10218	10218	1	1	
+roadmap/briefs/r2-design.md	912206df	2026-10-26	21375	22917	22917	4	4	
+roadmap/briefs/r2-keyring-design.md	69e37e48	2026-10-26	7463	7463	7463	1	0	yes
+roadmap/briefs/r3-idle-and-eviction.md	69e37e48	2026-10-26	5897	5897	5897	1	0	yes
+roadmap/briefs/r4-diagnose.md	69e37e48	2026-10-26	5590	5590	5590	1	0	yes
+roadmap/briefs/r5-surface.md	69e37e48	2026-10-26	6271	6271	6271	1	0	yes
+roadmap/briefs/seat-issues-a.md	e2736ccf	2026-11-04	5042	5042	5042	1	1	
+roadmap/briefs/seat-issues-b.md	9a982ab2	2026-11-04	6694	6889	6889	2	2	
+roadmap/briefs/seat-issues-c.md	1562eb27	2026-11-04	5384	5615	5615	2	2	
+roadmap/briefs/seat-issues-d.md	a50ac14c	2026-11-04	4511	4511	4511	1	1	
+roadmap/briefs/seat-issues-e.md	96d9205e	2026-11-04	6697	6697	6697	1	1	
+roadmap/briefs/seat-web-form-stat-bound.md	6d895288	2026-11-23	7787	7994	7994	3	3	
+roadmap/briefs/simpler-daemon-0.md	28b0c3fa	2026-12-05	6627	7995	7995	2	2	
+roadmap/briefs/simpler-daemon.md	28b0c3fa	2026-12-05	6459	7148	7148	2	2	
+roadmap/briefs/stop-means-gone.md	b037db6c	2026-10-30	6423	6741	6741	2	2	
+roadmap/briefs/store-backup.md	e8a4f582	2026-11-27	6133	6974	6974	2	2	
+roadmap/briefs/t1-stopping-rules.md	d94fd1a4	2026-10-29	6563	6748	6748	2	2	
+roadmap/briefs/t2-gate-trims.md	9e0ce617	2026-10-29	7349	7349	7349	1	1	
+roadmap/briefs/t4-compile-cost.md	fc7a98f7	2026-10-30	7090	7090	7090	1	1	
+roadmap/briefs/t5-design.md	6284d681	2026-10-31	15647	28509	28509	9	9	
+roadmap/briefs/t5-r1.md	7fcf56be	2026-10-31	14447	17639	17639	3	3	
+roadmap/briefs/t5-r2.md	8659ed6f	2026-10-31	17690	26143	26143	4	4	
+roadmap/briefs/t5-r3.md	66086b68	2026-10-31	15373	18486	18486	3	3	
+roadmap/briefs/t5-r4.md	135b3231	2026-10-31	29213	34084	34084	3	3	
+roadmap/briefs/t5-r5a.md	e818ed51	2026-10-31	26095	29460	29460	3	3	
+roadmap/briefs/t5-r5b.md	5c301c06	2026-10-31	30124	36166	36166	4	4	
+roadmap/briefs/t5-r5c.md	4e6c330c	2026-10-31	24439	27011	26561	3	3	
+roadmap/briefs/t5-r6.md	854ae961	2026-11-01	7960	13524	13524	3	3	
+roadmap/briefs/template-review.md	cd68a2b2	2026-10-30	4900	4900	4900	1	1	
+roadmap/briefs/time-residue.md	64c91def	2026-11-01	18899	27807	27807	4	4	
+roadmap/briefs/tools-hygiene.md	59ae8b97	2026-10-29	10342	11847	11847	3	3	
+roadmap/briefs/trade-rows.md	e5d99a81	2026-12-07	7088	7088	7088	1	1	
+roadmap/briefs/transport-seam-1.md	dad73240	2026-11-01	28054	32362	32362	3	3	
+roadmap/briefs/transport-seam-1b.md	77240c34	2026-11-01	14741	15249	15249	3	3	
+roadmap/briefs/transport-seam-2.md	f1154aab	2026-11-01	22952	30014	30014	4	4	
+roadmap/briefs/transport-seam-3.md	db356fd4	2026-11-02	20381	25051	25051	3	3	
+roadmap/briefs/transport-seam-design.md	855ddcf6	2026-11-01	36323	52577	52577	7	7	
+roadmap/briefs/tree-answers-design.md	62855b3f	2026-11-28	7949	7984	7984	2	2	
+roadmap/briefs/tree-answers.md	c48bb202	2026-11-28	7052	7995	7995	2	2	
+roadmap/briefs/values-1.md	a722f04b	2026-12-07	6158	6232	6232	2	2	
+roadmap/briefs/values-2.md	a722f04b	2026-12-07	6887	7246	7246	2	2	
+roadmap/briefs/values-3.md	a722f04b	2026-12-07	4816	4816	4816	1	1	
+roadmap/briefs/values-design.md	4b7b6385	2026-12-07	8379	8379	6477	3	3	
+roadmap/briefs/words-extents.md	36c4dc9b	2026-11-04	14492	23152	23152	3	3	
+roadmap/briefs/words.md	0a747d81	2026-10-30	11577	12540	12540	3	3	

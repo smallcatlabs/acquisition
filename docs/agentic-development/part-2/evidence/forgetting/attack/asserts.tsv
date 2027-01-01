@@ -1,0 +1,975 @@
+hash	date	test_assert_add	test_assert_rem	src_assert_add	src_assert_rem	net_all	golden_files	subject
+81e80d3f	2026-10-26	18	0	0	0	18	0	r2 tests: the three c148_ schedules, failing on the tree before the build
+e4e2b9b7	2026-10-26	1	1	0	0	0	0	r2 build: the credential I/O under a credentials lock, hello under none
+f354ede2	2026-10-27	5	0	0	0	5	0	r2 fix: every landing is the exit's drain's until its I/O ends
+2b1b6627	2026-10-27	3	0	0	0	3	0	r2 fix: a refresh's flight closes at its install
+21609bc8	2026-10-27	4	0	0	0	4	0	r2 fix: a landing a job spawns runs under the job's mark
+344da98f	2026-10-27	0	0	0	0	0	0	r2 fix: the last disconnect stamps its activity before the count drops
+8393336a	2026-10-27	1	0	0	0	1	0	r2 fix: the panic test's child writes only under its parent's directory
+61627c82	2026-10-27	4	3	0	0	1	0	daemon: the idle exit is an hour (C3), and the agent's recipe needs no knob
+2e848e7d	2026-10-27	0	0	0	0	0	0	daemon: a job's params are held once, on its JobInfo
+0c04b6e3	2026-10-27	27	4	3	0	26	0	daemon: a concluded tree leaves memory, and the table answers for it (C6)
+30c90878	2026-10-27	4	0	0	0	4	0	daemon: a job not in memory is read from the table and never acted on
+1f621738	2026-10-27	6	0	0	0	6	0	daemon: a restored tree leaves memory as any tree does
+8e0a1f94	2026-10-27	2	0	0	0	2	0	daemon: the login's wait answers a queue it cannot read
+719c86e9	2026-10-27	0	0	0	0	0	0	words: what the job list covers, and when the idle exit waits
+5d434a27	2026-10-27	3	4	1	0	0	0	daemon: the list is this daemon's work and what it restored, nothing between
+79033fe5	2026-10-27	2	0	0	0	2	0	tests: the login-wait pin restored; the knob row names its own interval
+abc7e71d	2026-10-27	17	0	11	0	28	0	verbs: the diagnosis, one document composed of the others and redacted by one function
+ecf2c89c	2026-10-27	10	0	0	0	10	1	cli: acq diagnose, the text to paste into an issue
+41bb35d6	2026-10-27	4	2	2	0	4	1	diagnose: a token is the value after a name from one list, however it is quoted or spaced
+fa76532f	2026-10-27	2	0	0	0	2	0	diagnose: no empty needle is built
+5b019b36	2026-10-27	3	0	0	0	3	0	diagnose: its daemon status request is bounded by the handshake's deadline
+42548143	2026-10-27	4	0	0	0	4	1	diagnose: with no daemon, the journal read is the one ACQ_JOURNAL names
+b0b6e487	2026-10-27	5	0	0	0	5	0	diagnose: every diagnostic location printed is a path needle by its directory
+c8907c6c	2026-10-27	4	2	1	0	3	1	diagnose: the token rule takes any whitespace within a line around its separator
+4cb10cd8	2026-10-27	0	0	1	0	1	0	diagnose: digits are a token unless they are a JSON number after a colon
+b9303f3a	2026-10-27	4	0	0	0	4	0	diagnose: a journal the daemon could not open is its words, never a path
+a44fa3e0	2026-10-27	0	0	0	0	0	0	diagnose: digits are spared only as an error body's code
+b2c9dd6e	2026-10-27	6	0	0	0	6	0	kinds: one list of the kinds a client may submit, read by every surface
+a694d991	2026-10-27	7	3	0	0	4	0	describe: the sections listed are the answer's own keys, each answering alone
+2f4ae288	2026-10-27	0	0	0	0	0	0	auth logout: the help names the four keyring words, `failed` among them
+aae783b2	2026-10-27	10	0	4	0	14	0	refresh: `--characters` names characters by id in a selection
+19592b01	2026-10-27	7	0	0	0	7	0	mcp: `refresh_plan` takes a `selection` in place of the policy
+6f5e0119	2026-10-27	1	0	0	0	1	0	describe: `totals` stays in every answer; the review of r5 saved
+5e7cc216	2026-10-27	0	0	3	0	3	0	plan: a selection naming tabs under poe2 is refused as a policy is
+43cad6ff	2026-10-27	1	0	0	0	1	0	mcp: `refresh_plan` says its notes are a policy plan's
+566b22e9	2026-10-27	0	0	0	0	0	0	mcp: only policy plans can carry `notes`; the fix round's review saved
+d21c79c5	2026-10-27	0	0	9	0	9	0	daemon: the keyring entry, the access token beside the refresh token
+b99675f7	2026-10-27	21	0	0	0	21	0	daemon: the landings save the access token, the restore reads it (C135)
+b3ab68f0	2026-10-27	8	0	0	0	8	0	daemon: a rejected access token leaves the keyring entry too (C135, C87)
+380fccb1	2026-10-27	4	0	0	0	4	0	daemon: C135's claim names the refresh margin, pinned on both sides
+4ab6342a	2026-10-27	0	0	0	0	0	0	daemon: C135's pins row names the refreshes ordinary reuse leaves out
+fb92f468	2026-10-27	17	0	0	0	17	0	daemon: the start's restore is the fifth landing, off the socket's path (C148)
+b9bada44	2026-10-27	0	0	2	0	2	0	cli: `auth status` says the restore is under way, not "not logged in"
+1bf30803	2026-10-27	3	0	0	0	3	0	daemon: a request that waits for the restore is refused while stopping (C148, C133)
+1e8879aa	2026-10-27	0	0	0	0	0	0	daemon: the restore's wait tests poll once, no scheduling assumed
+9f222231	2026-10-27	0	0	1	0	1	0	cli: the dashboard says the restore is under way, as `auth status` does
+355229d0	2026-10-27	3	0	3	1	5	0	cli, daemon: the dashboard's restore lines wrap; the after-wait refusal pinned
+551520fd	2026-10-27	12	0	0	0	12	0	search: one holder of the corpus, checked before every answer
+b439d30e	2026-10-27	0	0	0	0	0	0	cli: `acq web` answers over the search crate's holder
+bfd3a410	2026-10-27	6	0	0	0	6	0	mcp: `search` answers over the held corpus, measured as M8
+9a1e8d0b	2026-10-27	0	0	0	0	0	0	search: the holder's doc bounds the slot, not the process
+81178cd0	2026-10-27	5	0	0	0	5	0	search: the answer's anatomy as a `describe` section, the trade report before the catalogue
+c9d6aec3	2026-10-27	5	0	0	0	5	0	mcp: a pricing refusal names this server's argument after each flag it speaks
+c250b2c8	2026-10-27	13	3	0	0	10	0	mcp: `describe` reads the pricing model and the daemon's answers by name
+d2a588bc	2026-10-27	4	0	0	0	4	0	mcp: the tool texts cut to what a call needs, held to a length, measured
+e26871c3	2026-10-27	3	0	0	0	3	0	mcp: the count glosses move to the `describe` entries the tools name (C146 amended)
+280f1075	2026-10-27	4	0	0	0	4	0	mcp: a group sentence names only the tools it is true of
+fd564e33	2026-10-27	7	1	0	0	6	0	mcp: an own section's entry answers to its name
+e4231ecf	2026-10-27	4	0	0	0	4	0	mcp: `running: false` named by the tools that say it; `status counts` reads alone
+64edb5d7	2026-10-27	4	7	0	0	-3	0	mcp: every text the server serves speaks its own words (#84, rule 1)
+45ea27f7	2026-10-27	2	0	0	0	2	0	plan: the pricing model says the most specific statement decides (#84, rule 4)
+67b30646	2026-10-27	4	0	0	0	4	0	mcp: the instructions' daemon line names the tools that need one (#84, rule 5)
+acdda4dd	2026-10-27	6	0	0	0	6	0	mcp: the spelling touches prose and never payload (#84, second fix round, P2 shape 6)
+c62c0a7b	2026-10-27	0	0	0	0	0	0	mcp: the spelling covers every flag the search's commands print (#84, second fix round, P2 shape 3)
+9dfbb4fd	2026-10-27	0	0	0	0	0	0	mcp: num-traits with std in the plain build, one form of acq-mcp (#88, Do 2)
+053658df	2026-10-27	3	0	0	0	3	0	daemon: one integration test, the no-arguments door, and acqd written by every test run (#88, Do 3)
+f264866e	2026-10-27	0	0	0	0	0	0	roadmap: #88's words that follow from the tree, and its ledger row (Do 5)
+d81d5ec7	2026-10-27	3	2	0	0	1	0	daemon: the door test waits for acqd with a bound and a guard, in its own folder (#88 fix round, review findin
+8869753a	2026-10-27	0	0	0	0	0	0	harness: which test run leaves acqd unbuilt, said exactly (#88 fix round, review finding 4)
+a6a3b698	2026-10-27	0	0	0	0	0	0	rules: the build-order rule's second half retired (#88, Do 6, the owner's word)
+8e6e1853	2026-10-27	0	0	11	0	11	0	store: the read economy's bound held once, ten, and the one helper that applies it
+3df72bf5	2026-10-27	8	1	0	0	7	5	search: the rows default and the listed blocks read the store's bound, ten
+14b9a915	2026-10-27	28	3	0	0	25	4	tabs: the thirty folded into the one rule, ten with the most items, `limit` and `expand`
+1f8053f0	2026-10-27	0	0	0	0	0	0	tabs: the limit docs say the order a whole list keeps; the review saved; the mock login line that runs under z
+0e40bfe9	2026-10-27	13	0	14	0	27	0	price show: each item set lists ten beside its whole counts, `limit` and `expand` on both surfaces
+7ed67bf4	2026-10-27	13	0	14	3	24	0	shop render: posted, left_out and each freshness list hold ten beside a whole count; the text counts from them
+7b2bdfb4	2026-10-27	19	0	3	1	21	0	price list: ten by default beside the whole selection's counts, and `expand` reaches the planner
+90e80afb	2026-10-27	0	0	8	0	8	0	price status: the three row lists hold ten beside their whole counts, `expand` on both surfaces
+460b6a25	2026-10-27	13	0	0	0	13	1	price: every printed price command carries the answer's scope, and `--expand` where it promises each item
+b87432e0	2026-10-27	0	0	0	0	0	0	shop: the render's schema returns to 5, a default bound being no schema event
+e7db898a	2026-10-27	7	2	0	0	5	2	price: a printed read carries account, realm and league always, a write the account alone
+f9ac31ca	2026-10-27	18	0	16	0	34	0	characters: one document, the footer's counts beside ten rows, `limit` and `expand` on both surfaces
+79476501	2026-10-27	27	2	11	0	36	0	events: the event list and its summary, one document each, ten by default with what they counted
+3938b1f5	2026-10-27	31	2	5	0	34	0	jobs: one document, every job counted beside ten open and ten finished, `expand` on `list_jobs`, the watch's s
+656607d0	2026-10-27	14	0	0	0	14	0	accounts: the CLI's `--json` is the layer's document, as the MCP's, ten accounts beside their count, `expand` 
+38f4a578	2026-10-27	3	3	0	0	0	0	policy show: `--json` is the MCP's `{"policy": row}`, never a bare null
+4b6f71f6	2026-10-27	31	0	0	0	31	0	store refused: its `--json` one document; C149 pinned on both surfaces and at the MCP's one door; round 3 buil
+e6e7ce01	2026-10-27	5	0	0	0	5	0	store events: a printed command carries the request's hours exactly, never their rounded words
+fcb4dc87	2026-10-27	2	0	0	0	2	0	jobs: the open rows are the first ten by id, not the ones running or next to run
+dcdd7df8	2026-10-27	6	4	0	0	2	0	search: a realm refusal reads in the request's words, each offer says its reading, and readings are payload on
+bf4d2586	2026-10-27	1	0	17	5	13	1	price: a refusal carries what it refused over — a conflict its live row, a not_found its target and resolved s
+eadbc67d	2026-10-27	54	1	0	0	53	0	refusals: one shape from one function on every surface, its offers requests each surface spells and an agent s
+3a9a8442	2026-10-27	5	0	0	0	5	0	mcp: a refusal's `current` and `accounts` are data, sent verbatim; round 4's review saved
+5e44e6ea	2026-10-27	3	0	0	0	3	0	store: a stash tab's address classified once — a folder's child is a tab, never the folder's substash
+15c87890	2026-10-27	4	0	0	0	4	0	mcp: an account offer changes only the account inside the arguments as sent, a route's count kept
+ec4c8166	2026-10-27	13	0	0	0	13	0	cli: a refusal's repeat offer is made from the parsed command — none for one that read stdin, the request itse
+8fe1bb69	2026-10-27	25	0	0	0	25	0	refusals: a request read whole is repeated as another account by one rule — its envelope kept, a continuation 
+9b144bb6	2026-10-27	10	1	0	0	9	0	search: a request read whole is repeated as the command ran it, its command-line overrides inside; "the same r
+1d786902	2026-10-27	41	1	27	2	65	2	receipts: a price write answers one shape — the revision the next write names, a clear's from the delete itsel
+4dbeabf7	2026-10-27	44	0	3	0	47	0	receipts: the sync policy's write answers the same shape — its prior read once, checked at the revision it nam
+3aa04b70	2026-10-27	2	0	0	0	2	0	receipts: a receipt keeps its document's key order, its undo after it
+398bf25e	2026-10-27	0	0	7	0	7	0	store: one checked increment for both annotation doors, refused at the bound with nothing written
+40714efa	2026-10-27	0	0	3	0	3	0	price: an undo reads its prior through the store's door check, so a non-canonical prior gets no undo
+7538daaf	2026-10-27	0	0	1	0	1	0	pricing: a write naming a revision the target's own row does not stand at is refused — the words narrowed to w
+0a846d28	2026-10-27	0	0	5	0	5	0	pricing, plan: the last-revision refusal in the price's and the policy's own words; PriceWrite's doc names the
+a89e4704	2026-10-27	22	1	13	0	34	0	ages: one vocabulary at the store, and the words beside the epochs the seats met — accounts, tabs, characters,
+e5dbedb0	2026-10-27	18	2	26	1	41	0	ages: the rest of the inventory — refused, events, jobs, the policy and its notes, the plan beside its envelop
+8d407ffa	2026-10-27	0	0	6	0	6	0	age: an epoch at either end of its range reads without overflow — the difference saturates
+865fb611	2026-10-27	9	0	0	0	9	0	ages: the events, the refused bodies and the policy shown pinned at a fixed time on populated documents
+c63777c7	2026-10-27	0	0	0	0	0	0	pricing: a conflict's `current` reads as the stored row as it stands wherever its words stand; the fix round's
+e871a496	2026-10-28	0	0	0	0	0	0	mcp: both copies of an answer stay — the host at hand hands the model one, the structured content, measured
+93cc52fd	2026-10-28	7	9	1	0	-1	0	mcp: the text block alone — the structured copy goes from every emitter, so the declared order reaches the mod
+5e05767c	2026-10-28	0	1	0	0	-1	0	tests: every workspace binary a test spawns takes the one isolation list
+cce02318	2026-10-28	4	0	0	0	4	0	daemon: a kind the store cannot place fails the job, naming the kind
+84e32797	2026-10-28	24	0	0	0	24	0	daemon: the login callback answers each connection in its own task and keys on the flow's state
+146f115d	2026-10-28	5	0	0	0	5	0	daemon: the login's browser wait is one bound with one knob, its expiry in words
+ad4fd7c3	2026-10-28	4	0	0	0	4	0	cli: the login waits on the daemon's flow, with no deadline of its own
+4f37d782	2026-10-28	3	3	0	0	0	0	roadmap #68: the fix round — the review's three findings, each by one rule
+00ea78c2	2026-10-28	10	0	0	0	10	0	client: every observe request is bounded by the handshake's deadline, its expiry naming the peer
+4be1714d	2026-10-28	3	0	0	0	3	0	verbs: the daemon door stops bounding for itself; the CLI pins the stalled status
+1812c6e5	2026-10-28	7	3	0	0	4	0	roadmap #103: the fix round — the review's two findings, each by one rule
+930084f8	2026-10-28	0	0	0	0	0	0	roadmap #103: fix round 2 — the peer's transcript ends at EOF, and the quote named as the exception
+371bb1bb	2026-10-28	3	4	0	0	-1	0	roadmap #103: fix round 3 — the test is the peer, so nothing is asserted about a task
+2ae27d5a	2026-10-28	0	0	0	0	0	0	roadmap #103: the tail — the inline peer's halves typed over the accepted end
+b30974d0	2026-10-28	0	0	0	0	0	0	daemon: the credentials hold is a value every index writer and keyring persist requires
+1ce447a0	2026-10-28	0	0	5	0	5	0	store: a writer beside the ingest makes it wait, never fail its upgrade (the pin)
+03cf31f1	2026-10-28	0	0	10	0	10	0	store: the version is read before anything is written, and daemon.db carries its schema version
+0145a013	2026-10-28	0	0	0	0	0	0	store: the corpus-measurement example opens the copy read-only (C124)
+5d2fdcff	2026-10-28	0	0	0	0	0	0	store: a publish ends with its directory synced, through one function
+0a707623	2026-10-28	6	0	0	0	6	0	daemon: a restart after a failed record keeps the failure and replays nothing (C144, pinned)
+7ce9e1e9	2026-10-28	7	0	0	0	7	0	daemon: a login finalised under an unwritable index leaves nothing to restore (C144, pinned)
+2a06e7cc	2026-10-28	0	0	25	6	19	0	store: an annotation row this build cannot read is named, never dropped, never a wall (C151)
+6fd0da51	2026-10-28	0	0	19	0	19	0	price: a row this build cannot read is named in the list and replaced or cleared by its revision (C151)
+a6cf1dec	2026-10-28	0	0	1	0	1	0	store: a publish to a bare filename syncs the current directory (the review's finding 1)
+2c0ac2b9	2026-10-28	0	0	0	0	0	0	store, roadmap: two guarantees written without their exceptions, and the brief's three sentences settled
+16a89a85	2026-10-28	0	0	10	5	5	0	price: a row the store cannot parse is one kind of unreadable, through the one path, and the status names the 
+134f4d54	2026-10-28	0	0	6	0	6	0	price: a stale write over a row this build cannot read is a conflict naming its revision
+1b4d5e85	2026-10-28	0	0	6	3	3	0	store: the orphan read names the orphans it cannot read beside the ones it can (C151)
+bbb5d033	2026-10-28	0	0	2	0	2	0	price: the status prints the clear command only for an address a write can name (the tail)
+f1b3fc77	2026-10-28	2	0	7	2	7	2	protocol, daemon: the rails status carries `journal_path`; the failure's words name no path (C152)
+5ebd8978	2026-10-28	2	0	0	0	2	0	verbs: the diagnosis redacts the daemon's journal from its `journal_path`, whatever this shell's knob (C152)
+e560daab	2026-10-28	3	0	0	0	3	0	cli: the rails line names a journal not written by its path, before the daemon's words (C152)
+04cdff92	2026-10-28	1	0	5	0	6	0	daemon, verbs: a relative `ACQ_JOURNAL` is read absolute, so its directory is a needle (#94's review, finding 
+3a0edbb9	2026-10-28	5	0	0	0	5	0	verbs: every journal the diagnosis was told about is a needle, this shell's knob beside the daemon's field (#9
+87cbe057	2026-10-28	2	0	0	0	2	0	cli tests: the tour's daemon is stopped when its test ends, failure included, and the guard counts what is lef
+44649004	2026-10-28	0	0	0	0	0	0	roadmap #96: the fix round — the stop's wait is bounded, and the guard's check is what proves the daemon gone 
+8e3542ad	2026-10-28	10	0	0	0	10	0	daemon tests: a generated property over the rate-limit header parse and the limiter that reads what it accepts
+9089d54f	2026-10-28	0	0	4	0	4	0	daemon and client tests: a generated property over the frame reader and the decode after it, in both copies (#
+0070fafa	2026-10-28	0	0	0	0	0	0	daemon and client tests: the generated properties' config lives under src/tests/, where the docs check reads i
+177a77fb	2026-10-28	0	0	0	0	0	0	daemon tests: the header property draws whether each observation is counted (#85's review, finding 1)
+a7740c74	2026-10-28	0	0	0	0	0	0	tests: a generated property prints the count and seed proptest runs, read from proptest's own resolution of it
+04a5a908	2026-10-29	0	0	0	0	0	0	release: the macOS Keychain round trip, which the draft waits on (#86)
+5327d8ef	2026-10-29	22	1	0	0	21	0	daemon tests: what the first mutants run found the limiter's tests could not tell apart (#86)
+bfcecf74	2026-10-29	2	0	0	0	2	0	mutants: a tie is listed only when the limiter keeps the same state, three pinned instead (#86's review)
+e91da86b	2026-10-29	0	0	0	0	0	0	tools: census.py and notes-check.py deleted, the pricing slice's reads done (#89)
+2e154fde	2026-10-29	0	0	0	0	0	0	tests: the checkpoint test's two citations on one line each, so the docs check reads them (#89)
+8dae890a	2026-10-29	0	0	0	0	0	0	tools: windows-checks.ps1 deleted, the platforms study closed (#89)
+6faeb2f8	2026-10-29	0	0	0	0	0	0	docs-check: cited commits and history citations read every kind that cites, the manifests and workflows among 
+54a7c37c	2026-10-29	1	1	1	1	0	0	tests: a diagnosis test spells a path as the platform does (#125)
+aa8d5fbf	2026-10-29	0	0	0	0	0	0	tests: no test-only item outlives its only caller's Unix cfg (#125)
+a5cb6d70	2026-10-29	0	0	0	0	0	0	Cargo.lock: the cargo group of Dependabot's #120, rmcp's renamed server config, chacha20 off its yanked releas
+ce77c1c0	2026-10-29	0	0	0	0	0	0	acq-mcp: getrandom 0.4's std and sys_rng compiled in always, so a test run writes the binary a build does (#12
+2a5534b4	2026-10-29	0	0	0	0	0	0	acq-mcp: the getrandom pin names proptest's rand 0.10 as what asks its features (#125's review)
+5d1fda4a	2026-10-29	1	0	0	0	1	0	cli tests: a harness login returns the guard that stops the daemon it started (#115)
+40529846	2026-10-29	0	0	0	0	0	0	build(deps): bump sha2 from 0.10.9 to 0.11.1 (#121)
+585c1cc9	2026-10-29	0	0	0	0	0	0	build(deps): bump base64 from 0.22.1 to 0.23.1 (#122)
+1957f715	2026-10-29	0	0	0	0	0	0	build(deps): bump getrandom from 0.3.4 to 0.4.3 (#123)
+e5770ac5	2026-10-29	1	1	0	0	0	0	test: a price row read twice is compared without its ages
+f2215e2e	2026-10-29	0	0	0	0	0	0	build(deps): ratatui 0.30.2, with a Unix rustix pin so a test run writes the acq a build does
+c7f9a91f	2026-10-29	5	0	5	0	10	0	events: the window's hours and the store's limits are bounded where every frontend reads them
+0d4cebaa	2026-10-29	4	0	0	0	4	0	jobs: a cancel is one document, from the one function both frontends call
+d84a1cae	2026-10-29	0	0	0	0	0	0	cli: one `plural`, where five files each wrote it
+6ac8f2bf	2026-10-29	6	2	0	0	4	0	search: the two CLI-only refusals speak the request's words on every surface
+726dbf94	2026-10-29	1	0	0	0	1	0	search: the web form's filters capture ships from the search crate's reference/
+d01fe40b	2026-10-29	0	0	0	0	0	0	roadmap: #91 built, review pending
+3b057e3d	2026-10-29	0	0	0	0	0	0	search: the terminal's same-realm conflict compares the realm as parsed
+02635d56	2026-10-29	9	9	0	0	0	0	test: two answers read apart are compared without their ages, by one rule in the shared harness
+8d5d97fe	2026-10-29	0	0	0	0	0	0	build: the workspace's feature pins stand in one block, the one the features stage names
+cd1a809d	2026-10-29	5	0	0	0	5	3	test: an age padded in a table's cell keeps the cell's width under the age rule
+6dd6b8f5	2026-10-29	0	0	2	0	2	1	cli: the refresh plan's facts line names each listing's age, never a fold on equal ones
+f779e693	2026-10-29	0	0	2	2	0	0	store: the migrating-open pin forces its wait through the opener's busy handler
+79803661	2026-10-29	1	1	0	0	0	0	test: the class by one rule — the sweep's small instances, the checklist row, #131 for the rest
+fafa4969	2026-10-29	0	0	0	6	-6	0	test: six performance budgets print their time and assert none of it (C137)
+eba09bae	2026-10-29	0	0	0	0	0	0	test: the store-events window is wider than CI's test ceiling
+1ebeef7c	2026-10-29	1	0	0	0	1	0	daemon: a 401 under an unreadable index still narrows the keyring entry (#110)
+eceedc04	2026-10-29	3	0	0	0	3	0	client: a door stops the daemon it respawned and still judged another build (#116)
+715f45d4	2026-10-29	32	24	2	2	8	0	daemon: the log holds no token, by a type (#113)
+95b7c541	2026-10-29	7	0	0	0	7	0	daemon: the token endpoint's text never reaches the words (daemon-safety review, finding 1)
+e349c314	2026-10-29	0	0	3	0	3	0	daemon: a keyring entry cannot be serialized outside `auth.rs` (daemon-safety review, finding 2)
+1c9a3cca	2026-10-29	0	0	4	0	4	0	client: a stop says whether the daemon is gone or only acknowledged (daemon-safety review, finding 3)
+888ae315	2026-10-29	0	0	0	0	0	0	test: the partial-install script quotes its path for the shell (daemon-safety review, finding 4)
+084ec530	2026-10-29	11	3	0	0	8	2	daemon: a log line's words are values the daemon chose or parsed (daemon-safety review 2, finding 1)
+ddf055ab	2026-10-29	0	0	0	0	0	0	test: the partial install runs a daemon under a path with an apostrophe (daemon-safety review 2, finding 2)
+b313662c	2026-10-29	9	1	0	0	8	0	daemon: a probe's line and GGG's policy and rule names reach the log as labels (daemon-safety review 3)
+95997a95	2026-10-29	2	0	0	0	2	0	daemon: an over-cap Retry-After is named, never quoted; the log's rule read whole (daemon-safety review 4)
+380ef102	2026-10-29	0	0	0	0	0	0	roadmap: daemon-safety closed — the log holds no token, a door stops what it respawned, a 401 narrows the entr
+424e3338	2026-10-29	10	0	4	0	14	0	store: a selector matches a name the index holds for an account's keyring (#74)
+66140db1	2026-10-29	6	0	0	0	6	0	cli: the wrong-realm price refusal's remedy, run as named (#107)
+9e95b576	2026-10-29	0	0	2	2	0	0	store: a held keyring name is a fallback, matched whole (league-buildables fixes)
+2a6c3dd7	2026-10-29	0	0	0	0	0	0	tests: the case-count helper's three copies name each other, kept as copies (#117)
+843214cb	2026-10-29	0	0	0	0	0	0	tests: the provider tests submit the sleep job at 0 s, not its 3 s default
+1d906104	2026-10-29	6	6	0	0	0	0	tests: the web refresh loop stays inside the mock's stash policy
+4c19002a	2026-10-30	1	0	0	0	1	0	digest: a test's source is passed over, and each hashed file is its own rerun
+55d15697	2026-10-30	733	0	0	733	0	0	store: the inline test modules move beside their files, unchanged
+d9f33157	2026-10-30	1073	0	0	1073	0	0	plan: the inline test modules move beside their files, unchanged
+973de232	2026-10-30	0	0	0	0	0	0	no_ids: a `tests.rs` is no binary's, as the digest reads it
+e9b8c40e	2026-10-30	0	0	0	0	0	0	store, plan: the unit tests leave `src/` for `unit/tests/`
+c520c88e	2026-10-30	0	1	0	0	-1	0	digest, docs-check, no_ids: back to their fc7a98f7 form
+c37c9291	2026-10-30	0	0	0	0	0	0	daemon: the mock holds invariant 4 — it refuses a request without the registration's user-agent
+ffbf5390	2026-10-30	0	0	0	0	0	0	daemon: #65's single lines and the five CONTEXT cites say what the code does
+6edc576f	2026-10-30	0	0	0	0	0	0	daemon: the module docs hold mechanism and cite the registry by id (#65)
+51ced685	2026-10-30	0	0	0	0	0	0	store: the module docs hold mechanism and cite the registry by id (#65)
+822b4729	2026-10-30	0	0	0	0	0	0	protocol, client: the module docs hold mechanism and cite the registry by id (#65)
+f7020f50	2026-10-30	0	0	0	0	0	0	plan: the module docs hold mechanism and cite the registry by id (#65)
+ac501b2b	2026-10-30	0	0	0	0	0	0	cli, mcp: the module docs hold mechanism and cite the registry by id (#65)
+17ab853c	2026-10-30	0	0	0	0	0	0	search: the module docs hold mechanism and cite the registry by id (#65)
+08254cc0	2026-10-30	0	0	6	0	6	0	client: a stop is gone only once the endpoint it connected to is gone (#130)
+3e8a2122	2026-10-30	0	0	0	0	0	0	cli tests: StopOnDrop looks once after the stop; the product holds the wait (#130)
+14ae7051	2026-10-30	0	0	0	0	0	0	client tests: the contract test's peer reads a reset as the hang-up (#144)
+1a5841d9	2026-10-30	0	0	0	0	0	0	docs: a sentence that states a branch's condition, a remedy or a vocabulary matches the code or points to it (
+3b526bda	2026-10-30	0	0	0	0	0	0	docs: three files keep the reasons their mechanism is what it is (#65)
+8d916f95	2026-10-30	0	0	2	0	2	0	client: a stop that sees the daemon gone at the poll its bound expires is gone (stop-means-gone, review findin
+c526a3c3	2026-10-30	0	0	0	0	0	0	client: an acknowledged stop's refusal says its exit was not confirmed (stop-means-gone, review finding 2)
+cd92e1bd	2026-10-30	0	0	0	0	0	0	docs: the restored driver sentence says what the driver reads (map-before-seam, fix review finding 1)
+bbd3023e	2026-10-30	1	0	0	0	1	0	words: the install steps check the archive against SHA256SUMS with a command (#20)
+8ae99e86	2026-10-30	8	3	0	0	5	2	words: a revision of 0 is the create-only form on both surfaces and both set verbs (#101, item 2)
+5d11d21c	2026-10-30	6	2	0	0	4	1	words: a failed job's report is on stderr on both verbs, and describe's sizes say they are compact JSON's (#10
+1931c1ac	2026-10-30	6	0	4	0	10	0	words: price list lists the residue and the invalid notes the status counts, under game_text (#11)
+0d8db46c	2026-10-30	2	0	0	0	2	18	words: the scope's oldest and newest fetch name their locations, in JSON and text (#11)
+b666ba96	2026-10-30	2	0	0	0	2	1	words: the journey's golden writes the scope's fetch places as <place>, since its world is fetched live
+b1f49457	2026-10-30	0	0	0	0	0	0	words: position_before_listing, persisted and basis's intent each have a sentence where a reader meets them (#
+41f5be88	2026-10-30	0	0	0	0	0	0	words: the revision-0 unit test's closure needs no mut
+d8678913	2026-10-30	8	1	0	0	7	0	words: a printed command quotes for PowerShell on Windows and a POSIX shell elsewhere (#16)
+ee0b6397	2026-10-30	8	2	5	0	11	1	words: printed commands are for POSIX or PowerShell 7.3+, read from the environment, with no pipe and no -- (r
+b1c09668	2026-10-30	3	1	0	0	2	1	words: the logout retry names the uuid, the parser's refusal carries the shell hint, the -- claim corrected (f
+80181f0f	2026-10-31	14	7	0	0	7	0	search: the four declared shells' quoting, one table run through each shell (#146, Do 2 and 3)
+2ed42ddf	2026-10-31	2	4	0	0	-2	0	cli: the shells' test reads acq's own refusal, not an example (#146, Windows gate run 41203343155)
+8b08efaa	2026-10-31	0	0	0	0	0	0	cli, search: 5.1 runs its script unrestricted; no public doc names a private fn (#146, runs 41204034404 and 41
+6f20c616	2026-10-31	1	2	0	0	-1	0	cli: 5.1's script carries a byte-order mark; the shells' test names every miss (#146, run 41204655089)
+c45b4c19	2026-10-31	6	3	0	0	3	0	daemon: the retry word takes the declared shell, its cases the one table (#146, Do 3)
+0f6515da	2026-10-31	14	1	0	0	13	0	cli, verbs, search: ACQ_SHELL refused when unknown, argv beside a printed offer, the hint names the declaratio
+1d18024a	2026-10-31	9	0	0	0	9	0	#146 fix round: variables set in the shell's own syntax; the undo by its words; sh in the Windows loop
+29dbd363	2026-10-31	0	0	0	0	0	0	mcp: the remedy's world test declares the POSIX shell (#146, the fix round's review)
+a2f67417	2026-10-31	9	7	12	0	14	0	client: the door as a machine, its driver, and c86's wait retired (roadmap/briefs/4-0-door.md)
+f71ca856	2026-10-31	24	3	0	0	21	0	daemon: the lifecycle as a machine, its driver, its table and #131's daemon bounds (roadmap/briefs/4-0-life.md
+8b7b10f5	2026-10-31	0	0	0	0	0	0	daemon: one constructor, `Daemon::builder` (roadmap/briefs/4-0-life.md)
+d61997a9	2026-10-31	5	2	0	0	3	0	daemon: 4-0 step 2's fix round (roadmap/reviews/4-0-life-8b7b10f5.md)
+f7c0f130	2026-10-31	7	0	0	0	7	0	daemon: 4-0 step 2's second fix round (roadmap/reviews/4-0-life-fixes-d61997a9.md)
+958f64d9	2026-10-31	2	1	0	0	1	0	tests: two harness oracles that bet on real time (Gate (Windows) 41243257231; the launch-morning transcript)
+1138a614	2026-10-31	2	2	0	0	0	0	tests: two runs of one request compare but for the clock's fields (#149)
+d01702d1	2026-10-31	6	0	0	0	6	0	daemon: the parking clock, the counted blocking helper, check 10 and the auth-change notification (t5-r1.md, r
+5c75e380	2026-10-31	5	0	0	0	5	0	tests: the daemon's door, the wire table's 429 hold through it, the mock on the daemon's clock, BlockingClock 
+a0a85406	2026-10-31	8	0	0	0	8	0	daemon: t5 round 1's fix round (roadmap/reviews/t5-r1-5c75e380.md)
+508022ee	2026-10-31	0	0	0	0	0	0	daemon: the blocking count's field comment says what the count holds (roadmap/reviews/t5-r1-fixes-a0a85406.md)
+9a574021	2026-10-31	0	0	0	0	0	0	daemon: the door's lifecycle and the builder's exit (t5-r2.md, round 2 part 1)
+665e7203	2026-10-31	27	37	0	0	-10	0	daemon: the lifecycle's driver, the exit and every caller onto the clock (t5-r2.md, round 2 part 2)
+4b5118f8	2026-10-31	14	4	0	0	10	0	daemon: t5 round 2's fix round (roadmap/reviews/t5-r2-665e7203.md)
+ae8c9a57	2026-10-31	18	1	0	0	17	0	daemon tests: the wire table widened, its runner and the first families as rows (t5-r3)
+771eb616	2026-10-31	14	115	0	0	-101	0	daemon tests: the rest of the families, the wire twins and the retirements (t5-r3)
+1dc6145a	2026-10-31	0	0	0	0	0	0	daemon tests: t5 round 3's fix round (roadmap/reviews/t5-r3-771eb616.md)
+b00c6e99	2026-10-31	97	96	0	0	1	0	daemon tests: the door's additions and the login's flows as scenarios (t5-r4)
+bfd60a4f	2026-10-31	39	37	0	0	2	0	daemon tests: the rest of login.rs, the keyring family and the re-logins as scenarios (t5-r4)
+26e92b66	2026-10-31	59	53	0	0	6	0	daemon tests: sessions.rs and the cancel family as scenarios, the retirements (t5-r4)
+ffa9088f	2026-10-31	3	0	0	0	3	0	daemon tests: t5 round 4's fix round (roadmap/reviews/t5-r4-26e92b66.md)
+015ccce1	2026-10-31	21	74	0	0	-53	0	daemon tests: the door's additions and the token table (t5-r5a)
+4d548fd6	2026-10-31	75	60	0	0	15	0	daemon tests: the restore, the landing and the save families as scenarios (t5-r5a)
+34c4f4bc	2026-10-31	27	27	0	0	0	0	daemon tests: bearer.rs through the door (t5-r5a)
+d4183020	2026-10-31	0	0	0	0	0	0	daemon tests: t5 round 5a's fix round (roadmap/reviews/t5-r5a-34c4f4bc.md)
+971d7642	2026-10-31	22	36	0	0	-14	0	daemon tests: the door's real-named mode, live sessions and the admission table (t5-r5b)
+92bd0816	2026-10-31	33	40	0	0	-7	0	daemon tests: the restored rows, the queue file and the restores through the door (t5-r5b)
+fe331c45	2026-10-31	63	65	0	0	-2	0	daemon tests: the rails through the door (t5-r5b)
+7659861c	2026-10-31	3	0	0	0	3	0	daemon tests: t5 round 5b's fix round (roadmap/reviews/t5-r5b-fe331c45.md)
+320f9e6a	2026-11-01	15	19	0	0	-4	0	daemon tests: the door serves a world, and the three fault-marker tests run through it (t5-r5c)
+bb10f0fd	2026-11-01	48	51	0	0	-3	0	daemon tests: the apply fan-out, the auth wait, route knowledge, malformed listings and the quote through the 
+db7facb9	2026-11-01	0	0	0	0	0	0	daemon tests: ManualClock retired for the parking clock, and the waits named (t5-r5c)
+983a88c7	2026-11-01	2	1	0	0	1	0	daemon tests: the harness's duplicates are one, and the exempt-route set has one source under a check (t5-r5c)
+476ad24b	2026-11-01	5	0	0	0	5	0	mutants: the twelve listed exclusions at the lines they stand at, the six policy survivors pinned (t5 round 6,
+847ad3f4	2026-11-01	6	0	0	0	6	8	cli: every printed next step names its account and scope (league seat fault 1)
+bc6bafe8	2026-11-01	9	0	0	0	9	0	plan, verbs: an uncovered league's refusal names and offers the covered ones (league seat fault 2)
+4c8bc17d	2026-11-01	26	0	0	0	26	1	plan, verbs: a price conflict offers the write at the revision it names (league seat fault 3)
+81c40943	2026-11-01	11	2	0	0	9	1	plan: a price set in a substash says the shop blocks it (league seat fault 4)
+e8aabdac	2026-11-01	0	0	0	0	0	0	cli, plan: the invalid-notes line says what the count knows (league seat fault 5)
+39dad372	2026-11-01	0	0	1	0	1	0	verbs: diagnose leaves a hyphenated word holding an account name whole (league seat fault 6)
+9a5949fa	2026-11-01	2	0	0	0	2	0	search: describe takes a call by the name its refusals spell (league seat fault 7)
+1b1f2cab	2026-11-01	7	5	0	0	2	0	search: realm_needed offers all beside each realm (league seat fault 8)
+9fa058eb	2026-11-01	0	0	0	0	0	4	cli: the apply's next line names every cause its count can have (league seat fault 9)
+4b02018d	2026-11-01	7	0	0	0	7	0	cli: a plan's printed next step names the account as the index spells it (review finding 1)
+8a6b6597	2026-11-01	7	0	0	0	7	0	plan, verbs, cli: an uncovered league's leagues and the policy preview are bounded at ten (review finding 2)
+f041e07b	2026-11-01	3	1	0	0	2	0	cli, plan: a scope value that starts with `-` is spelled attached (review finding 3)
+3c566df7	2026-11-01	2	0	0	0	2	2	cli, verbs: three more printed commands name their account and scope (review, fault 1's rule over its siblings
+98a1a741	2026-11-01	5	0	0	0	5	0	cli: the first policy a show offers is the create, as its account (league seat rerun, round 3 fault 1)
+aadde24d	2026-11-01	0	0	0	0	0	1	cli: price show's no-row line names the revision a first price names (league seat rerun, round 3 fault 2)
+418885f6	2026-11-01	12	3	0	0	9	0	plan, verbs: a policy create over a standing one is refused in the create-only form's words (league seat rerun
+fbb7e433	2026-11-01	3	9	0	1	-7	1	tests: each round-3 wording held by one golden (review league-seat-round3-418885f6)
+8de554bf	2026-11-01	19	0	0	0	19	0	store: the fixed 5 s waits under one knob, ACQ_STORE_WAIT, each expiry pinned at zero (#148)
+41d09423	2026-11-01	1	0	0	0	1	0	store: the fix round of #148's cold review (roadmap/reviews/148-8de554bf.md), three findings
+eb9f29b9	2026-11-01	32	7	0	0	25	1	search: describe's index is the search crate's document, the same on both surfaces (#153)
+ea07ebfb	2026-11-01	59	0	0	0	59	1	search: describe slices by pattern, one document on both surfaces (#154); describe-slices built, review pendin
+4e53584d	2026-11-01	5	3	0	0	2	1	search: describe-slices fix round — the pattern example portable, the describe words held by their golden alon
+2ea905e5	2026-11-01	0	0	0	0	0	0	search: describe's doc no longer links the private `index` (the push's red doc stage)
+0ae93980	2026-11-01	0	0	0	0	0	0	daemon: the door's park hook prints its non-advancing parks under ACQ_DOOR_COUNTERS, the measure before the st
+b6304345	2026-11-01	0	0	0	0	0	0	daemon: the six tokio timers sleep through the daemon's one clock (C160), and the door's "after" reads no noth
+9e8694f1	2026-11-01	14	4	0	0	10	0	daemon: a door wait fails at the park nothing the hook accounts for can wake (C160's verdict), and the three c
+68cb9448	2026-11-01	1	0	0	0	1	0	daemon, tools: a bound's expiry never waits behind its future's budget, and check 12 reads every spelling of t
+9eb3beac	2026-11-01	3	4	0	0	-1	0	daemon: the crate's one test clock, and the limiter's spec on it (roadmap/briefs/time-residue.md, Do 1; #131)
+82ff1fbd	2026-11-01	0	0	0	0	0	0	client tests: the harness's one ceiling for a healthy daemon (roadmap/briefs/time-residue.md, Do 2; #131)
+185c215c	2026-11-01	0	0	0	0	0	0	daemon tests: the boundary as a value at the constructor, and a census that reads it (roadmap/briefs/time-resi
+2afd10b8	2026-11-01	0	0	7	0	7	0	mock: a divisor for the rate-limit windows, behind a measurement (roadmap/briefs/time-residue.md, Do 4; #131)
+2d855904	2026-11-01	0	0	1	0	1	0	time-residue fix round: a test's mock takes its windows from the test, the harness leaves the knob unset, the 
+55c0041f	2026-11-01	0	0	1	0	1	0	mock tests: the window pin runs its probe as a child, the variable in the child's environment (roadmap/briefs/
+6ca5b9a3	2026-11-01	0	0	0	0	0	0	daemon: http named where its types are (transport seam step 1, Do 1)
+709f23e0	2026-11-01	13	0	0	0	13	0	daemon: the transport seam, the one client behind it (transport seam step 1, Do 2)
+a2719e8b	2026-11-01	16	0	3	0	19	0	daemon: the seam's table, in-process and on the wire (transport seam step 1, Do 3)
+7c1c9626	2026-11-01	2	0	0	0	2	0	daemon: the invalid-bearer HEAD row observes no lost send (transport seam step 1, fix round)
+24052df0	2026-11-01	0	0	1	1	0	0	transport: the one HTTP client in its own crate, check 5's edges, check 13 retired (#160)
+65aca586	2026-11-01	0	0	0	0	0	0	roadmap: step 1's last round landed, where its module privacy and check 13 went; the re-export rule for review
+05fcb1d9	2026-11-02	65	0	0	0	65	0	transport seam step 2, Do 1: the hook's counters before, and the in-process transports (roadmap/briefs/transpo
+b14690cf	2026-11-02	7	0	0	0	7	0	transport seam step 2, Do 2: the mock's answer, one function for both faces (roadmap/briefs/transport-seam-2.m
+6329452c	2026-11-02	5	4	0	0	1	0	transport seam step 2, Do 3: the door onto the transports, the hook on their hold (roadmap/briefs/transport-se
+2f624111	2026-11-02	4	0	0	0	4	0	transport seam step 2, Do 4: beside on the first door's clock and hook (roadmap/briefs/transport-seam-2.md)
+c27557ea	2026-11-02	14	20	1	1	-6	0	transport seam step 2, Do 5: the component fixtures and the spec in-process (roadmap/briefs/transport-seam-2.m
+df54fd90	2026-11-02	8	0	0	0	8	0	transport seam step 2, Do 6: the occupancy exclusions retired, and the hold's boundary rows (roadmap/briefs/tr
+1a6f1695	2026-11-02	0	0	0	0	0	0	transport seam step 2, Do 7: the counters after, the words, the census; the build landed (roadmap/briefs/trans
+b79e36f8	2026-11-02	1	0	0	0	1	0	transport seam step 2, fix round: the raw form cut as bytes, and two summaries corrected (roadmap/reviews/tran
+a91658a5	2026-11-02	21	3	0	0	18	0	transport seam step 3, Do 1: the send's deadline on the choke point's clock (roadmap/briefs/transport-seam-3.m
+03865137	2026-11-02	54	48	0	0	6	0	transport seam step 3, Do 2: the client without timeouts (roadmap/briefs/transport-seam-3.md)
+9661497a	2026-11-02	14	0	0	0	14	0	transport seam step 3, Do 3: the deadline's expiry as wire-table rows (roadmap/briefs/transport-seam-3.md)
+3fc9f8d3	2026-11-02	0	0	0	0	0	0	transport seam step 3, Do 4: the words and the records (roadmap/briefs/transport-seam-3.md)
+d831658c	2026-11-02	2	0	0	0	2	0	transport seam close: the after-run's seven survivors
+c4b18797	2026-11-03	3	0	0	0	3	0	tests: a door wait behind the scenario's own holds (C160 as amended; 151-component-waits, Do 4)
+f4656d00	2026-11-03	0	0	0	0	0	0	tests: C128's refusals read at the send's first poll (151-component-waits, Do 4)
+167a644a	2026-11-03	19	18	0	0	1	0	tests: three dispatch component tests move onto the door (151-component-waits, Do 4)
+c62dfd52	2026-11-03	0	0	0	0	0	0	tests: C148's lookup wait fails on the token route's hold (151-component-waits, Do 4)
+399d2dc9	2026-11-03	21	20	0	0	1	0	tests: the N6 stress moves onto the door, on Server::ByPath (151-component-waits, Do 4)
+f9e2bd8e	2026-11-03	8	8	0	0	0	0	tests: the log's login-send-refresh test moves onto the door (151-component-waits, Do 4)
+61b7bb28	2026-11-03	15	15	0	0	0	0	tests: the exit pair at the token route moves onto the door (151-component-waits, Do 4)
+74fb11ed	2026-11-03	0	2	0	0	-2	0	tests: three assertions Door::finish already holds, retired (151-component-waits, the review's second finding)
+e09a4da4	2026-11-03	0	0	0	0	0	0	build(deps): bump rand from 0.9.5 to 0.10.2 (#163)
+7ab91cc4	2026-11-03	0	0	0	0	0	0	build(deps): bump rusqlite from 0.32.1 to 0.41.1 (#162)
+fb6c5c02	2026-11-03	45	0	0	0	45	0	store: coverage, the one derivation over a set of places (#155, round 1)
+0d17cdaa	2026-11-03	30	19	0	0	11	0	store: the fetch span, a second entry point of coverage's one derivation (#155, round 2, Do 1)
+21a8a28c	2026-11-03	52	2	0	0	50	19	search: the matches' fetch span on the total, the clause on the total line (#155, round 2)
+2977ea2c	2026-11-03	2	0	0	0	2	2	search: round 2's fix round, the review's two findings and a live-golden flake (#155)
+052e0fe4	2026-11-04	77	1	19	11	84	5	pricing: the shop render's and price status's own facts (#156)
+a6c2b121	2026-11-04	75	5	19	10	79	10	answer facts: what the store holds beyond the league an answer took (round 5, #157, #22)
+497575f5	2026-11-04	12	0	0	0	12	0	answer facts: round 5's fix round, the policy read once and an unread facts file said (#157)
+077c80c8	2026-11-04	31	0	11	1	41	7	answers: a count or an age names the extent it is taken over (round 6)
+a6e50ab8	2026-11-04	1	0	0	0	1	0	answers: a substash's parent named by the one rule; the type rows' gloss pinned (round 6 fixes)
+06a3f650	2026-11-04	41	26	0	0	15	1	answer facts: every time a document carries has its words beside it (round 3, #164)
+b55c8359	2026-11-04	1	2	0	0	-1	0	answer facts: round 3's fix round, every branch populated and the plan snapshot's clock pinned (#164)
+4fd14018	2026-11-04	0	0	0	0	0	0	answer facts: round 3's second fix round, an inventory path is found whether or not it is null (#164)
+0a77a06c	2026-11-04	3	0	0	0	3	1	answers: a fetch span's tie names one location on every block (seat run 1, MCP fault 4)
+0c75c2ca	2026-11-04	7	2	0	0	5	21	answers: a fetch span's location names its realm (seat run 1, CLI fault 4)
+f83e1826	2026-11-04	0	0	0	0	0	1	answers: `never_fetched_leagues` glossed as the set it names (seat run 1, CLI fault 5)
+dfb5df28	2026-11-04	0	0	0	0	0	3	plans: the facts line prints where nothing is to do (seat run 1, CLI fault 12)
+ad843dac	2026-11-04	4	0	0	0	4	1	search: a count's heading counts its none line (seat run 1, CLI fault 13)
+03032e50	2026-11-04	2	0	0	0	2	0	readme: the server's tool count and list held to tools/list (seat run 1, MCP fault 8)
+0ed4fc88	2026-11-04	3	0	0	0	3	3	leagues: each league carries its start, the newest first (seat run 1, MCP fault 3 and CLI fault 6)
+7e52710c	2026-11-04	3	0	0	0	3	1	prices: the game's skip count names the list that holds them (seat run 1, CLI fault 10)
+b3008e89	2026-11-04	0	0	0	0	0	0	shop: `oldest_stale_seconds` glossed as the age it is (seat run 1, MCP fault 5); the fix round landed
+f87e645d	2026-11-04	3	4	0	0	-1	1	answer facts: the seat round's review fixed, every printed line counted (seat fix round 2)
+eecb6ef4	2026-11-04	0	0	0	0	0	6	answer facts: tabs' items say they are the tabs' alone (seat fix round 3, run 2 cli fault 2)
+17663885	2026-11-04	3	0	1	1	3	5	answer facts: an applied plan's facts line names each age's clock (seat fix round 3, run 2 cli fault 4)
+593879fe	2026-11-04	2	1	0	0	1	21	answer facts: the scope line's list age names the lists it is the oldest of (seat fix round 3, run 2 cli fault
+6483b9f6	2026-11-04	2	0	0	0	2	1	answer facts: a count of none says which none and what to do (seat fix round 3, run 2 cli fault 14)
+ded97bad	2026-11-04	1	0	0	0	1	0	answer facts: a plan's own age is said at the answer's time on every view (review of the seat's third round, f
+02fdef46	2026-11-04	0	0	0	0	0	0	answer facts: the scope gloss says a fixed league narrows only where a list names it (review of the seat's thi
+54651bc2	2026-11-04	3	1	0	0	2	1	answer facts: the newest on record only for an empty window, pinned as the newest (review of the seat's third 
+a805e002	2026-11-04	0	0	0	0	0	1	answer facts: the scope line's no-list branch pinned (review of the seat's third round, finding 5)
+7690703f	2026-11-04	0	0	0	0	0	0	search: a refused flag word offers has: first (#174)
+a95f78b2	2026-11-04	10	0	0	0	10	3	search: a league count names the scope's leagues no match is in (#173)
+a5e6b58c	2026-11-04	1	0	0	0	1	0	search: the tabs pointer names a league the query names (#36)
+1aaeb410	2026-11-04	1	0	0	0	1	0	search: a bare word's offer replaces exactly its span, its minus in it
+330d9800	2026-11-04	1	0	0	0	1	0	search: one reader of a query's league terms, any case, its exclusions kept
+e3b5c217	2026-11-04	0	0	0	0	0	0	search: a count key's lists read takes_has, priced kept apart
+935d4f51	2026-11-04	0	0	0	0	0	0	tests: the skip-count golden's refetch shares the seed's time
+3df41441	2026-11-04	11	0	0	0	11	1	shop: a page's answer is the render's, its pages the one asked (#169)
+d18872fd	2026-11-04	6	0	0	0	6	1	pricing: a container row's receipt says what its items now resolve to (#171)
+fedc008b	2026-11-04	12	1	0	0	11	1	pricing: the status counts tab names that do not read as a price (#170)
+144149ac	2026-11-04	15	3	0	0	12	1	pricing: a replace's receipt offers the clear that stays current (#167)
+50494341	2026-11-04	0	0	0	0	0	0	pricing: describe says what a container row's receipt counts (#171)
+a4d1fc99	2026-11-04	14	1	0	0	13	1	pricing: a receipt's counts never fail the write that landed
+3f9cc5ff	2026-11-04	2	0	0	0	2	0	pricing: a character's receipt counts its items in the facts' realm
+1f8bcc51	2026-11-04	6	6	0	0	0	0	shop: a page's answer carries its text once, the render's context beside it
+a0bd4726	2026-11-04	1	1	0	0	0	0	mcp: the describe tool says its answer section's size as measured
+14705058	2026-11-04	27	10	0	0	17	2	pricing: price show reads a bare target's scope; a receipt never guesses it
+4bd32311	2026-11-04	0	0	0	0	0	0	pricing, tests: the comments say the rules that landed in round B
+cf37c972	2026-11-04	14	2	0	0	12	10	store, tabs: a store's status and a league's tabs say how old their facts are (#172)
+a7395a13	2026-11-04	8	0	0	0	8	1	cli: a refusal naming accounts to pick from prints one ready command each (#168, text)
+dfebc2fe	2026-11-04	3	0	0	0	3	0	store: a document's reads are one read snapshot
+26276363	2026-11-04	8	3	0	0	5	0	store: one test of a live tab, its parent's fate included
+64a23489	2026-11-04	0	0	0	0	0	2	tabs: an empty league prints its facts line, its listing seen or never
+a82d00e0	2026-11-04	2	0	0	0	2	1	cli: every text refusal that offers accounts prints them as ready commands
+12a91ec1	2026-11-04	1	0	0	0	1	1	verbs: an account refusal's sentence names at most the bound's count
+bff3bf50	2026-11-04	0	0	0	0	0	1	cli: an account refusal's ready command carries the rebound request
+a7cf8f66	2026-11-04	6	0	0	0	6	1	store: a tabs document's leagues held are its snapshot's, one live tab
+accf270f	2026-11-04	16	0	0	0	16	1	daemon: a client's stash job for a tab its stored listing does not name is refused
+22c9bc4d	2026-11-04	3	0	0	0	3	0	daemon: a refused substash names its parent's fetch, the one that lets it through
+3975e113	2026-11-04	4	0	0	0	4	0	daemon: a store whose presence cannot be told is refused, never taken for absent
+5746304c	2026-11-04	2	1	0	0	1	1	daemon: a refusal quotes the league bounded; the MCP holds no wording of its own
+f6a020b7	2026-11-04	0	0	0	0	0	0	daemon: a client's realm is judged at the door before any refusal quotes it
+63913171	2026-11-04	19	5	0	0	14	1	protocol, daemon, verbs: a name the account index never held is unknown_account
+59fa4a2e	2026-11-04	36	1	0	0	35	13	protocol, store, daemon, verbs: a job's record says when it was submitted, started and finished
+f9254373	2026-11-04	32	2	3	0	33	4	protocol, daemon, verbs: a failed job says its kind and offers the way on
+ea6d65ba	2026-11-04	1	0	0	0	1	1	protocol, daemon: blocked is the choke point's Cloudflare verdict alone; a 403 or 503 is not_retried
+9a17fe7f	2026-11-04	2	0	0	0	2	0	daemon: a failure's kind is read from its typed cause through every adapter
+06dbc6ad	2026-11-04	4	0	0	0	4	0	daemon: an unmatched selector is judged against the index on C148's counted path
+69910e68	2026-11-04	2	0	0	0	2	0	daemon: a job's start is set at its transition into running and nowhere else
+b8020a81	2026-11-04	6	2	0	0	4	1	verbs, cli: refresh --apply's landing is the apply job's shared result
+7209e902	2026-11-04	1	0	0	0	1	0	cli, mcp: the account help says the rule as built
+dff98337	2026-11-04	3	0	0	0	3	0	daemon: a refresh's or a HEAD's 403 or 503 is not_retried, as a GET's is
+8aa46913	2026-11-04	5	0	0	0	5	0	daemon: a route closed by its probe hands its jobs the probe's kind
+c1af7364	2026-11-04	9	0	0	0	9	0	mcp: a store_refused tool lists the refused bodies, or reads one by id (roadmap/briefs/18-store-refused.md)
+4057b13f	2026-11-04	3	1	0	0	2	0	mcp: every tool refuses an argument it does not take; a body is evidence (roadmap/briefs/18-store-refused.md, 
+febf4667	2026-11-04	1	0	0	0	1	0	mcp: the first turn held to a byte bound; the schema trim measured and declined (roadmap/briefs/104-schema-tri
+a903d74e	2026-11-04	3	0	0	0	3	0	mcp: an explicit null for an optional argument is read as absent, pinned (roadmap/briefs/104-schema-trim.md, f
+d94fbe04	2026-11-04	0	0	2	2	0	0	client: the unit tests restore the environment through Moved and spawn no acqd (roadmap/briefs/108-client-env.
+d793c3e8	2026-11-04	0	0	0	0	0	0	client: the door's seam doc names the one pin that passes it (roadmap/briefs/108-client-env.md, fix round of t
+f635fed9	2026-11-04	0	0	0	0	0	0	store: GGG's folder tab type is spelled once and every consumer asks it (roadmap/briefs/44-folder-once.md)
+57b35a06	2026-11-04	2	0	0	0	2	0	daemon: the job list reads the table a page at a time (roadmap/briefs/102-queue-leftovers.md, item 1)
+3f1d731a	2026-11-04	2	1	0	0	1	0	daemon: a row open on disk and not in memory is refused as queue_failed (roadmap/briefs/102-queue-leftovers.md
+ffc4ca30	2026-11-04	0	0	0	0	0	0	daemon: a tree is collected with one map per call (roadmap/briefs/102-queue-leftovers.md, item 3)
+60cb22e7	2026-11-04	7	9	0	0	-2	0	daemon: the login wait's broken-queue read is pinned through the login (roadmap/briefs/102-queue-leftovers.md,
+51f79b81	2026-11-04	0	0	24	12	12	0	frame: the reader keeps its partial line, so a dropped read resumes it (roadmap/briefs/56-frame-internals.md, 
+5c3338db	2026-11-04	4	0	0	0	4	0	daemon: an answer that cannot be serialized is answered internal (roadmap/briefs/56-frame-internals.md, item 2
+49a74010	2026-11-04	3	0	0	0	3	1	web: no account on disk is a page, the first account found held (roadmap/briefs/99-web-leftovers.md, item 1)
+9619b45a	2026-11-04	0	0	0	0	0	0	docs: acq web's no-account page in its help and the README tour (roadmap/briefs/99-web-leftovers.md, item 3)
+c0d4f107	2026-11-04	3	0	0	0	3	3	web tests: the search form's panes pinned once, in a golden of their own (roadmap/briefs/99-web-leftovers.md, 
+17227c41	2026-11-05	8	0	0	0	8	0	web: fix round of the review at 49a74010..c0d4f107 (roadmap/briefs/99-web-leftovers.md)
+0ced5689	2026-11-05	0	0	0	0	0	0	docs: second fix round, the review at 17227c41 (roadmap/briefs/99-web-leftovers.md)
+215ef295	2026-11-05	16	3	0	0	13	0	search: a request-offer says what it is in the request's words (#97 item 1)
+5f400352	2026-11-05	4	3	0	0	1	0	search: a scope refusal's ways on are its offers alone (#97 item 5)
+6c5d7cbf	2026-11-05	0	0	2	2	0	0	verbs: the unreadable policy's read-back names its account (#97 item 4)
+c8a3ed0f	2026-11-05	7	0	0	0	7	2	web: a refusal's ways on are the pages' own links (#97 item 2)
+3ce22d81	2026-11-05	8	0	0	0	8	1	web: fix round of the review at 215ef295..c8a3ed0f (roadmap/briefs/97-own-terms.md)
+c2b97ddb	2026-11-05	5	5	0	0	0	0	web: second fix round, the review at 3ce22d81 (roadmap/briefs/97-own-terms.md)
+fef5eadb	2026-11-05	31	5	1	0	27	2	daemon, protocol, verbs: the job list paged, every reader through it (roadmap/briefs/56-list-paging.md)
+ce887bde	2026-11-05	6	1	0	0	5	0	protocol: every versioned request refuses a field it does not know (roadmap/briefs/56-list-paging.md)
+f4a28934	2026-11-05	3	0	0	0	3	0	daemon: a quote bounded at the door by its work count (roadmap/briefs/56-list-paging.md)
+4587d782	2026-11-05	7	0	0	0	7	0	daemon: no answer written past the frame bound (roadmap/briefs/56-list-paging.md)
+d9be0d31	2026-11-05	8	0	0	0	8	0	daemon, store: a list page chosen by size before its rows are built (roadmap/briefs/56-list-paging.md)
+42051d1f	2026-11-05	2	0	0	0	2	0	verbs: the default job view lists a job once, as its later read has it (roadmap/briefs/56-list-paging.md)
+60880f0b	2026-11-05	0	0	0	0	0	0	daemon: the list's build count counts every row made, kept or not (roadmap/briefs/56-list-paging.md)
+2e67eb24	2026-11-05	6	0	0	0	6	0	daemon: the restore's failed probe delete fails the queue (roadmap/briefs/102-sticky-delete.md)
+59188441	2026-11-05	0	0	0	0	0	0	daemon: the sticky rule's docs name retention's prune as outside it (roadmap/briefs/102-sticky-delete.md)
+d80425f6	2026-11-05	21	8	0	0	13	5	verbs: a refusal's ways on are offers, its words the request's (roadmap/briefs/97-c143-reach.md)
+df890a41	2026-11-05	0	0	0	0	0	0	mcp: the glosses that translated only refusals are retired (roadmap/briefs/97-c143-reach.md)
+d291b1b0	2026-11-05	4	0	0	0	4	0	mcp: the refusal rule reads an offer's says and the next step (roadmap/briefs/97-c143-reach.md)
+72177119	2026-11-05	0	0	0	0	0	0	mcp: the spelling table's docs name the refusals Part A reached (roadmap/briefs/97-c143-reach.md)
+71a53c69	2026-11-05	1	3	5	0	3	0	cli: an answer's ways on are the search's values, spelled at the terminal (roadmap/briefs/97-c143-reach.md)
+39a6d7b7	2026-11-05	9	7	0	0	2	1	search: describe and the price notes speak the request's words; the MCP rule holds every text (roadmap/briefs/
+c9490c71	2026-11-05	2	0	0	0	2	0	mcp: the text rule reads every string but named data (roadmap/briefs/97-c143-reach.md)
+77688949	2026-11-05	1	0	0	0	1	0	search: describe reads each flag in a name as its word, before every lookup (roadmap/briefs/97-c143-reach.md)
+96d75338	2026-11-05	4	0	0	0	4	0	store: now reads ACQ_NOW when it is set, refused at start when it is not whole seconds (roadmap/briefs/175-one
+3bcb9924	2026-11-05	0	0	0	0	0	0	harness: one instant per test process, on the isolation list as ACQ_NOW; test code reads it (roadmap/briefs/17
+e6f5a8f8	2026-11-05	26	24	0	0	2	0	tests: unaged retires; two runs in one test compare whole (roadmap/briefs/175-one-test-clock.md)
+5d639cb1	2026-11-05	3	6	0	0	-3	0	tests: but_for_the_clock retires; single ages compared exact at the one instant (roadmap/briefs/175-one-test-c
+469b9659	2026-11-05	6	0	0	0	6	0	store, harness: the test process's own writes read the one instant (#175)
+efa54ed0	2026-11-05	1	0	0	0	1	0	store: the now pins each run in a fresh process, under any runner (#175)
+39f3b7dc	2026-11-07	128	0	0	0	128	1	saved search: user.db, the verbs, `acq saved` and `acq search --saved`
+c0fb7673	2026-11-07	25	0	0	0	25	0	saved search, fix round 1: the review of 39f3b7dc, five findings
+0ca39d50	2026-11-07	17	1	0	0	16	1	saved search, fix round 2: a world file holding an earlier build's account
+f073c494	2026-11-07	1	6	0	0	-5	1	saved search, fix round 3: the deletion in place of the rename
+cfb0f3aa	2026-11-07	64	0	0	0	64	0	saved search on the MCP: three tools and `search`'s `saved`
+cbdd21bc	2026-11-07	0	0	0	0	0	0	store: account_path's doc names its private items without linking them
+5429b5f5	2026-11-07	130	0	0	0	130	5	web: the saved pages, the save form and the basis line (4-full part 1, step 3)
+17901bb4	2026-11-07	10	4	0	0	6	1	web: the saved pages' fix round 1 (the review at 5429b5f5)
+eff2a9f5	2026-11-07	8	1	0	0	7	14	web: the first sitting's wording and layout round (the page seat's probe)
+78dd6699	2026-11-07	14	0	0	0	14	1	web: a clear from a page asks first (the owner's "Clear should ask first")
+34751f0e	2026-11-08	21	0	0	0	21	2	web: a trade site search's URL, id or JSON runs from the search page (#188, its first half)
+2fcd2cfc	2026-11-08	11	0	0	0	11	12	web: three of the blind page seat's faults (the item's account, the characters elsewhere, the query box's view
+7c1ce05a	2026-11-08	26	5	0	0	21	4	web: the answer and item pages render their documents, ways through Paged (4-full part 1, step 4)
+85938487	2026-11-08	1	0	0	0	1	10	web: step 4's fix round under the cold review at 7c1ce05a
+8e4a7a31	2026-11-08	1	0	0	0	1	1	web tests: a basis meta line's listing response ids are masked, for #192
+b90102be	2026-11-08	11	0	0	0	11	0	search: a row may carry the item as show gives it, made by show's one maker
+720a68cf	2026-11-08	0	0	0	0	0	0	search: M9, rows carrying the item measured as built
+60c3a1d2	2026-11-08	11	0	0	0	11	0	search: under item a rows answer holds at most 200 rows, the rest continued
+634cfac7	2026-11-08	7	4	0	0	3	2	cli: --fields names what each row carries, the item printed as show prints it
+e26e18aa	2026-11-08	0	0	0	0	0	0	search: the one maker named in code spans, not links to a crate-private fn
+f562ca83	2026-11-08	7	1	7	0	13	5	web: the answer page's rows are cards by default, the item page one card
+8b59e873	2026-11-08	0	0	0	0	0	0	cli tests: `search --rebind` is refused as not built, pinned at the adapter
+07dc2dd2	2026-11-08	2	0	1	0	3	0	search: a field list that names no field is refused, on the CLI and the page
+ad96ca09	2026-11-08	0	0	0	0	0	0	cli: one flags_words for the item's `is` line, the text's and the card's
+80b6f3c1	2026-11-08	0	0	0	0	0	0	search: M9's 1,000-row figure is said to be the pre-cap commit's alone
+4d34f9bd	2026-11-08	6	0	2	0	8	2	search, cli, web: a lowered limit is said in words; a row with its item says no "more"
+f4ea403c	2026-11-08	14	0	0	0	14	6	web: the pages name their account, say the rows' order, and keep their ways on a continuation
+95d715b3	2026-11-08	2	0	0	0	2	0	search tests: a stat's quoted words cite no record (the Linux gate on 686263cf)
+46b80bfb	2026-11-09	0	0	0	0	0	0	arch-check: check 5 reads the TLS stack the one client presents (C169)
+9af73176	2026-11-09	0	0	0	0	0	0	arch-check, decisions: the TLS stack's check holds what C169 says (#204's review)
+9afb15c4	2026-11-10	2	0	0	0	2	0	search: a probe of a tree holding a sum may move when every occurrence is written twice
+4c93aa5f	2026-11-10	3	2	0	0	1	0	network: a second HTTP path fails a check or a test (#216)
+bbd646d0	2026-11-10	5	0	2	0	7	0	daemon: a token on disk after a login fails a test (#217)
+60ccd309	2026-11-10	22	0	17	0	39	0	mutants: the weekly run reaches invariants 3 to 5 (#218)
+e4a11a4d	2026-11-10	13	2	0	0	11	0	search: the stat picker lists the pseudo totals first, and takes the site's ~ and a kind's word (#243)
+b3861051	2026-11-10	0	0	0	0	0	0	cli: acq web's help says its answer is cards, a table on asking (#243)
+f3e84793	2026-11-11	0	0	45	45	0	0	cli: main.rs splits into the command tree, the dispatch and each verb's text (#203)
+6f03e67e	2026-11-11	0	0	2	2	0	0	mcp: main.rs splits into the tool table, its arguments and how an answer is told (#203)
+963d13cf	2026-11-11	0	0	0	0	0	0	mcp: a moved doc link names the server's opener by its new path (#203)
+039d4e14	2026-11-11	5	1	0	0	4	1	store: a tab fetch keeps the listing's name and type (C54, #205)
+096d6897	2026-11-11	5	0	0	0	5	0	verbs, cli: a plan's ages are derived once, and read at one instant (#211)
+39145f1d	2026-11-11	0	0	0	0	0	0	verbs, plan, cli: four pieces of work no surface reads, retired (#214)
+1aa813be	2026-11-11	1	0	0	0	1	0	verbs, cli: a plan's every age is said at the instant it was aged (#211)
+7ff7e08c	2026-11-11	4	2	0	0	2	37	workspace: serde_json keeps a document's key order, and refuses a removal that breaks it (#200)
+6f5c9fbf	2026-11-11	0	0	0	0	0	0	verbs: the receipt order test says serde_json sorted keys before #200, not now
+b1bdc4dc	2026-11-11	2	1	0	0	1	1	trade: a range whose minimum is above its maximum matches nothing, as the site answers it (#150)
+23f225c1	2026-11-11	3	0	0	0	3	1	trade: a clause that matches nothing keeps what it still reads, and says why (#150, the cold review of b1bdc4d
+3950d70c	2026-11-11	0	0	0	0	0	0	close: trade-255, the trade files point at a named stat value as #46, in words
+5a5a2663	2026-11-11	5	0	0	0	5	2	trade: a clause that matches nothing is known by its row, never its term's spelling (#150, the cold review of 
+c59b0fbc	2026-11-11	0	0	0	0	0	0	search: the translator's module doc names two private items as code, not links
+a3bc5c38	2026-11-11	59	0	0	0	59	2	frontends: a main account, taken where several are known and none is named (#246)
+f1f9cade	2026-11-11	10	2	0	0	8	0	frontends: the main account fails closed, is chosen once, and is said wherever it was taken (#246, the cold re
+9e997518	2026-11-11	4	0	0	0	4	1	frontends: the main account is said on every failure after it was taken, and chosen once by tabs (#246, the se
+48029ac6	2026-11-11	2	2	0	0	0	1	store: the world lock's refusal is held by a golden, not a literal (#239)
+83642b83	2026-11-11	0	0	0	0	0	1	cli: the world lock's golden names its file by a fact true on every platform (#239)
+8e0baadb	2026-11-11	9	2	0	0	7	1	store: a store error no verb words reaches a user as the file they know, and what to do next (#234)
+197f60a8	2026-11-11	2	1	0	0	1	1	store: every store sentence without an arm says what to do next, and the read-only door names the file as the 
+a9ecfc72	2026-11-11	0	0	0	0	0	1	close: store-234, a store error no verb words reaches a user as the file they know, and what to do next
+fd7fc5fb	2026-11-11	0	71	0	0	-71	2	frontends: back out the main account (#246)
+bfb3c198	2026-11-11	2	0	0	0	2	2	frontends: ACQ_ACCOUNT is gone; the account is named each time (#246)
+a52a0c44	2026-11-11	10	0	0	0	10	0	frontends: a job names its account among several, refused before any daemon is reached (#246)
+37636764	2026-11-11	1	0	0	0	1	0	frontends: a job's door refuses an unreadable account index; persist-check counts every account known (#246)
+0cf74928	2026-11-11	8	0	0	0	8	1	saved: a create naming no realm settles it over the world's accounts, never ambiguous_account (#247)
+7ffb7aec	2026-11-11	1	0	0	0	1	0	saved: a create naming an account that matches several is ambiguous_account, as everywhere (#247)
+7c6b7b1c	2026-11-11	2	1	0	0	1	1	daemon: its refusals name the request's account, not the CLI's flag; each frontend adds its way on by the kind
+9ce48bb3	2026-11-11	0	0	0	0	0	0	mcp: the spelling table retires, with nothing left for it to spell (#178)
+dd1a6c5d	2026-11-11	0	0	0	0	0	0	daemon: the world lock's refusal says its way on, in no frontend's words (#178)
+dbced652	2026-11-11	3	0	0	0	3	1	plan: the pages line under a deep selection promises no pages a fetch may not bring (#191)
+fb951900	2026-11-11	0	0	0	0	0	0	daemon: the lifecycle's step decides each event in each state, with no wildcard (#198)
+28c4357a	2026-11-11	15	1	0	0	14	0	daemon: door scenarios kill kinds.rs's seven session mutants, and their excuses leave mutants.toml (#242)
+e8971a0c	2026-11-11	4	0	0	0	4	0	daemon: C6's residual names the requeue, the park and the deferred result beside the completion, and pins the 
+a2b196bc	2026-11-11	5	0	0	0	5	0	daemon: a job row in a state this daemon does not know is refused and logged, never "no job" (#209)
+031d841c	2026-11-11	4	0	0	0	4	0	daemon: a finished job whose stored outcome no longer reads is refused by result, as Status answers it (#209)
+44139af6	2026-11-11	3	0	0	0	3	0	daemon: a client's submit is refused as stopping under the insert's lock too, so it cannot race daemon stop (#
+dd5d3937	2026-11-11	9	3	0	0	6	0	daemon: an unreadable child fails its parent by the tally rule, and the review of #209's four parts is answere
+cc8db92f	2026-11-11	14	9	0	0	5	0	daemon: a tree holding a row this daemon cannot read fails at the restore, whole, and the stand-in child retir
+ef520677	2026-11-11	2	0	0	0	2	0	daemon: a job's end is activity, so the idle hour runs from the last connection, submit or job's end (#208)
+dcf38928	2026-11-11	2	0	0	0	2	0	daemon: a job's end is stamped under the lock that makes it terminal, so no idle verdict sees it ended with th
+f8b01d5a	2026-11-11	0	0	0	0	0	0	daemon: the one ending, `end`, and `finish` built on it (#261)
+95bf142b	2026-11-11	0	0	0	0	0	0	daemon: cancel ends its jobs through the one ending (#261)
+4000f36a	2026-11-11	10	2	0	0	8	0	daemon: the restore loads everything before it ends anything, ends through the one ending, and keeps the marke
+de4a3814	2026-11-11	0	0	0	0	0	0	daemon: a job's terminal state is sealed in its module, so the compiler refuses a ninth ending (#261)
+fca1fcf6	2026-11-11	4	3	0	0	1	0	daemon: in a tree holding a row this daemon cannot read, a parent holds its failure and ends by the tally rule
+cb6c2f26	2026-11-11	2	1	0	0	1	0	daemon: the bearer-cleared-twice scenario holds the refresh and its save, so its last waiter is the one it mea
+1ab468eb	2026-11-11	57	13	0	0	44	11	search: values on rows, and a query's one value orders its rows unasked (#38)
+849ccbab	2026-11-11	6	0	0	0	6	17	search: the sort among a row's twelve values, and the order said on every answer (#38)
+91eaf498	2026-11-11	6	7	0	0	-1	0	search: the bound on a row's values held once, on the list a row carries (#38)
+2079120d	2026-11-11	1	1	0	0	0	0	search tests: the bound's table asserts each refusal is a view's (#38)
+c575460d	2026-11-11	17	0	0	0	17	6	web: the count beside each search's button, asked as the form changes (#245)
+5e5949e8	2026-11-11	0	0	0	0	0	0	web: a count is its form's as it stands, its view never read (#245)
+9163283a	2026-11-11	1	0	0	0	1	0	cli tests: the scratch rule knows the spelling the store reports
+45f45de7	2026-11-12	20	0	0	0	20	0	cli tests: the browser-driven check, the count's rule and the picker's, in the gate
+3560ada9	2026-11-12	1	0	0	0	1	0	cli tests: the browser check answers its review (3d71776e)
+f5f6c542	2026-11-12	0	0	0	0	0	0	search_cmd: a value's cell and a place's words, one maker each
+3675cc7b	2026-11-12	26	1	0	0	25	3	web: the windowed table, its rows route and its window script
+57713465	2026-11-12	2	0	0	0	2	1	web: the windowed table answers its review (3675cc7b)
+bbf9c431	2026-11-12	0	0	0	0	0	0	browser tests: the failed window's retry answers its review (57713465)
+e33a8e8b	2026-11-12	22	1	3	0	24	6	web: heads that sort, the values in the URL, the sort boxes gone (4-full-1-step6-sort)
+4a1e21c3	2026-11-12	25	0	0	0	25	5	search, web: a shown number says its value, and a card's number adds it (4-full-1-step6-sort)
+9fe51220	2026-11-12	3	1	0	0	2	0	search: a shown number's value is its reader's, a line's the translation's (4-full-1-step6-sort)
+2b282f4a	2026-11-12	0	0	0	0	0	0	search: the stat a line displays as is found as its group selects it (4-full-1-step6-sort)
+a11786a1	2026-11-12	0	0	4	0	4	0	search: a line's value held to the translation over the whole stat table (4-full-1-step6-sort)
+4d0f824e	2026-11-12	0	0	2	0	2	0	search: a name typed in any case is one value, in the language's spelling (#273)
+270d3cb4	2026-11-12	2	0	0	0	2	0	search: a name sent in a tree is spelled as its text spells it (#273)
+f489767b	2026-11-12	0	0	0	0	0	0	search: the tree reader's doc says a name comes back in its spelling (#273)
+52aef163	2026-11-17	5	0	0	0	5	0	store: a character's `wickerman` array is lifted (#275)
+9c380c2f	2026-11-17	2	0	0	0	2	0	search: `frame=viscera` and `frame=cocooneditem` bind (#275)
+0404e71c	2026-11-17	2	0	0	0	2	0	search: `is:doublecorrupted`, the flag 3.30 added (#275)
+5ea8db2d	2026-11-17	3	2	0	0	1	1	search: `atlas_drops`, a 3.30 map's quantity, is a field (#275)
+6c19bf48	2026-11-17	2	0	0	0	2	0	search: the `[Name::N|Display]` markup of 3.30's mod text, pinned (#275)
+80ab4923	2026-11-17	0	0	0	0	0	0	mock: the fixture check names its frame list, not a claim (#275)
+f0169fff	2026-11-17	2	1	0	0	1	0	totals: the rarity total carried across 3.30's rewording by its stats (#276)
+3409c037	2026-11-17	34	23	2	2	11	5	search: the 3.30 regeneration, every table at poe1@52980e52 and the captures of 2026-11-17 (#276)
+32f55034	2026-11-17	1	1	0	0	0	1	search: the review of #276 answered, the captured plurals and the carried row's provenance
+aa72aaf0	2026-11-17	0	0	0	0	0	0	totals: the carried row's exception said where the changes file is described (#276)
+d8b68680	2026-11-17	10	0	0	0	10	0	store: C188, the game each realm's characters state, read with the corpus header
+f1e06eec	2026-11-17	13	1	0	0	12	3	search, cli: an answer says when its tables and its characters are from different releases
+ce957ebd	2026-11-17	4	0	2	0	6	0	store, cli, mcp: store status counts apart the unread objects this build reads at the next fetch (#279)
+23370554	2026-11-17	2	2	0	0	0	0	plan: the two schema references compare as bytes, and move once to the order every build writes (#280)
+5b4a0a8b	2026-11-17	0	0	1	0	1	0	cli: the next-fetch line's step shows its argument and where the ids are (#279, cold review)
+393024b8	2026-11-17	20	14	0	0	6	0	search: the sitting of 2026-11-17 landed — the Viscera sizes, the oracle's rows, the counts (#282)
+39390cee	2026-11-17	2	1	0	0	1	0	search: a capture taken after 3.30 is held like any other (#282, cold review)
+882d7a66	2026-11-18	0	0	0	0	0	0	tracer rung: the owner's use is no live run, and the driver is the evidence run's alone (C189, #286)
+602a801b	2026-11-18	15	0	38	0	53	5	network: a run of invalid answers closes a route, and it reopens by itself (C190, #288)
+d25df6e9	2026-11-18	11	0	12	0	23	1	frontends: a closed route in the status, the progress line and a wait's end (C190, #288)
+e9bcae07	2026-11-18	6	0	0	5	1	0	network-288 fix round 1: a parent is held with its children, and nothing held for good promises a start (C190)
+384d6bc4	2026-11-18	8	0	0	0	8	0	network-288 fix round 2: no quote promises a start on a route closed for good, and the parent's rule pinned at
+104be7e5	2026-11-18	23	0	5	5	23	0	search: the places document, a league's stash tabs as a tree and its characters (4-full-1-step6-places)
+1ee23513	2026-11-18	59	34	0	0	25	3	web: "Stash tabs" and "Characters" replace "Refresh", each a page of places (4-full-1-step6-places)
+e9c89426	2026-11-18	11	1	0	0	10	1	web, search: step 6.5a's build review answered (4-full-1-step6-places)
+bd69b32c	2026-11-18	0	0	0	0	0	0	search: the places doc says where a bucket's text and a place's differ (4-full-1-step6-places)
+9ca22041	2026-11-18	5	24	14	19	-24	5	network: C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays (#291)
+06f183f7	2026-11-18	6	2	2	0	6	0	network-291 fix round 1: every quote waits out a closure, a job's progress names the token route's, and the ap
+889487fa	2026-11-18	3	0	0	0	3	0	network-291 fix round 2: a scope's estimate starts at its latest closure, and the apply test's child is guarde
+66700127	2026-11-18	0	0	0	0	0	0	search-292: a padding beside a group is compared in the store's order where no sort is named
+3978aee0	2026-11-18	0	0	0	0	0	0	search-292: the values' docs say what the code does — the whole group's selector, a value's text as spelled
+829b8018	2026-11-18	0	0	0	0	0	0	search-292 fix round: the fixed cases' doc says what the padding moved, a value to order by, not the rows' seq
+57712d98	2026-11-18	16	2	0	0	14	2	web: the plan and apply pages render their documents in a player's words
+d572f30a	2026-11-18	19	4	0	0	15	3	web: the jobs page renders its document, and a submit lands at its job
+5b6e8aca	2026-11-18	3	0	2	0	5	1	web: the jobs page's fix round, from the review of d572f30a
+4aaf3a50	2026-11-19	35	0	6	0	41	0	search: the places document takes a filter and a query
+e18452c2	2026-11-19	16	1	0	0	15	1	web: the place pages' filter is the request's
+f36033f5	2026-11-19	25	1	0	0	24	5	web: the place pages take a query, and an open place lists its items
+fc0f2f63	2026-11-19	9	0	5	0	14	1	web: a place page stands at one basis and says it, and names a league as held
+e8e8374e	2026-11-19	2	0	0	0	2	0	web: a toggle that names no place no longer hides the open places' rows
+2abaaab9	2026-11-19	0	0	0	0	0	0	search: `places::steady`'s doc names no private item
+1db48f59	2026-11-19	8	1	0	0	7	0	search: each id's index in a rows request's order, and a place's holders
+fb48db0b	2026-11-19	44	0	0	0	44	6	web: an item opens under its row, the table cut at it, its place a link
+306e0abd	2026-11-19	6	0	0	0	6	4	web: the item page's query, a refused query's box, and what a save leaves
+daa10ea7	2026-11-19	4	0	0	0	4	0	web: a refused query's box loads its count, and a continuation keeps its rows
+7a7538c5	2026-11-19	0	0	0	0	0	0	README: the tour puts each top-level verb on its own line
+9851e7aa	2026-11-19	0	0	0	0	0	2	web: a place's tick box is named by the place, not the id it sends
+5124b1c5	2026-11-19	1	1	0	0	0	6	web: a card's place link lands at the card's own row
+b22b8984	2026-11-19	0	0	0	0	0	6	web: where no sort was asked, the page says how to order the rows
+079b0200	2026-11-19	6	0	0	0	6	1	web: the place pages move between the leagues the store holds, and say where the rest of a query's matches sta
+dd10c229	2026-11-19	2	0	0	0	2	1	web: a place page names its own league and says where the matches stand when its league holds none
+a879ceb2	2026-11-19	1	0	0	0	1	1	web: a place page with no league to offer keeps its own in the control
+27d5286b	2026-11-20	8	7	0	0	1	1	network: a quote over a closed route gives no estimate (C190, #293 cut 4)
+96634cc2	2026-11-20	0	0	0	0	0	0	protocol: a quote scope's null estimate names a closed route beside an unlearned one (#293 cut 4, review findi
+24d60fea	2026-11-20	3	0	0	3	0	0	cli: `acq dash` is its JSON snapshot alone; the terminal dashboard and ratatui go (#293 cut 2)
+2b7aaa4c	2026-11-20	0	0	0	0	0	0	cli, protocol: no comment says the dashboard renders, now that it is a snapshot (#293 cut 2, review finding)
+200d7a01	2026-11-20	10	23	0	0	-13	10	search: no order comes from the query (#293 cut 3)
+e153913f	2026-11-20	0	0	0	0	0	0	search: a test's doc no longer says the query gives an order (#293 cut 3, review finding)
+c140f64f	2026-11-20	14	29	0	0	-15	0	store, plan, cli: a stored shape older than the release is refused, never migrated (#293 cut 1)
+bd05048b	2026-11-20	3	0	0	0	3	0	store, plan: a refused facts file is named, by either door; no claim on where an old policy came from (#293 cu
+38794514	2026-11-20	1	1	0	0	0	0	store, plan: both doors read a facts file's gate in one snapshot (#293 cut 1, second review's findings)
+da558cd9	2026-11-20	3	0	0	0	3	0	store: the gate's one snapshot is pinned by a create staged between its two reads (#293 cut 1, third review's 
+59e1c24c	2026-11-20	0	0	0	0	0	0	plan: a comment's when goes, its why stays (#293 cut 5, the plan crate)
+70aca067	2026-11-20	0	0	0	0	0	0	plan: the sweep's misses, by a case-insensitive search (#293 cut 5, review's finding)
+cd4c96c1	2026-11-20	0	0	0	0	0	0	store, verbs, client, protocol, transport: history out of the comments, and the plan's three version ledgers (
+4b4abc93	2026-11-20	0	0	0	0	0	0	store, protocol, plan: the version ledgers the sweep missed, and the frame reader's twin (#293 cut 5, batch 1'
+c1ebbf1f	2026-11-20	0	0	0	0	0	0	daemon: history out of the comments (#293 cut 5, batch 2)
+5b4bb2fb	2026-11-20	0	0	0	0	0	0	daemon: the 59 characters cite N42, and the journal header's predecessor fields go (#293 cut 5, batch 2's revi
+0259c60d	2026-11-20	0	0	0	0	0	0	cli, mcp: history out of the comments (#293 cut 5, batch 3)
+5dd10e18	2026-11-20	0	0	0	0	0	0	mcp: a measurement kept only with its baseline (#293 cut 5, batch 3's review)
+4ac04110	2026-11-20	0	0	0	0	0	0	search: history out of the comments, the generated tables' headers with their generators (#293 cut 5, batch 4)
+7b89c17c	2026-11-20	0	0	0	0	0	0	search: the owner's words without the chronology around them, and a measure out of its baseline (#293 cut 5, b
+84d71d21	2026-11-20	0	0	0	0	0	0	limiter: a lower reported count pinned, at admission and in the forecast (#219, invariant 2)
+01cdf862	2026-11-21	68	8	0	0	60	5	saved search: the row keeps its source, its text derived at every read (C194, #193)
+2fea4663	2026-11-21	9	0	0	0	9	1	saved search: 4-full-1-form-source's build review at 01cdf862 answered
+f5352957	2026-11-21	3	0	0	0	3	0	search: a stat entry by its id, and the translation's value keys public (4-full-1-form-editor)
+3d8d12ea	2026-11-21	34	1	11	5	39	7	acq web: the editor served — positional stat fields, the fill, one page (4-full-1-form-editor)
+310862a4	2026-11-21	8	0	0	0	8	2	acq web: the build review's three answered (4-full-1-form-editor)
+a6acf78c	2026-11-21	5	5	0	0	0	2	acq web: the fix round's review answered — one renderer of the carried view, one rule for what a box holds (4-
+fff1881b	2026-11-21	7	9	0	0	-2	2	acq web: a search that asks a count lets go of the order and columns its page carried (#304)
+06320e4b	2026-11-21	0	0	0	0	0	0	frontends-304: closed — a search that asks a count lets go of the order and columns its page carried (closes #
+a17bec8a	2026-11-23	42	5	11	0	48	6	web: rows and groups added and removed from the page (4-full-1-form-rows)
+fb0b75b1	2026-11-23	1	0	0	0	1	6	web: the search form judges nothing in the browser; each list operation asks its count (4-full-1-form-rows)
+076191ee	2026-11-23	1	0	4	2	3	2	web: the quality box, "assume 20% quality", ticked by default (4-full-1-form-rides, Decision 1)
+be588b1b	2026-11-23	2	0	0	0	2	7	web: a fate is said where it is not exact (4-full-1-form-rides, Decision 2)
+943576cd	2026-11-23	4	0	0	0	4	7	web: the site box in the search form's bar, and the golden's cut from the bar (4-full-1-form-rides, Decisions 
+7a93d1e6	2026-11-23	0	0	0	0	0	1	tests: the form's one golden masks the world's league list (4-full-1-form-rides, Decision 7)
+f3933b9b	2026-11-23	6	0	0	0	6	3	web: Clear beside Search, the form's page with the scope alone (4-full-1-form-rides, Decision 6)
+02770e1f	2026-11-23	17	0	0	0	17	7	web: the switch that hides what a search does not run (4-full-1-form-rides, Decisions 3 and 4)
+86a63c9f	2026-11-23	54	4	4	0	54	11	web: the landing rule — every leaving request carries its page as `from` and leads back to it (4-full-1-form-l
+c4550601	2026-11-23	3	0	0	0	3	3	web: the landing rule's fix round — a search page's `from` keeps its opened rows, a write offered shows its na
+2576d17f	2026-11-23	15	0	0	0	15	0	search: one function makes an entry's value, and the value listing lists by it
+2060bbae	2026-11-23	33	0	0	0	33	8	web: "Add a column", the value finder, orders a page by a value picked by name
+911ed6eb	2026-11-23	0	0	0	0	0	0	search: the value listing's doc names no private item (the doc stage)
+e9334dcc	2026-11-23	0	0	0	0	0	0	search: the value listing says its cache as it holds, and its count by pairs (answers the build's review at 91
+697ed4f4	2026-11-23	0	0	9	0	9	0	search: a literal text test compiles its matcher at its first use, not as it is bound (#307)
+8ae1d597	2026-11-23	3	0	0	0	3	24	search: with no sort asked, a place's items stand as they lie in it, at every door (#296)
+b700c0d1	2026-11-23	8	0	0	0	8	2	search: a stack's count is the value `stack` in the default list (#296)
+6b19c395	2026-11-23	0	0	0	0	0	4	cli: a row's line has one maker, and the page's carries the rarity in words (#296)
+0e3a1dc0	2026-11-23	0	0	0	0	0	0	search: the order's and the stack's docs name private items as code, not links (#296)
+28e19bbb	2026-11-23	0	0	0	0	0	0	search: a location is its full coordinate in the place order, and the default list's words name `stack` (#296)
+f209f717	2026-11-23	8	0	0	0	8	1	web: every open place of a page is asked under one list, so its one head holds Stack (#296)
+203bc655	2026-11-23	6	0	0	0	6	0	web: a finder's list is busy while an ask of it is in flight, and the browser tests wait for a finder at rest 
+0dc94ad5	2026-11-23	12	3	0	0	9	2	search: one table of socket words, and `abyssal`, GGG's `A` (#185)
+3c90eaaa	2026-11-23	6	1	0	0	5	0	search: the site's socket filters read `a`, and a Sockets `max` of 0 is no bound (#185)
+9024f691	2026-11-23	8	3	0	0	5	0	search: the sitting of 2026-11-23 landed — abyssal sockets, the oracle's rows, the counts (#185)
+a8225297	2026-11-23	5	0	0	0	5	2	web: each socket row gains an A box, and the abyssal stat runs from the finder (#185)
+b9fafc19	2026-11-23	0	0	0	0	0	0	search: the abyssal build answers its cold review (#185)
+ab7aacb8	2026-11-23	22	0	3	0	25	1	web: the language's index on a page, GET describe, a step (#183)
+13123a23	2026-11-23	2	0	0	0	2	7	web: the query box links the language's index (#183)
+6673d140	2026-11-23	39	1	0	0	38	8	search: a site search's report carries its link back to the site, at every door (#303)
+5c04b657	2026-11-23	9	7	0	0	2	0	search: the sitting of 2026-11-23, round zd, landed — the link's evidence, an unidentified unique, the counts 
+7092ea1d	2026-11-23	5	0	0	0	5	5	web: one maker of "Show", the search's own default first and sent empty (#314)
+2d42824b	2026-11-23	9	0	0	0	9	3	web: the count beside a site search says how many of its clauses would not run (#313)
+262d4ed2	2026-11-23	0	0	0	0	0	0	tests: the page seat's two fix tests say the property they hold, not the run that found it (#313, #314, cold r
+0683bb1e	2026-11-23	4	2	0	0	2	0	search: a digit where a text has a `#` is the form's number, so a bound sums the abyssal singular (#315)
+fd5cb638	2026-11-23	5	5	0	0	0	0	search: the sitting of 2026-11-23, round ze, landed — the abyssal stat under a bound, the counts (#315)
+fec7c9af	2026-11-23	1	0	0	0	1	0	web: the abyssal stat's form row with a minimum of 1 finds the abyssal belt (#315)
+f2e754d0	2026-11-23	0	0	0	0	0	0	search: the forms test cites the claim, not the round (#315, cold review)
+bf5e78c9	2026-11-23	10	0	0	0	10	7	web: one "Add a column" on a search page, in the editor that holds its search (#319)
+055944f8	2026-11-23	0	0	0	0	0	0	tests: the column's test says the property it holds, not the run that found it (#319, cold review)
+51d99a3d	2026-11-23	0	0	0	0	0	0	web-312: closed — the stat pane's browser test holds the search while it reads the submit, so it no longer rea
+27efaeed	2026-11-23	0	0	0	0	0	0	ci: the Keychain round trip is one reusable workflow, called by the release and the weekly run
+9802fc2b	2026-11-24	0	0	6	1	5	0	daemon: the route closure's three unpinned properties are pinned, and the weekly's log names its two lists
+b1c1c653	2026-11-24	3	0	0	0	3	7	web: the form's league is filled at load, each with its tabs and characters
+49df1784	2026-11-24	10	0	0	0	10	4	web: a site search's link has a league of its own, beside it
+89369431	2026-11-24	18	9	3	3	9	9	web: an answer opens as the table, its search below it, its columns resizable
+04d13af6	2026-11-24	0	0	0	0	0	6	web: each fixed head of the table says on hover why it does not sort
+dd276759	2026-11-24	15	0	0	0	15	6	web: the search a page was reached from is carried in its address
+847f0a53	2026-11-24	3	1	0	0	2	1	search: a stat's finder lists its implicit variant beside its explicit line
+49c70542	2026-11-24	8	1	0	0	7	8	web: the pages' words — hover text, the search that ran, a listing control's value
+a32b0985	2026-11-24	2	0	0	0	2	0	harness: the gate's browser tests find Brave on Linux, as its binary (#322)
+42dfe873	2026-11-24	8	0	0	0	8	4	web: 4-full-1-sitting-round answers its first cold review
+178d51bb	2026-11-24	0	0	0	0	0	0	close: 4-full-1-sitting-round, what the owner's sitting at the pages found, with #317
+43636f78	2026-11-24	0	0	0	0	0	0	search: a filter's `max` of 0 its row gives no reading of is ambiguous (#309)
+c9927740	2026-11-24	4	3	0	0	1	0	search: the sitting of 2026-11-24, rounds zf and zg, landed — bounds of 0, the jewel in the totals, a plural, 
+122c44fa	2026-11-24	0	0	0	0	0	0	search: the landing of rounds zf and zg answers its cold review — the claims say what was asked
+558195d6	2026-11-25	3	0	0	0	3	0	harness: one seeded world, its writer, and a command that writes it
+17c76701	2026-11-25	19	19	0	0	0	12	tests: the pricing and search worlds are the seeded world, through both doors
+ea7e979d	2026-11-25	0	0	0	0	0	1	tests: one A seed reads the one-account variation and one M seed the world
+943edd2c	2026-11-25	1	0	0	0	1	0	gate: busy is read from the live permits, and a search over its events holds it
+8129f6ba	2026-11-26	3	3	0	0	0	3	tests: the seeded world's fix round — the read pin, a shared count, the lost wordings
+b00a7608	2026-11-25	0	0	0	0	0	0	gate: acquire's doc says what a rekey may leave, and the search drops its panic hook
+4637d796	2026-11-26	5	0	0	0	5	1	tests: ten tasks counted through both doors, one golden the reader's journal
+85c74395	2026-11-26	10	1	0	0	9	1	tests: the counted tasks say a fact of its subject, over every answer, and stop at the first
+ed5161eb	2026-11-26	2	6	0	0	-4	1	tests: the counted tasks' reader ends each row when every fact is spoken of
+0d708ddb	2026-11-26	2	0	0	0	2	1	tests: a missed counted task says what came instead again
+8de41e3e	2026-11-26	2	0	0	0	2	1	tests: the counted tasks count an age the live daemon's clock decides as one placeholder
+ed65fb08	2026-11-26	4	0	0	0	4	1	tests: the counted tasks leave a superseded progress line out, and count a scratch path whole on every platfor
+a47b7550	2026-11-26	0	1	0	0	-1	0	tests: the stat pane's browser test reads nothing of the page it is leaving, and a wait that stands thirty sec
+a5fe0a57	2026-11-27	0	0	0	0	0	0	process-334: closed — C20, C73, C125 and C191 are cited at the code each binds, so `pack --path` on that file 
+6bca14dd	2026-11-27	3	0	0	0	3	0	world: acqd refuses to start on a queue it cannot open (#340)
+ba3be759	2026-11-27	5	0	0	0	5	0	parents: cancelling a parent cancels its descendants (#340)
+52f1b283	2026-11-27	2	2	0	0	0	0	provider_default: a closed terminal, beside a Ctrl-C, cancels nothing (#340)
+c40c4569	2026-11-27	0	0	0	0	0	0	daemon: ten rulings retire to the tests that hold them (#340)
+027e6706	2026-11-27	3	2	0	0	1	0	world, daemon: the start's two reads of its queue both refuse; C45's comment says each answer's shape (#340)
+bb6a787c	2026-11-27	0	0	0	0	0	0	depth: a link group, like a line's, is a term and never a level (#343)
+6212b2e8	2026-11-27	0	0	0	0	0	0	trade-translate: Evasion, Energy Shield and Ward under `defences: displayed` land their displayed fields (#343
+a7cb55fc	2026-11-27	5	0	0	0	5	0	answer: a line group's conditions hold on one occurrence, asked of the worked corpus (#343)
+bebf80ca	2026-11-27	3	0	0	0	3	0	rows: a renamed line is another line, asked with 3.30's rename of item rarity (#343)
+92dd8b2f	2026-11-27	1	0	0	0	1	0	answer: the sum of r2's life line is both its occurrences, 95 (#343)
+65fd28c8	2026-11-27	0	0	0	0	0	0	search: twelve rulings retire to the tests that hold them (#343)
+459dbba4	2026-11-27	0	0	0	0	0	0	trade: three rulings retire to the tests that hold them (#343)
+6f6b9d26	2026-11-27	0	0	0	0	0	0	seat_faults: C118's moved reason names a reader and a row, not a seat (#343)
+ad718bb6	2026-11-27	0	0	0	0	0	0	search, trade, game-diff: a moved reason says why as it stands, and a derived field may add lines on the way t
+4f1da43e	2026-11-27	4	0	0	0	4	0	listing: a row-less item the tab name prices is game_only (C69) (#345)
+bffaf73c	2026-11-27	3	0	0	0	3	0	plan: a named unique tab's pages wait for its fetch, an empty one skipped (C37) (#345)
+09cf819f	2026-11-27	2	0	0	0	2	0	plan: a deep selection's never-fetched map tab has its pages the next plan (C76) (#345)
+27930c25	2026-11-27	1	0	0	0	1	0	store: a failed leagues response leaves the list it follows (C126) (#345)
+0a8969c6	2026-11-27	3	1	0	0	2	0	store: a character array and both listings present as non-arrays are refused (C145) (#345)
+f0a22117	2026-11-27	0	0	0	0	0	0	store: a listing entry's own realm field never moves its row (C60) (#345)
+c6e99fe7	2026-11-27	5	2	0	0	3	0	store: the envelope with its rows put back is the response (C29) (#345)
+69e509b7	2026-11-27	0	0	0	0	0	0	pricing: four rulings retire to the tests that hold them (#345)
+be453853	2026-11-27	0	0	0	0	0	0	plans: five rulings retire to the tests that hold them (#345)
+29a01313	2026-11-27	0	0	0	0	0	0	store: eight rulings retire to the tests that hold them (#345)
+6e839064	2026-11-27	0	0	0	0	0	0	frontends: C163 retires to the list its walk reads (#345)
+6e37a5e4	2026-11-27	0	0	0	0	0	0	network: C17 and C161 retire to the limiter's doc and the seam's tests (#345)
+845fe573	2026-11-27	7	0	0	0	7	0	store, plan: the review's three findings, each moved sentence read against its code path (#345)
+f531b46b	2026-11-27	0	0	0	0	0	0	daemon: C127's door and C123's fixture say the sentences their entries shed (#347)
+8b9bd119	2026-11-27	0	0	0	0	0	0	client: the locator says C82's sentence on tests and drivers (#347)
+5f21c4d5	2026-11-27	0	0	0	0	0	0	store: the account index says C50's sentence on what names which file (#347)
+89501b7a	2026-11-27	4	0	0	0	4	0	tests: a word a command drew reads the same in a golden however its shell quoted it (#260)
+12ae39d2	2026-11-27	1	1	0	0	0	0	tests: a conflict's offered show is compared by its words, since its id is minted (#260)
+042272f9	2026-11-27	0	0	0	0	0	0	next-b3: `plural` moves to the search crate's words, and the CLI's copies of `plural` and `ago` go
+e6ec4f37	2026-11-27	0	0	6	6	0	0	next-b3: the search's fragments the pages take move to `acquisition_search::words`
+16ba3bb0	2026-11-27	0	0	3	3	0	0	next-b3: a facts line's words move to `acquisition_search::words::facts`
+b382f8b6	2026-11-27	0	0	0	0	0	0	next-b3: the words over a verb's document move to the verbs crate
+aea988a2	2026-11-27	65	0	0	0	65	2	store-backup: `acq store backup` and `restore` keep an account's facts, history included, with its intent
+e18134d4	2026-11-27	1	0	0	0	1	2	store-backup: the two refusals that freed a facts file say move, and what a refresh does not fetch
+d215e53c	2026-11-27	18	6	0	0	12	1	store-backup: a manifest counts every row it holds, a printed restore runs for every directory, and the floor'
+d81f5508	2026-11-27	3	2	0	0	1	3	store-backup: the below-floor refusals keep the moved file, the restore hint goes, and a format-1 manifest is 
+3fd3f4f4	2026-11-27	0	0	0	0	0	0	build(deps): bump rusqlite from 0.41.1 to 0.43.0 (#298)
+88949f60	2026-11-28	38	2	0	0	36	0	next-b6: a renamed account keeps its facts file, and its open jobs follow the rename
+a09bdbdb	2026-11-28	12	3	1	0	10	0	next-b6: a job keeps the name it was submitted under; a file name is taken case aside
+bc97f80d	2026-11-28	0	0	0	0	0	0	daemon: a rejected token's restart test reads the entry once its landing has written
+803c1aea	2026-11-28	1	0	0	0	1	0	next-b6: the rename scenario says the window it shows, and snapshots before it asserts
+085074e2	2026-11-28	9	0	0	0	9	0	next-b2: price status carries its refresh plan as an offer, and the text reads it
+b4438ef4	2026-11-28	16	9	17	0	24	0	next-b2: a fault's words have one maker, and their sendable remedies are offers
+63d660fe	2026-11-28	3	0	0	0	3	0	next-b2: a refusal's remedy reaches the reader by every route, and a person's act names its world
+e6803ba5	2026-11-28	3	0	0	0	3	0	next-b2: a person's command names its whole world, the default provider included
+92129c8d	2026-11-28	1	1	0	0	0	0	next-b2: the real-mode remedy test reads the act in the shell it is said in
+11b6223f	2026-11-28	19	0	0	0	19	0	tree-answers: the places document is counted in one pass, and held
+d8ee283e	2026-11-28	47	0	3	0	50	1	tree-answers: a search's scope may name places, read and counted alone
+75b9cb88	2026-11-28	14	0	0	0	14	0	tree-answers: fix round — a scope's places read back, held and said as resolved
+ca7d39e8	2026-11-28	2	2	0	0	0	0	tree-answers: a scope's descriptions say what each scope is over
+27fbdadf	2026-11-28	10	0	10	0	20	0	network: the daemon sends back the session GGG issued, so a run starts one, not one per send
+b1014b2e	2026-11-28	1	0	2	0	3	0	network: a send's journal line says when GGG set a session, so a live run can count them (C205)
+605a1c4c	2026-11-28	0	0	0	0	0	0	search: the currency check reads no header (C98; closes #381)
+ad316410	2026-11-28	4	0	0	0	4	0	search: a held corpus gives an item by id as `show` does, reading no store (part of #395)
+3e4e96c6	2026-11-28	3	1	4	0	6	0	search: a league held counts its tabs and characters from one evaluation
+906e69f4	2026-11-28	8	1	0	0	7	1	search: `name` orders rows by the name a person reads (#401)
+9f22fa95	2026-11-28	0	0	0	0	0	0	search: a keystroke of the read-only window timed in the engine (#401)
+07b9b67d	2026-11-28	2	0	0	0	2	0	search: `name` is an order and no value, in every text that says what a sort is
+e0b71601	2026-11-28	4	4	0	0	0	0	harness: the browser-driven check's client moves to the shared harness
+f766d8d9	2026-11-28	10	0	0	0	10	0	verbs: an account's facts and intent can be opened read-only
+6b57a226	2026-11-28	9	0	1	0	10	0	loopback: the listener's guard moves to a crate of its own
+6ef55955	2026-11-28	85	0	88	0	173	0	window: the read-only window's rules, as a skeleton that compiles
+32126af1	2026-11-28	9	0	0	0	9	0	window: W1's brief and skeleton answer the brief's review
+b126bb49	2026-11-28	3	0	0	0	3	0	search: a held corpus gives an item by id with its place
+7ee2cccc	2026-11-28	0	0	0	0	0	0	window: the fold makes a query of the form's texts, or says why not
+d17b11dc	2026-11-28	0	0	0	0	0	0	window: a window answers every ask over the seeded world
+2d82ff4e	2026-11-28	2	0	0	0	2	0	window: a head names a place as every answer does, and a reveal stands
+3122af42	2026-11-29	1	0	0	0	1	0	window: the card's last section is the item's note
+9a3421b0	2026-11-29	2	2	0	0	0	0	loopback: the browsers known move beside the opener
+0d3aeccb	2026-11-29	0	0	1	1	0	0	window: an ask made while the store moves reads again
+8937dd3b	2026-11-29	0	0	0	0	0	0	harness: a loopback server's answers, and the page keys, are shared
+681b8cdd	2026-11-29	57	0	2	0	59	0	desktop: acq-desktop, the window over one account and the page it draws
+2c2bf2e1	2026-11-29	5	3	0	0	2	0	desktop: a browser that fails is a failure; a held answer draws under the text
+b0e34272	2026-11-29	0	0	0	0	0	0	search: the corpus's and an item's reads ride corpus::reread too
+c9a8baec	2026-11-29	1	0	1	0	2	0	window: a form's group carries its heading, which the page draws
+e352cc51	2026-11-29	10	0	0	0	10	0	desktop: the window ends when its page has gone, which a Mac's Chrome outlives
+0327a131	2026-11-29	3	0	0	0	3	0	desktop: a page has gone when every page that loaded has left
+b2b80d06	2026-11-29	2	2	0	0	0	0	desktop: a page counts as there when its script says so, not at GET /
+5a4f2a3e	2026-11-29	0	0	0	0	0	0	desktop: Presence's doc says the risk its count takes, and two sibling sentences follow it
+179b790f	2026-11-29	62	12	28	15	63	0	window: the search form is the trade site's filters, made from the capture
+f9a116d2	2026-11-29	7	0	0	0	7	0	desktop: a group's heading is built once, and a group waits for an edit of its own
+2381869d	2026-11-29	0	0	0	0	0	0	desktop tests: the held-ask test says which of its two holds it reached
+fb0e738c	2026-11-29	4	0	0	0	4	0	desktop: an answer the page cannot draw stops nothing
+1ade4c2b	2026-11-29	1	0	0	0	1	0	harness: a wait that stands too long says what the page threw
+929d484b	2026-11-29	1	0	0	0	1	0	harness: a desktop page that said something went wrong fails its test as it ends
+ea7dce7d	2026-11-29	0	0	0	0	0	0	desktop tests: the closing check's test waits for the throw it schedules
+e7b3c9d3	2026-11-29	3	0	0	0	3	0	desktop tests: the held-ask tests say what the page did with the first letter
+ce750810	2026-11-29	7	4	0	0	3	0	harness: a hold is in effect before a test is given it (closes #417)
+d1c2b586	2026-11-29	30	3	8	6	29	0	window: the columns follow the search
+7acb2938	2026-11-29	6	0	0	0	6	0	window: the columns' three cases the designer named, pinned
+449e1264	2026-11-30	4	0	0	0	4	0	desktop: the list's columns lie side by side with no value column among them
+8b7294f4	2026-11-30	53	1	23	3	72	0	window: stat lines a person adds, each with a key of its own, and their finder
+fad3987a	2026-11-30	37	0	0	0	37	0	desktop: the stat section in the page, and a finder a stat is picked from
+972ff1b8	2026-11-30	0	0	0	0	0	0	desktop: the tables a finder and a stat line read are loaded as the program starts
+17e838c6	2026-11-30	1	0	9	0	10	0	desktop: a stat line stands through the answers that draw it, and a full count makes no key
+556b5a6a	2026-11-30	48	1	14	5	56	0	window: a column a person adds by the finder, and removes
+42d025b3	2026-12-01	36	0	16	5	47	0	window: searches added, shown, named and closed, each by a key of its own
+d3349b4e	2026-12-01	1	0	0	0	1	0	window: the searches' tabs wrap, so every tab and control stays in reach
+1f967c3a	2026-12-01	4	1	0	0	3	0	window: the searches' tabs are a pane, bounded and scrolling itself
+414fd3bc	2026-12-01	0	0	0	0	0	0	tests: the tab strip's reach is pinned by the wheel a user turns
+a9c004e4	2026-12-01	27	0	0	0	27	1	search: the panel, an item in the order of GGG's item template
+90746763	2026-12-01	14	0	0	0	14	0	window: the card is the picked item's panel, drawn by kind and frame
+741e0eaa	2026-12-01	1	2	0	0	-1	0	search: the unnamed sources stay in the explicit lines' block
+b04d214f	2026-12-01	12	1	3	2	12	0	window: an act on a search names the search it was made on
+30ffbedb	2026-12-01	6	0	0	0	6	0	desktop: the rows wanted as a league is chosen fill the list's view
+bf4da8c0	2026-12-01	21	0	0	0	21	0	window: a drawn list says what it leaves out and that nothing matches
+bf39eba6	2026-12-01	7	0	0	0	7	0	desktop: a search's tab is a control the keys reach, show and name
+67da5f3a	2026-12-01	4	1	0	0	3	0	window: a row with no price has a blank Price cell, and a cut cell a tooltip
+574a97ce	2026-12-01	0	0	0	0	0	0	tests, audits: the seat's fix round answers its cold review
+115f9bcc	2026-12-01	1	1	0	0	0	0	tests: the keys typed as a search is added are read from the box, not from where a click fell
+273dacf4	2026-12-01	0	0	5	0	5	0	search: the rule for a number has one public reader
+05db7a59	2026-12-01	28	13	0	0	15	0	window: a text an input cannot read as its kind stops the search
+c0023793	2026-12-01	14	3	0	0	11	0	window, desktop: a refused search says so over its list
+442439a3	2026-12-01	0	0	0	0	0	0	harness: a test's browser leaves no copy of itself behind on macOS
+394781f5	2026-12-01	12	8	0	0	4	0	desktop: a browser the program ends is asked to end before it is killed (#433)
+426b8f3f	2026-12-01	0	0	0	0	0	0	desktop tests: the stand-in a program asks to end says so only once it has ended (#433)
+07eb17bf	2026-12-02	0	0	0	0	0	0	search, trade: comments and documents say what the code does, and cite what still exists
+75fbd2a5	2026-12-02	0	0	0	0	0	0	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+49ef63c0	2026-12-02	0	0	0	0	0	0	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #39
+1a96371a	2026-12-02	0	0	0	0	0	0	frontends: comments cite rulings that exist, and the skills and README match the tools
+520bfd1c	2026-12-02	0	0	2	0	2	30	search: a basis's parts are one list, which the basis line and a refusal across a change read (part of #376)
+c4cec892	2026-12-02	1	0	0	0	1	0	search: a place with every key a row's place carries reads back as a scope's place (part of #367)
+6934d92c	2026-12-02	7	21	0	0	-14	0	mcp: the sizes `describe`'s text states are measured from one table of its phrases, and the answer section is 
+69e11346	2026-12-02	0	0	0	0	0	0	search: the number's position among its mod's numbers is `NumberAt`, so the crate root's `Place` is gone
+3a00a91d	2026-12-02	1	1	0	0	0	0	mcp: each size `describe`'s text states is the measure to the nearest KB, every misstated one named at once (p
+615cbc2c	2026-12-02	0	0	0	0	0	0	store: a file's SHA-256 is the world's, one copy the daemon and the client both call
+aec96206	2026-12-02	0	0	0	0	0	0	protocol: the exit's bound is one constant both sides read, and a client's stop wait is derived from it
+31caf9e0	2026-12-02	0	0	0	0	0	0	daemon: the refresh margin is a named constant the docs point at
+bffb051d	2026-12-02	0	0	0	0	0	0	daemon: a deep stash's children take its realm, never a default for one that does not parse (part of #375)
+af6fcec4	2026-12-02	0	0	0	0	0	0	daemon: a route's closure carries the failure kind its jobs take, and the daemon's mirror of it goes (part of 
+61a3ceaa	2026-12-02	0	0	0	0	0	0	daemon: the refresh margin's doc says when it is judged, and not more
+68edcb04	2026-12-02	1	0	0	0	1	0	plan: one past_window reads the freshness window for the planner and the shop (part of #213)
+a5daa7d1	2026-12-02	18	21	0	0	-3	1	verbs: an account that cannot be picked has one maker, the frontend's door, and a job meets it too (part of #3
+2d4d7054	2026-12-02	5	1	0	0	4	0	verbs: the door sends a job's selector as typed, judges a named account on every kind, and keeps each entry's 
+15f22a39	2026-12-02	2	0	0	0	2	0	store, verbs: an ambiguous resolve carries the entries it matched, and an offer names each account by the key 
+2cd977b8	2026-12-02	0	0	0	0	0	0	verbs: a daemon's unknown_account refusal is its kind and its words, with no accounts (part of #339)
+847269fa	2026-12-02	3	1	0	0	2	3	search: the fields a reader starts from name the totals asked for most, so 90 life is reached without a patter
+5b557143	2026-12-02	1	2	0	0	-1	0	cli: the index size `search --help` states is the measure to the nearest KB, read from the help (part of #382)
+c81474c4	2026-12-02	2	0	0	0	2	0	search: a corpse's level row says `Monster Level`, as the trade site words it by the frame, on its card, in `s
+2861584c	2026-12-02	1	1	0	0	0	0	cli: the index size test is formatted as rustfmt writes it
+a675c495	2026-12-02	0	0	0	0	0	0	search: the deriver's module doc says a corpse's level row is `Monster Level`
+fb968732	2026-12-02	0	0	0	0	0	0	harness: the door keeps no option or field no scenario reads (part of #214)
+a77399f0	2026-12-02	0	0	0	0	0	0	limiter: a route's retry hold is its instant alone (part of #214)
+dab617b0	2026-12-02	0	0	0	0	0	0	harness: a door's restore wait ends once the restore's landing has, so no scenario starts inside its late wake
+452ba66f	2026-12-02	25	9	0	0	16	2	verbs, cli, mcp: the sync policy takes a clear, and its conflict offers the write at the revision that stands 
+1eb92582	2026-12-02	0	0	0	0	0	2	cli: a row's item lines under `--fields item` sit under the row, as its own lines do (part of #299)
+bc04167f	2026-12-02	8	1	0	0	7	1	verbs: a policy clear says when there is nothing to clear, clears a row it cannot read by its revision, and a 
+39777105	2026-12-02	3	1	0	0	2	0	verbs: a stale policy write or clear over a row this build cannot read is the conflict at its revision, and an
+f4237c39	2026-12-02	1	1	0	0	0	7	cli, mcp, desktop: the help says what is true (part of #394, part of #402)
+26f6a196	2026-12-02	0	0	0	0	0	6	cli, mcp: the Base and Location heads and the MCP's JSON-RPC errors say what is true (part of #402, part of #3
+5ac4bfbf	2026-12-02	0	0	0	0	0	1	mcp: the first-turn instructions name policy_clear within their bound, and the reference and counted tasks are
+099227fb	2026-12-02	1	0	0	0	1	0	mcp tests: a scratch path counts the same bytes on Windows in an MCP answer's line
+b01ed8f6	2026-12-02	0	0	0	0	0	0	cli: `acq demo` is removed, with the table redraw only it called (part of #441)
+de8080d8	2026-12-02	105	51	27	16	65	9	account-id-design: an account is its id on both sides of the socket (#360, #443, #438)
+4b9332af	2026-12-02	7	1	2	0	8	0	account-id-design: a keyring entry says whose it is, and a diagnosis takes out each account of one name
+461e1c4a	2026-12-02	4	0	0	0	4	0	account-id-design: a keyring entry that names no account restores only where one account holds its name
+03432539	2026-12-02	14	9	0	0	5	0	daemon: a session carries its account's id as a plain value, and no index write finds a row by name (#449)
+289a9d53	2026-12-02	10	0	0	0	10	1	daemon: a status row carries its account's id, and a check is headed by the account it checked (#448)
+128c2c09	2026-12-02	7	0	0	0	7	0	daemon: a check's answer is headed by the account it verified, or is a refusal (#448)
+5834ef46	2026-12-02	0	0	0	0	0	0	cli: `acq dash`'s help says what it shows that `daemon status` only counts (part of #397)
+c6e2a0fb	2026-12-02	0	0	0	0	0	0	arch-check: the daemon names the transport crate in the choke point's file alone, where a review row held what
+ab835f22	2026-12-02	0	0	0	0	0	0	daemon: the seam's types are the choke point's file's own in a production build (#434, part of #223)
+329e34e9	2026-12-02	0	0	0	0	0	0	sheet: round zh answers its second review — a Vise of exactly one socket, and quality's question asked one way
+7f7824a0	2026-12-02	7	7	0	0	0	0	search: the sitting of 2026-12-02, round zh, landed — bounds of 0, crafted lines under the explicit id, sums o
+63280e29	2026-12-05	0	0	0	0	0	0	hindsight: the programme, its evidence and stage 0, the ground
+e5840789	2026-12-03	28	3	0	0	25	30	store: facts v10, a location's digest and the note as a column
+430ef302	2026-12-03	5	0	0	0	5	0	store: a backup an earlier build made restores, at its own version
+97e2068a	2026-12-03	12	2	0	0	10	0	store: the note columns keep the digest's rule, and a replace nulls the location it displaced
+538edbe5	2026-12-03	4	0	0	0	4	0	store: a backup's facts file that lacks a table is refused
+55334839	2026-12-03	0	0	0	0	0	0	search: an example prints where an ask's time goes
+cc5a836d	2026-12-03	7	0	0	0	7	0	store: the pricing frame, the pricing snapshot but its items
+83b4d1dd	2026-12-03	1	0	0	0	1	0	plan: one maker of what the listing state says of an item
+b1a6eede	2026-12-03	5	0	0	0	5	0	store: the corpus read hands each item's note beside its body
+4fb48d6b	2026-12-03	3	0	0	0	3	0	search: each held item priced by the plan's maker over the store's frames
+0a1d5f0e	2026-12-03	2	0	0	0	2	0	plan: the reference keeps listing() as it read before the maker
+3f2af06c	2026-12-03	1	0	0	0	1	0	search: the two-league test holds show's place.public as it says
+413cc004	2026-12-03	0	0	0	0	0	0	search: the split example asks with the account's own intent
+11ba1d98	2026-12-03	0	0	0	0	0	0	search: the join holds one pricing frame at a time
+5368e0f6	2026-12-03	1	0	26	0	27	0	search: the kept form's codec, and what its decode costs
+452023c0	2026-12-03	2	0	0	0	2	0	search: the join reads every league's frame, and visits only the unpriced
+ea86b182	2026-12-03	0	0	0	0	0	0	search: the split example falls back only where no intent is there
+0b225f2e	2026-12-03	0	0	0	0	0	0	search: a search reads an item's row once, and says what that leaves to the pricing read
+24191e35	2026-12-03	3	0	5	0	8	0	search: the kept item holds nothing its place adds, and no bytes can run the decoder away
+957f64b2	2026-12-03	33	0	0	0	33	0	store: a location's rows alone, and a place beside the facts for what a reader derived
+51d345ac	2026-12-03	39	0	5	0	44	0	search: a live load reads what an earlier reader kept, and derives the locations whose key moved
+b060eedc	2026-12-03	26	2	0	0	24	0	store: the kept file is proven its own before a byte is written, and a rebuild that cannot drop it says so
+1899b4d0	2026-12-03	19	4	0	0	15	0	store: a rebuild removes nothing, and whose a kept file is is read without writing
+c50ea830	2026-12-03	7	3	0	0	4	0	store: a file at the kept path that is not ours is never opened as a database
+230b6465	2026-12-03	5	0	0	0	5	0	search: a gem is named from its holder's tab, and a page carries its own fetch time
+371bb0d6	2026-12-03	3	1	0	0	2	0	search: a live corpus is made a location at a time, its items shared once whole
+7ad528ca	2026-12-03	0	1	0	0	-1	0	search: a location with no socketed item costs no pass to learn it, and the split times what it names
+5564b00f	2026-12-03	35	0	0	0	35	0	search: a holder over a moving store answers each change at the place it lands
+a38bd17d	2026-12-03	3	0	0	0	3	0	plan: what an item's prices rest on is a value, its container's reading
+3a76a835	2026-12-03	20	0	0	0	20	0	search: a holder makes its next corpus from the one it holds, carrying what did not move
+20867c62	2026-12-03	4	0	0	0	4	0	search: a run of items at one place is priced as one block, and nothing asked of the kept file opens it
+1daec33d	2026-12-03	0	0	4	0	4	0	search: what a load asked of the kept file is decoded by one function
+56913f06	2026-12-03	1	0	6	4	3	0	search: the kept bytes a load asked for are decoded on workers
+65f48029	2026-12-03	0	0	0	0	0	0	search: the split's two kept buckets are one rule at any number of workers
+528e3a0a	2026-12-03	0	0	0	0	0	0	cli: a one-shot ask leaves its corpus to the system at exit
+83d25a5a	2026-12-03	0	0	0	0	0	0	cli: the one-shot's comment claims what was measured, and no more
+949f3fee	2026-12-03	4	0	0	0	4	0	search: a corpus given before keeps its prices and its names when the next is made
+a55bc7bf	2026-12-03	0	0	1	0	1	0	search: a location's kept bytes are read as a sequence of items
+1c37821f	2026-12-03	0	0	0	0	0	0	search: an item a live load reads is made once, in the Arc it is held in
+cf1c5e50	2026-12-03	0	0	0	0	0	0	search: the decode's comment says what a place's result is made of
+b4ccaade	2026-12-03	0	0	0	0	0	0	cli: acq allocates through mimalloc (C213)
+3a68ebed	2026-12-03	0	0	0	0	0	0	arch: the one allocator's declaration is held, not its edge alone
+fca85286	2026-12-03	11	0	4	0	15	0	search: a query's items are evaluated in runs, joined as one pass
+b43bf99f	2026-12-03	0	0	0	0	0	0	search: a query's runs are evaluated on workers
+c7f22b66	2026-12-03	3	0	0	0	3	0	search: the worker test of an other reading holds an answer with its stake
+476e470e	2026-12-03	6	0	0	0	6	0	plan: a generated snapshot's covered targets are each fetched or skipped once
+b21401fa	2026-12-03	8	2	0	0	6	1	plan: a plan's actions are ranked likeliest changed first
+801572ec	2026-12-03	22	0	0	0	22	0	plan: a budget given to the compile keeps the first N and counts the rest
+4940aec1	2026-12-03	26	6	1	1	20	2	frontends: a budget is given where a plan is compiled, and its next step carries it
+5b6f0874	2026-12-03	0	0	0	0	0	0	plan: plan_refresh's doc names no private item
+1c47fc0d	2026-12-03	0	0	9	0	9	0	plan text: a budget's cut says no tab has no pages, and groups read whole
+ef0c8ac8	2026-12-03	14	3	0	0	11	1	refresh: a budgeted plan's replan and its apply's last line keep the budget true
+e888cb77	2026-12-03	0	0	2	0	2	0	cli help: a selection and its pages are fetched within a budget
+e97a8aa7	2026-12-03	0	0	1	0	1	0	cli help: a selection's listings are counted first under a budget
+e49c599a	2026-12-07	5	0	1	1	5	0	verbs: the read-only door says what an account has not had yet and the act that makes its file (#410)
+9333ec01	2026-12-07	1	0	0	0	1	0	verbs: the read-only door judges each file as it opens it, and says what the store holds now (#410)
+1fb1acd1	2026-12-07	6	6	0	0	0	0	verbs: an Account's fields are the crate's, so a frontend holds one only through Frontend::account (#472)
+76a564a6	2026-12-07	2	0	0	0	2	0	loopback: open the default browser on Windows by rundll32's URL handler (#408)
+5c69a099	2026-12-07	0	2	0	0	-2	0	store: the facts' writer is its own type, and what a frontend holds cannot write them (#212)
+04f7380b	2026-12-07	8	1	0	0	7	0	store: one reading says what a facts file is, and both openers and the door ask it (#212)
+c942482c	2026-12-07	57	0	1	1	57	1	verbs: a frontend's writes of the facts go through one door, which refuses where a daemon could be hurt (#212)
+234319f7	2026-12-07	0	0	11	0	11	0	frontends: a caller of the browser opener says it asked, never that a page opened (#408)
+ae5fc4bc	2026-12-07	22	5	0	0	17	2	facts-door: the review answered by three rules — a build's lock has one form, only a path certainly not there 
+83fcdf8b	2026-12-07	11	3	0	0	8	0	frontends: a login opens its account once through the writing door, so both of its files stand (#480)
+3eaf1e62	2026-12-07	10	1	0	0	9	0	window: where the store lists no league, the window says nothing has been fetched and what a person runs to fe
+081db57a	2026-12-07	19	4	0	0	15	1	facts-door: the second review answered — a lock's error says held from unopened by its type, and a link to not
+48ced9ae	2026-12-07	15	7	0	0	8	0	frontends-480: the review answered — the window says what the store holds and the two commands that fill it, e
+55467c6e	2026-12-07	5	2	0	0	3	0	frontends-480: the second review answered — the window prints no argument it does not know: one line that show
+3c58c795	2026-12-07	0	0	0	0	0	0	frontends-480: the third review answered — a line that names an account takes the one maker of an option's wor
+6127ceb1	2026-12-07	3	4	0	0	-1	1	trade-rows: Quality's max of 0 is the maximum alone, an item with no quality meeting it (#309)
+7cd69aed	2026-12-07	1	1	0	0	0	0	trade-rows: Link Groups' max of 0 is no two sockets linked (#309)
+ce3efbf9	2026-12-07	4	1	0	0	3	0	trade-rows: a map's Base is read under its blighted names (#283)
+dbfbf6ea	2026-12-07	0	0	0	0	0	1	trade-rows: a bound on a defence at 20 % quality says its band (#47)
+8d32c878	2026-12-07	0	0	0	0	0	0	trade-rows: a bound on Map Tier says the maps it cannot read (#47)
+8e762a32	2026-12-07	2	1	0	0	1	1	trade-rows: the defence band holds only converted figures that can meet the bound; Quality above 0 and Link Gr
+7196902e	2026-12-07	0	1	0	0	-1	1	trade-rows: a lack is read at nothing, the band's enchant by its one spelling (#47, #309)
+0f499715	2026-12-07	1	2	0	0	-1	1	trade-rows: Quality's lack is read at a max of 0 alone; the requirement filters' lack is the owner's again (#3
+07786dd2	2026-12-07	0	0	0	0	0	0	trade-rows: the damage's precision is counted in its test alone (#47)
+768933d4	2026-12-07	30	0	2	0	32	0	values-1: sum( … ) takes several values, each weighed, and a query, a sort, a row's value and --sum take it
+582b526d	2026-12-07	7	0	0	0	7	3	values-1: --describe sum states both shapes, and the CLI, the MCP and the README name a sum of several
+d50e9d93	2026-12-07	0	0	0	0	0	0	values-1: the gate's two faults: the tree's re-export on one line each, and sum's definition ends where a patt
+bfa29c60	2026-12-07	16	0	5	0	21	0	values-1: a weighed sum is a number the language reads or undecided, a weight a small number, and a row names 
+81a2a375	2026-12-07	18	9	0	0	9	2	values-1: every number of a query is one the language reads, or the query is refused saying the rule
+df904fce	2026-12-07	9	1	0	0	8	0	values-1: a compared sum's evidence is cut once, a row keeps a term's value, and every help value runs
+8e02bd58	2026-12-07	9	18	0	0	-9	2	values-1: the refusal of a typed number outside the rule is taken back out; the fault is #484's, a build of it
+5bd55ec4	2026-12-07	3	0	0	0	3	0	values-1: a sum's evidence walk visits every term of every level, a help value is one shell argument, and a su
+4816e93c	2026-12-07	10	3	0	0	7	3	values-2: a weighted group is the sum of each filter's value at its weight, its bounds as sent
+0455dd03	2026-12-07	9	2	4	0	11	0	values-2: a text of two `# to #` compares its first pair's mean
+011e819b	2026-12-07	0	0	0	3	-3	0	values-2: a weighted group's weights are read once, first, by the weight's rule
+70b67963	2026-12-07	0	0	0	0	0	0	values-2: a group whose bounds run backwards matches nothing, its weights unread
+d8c9cf19	2026-12-07	0	0	0	0	0	0	values-2: a weighted group's order is stated once, and a weight's rule is of the decoded number

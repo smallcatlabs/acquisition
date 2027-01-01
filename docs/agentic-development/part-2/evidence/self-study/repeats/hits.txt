@@ -1,0 +1,114 @@
+
+##### cap: 56 entries, 19 records
+2026-10-19 STATE-2026-10-19/007 [measurement] Synthesis point 5: corpus reload sits 1 to 28 ms under its 500 ms budget on a thin copy, and store age alone doubled the ask (0.47 to 0.98 s at 90k removed items).
+2026-10-19 gui-notes/007 [diagnosis] The held corpus costs about 9.5 KB per item, so a million items would be about 9.5 GB; the notes say to say so rather than design for it.
+2026-10-24 time-seam-2026-10-24/005 [diagnosis] 'The gate decides' plus 'never retried' assumes every red encodes information about the code; on a machine the project does not control the gate had no verdict for that, 
+2026-10-26 STATE-2026-10-26/003 [measurement] 28 of 147 registry entries sit within 50 bytes of the 800-byte limit.
+2026-10-27 p1/04-turning-points/014 [prediction] Part one says the same diagnosis (too much prose) came back on 19 and 26 October, and the 800-byte limit became a note.
+2026-10-27 p1/04-turning-points/029 [finding] The owner's four process changes of 26 October: keep reviews, drop bookkeeping steps, record agent-facing design in the building commit, make byte budgets notes, and add 
+2026-10-27 p1/04-turning-points/035 [finding] Four smaller reversals: in-memory jobs became a persisted queue, one repo became two, the idle exit went from 60 seconds to an hour, and budgets became notes.
+2026-10-27 p1/05-operating-model/012 [finding] The entry file's byte budget rose from 8,000 to 9,000 to 14,000 and then 15,277.
+2026-10-27 p1/05-operating-model/013 [finding] The project demoted the byte budget to a note because a failing budget led to edits made only to fit.
+2026-10-27 p1/05-operating-model/014 [finding] Part one's lesson: the context window is scarce and a budget on the always-loaded file is right, but a hard budget gets gamed.
+2026-10-27 p1/05-operating-model/039 [prediction] The roadmap listed an open question: the memory index is a second always-loaded file outside the byte budget.
+2026-10-27 p1/06-concepts/002 [finding] The hard byte budget led a session to trim a semicolon from the owner's wording, and he spent a commit restoring it.
+2026-10-27 p1/06-concepts/023 [finding] Concept 2: the file every session loads should be small; everything else goes elsewhere.
+2026-10-27 p1/07-retrospective/023 [finding] Failed: the entry-file budget blocked a design, was raised under temporary permission, then made a note.
+2026-10-27 p1/07-retrospective/024 [finding] Failed: a session trimmed the owner's wording to fit a byte limit and he spent a commit restoring it.
+2026-10-27 p1/07-retrospective/035 [prediction] Part one's own six recommendations drawn from the record: delegate agent-facing design, set a review stopping rule, write plainly, treat budgets as notes, use an issue tr
+2026-10-27 p1/08-playbook/001 [advice] Write a short first-read file with what the product is, three to five properties that must never break, who decides what, how to run safely and where things live.
+2026-10-27 p1/08-playbook/013 [advice] Put a size budget on the entry file from the start, but as a printed note rather than a failure.
+2026-10-27 p1/08-playbook/033 [advice] Budget a few dollars for each seat run.
+2026-10-27 p1/08-playbook/045 [advice] Do not budget the context file in week one; start with a page and add the budget when it reaches five pages.
+2026-10-27 p1/09-primary-sources/001 [finding] Part one says every ruling entry was rewritten on 20 October to drop its history and state only current law.
+2026-10-27 p1/09-primary-sources/003 [number] The entry file was 15,231 bytes against a budget of 15,277 on 26 October.
+2026-10-27 p1/09-primary-sources/008 [finding] Part one says the most consequential seat finding was that replaying a saved plan sent the same requests twice, found by a blind tester.
+2026-10-27 p1/09-primary-sources/012 [number] The agents' own proposal cited 28 rulings within 50 bytes of the 800-byte limit as evidence for turning the limit into a note.
+2026-11-04 answer-facts-2026-11/005 [measurement] Calls per task T0-T8: run 1 CLI 8, 13, 23, 10, 11, 19, 9, 13, 14 (121), MCP 2, 2, 19, 6, 7, 11, 8, 5, 2 (62); run 2 CLI 7, 13, 12, 9, 11, 21, 9, 11, 13 (107), MCP 2, 3, 2
+2026-11-09 governance-2026-11/004 [measurement] The decision registry went from 120 entries at the reset to 169, with 25 over the 800-byte limit and none ever retired.
+2026-11-09 language-retrospective-2026-11-09/011 [measurement] Four tokio runtime bugs, none ownership: a select! dropping a partial frame (51f79b81), a hand-rolled timeout stuck Pending (68cb9448), a blocking lock behind a keychain 
+2026-11-09 language-retrospective-2026-11-09/029 [measurement] The held corpus is about 9.5 KB an item (M7), 195 to 214 MB for 22,000 items, extrapolated by the GUI notes to about 9.5 GB at a million; the C++ app budgets a million it
+2026-11-24 whole-review-2026-11/013 [diagnosis] No ruling has been retired among 200; 407 retirement lines in commit messages and one test file ever deleted; the breakers grew 85% and are CI's critical path.
+2026-11-24 whole-review-2026-11/014 [measurement] 16 of 29 recent briefs sit within 104 bytes of the byte limit; every byte cap is written to.
+2026-11-24 whole-review-2026-11/503 [measurement] 16 of 29 briefs land at 7,9xx B against the 8,000 B cap (C174).
+2026-11-25 meta-2026-11/052 [measurement] In the map: 21 of 29 briefs end within 500 bytes of the cap and trims occurred in 10 of 12 sessions.
+2026-11-25 whole-review-2026-11/056 [diagnosis] One method is applied alike to the limiter and to a page of HTML; the code holding the five invariants should get more than review and everything else less.
+2026-11-26 reading-2026-11/067 [measurement] Step anatomy table of ten closed steps: form-landing took 1.1 hours, a 7,947-byte brief with two brief rounds.
+2026-11-27 retire-2026-11/017 [diagnosis] Of 444 clauses in the 93 entries read in depth, readers found 267 held, 91 partly or not held, 55 no test could hold and 31 restating another entry.
+2026-12-02 hindsight-2026-12/007 [diagnosis] A request budget refuses a whole plan, and plans follow listing order, so thirty requests cannot be aimed at the likeliest tabs.
+2026-12-02 hindsight-2026-12/017 [diagnosis] Comparing the local history to the server count over the bare period wasted 40% of the budget; GGG counts a hit for period plus bucket.
+2026-12-02 hindsight-2026-12/024 [open] No real GGG traffic and no real store was involved; the numbers are ratios from a 24-core Linux machine with other work running, not budgets.
+2026-12-02 hindsight-2026-12/033 [decision] Each ask-times block is read only against its neighbours, never as a budget.
+2026-12-02 hindsight-2026-12/060 [measurement] An unchanged tab cost two thirds of a changed one and wrote 38 to 71 WAL pages because every item row is rewritten.
+2026-12-05 close-commits/015 [decision] The lead allowed a step beyond the brief's letter (the replan step carries the budget), within its rule.
+2026-12-05 close-commits/016 [not-built] A budget at `acq web` and the window (#454) and the grouped plan view's bounds (#455) were left open.
+2026-12-05 hindsight-4-design/008 [measurement] About 11,750 lines would move into the limiter crate by a reader's count; the tests that go were not counted.
+2026-12-05 hindsight-4-design/021 [diagnosis] The engine assumes it is alone in its world in eight places (job ids, restore, memory mirror, rails file, gate, tokens, accounts file, log rotation).
+2026-12-05 hindsight-4-design/024 [not-built] Way one, many engines, would delete about 5,600 lines but add the hand-over and eight rewrites, resting GGG's protection on a new mechanism.
+2026-12-05 hindsight-4-design/037 [dissent] Two findings of the third examination were left because the daemon shares them: a block mark lost to a full disk, and a refresh whose answer is lost.
+2026-12-05 hindsight-programme/013 [open] After stage 2 the daemon still checks `max_requests` at an apply's admission though no frontend sends it one.
+2026-12-05 hindsight-programme/040 [decision] Stage 2: a budget is a request count given at compile; the plan keeps the first N actions.
+2026-12-05 hindsight-programme/042 [not-built] Stage 2 excluded the daemon, a stored budget, a budget in `acq web` or the window, a cut at apply and a learned change rate.
+2026-12-06 governance-2026-12/001 [decision] The owner, starting from the road being over its byte cap, suspected the byte budgets carry an unaccounted cost: trimmed text leaves no record.
+2026-12-06 governance-2026-12/003 [measurement] Every byte limit is written to within a few bytes: the road's median commit sat 143 bytes under 6,000, and 43 of 79 briefs peak between 7,500 and 8,000 bytes.
+2026-12-06 governance-2026-12/009 [measurement] Letting budgets only warn was tried 2026-10-26 to 2026-11-09 and the audit promised then never ran.
+2026-12-06 governance-2026-12/016 [diagnosis] The diagnoses 'written to the cap' and 'nothing retires' had each been made seven times since September; only a gate-failing limit and a deletion step ever moved bytes.
+2026-12-06 governance-2026-12/066 [diagnosis] The cold rebuild writer noted a contradiction: an audit gloss puts an 8,000-byte limit on briefs under C174 while docs-check and a commit say no document but the road has
+2026-12-06 process-460-review/011 [measurement] Of 107 commits to the road since 2026-11-20, 38 landed within 100 bytes of the cap.
+2026-12-06 store-door-2026-12/013 [measurement] Of 57,920 production lines in seven crates the proposal deletes 1,431 (2.5%) and rewrites 3,542-5,948.
+
+##### retire: 10 entries, 6 records
+2026-10-26 STATE-2026-10-26/005 [diagnosis] Pattern A: every fault becomes a test, a checklist row and a review shape and nothing retires.
+2026-10-27 p1/01-readers-guide/008 [finding] The third finding: every fault left a permanent test, checklist row or review rule, and none of these went away on its own.
+2026-10-27 p1/04-turning-points/028 [finding] The 26 October assessment said faults accumulate as permanent tests and rules and nothing is ever removed.
+2026-10-27 p1/06-concepts/010 [finding] The project's own verdict, as of 26 October, is that retiring process by evidence had failed.
+2026-11-09 governance-2026-11/004 [measurement] The decision registry went from 120 entries at the reset to 169, with 25 over the 800-byte limit and none ever retired.
+2026-11-24 whole-review-2026-11/013 [diagnosis] No ruling has been retired among 200; 407 retirement lines in commit messages and one test file ever deleted; the breakers grew 85% and are CI's critical path.
+2026-11-26 reading-2026-11/006 [measurement] Ids C1 to C200 are all present; 70 of the checklist's 77 rows name a holder and are still rows.
+2026-11-26 reading-2026-11/040 [dissent] The skeptic showed one step-back commit deleted more than it added; the claim 'the rules only grow' was narrowed to the registry and checklist.
+2026-12-06 governance-2026-12/002 [decision] The owner said everything cannot be kept forever or complexity and size only grow.
+2026-12-06 governance-2026-12/016 [diagnosis] The diagnoses 'written to the cap' and 'nothing retires' had each been made seven times since September; only a gate-failing limit and a deletion step ever moved bytes.
+
+##### review_adds: 6 entries, 4 records
+2026-11-24 whole-review-2026-11/013 [diagnosis] No ruling has been retired among 200; 407 retirement lines in commit messages and one test file ever deleted; the breakers grew 85% and are CI's critical path.
+2026-11-25 meta-2026-11/043 [dissent] The skeptic showed 'review only adds' had been named before and was already partly asked for; the claim was narrowed to build rounds.
+2026-11-25 meta-2026-11/055 [dissent] Codex found the claim 'review only adds' dies: subtraction is already requested in the brief review prompt.
+2026-11-25 meta-2026-11/072 [diagnosis] In twelve sessions read whole, the cold-review loop only added; in 4 episodes complexity came out only when someone outside the loop stepped back.
+2026-12-06 governance-2026-12/019 [diagnosis] Second force: review can only add, because each finding becomes a rule, a test or a clause.
+2026-12-06 process-460-review/005 [diagnosis] The reviewer said the review can only add, because every fix is new prose.
+
+##### owner_removes: 2 entries, 2 records
+2026-11-25 meta-2026-11/015 [diagnosis] In twelve sessions read whole, four concepts grew through review rounds and were then cut, each cut from outside the loop and no builder proposing removal.
+2026-12-06 governance-2026-12/020 [diagnosis] Fourth force: the owner has been the only removal force.
+
+##### no_users: 6 entries, 5 records
+2026-10-26 STATE-2026-10-26/004 [diagnosis] The user base is one and the alpha has no known external user.
+2026-11-20 assessment-6-5/001 [decision] Issue #293 asked what design, code or comment craft could be removed to make the project materially smaller, now, while there are no users; this read is by a cold session
+2026-11-25 meta-2026-11/005 [diagnosis] No one outside the project has used the new tool and told the project how it went.
+2026-11-25 meta-2026-11/013 [measurement] The cut was made on 2026-11-20 and under 2% of source serves a state another build wrote, but a sixth of sampled serious findings are still about such states.
+2026-11-25 whole-review-2026-11/078 [diagnosis] The sittings are the owner's hours; further rounds for ambiguity rows buy no user-visible change on his store.
+2026-12-06 store-door-2026-12/017 [measurement] 17 faults were found in the socket door and no user hit one; the live runs recorded none.
+
+##### gov_share: 8 entries, 6 records
+2026-10-19 STATE-2026-10-19/001 [measurement] In the Rust era (since 2026-06-29) 1,976 commits, 817 of 1,920 touching only markdown; commit messages median 1,036 bytes.
+2026-10-27 p1/04-turning-points/026 [number] The 19 October assessment counted 817 of 1,920 Rust-era commits as touching only markdown.
+2026-10-27 p1/06-concepts/017 [number] Since the alpha 43 percent of commits touched only markdown and 72 percent touched some markdown.
+2026-11-09 governance-2026-11/002 [measurement] Of 1,603 commits since 2026-10-19, 793 touched only governance documents, 685 only the roadmap and 673 touched crates.
+2026-11-09 governance-2026-11/022 [diagnosis] The governance documents were reviewed cold by Codex and the review answered in commit 793555eb.
+2026-11-09 language-retrospective-2026-11-09/006 [measurement] Of 3,212 commits since 2026-08-01, at most 19 percent mention a language-shaped term; 78 percent mention a process term; 48 percent mention words, wording, help, text or 
+2026-11-26 reading-2026-11/009 [measurement] A builder's context at its first edit has a median of 180k tokens, about 15k of it governance documents and AGENTS.md.
+2026-12-06 governance-2026-12/011 [measurement] About half of all commits touch only governance: 43%, 73%, 49%, 58% and 52% at five measurements.
+
+##### reading: 12 entries, 4 records
+2026-11-24 whole-review-2026-11/011 [diagnosis] Module docs restate behaviour and paste rulings verbatim, about 3,200 lines of 'As built', one growing from 10 KB to 33 KB in two weeks.
+2026-11-24 whole-review-2026-11/012 [measurement] An agent following the instructions literally reads 70 to 160 KB before a first edit, perhaps a fifth of it relevant.
+2026-11-24 whole-review-2026-11/504 [measurement] Following AGENTS.md literally the reading path is 70-160 KB before a first edit, roughly 15-25% of it relevant (judgment).
+2026-11-25 meta-2026-11/007 [measurement] Removing all 102 KB of governance reading from every call would cut cost about 6%; 68% of cost is spent after a session passes 200k tokens.
+2026-11-25 whole-review-2026-11/065 [measurement] The reading path before a first edit is 63 to 102 KB.
+2026-11-25 whole-review-2026-11/175 [prediction] Reading the pack and opening an entry on need would cut the reading before a first edit by a third to a half; the record calls it a real trade and the owner's to decide.
+2026-11-25 whole-review-2026-11/410 [diagnosis] The reading path is half governance; the CLI crate is where the project changes; the cheapest seat (a builder running the tool on a world) is not happening because a popu
+2026-11-26 reading-2026-11/002 [diagnosis] The tree gives a builder two reading paths (AGENTS.md's area rulings and checklist, and the road file's process and brief) and builders follow the road's.
+2026-11-26 reading-2026-11/017 [measurement] Before a first edit, 36 of 40 builders read process.md, 32 the brief, 29 the road, 11 the area file whole, 9 part of the checklist and 2 the pack.
+2026-11-26 reading-2026-11/043 [decision] Change 1 was made as a trial on 2026-11-26 in commit 5ab5f9c6.
+2026-11-26 reading-2026-11/070 [measurement] Removing the whole 102 KB governance reading path from every call would cut about 6% of cost ($5,425 to $5,122).
+2026-12-06 governance-2026-12/055 [decision] The registry's form, the cross-cutting count, HISTORY.md, the briefs and the saved reviews were left as they were on purpose.

@@ -1,0 +1,3 @@
+untied governance-only commits: 342
+re-tied by class: {'untied': 190, 'NONE': 36, 'SAFE': 6, 'CLI': 21, 'ANY': 28, 'AGT': 6, 'WIN': 55}
+by rule: {'path': 143, 'issue': 9}

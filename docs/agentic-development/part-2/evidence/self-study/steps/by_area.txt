@@ -1,0 +1,3 @@
+other product: n=111 rounds mean=1.45 3+=19 later P1+P2 total=49 steps_with_any=21
+trade: n=3 rounds mean=2.33 3+=2 later P1+P2 total=3 steps_with_any=2
+process/governance/gate: n=36 rounds mean=1.25 3+=5 later P1+P2 total=14 steps_with_any=6

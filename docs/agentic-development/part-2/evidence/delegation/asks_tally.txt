@@ -1,0 +1,20 @@
+SAMPLE COUNTS BY WEEK
+week	n	GO-START	GO-COMMIT	CHOICE	INFO	ACT	OTHER	episodes	agent_hA	GO-START/h	GO-COMMIT/h	CHOICE/h	INFO/h	ACT/h	OTHER/h
+2026-W43	35	20	7	4	0	2	2	131	48.2	1.55	0.54	0.31	0.00	0.16	0.16
+2026-W44	35	10	5	12	0	4	4	249	71.0	1.00	0.50	1.20	0.00	0.40	0.40
+2026-W45	35	10	6	14	2	1	2	131	37.5	1.00	0.60	1.40	0.20	0.10	0.20
+2026-W46	35	3	3	15	3	1	10	82	23.2	0.30	0.30	1.51	0.30	0.10	1.01
+2026-W47	35	7	1	13	2	6	6	82	20.8	0.79	0.11	1.46	0.23	0.68	0.68
+2026-W48	35	8	1	14	4	6	2	151	41.3	0.84	0.10	1.46	0.42	0.63	0.21
+2026-W49	35	9	5	16	1	1	3	83	32.0	0.67	0.37	1.19	0.07	0.07	0.22
+2026-W50	15	1	1	8	1	1	3	15	10.2	0.10	0.10	0.78	0.10	0.10	0.29
+
+BY PERIOD (sample counts and shares)
+P1 111 GO-START 41 (37%)  GO-COMMIT 18 (16%)  CHOICE 32 (29%)  INFO 3 (3%)  ACT 7 (6%)  OTHER 10 (9%)
+P2 82 GO-START 12 (15%)  GO-COMMIT 4 (5%)  CHOICE 32 (39%)  INFO 8 (10%)  ACT 11 (13%)  OTHER 15 (18%)
+P3 67 GO-START 15 (22%)  GO-COMMIT 7 (10%)  CHOICE 32 (48%)  INFO 2 (3%)  ACT 4 (6%)  OTHER 7 (10%)
+
+BY PERIOD, class:whose
+P1 {'ACT:his': 7, 'CHOICE:his': 16, 'CHOICE:session': 9, 'CHOICE:unclear': 7, 'GO-COMMIT:his': 18, 'GO-START:his': 3, 'GO-START:session': 2, 'GO-START:unclear': 36, 'INFO:his': 3, 'OTHER:-': 10}
+P2 {'ACT:his': 11, 'CHOICE:his': 12, 'CHOICE:session': 17, 'CHOICE:unclear': 3, 'GO-COMMIT:session': 4, 'GO-START:session': 7, 'GO-START:unclear': 5, 'INFO:his': 8, 'OTHER:-': 15}
+P3 {'ACT:his': 4, 'CHOICE:his': 12, 'CHOICE:session': 18, 'CHOICE:unclear': 2, 'GO-COMMIT:his': 1, 'GO-COMMIT:session': 6, 'GO-START:session': 11, 'GO-START:unclear': 4, 'INFO:his': 2, 'OTHER:-': 7}

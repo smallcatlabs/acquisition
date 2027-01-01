@@ -1,0 +1,22 @@
+inv    before 11-09 P2 n= 41 BUILDER  18 (44%)  not-user  21
+inv    from 11-09   P2 n= 49 BUILDER  24 (49%)  not-user  29
+sonnet before 11-09 P2 n= 41 BUILDER  18 (44%)  not-user  21
+sonnet from 11-09   P2 n= 49 BUILDER  27 (55%)  not-user  28
+codex  before 11-09 P2 n= 41 BUILDER  19 (46%)  not-user  20
+codex  from 11-09   P2 n= 49 BUILDER  27 (55%)  not-user  27
+brk    before 11-09 P2 n= 18 BUILDER   6 (33%)  not-user   9
+brk    from 11-09   P2 n= 16 BUILDER  10 (62%)  not-user  10
+
+LIKELY agreement on items both readers class as user-facing
+  inv    vs sonnet n= 44 agree 39 (89%)
+  inv    vs codex  n= 45 agree 39 (87%)
+  inv    vs brk    n= 16 agree 13 (81%)
+  sonnet vs codex  n= 46 agree 41 (89%)
+  sonnet vs brk    n= 17 agree 15 (88%)
+  codex  vs brk    n= 17 agree 16 (94%)
+
+user-class AND likely, of 100 (or 40):
+  inv    14 of 100
+  sonnet 15 of 100
+  codex  20 of 100
+  brk    6 of 40

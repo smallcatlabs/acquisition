@@ -1,0 +1,662 @@
+# 53 retired at the freeze; seed 5150; drawn: C119 C199 C5 C36 C49 C200 C86 C37 C141 C92
+
+====================================================================================================
+C119  (decisions/trade.md; retired 2026-11-27)
+LAST LIVE TEXT:
+- **C119 — An ambiguous clause says what is at stake: its row may carry the other reading, and the answer counts the items in scope that reading would add or drop, with a route.** The other reading is a fragment in the language, with the clause's bound where it needs one, applied where the clause has every property of the shape asked; a row with no other reading prints nothing (C93, absent versus undecided). *Why:* the report (C99, the translation's report) should finish its sentence, and runs measured each ambiguity by hand. *Pinned:* `acquisition-search/tests/trade_translate.rs`, `acquisition-search/tests/trade_catalogue.rs`.
+
+RETIRED LINE:
+- **C119 — An ambiguous clause says what is at stake: its row may carry the other reading, and the answer counts the items in scope that reading would add or drop, with a route.** *Held by:* `crates/acquisition-search/tests/trade_translate.rs`, `crates/acquisition-search/tests/trade_catalogue.rs`.
+
+COMMENTS NAMING C119 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  REVIEW-CHECKLIST.md:103: | **A reading applied past the shape it asked.** One shape's answer built for every clause that looks like it: `#% chance to X` elided everywhere where the game elides 212 of 372 | 7e and its reviews; C119's other readings | a reading applies where the clause has every property of the shape asked; t
+  crates/acquisition-cli/src/search_cmd.rs:827: /// the catalogue holds, what that reading adds and drops (C119), its
+  crates/acquisition-cli/tests/seat_faults.rs:3252: /// C119: an ambiguous clause took three or four calls to measure by hand.
+  crates/acquisition-search/reference/trade-catalogue-v1.toml:98: # (C119): the fragment the clause would be read the other way, filled
+  crates/acquisition-search/src/answer.rs:171: //!   and drops, the translation's own undecided (C119) — and the requests
+  crates/acquisition-search/src/answer.rs:180: //! - **What is at stake in an ambiguous clause** (C119): where the clause
+  crates/acquisition-search/src/answer.rs:1816: /// carries its other reading, what is at stake (C119).
+  crates/acquisition-search/src/answer.rs:1844: /// scope (C119): absent where its row carries none (C93).
+  crates/acquisition-search/src/answer.rs:1883: /// What an ambiguous clause's other reading would change (C119): the
+  crates/acquisition-search/src/answer.rs:2773: // other reading would change (C119)
+  crates/acquisition-search/src/answer.rs:3410: // that search is the query run (C119)
+  crates/acquisition-search/src/answer.rs:3506: /// What an ambiguous clause's other reading would change (C119): the
+  crates/acquisition-search/src/describe.rs:139: /// stake an answer counts (C119); the row's note, its evidence, is the
+  crates/acquisition-search/src/trade/catalogue.rs:21: //!   which an ambiguous row alone carries (C119); a `lacked` and each
+  crates/acquisition-search/src/trade/catalogue.rs:84: /// What a row's `other`, the clause's other reading (C119), may be filled
+  crates/acquisition-search/src/trade/catalogue.rs:185: /// The clause's other reading, on an ambiguous row alone (C119): a
+  crates/acquisition-search/src/trade/catalogue.rs:271: /// An other reading on a row that is not ambiguous (C119).
+  crates/acquisition-search/src/trade/translate.rs:185: //! - **An ambiguous clause's other reading** (C119): its row's `other`,
+  crates/acquisition-search/src/trade/translate.rs:297: /// The clause's other reading (C119), where its row carries one and
+  crates/acquisition-search/src/trade/translate.rs:334: /// Its other reading where the `max` of 0 stands alone (C119): an item
+  crates/acquisition-search/src/trade/translate.rs:361: /// An ambiguous clause's other reading (C119): the fragment the clause
+  crates/acquisition-search/src/trade/translate.rs:616: /// Its row's other reading, as far as the clause fills it (C119).
+  crates/acquisition-search/src/trade/translate.rs:620: /// An other reading as a row writes it (C119), with what the clause has
+  crates/acquisition-search/src/trade/translate.rs:692: /// Each clause's other reading, as its row reads it (C119).
+  crates/acquisition-search/src/trade/translate.rs:908: /// The band a bound on a defence at 20 % quality puts at stake (C119):
+  crates/acquisition-search/src/trade/translate.rs:1276: // it fills `lands`'s; `{term}` waits for the clause's node (C119)
+  crates/acquisition-search/src/trade/translate.rs:1610: // stake (C119, `band`)
+  crates/acquisition-search/src/trade/translate.rs:1971: // other reading's line (C119)
+  crates/acquisition-search/src/trade/translate.rs:2091: // the other reading of a bound the opposite word may move (C119):
+  crates/acquisition-search/src/trade/translate.rs:2612: /// Each running clause's other reading (C119), its `{term}` the text
+  crates/acquisition-search/src/words.rs:858: // what an ambiguous clause's other reading would change (C119)
+  crates/acquisition-search/tests/trade-translate.toml:1774: # ---- three URLs, read the other way (C119) ----------------------------------------------------
+  crates/acquisition-search/tests/trade_catalogue.rs:533: /// C119 (what an ambiguous clause risks; retired, its rule and reason at
+  crates/acquisition-search/tests/trade_translate.rs:70: /// (C119): the fragment, and the case's items it adds and drops — by
+  crates/acquisition-search/tests/trade_translate.rs:478: /// C119 (what an ambiguous clause risks; retired, its reason is this
+  crates/acquisition-search/tests/trade_translate.rs:592: /// C119 on several workers: what each fixture's other reading adds and
+
+  --- block at crates/acquisition-cli/tests/seat_faults.rs:3252
+    /// C119: an ambiguous clause took three or four calls to measure by hand.
+    /// The clause's line says what its other reading adds and drops, and the
+    /// routes block carries the request for each it changes, unasked: here
+    /// `increased Movement Speed` at 20, read the other way without its
+    /// `reduced` form (not `increased Rarity`, which 3.30 spells in one
+    /// word), beside a text two stats share, which has no other reading. (A
+    /// Blight-ravaged maps clause carries none: a Blight-ravaged map reads as
+    /// no blighted one.)
+    #[test]
+
+  --- block at crates/acquisition-search/tests/trade_catalogue.rs:533
+    /// C119 (what an ambiguous clause risks; retired, its rule and reason at
+    /// `trade_translate.rs`): an other reading is an ambiguous row's alone, its placeholders
+    /// the ones the translation fills — a `lands` placeholder, the clause's
+    /// `{term}` and `{forms}`, never inside quotes — and a
+    /// `lands` may not write a reading's own.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/trade_translate.rs:478
+    /// C119 (what an ambiguous clause risks; retired, its reason is this
+    /// comment): an ambiguous clause says what is at stake: its row may carry
+    /// the other reading, and the answer counts the items in scope that
+    /// reading would add or drop, with a route. The other reading is a
+    /// fragment in the language, with the clause's bound where it needs one,
+    /// applied where the clause has every property of the shape asked; a row
+    /// with no other reading prints nothing (C93, absent versus undecided).
+    /// The report (C99, the translation's report) should finish its sentence:
+    /// without it each ambiguity is measured by hand. This file holds the readings,
+    /// the counts and their routes over every fixture; what a catalogue row
+    /// may carry as a reading is `trade_catalogue.rs`'s.
+    ///
+    /// Here, an ambiguous clause whose row carries its other reading says what
+    /// is at stake — every fixture's readings are the ones it works by hand,
+    /// and a clause with none carries none (C93: absent, never zero) — and,
+    /// asked over the fixture's items as the site's search, the answer counts
+    /// the items the reading adds and drops against the text as run, each
+    /// count's route returning exactly those items. The trade seat's T5 is a
+    /// row of its own, the sum with and without its scourge line; T4's rarity
+    /// carries none, 3.30 spelling its `reduced` form under a minimum in one
+    /// word, t30's `per # Strength` holding that form; T6's tier bound carries
+    /// one that moves none of its maps, each naming its tier.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/trade_translate.rs:592
+    /// C119 on several workers: what each fixture's other reading adds and
+    /// drops is counted against each item's truth under the query as run,
+    /// and asked on two workers, on three and on one an item, the answer is
+    /// the one pass's, whole. A fixture's items lie by id, its fails before
+    /// its matches, so its runs hold truths that differ: one run's taken for
+    /// another's would count an add or a drop on the wrong item, a count of
+    /// none included. A fixture of matches alone or fails alone holds one
+    /// truth, nothing a run could take for another's, and is passed over.
+    #[test]
+
+====================================================================================================
+C199  (decisions/process.md; retired 2026-11-26)
+LAST LIVE TEXT:
+- **C199 — The macOS Keychain round trip has one definition, run by the release before it drafts and by the weekly run.** A tagged commit earns its own pass, and a break between releases is found before the next one. *Why:* a bump of the keyring crate or a new runner image can break the Keychain between releases, and a job copied into two workflows drifts apart. *Pinned:* `.github/workflows/keyring-macos.yml`, which runs `keyring_round_trip_survives_a_fresh_entry` in `acquisition-daemon/src/auth.rs`.
+
+RETIRED LINE:
+- **C199 — The macOS Keychain round trip has one definition, run by the release before it drafts and by the weekly run.** *Held by:* `.github/workflows/keyring-macos.yml`.
+
+COMMENTS NAMING C199 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  .github/workflows/keyring-macos.yml:5: # C199, one Keychain job run twice; retired, its reason is this
+  .github/workflows/release.yml:193: # once in `keyring-macos.yml` (C199, one Keychain job run twice). On
+  .github/workflows/weekly.yml:24: # once in `keyring-macos.yml` (C199, one Keychain job run twice): the
+
+  --- block at .github/workflows/keyring-macos.yml:5
+    # C199, one Keychain job run twice; retired, its reason is this
+    # comment), the one platform a release names
+    # that no gate runs it on: Linux's gate runs it against gnome-keyring,
+    # Windows's against Credential Manager. The runner user's login
+    # keychain, unsigned test binary: it proves the backend round-trips
+    # through a fresh Entry, not the signed archive's item ACL.
+    #
+    # Its one definition, since a job copied into two workflows drifts
+    # apart, run in three places:
+    # - `release.yml`, on every dispatch and tag, whose `draft` needs it, so
+    #   a tag's release is not drafted until the pass is earned on the tagged
+    #   commit;
+    # - `weekly.yml`, so a break between releases (a bump of the keyring
+    #   crate, a new runner image) is found before the next one;
+    # - a dispatch by hand, here.
+
+====================================================================================================
+C5  (decisions/daemon.md; retired 2026-11-27)
+LAST LIVE TEXT:
+- **C5 — The job queue is a priority queue from the start, though one level is in use.** *Why:* a reorder is a field write, not a data-structure migration. *Pinned:* `acquisition-daemon/src/daemon/tests/dispatch.rs`, `the_higher_priority_job_on_a_scheduling_key_reaches_the_wire_first`.
+
+RETIRED LINE:
+- **C5 — The job queue is a priority queue from the start.** *Held by:* `crates/acquisition-daemon/src/daemon/tests/dispatch.rs`.
+
+COMMENTS NAMING C5 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  crates/acquisition-cli/tests/no_ids.rs:18: /// base the game names with one (`Enigmatic Assembly C5`) is in the class
+  crates/acquisition-daemon/src/daemon/tests/dispatch.rs:2201: // C5 (the job queue is a priority queue; retired, its reason is this
+  crates/acquisition-search/reference/classes-v1.toml:1460: "Enigmatic Assembly C5",
+  search/pseudo-stats/README.md:115: C5 gloves 152 / 152, C6 quality over 20 12 / 10, C8 uniques 176 / 176, C9 a defence the base lacks (its
+  search/pseudo-stats/data/bodies.json:7298: {"verified": true, "w": 1, "h": 1, "league": "Standard", "name": "", "typeLine": "Tempting Contract: Underbelly", "baseType": "Contract: Underbelly", "rarity": "Magic", "ilvl": 84, "identified": true, "properties": [{"name": "Client", "values": [["Marcine Clavus", 0]], "displayMode": 0}, {"name": "H
+  search/pseudo-stats/data/bodies.json:7328: {"verified": true, "w": 1, "h": 1, "league": "Standard", "name": "", "typeLine": "Secure Contract: Tunnels", "baseType": "Contract: Tunnels", "rarity": "Magic", "ilvl": 84, "identified": true, "properties": [{"name": "Client", "values": [["Marcine Clavus", 0]], "displayMode": 0}, {"name": "Heist Tar
+  search/pseudo-stats/data/bodies.json:7342: {"verified": true, "w": 1, "h": 1, "league": "Standard", "name": "Woe Writ", "typeLine": "Contract: Prohibited Library", "baseType": "Contract: Prohibited Library", "rarity": "Rare", "ilvl": 75, "identified": true, "properties": [{"name": "Client", "values": [["Marcine Clavus", 0]], "displayMode": 0
+  search/pseudo-stats/data/bodies.json:7376: {"verified": true, "w": 1, "h": 1, "league": "Standard", "name": "Entropy Covenant", "typeLine": "Contract: Underbelly", "baseType": "Contract: Underbelly", "rarity": "Rare", "ilvl": 83, "identified": true, "properties": [{"name": "Client", "values": [["Marcine Clavus", 0]], "displayMode": 0}, {"nam
+  search/pseudo-stats/data/captures.json:643827: "Enigmatic Assembly C5",
+  search/pseudo-stats/data/captures.json:647118: "Enigmatic Assembly C5",
+  search/pseudo-stats/data/captures.json:648523: "Enigmatic Assembly C5",
+  search/pseudo-stats/data/captures.json:651796: "Enigmatic Assembly C5",
+  search/pseudo-stats/data/percentile-expected-copy.csv:148: shape,C5: gloves,value,,base,,,,402,,253,,yes,
+  search/pseudo-stats/data/percentile-shapes.csv:7: C5,gloves,402,400,0,0,1,1,0,0,252,252,249,249
+  search/pseudo-stats/scripts/percentile-expected.py:1138: ("C1", "three defence types"), ("C2", "ward"), ("C3", "a shield"), ("C4", "a helmet"), ("C5", "gloves"),
+  search/pseudo-stats/scripts/percentile-expected.py:1155: "C3": "base", "C4": "base", "C5": "base", "C8": "base", "none": "roll"}
+  search/pseudo-stats/scripts/percentile-expected.py:1162: for shape, cls in (("C3", "Shields"), ("C4", "Helmets"), ("C5", "Gloves")):
+  search/pseudo-stats/scripts/percentile-shapes.py:68: ("C5", "gloves"),
+  search/pseudo-stats/scripts/percentile-shapes.py:213: return {s for s, n in (("C3", "Shields"), ("C4", "Helmets"), ("C5", "Gloves")) if n in names}
+  search/trade-query/data/items-2026-09-12.json:1: {"result":[{"id":"accessory","label":"Accessories","entries":[{"type":"Blue Pearl Amulet"},{"type":"Marble Amulet"},{"type":"Seaglass Amulet"},{"type":"Jet Amulet"},{"type":"Paua Amulet"},{"type":"Citrine Amulet"},{"type":"Ruby Amulet"},{"type":"Unset Amulet"},{"type":"Pearlescent Amulet"},{"type":"
+  search/trade-query/data/items-2026-11-17.json:1: {"result":[{"id":"accessory","label":"Accessories","entries":[{"type":"Blue Pearl Amulet"},{"type":"Marble Amulet"},{"type":"Seaglass Amulet"},{"type":"Jet Amulet"},{"type":"Paua Amulet"},{"type":"Citrine Amulet"},{"type":"Ruby Amulet"},{"type":"Unset Amulet"},{"type":"Pearlescent Amulet"},{"type":"
+  tools/trade-sheet.py:412: ("C5", "gloves (none captured)",
+
+  --- block at crates/acquisition-daemon/src/daemon/tests/dispatch.rs:2201
+        // C5 (the job queue is a priority queue; retired, its reason is this
+        // comment): waiting jobs are ordered by priority, higher first, so a
+        // reorder is a field write, never a data-structure migration. A client
+        // submits at the level it names and `set-priority` moves a waiting
+        // job's; the daemon's own logins and probes take the top two levels.
+        // Here: on one scheduling key the higher priority goes out first,
+        // whatever the order of submission: two jobs queued together, the later
+        // at the higher priority, which holds the server's first answer.
+
+====================================================================================================
+C36  (decisions/plans.md; retired 2026-11-27)
+LAST LIVE TEXT:
+- **C36 — The sync policy is the first annotation: a per-account declaration of desired coverage and freshness, compiled by the frontend's planner into minimal requests.** It is not a scheduler. A `metadata.items` count can prove a tab changed, never that it did not. A `policy set` replaces only the realms it names, and a realm named with no leagues is dropped; `--replace` (MCP `replace`) replaces the whole; the MCP names the revision it replaces (C52, no blind replace). *Why:* the C++ tracked-set and clean-refresh semantics describe this one object. *Pinned:* `acquisition-plan/unit/tests/lib.rs` (the count heuristic, the strict parse, `a_first_merge_drops_a_realm_named_with_no_leagues`), `plan_json.rs`, `plan_loop.rs`.
+
+RETIRED LINE:
+- **C36 — The sync policy is the first annotation: a per-account declaration of desired coverage and freshness, compiled by the frontend's planner into minimal requests.** *Held by:* `crates/acquisition-plan/unit/tests/lib.rs`, `crates/acquisition-cli/tests/plan_json.rs`, `crates/acquisition-mcp/tests/plan_loop.rs`.
+
+COMMENTS NAMING C36 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  REVIEW-CHECKLIST.md:40: | **A realm written one league at a time.** `policy set` replaces each realm it names whole, and a policy naming only the new league dropped Standard: the tracer driver wrote a one-league realm, the Allflame run (`RUN-LEDGER.md`) lost Standard and the owner restored it by hand, and the tour's commen
+  SEAT-LEDGER.md:36: | 2026-11-04 | `2bed3ba5`; `acq` `0e34debc…`, `acqd` `6d846514…` | CLI, Opus (`audits/answer-facts-2026-11/seat/`, run 1); pristine `~/seat-worlds/answer-facts-2026-11/pristine/` (the league seat's facts) | 121, the door's login among them; none cut | T0 –, T1 1, T2 1 (the guarded write) and 5 (the 
+  crates/acquisition-cli/src/plan_cmd.rs:139: /// `--replace` writes the whole policy instead of its realms (C36).
+  crates/acquisition-cli/tests/plan_json.rs:357: /// C36 (the sync policy; retired, its rule and reason at
+  crates/acquisition-mcp/tests/plan_loop.rs:10: //! of a policy write (C36), a budget given where the plan is compiled
+  crates/acquisition-mcp/tests/plan_loop.rs:300: // C36 (the sync policy; retired, its rule and reason at
+  crates/acquisition-plan/src/lib.rs:87: //! fetch disagrees with what the store holds; it never skips one (C36:
+  crates/acquisition-plan/src/lib.rs:814: /// What a sync-policy write replaces (C36).
+  crates/acquisition-plan/src/lib.rs:904: /// `write` is what the value replaces (C36): under
+  crates/acquisition-plan/unit/tests/lib.rs:100: /// C36 (the sync policy; retired, its rule and reason are this
+  crates/acquisition-plan/unit/tests/lib.rs:382: /// C36 — coverage plus freshness compile to minimal requests (here none); C38 — the envelope carries provider, uuid, operation, schema stamp, fact basis and the policy revision even when empty.
+  crates/acquisition-plan/unit/tests/lib.rs:390: /// model, which the sync policy replaced (C36). So the same facts
+  crates/acquisition-plan/unit/tests/lib.rs:449: /// C36 — the policy's window, not a schedule, decides what is fetched.
+  crates/acquisition-plan/unit/tests/lib.rs:504: /// C36 — `metadata.items` counts are heuristic evidence: they prove a tab changed, never that it didn't.
+  crates/acquisition-plan/unit/tests/lib.rs:1274: /// C52 — no blind replace: creating over a live row conflicts naming the revision to review; C36 — validated before it lands.
+  crates/acquisition-plan/unit/tests/lib.rs:1319: /// C36 — a set replaces the realms it names and
+  crates/acquisition-plan/unit/tests/lib.rs:1454: /// C36 — a realm named with no leagues goes from a
+  crates/acquisition-verbs/src/frontend.rs:743: /// stands. `write` is what the value replaces (C36). The receipt
+  crates/acquisition-verbs/src/frontend.rs:1047: /// A sync-policy write as both doors report it (C36, C126): the stored
+
+  --- block at crates/acquisition-cli/tests/plan_json.rs:357
+    /// C36 (the sync policy; retired, its rule and reason at
+    /// `acquisition-plan/unit/tests/lib.rs`): `policy set` writes the
+    /// realms it names and keeps the rest: a poe2 policy set alone leaves
+    /// the pc one standing, a realm named with no leagues is removed, and
+    /// `--replace` alone writes the whole policy.
+    #[test]
+
+  --- block at crates/acquisition-mcp/tests/plan_loop.rs:300
+        // C36 (the sync policy; retired, its rule and reason at
+        // `acquisition-plan/unit/tests/lib.rs`): a poe2 policy written alone
+        // leaves the pc one standing; a realm named with no leagues is removed;
+        // `replace` writes the whole — and every write over a live policy still
+        // names its revision (C52), `replace` or not, so nothing lands blind.
+
+  --- block at crates/acquisition-plan/unit/tests/lib.rs:100
+    /// C36 (the sync policy; retired, its rule and reason are this
+    /// comment): the sync policy is the first annotation, a per-account
+    /// declaration of desired coverage and freshness, compiled by the
+    /// frontend's planner into minimal requests. It is not a scheduler (C34,
+    /// the daemon runs no schedule). A `metadata.items` count can prove a tab
+    /// changed, never that it did not. A `policy set` replaces only the
+    /// realms it names, and a realm named with no leagues is dropped;
+    /// `--replace` (MCP `replace`) replaces the whole; `policy clear` (MCP
+    /// `policy_clear`) leaves none, as before the first write; the MCP names
+    /// the revision it replaces or clears (C52, no blind replace). The
+    /// C++ app's tracked set and its clean refresh describe this one object.
+    /// This file holds the strict parse (this test: a value that half-parses
+    /// never lands), minimal requests under the window
+    /// (`fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis`,
+    /// `staleness_forces_fetches_and_a_stale_listing_relists`), the count
+    /// (`a_disagreeing_count_proves_change_and_an_agreeing_one_proves_nothing`)
+    /// and the write kinds (`a_poe2_policy_set_alone_leaves_the_pc_policy_standing`,
+    /// `a_first_merge_drops_a_realm_named_with_no_leagues`);
+    /// `acquisition-cli/tests/plan_json.rs` holds them through `policy set`
+    /// and `--replace`, `acquisition-mcp/tests/plan_loop.rs` through the MCP
+    /// tool, `replace` and the revision it names.
+    #[test]
+
+  --- block at crates/acquisition-plan/unit/tests/lib.rs:382
+    /// C36 — coverage plus freshness compile to minimal requests (here none); C38 — the envelope carries provider, uuid, operation, schema stamp, fact basis and the policy revision even when empty.
+    ///
+    /// C77 (freshness at compile; retired, its rule and reason are this
+    /// comment): freshness is judged at compile time against the window, and
+    /// a plan does not pre-fetch what is fresh at compile; a later replan
+    /// that refetches facts which aged past the window during a long cycle
+    /// is correct, not a fault. An offline plan has no honest estimate of
+    /// its cycle, and a handle "fresh as of every run" is the C++ app's
+    /// model, which the sync policy replaced (C36). So the same facts
+    /// compiled a cycle later, past the window, fetch the tab the first
+    /// compile skipped.
+    #[test]
+
+  --- block at crates/acquisition-plan/unit/tests/lib.rs:449
+    /// C36 — the policy's window, not a schedule, decides what is fetched.
+    #[test]
+
+  --- block at crates/acquisition-plan/unit/tests/lib.rs:504
+    /// C36 — `metadata.items` counts are heuristic evidence: they prove a tab changed, never that it didn't.
+    #[test]
+
+  --- block at crates/acquisition-plan/unit/tests/lib.rs:1319
+    /// C36 — a set replaces the realms it names and
+    /// keeps the rest: a poe2 policy written alone leaves the pc one
+    /// standing, a realm named with no leagues goes, and only `Replace`
+    /// writes the whole; one write is one revision, and the merge never
+    /// reaches past the compare-and-swap (C52).
+    #[test]
+
+  --- block at crates/acquisition-plan/unit/tests/lib.rs:1454
+    /// C36 — a realm named with no leagues goes from a
+    /// merge whether or not a policy is stored: the first write drops it
+    /// as a later one does.
+    #[test]
+
+====================================================================================================
+C49  (decisions/daemon.md; retired 2026-11-27)
+LAST LIVE TEXT:
+- **C49 — Only the session layer interprets accounts.** Everywhere else an account is data: a field on the job, a path segment for the store, an opaque key component for the limiter. *Why:* an `if account == …` outside the session layer is a second interpreter of what an account means. *Pinned:* `acquisition-daemon/src/ratelimit/tests/spec.rs`, `ip_rules_share_state_across_accounts`; `acquisition-daemon/src/daemon/tests/sessions.rs`, `a_response_is_filed_under_the_job_account_not_the_session`.
+
+RETIRED LINE:
+- **C49 — Only the session layer interprets accounts.** *Held by:* `crates/acquisition-daemon/src/daemon.rs`.
+
+COMMENTS NAMING C49 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  crates/acquisition-daemon/src/daemon.rs:60: //! - **C49** (only the session layer interprets accounts; retired, its
+  crates/acquisition-daemon/src/daemon.rs:634: /// (C49). The refresh token and the generations are untouched — a
+
+====================================================================================================
+C200  (decisions/process.md; retired 2026-11-26)
+LAST LIVE TEXT:
+- **C200 — The gate refuses an excluded mutant whose named line no longer holds what its pattern names.** The commit that moves or changes an excluded line reads the exclusion's reason against the code as it stands, and sets its place. An exclusion the check cannot read is refused as well. *Why:* an exclusion names its line so that a moved one is read again, and it came back only as a missed mutant in the weekly run, days after the edit and red for whoever read it next. *Pinned:* `tools/arch-check.sh` (check 16), `tools/arch-check-breakers.sh`.
+
+RETIRED LINE:
+- **C200 — The gate refuses an excluded mutant whose named line no longer holds what its pattern names.** *Held by:* `tools/arch-check.sh`.
+
+COMMENTS NAMING C200 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  .cargo/mutants.toml:45: # code changes where it stands, fails the gate (C200, an excluded
+  tools/arch-check-breakers.sh:552: echo '== the config: an excluded mutant stands where its pattern says (check 16, C200)'
+  tools/arch-check.sh:85: #  16. An excluded mutant stands where its pattern says (C200): every
+  tools/arch-check.sh:1219: # C200 (an excluded mutant's line; retired, its reason is this comment).
+  tools/arch-check.sh:1270: bad.append(f"MUTANT  {CONFIG}: `{pattern}` is not `<file>.rs:<line>:<col>: <what>$`: an exclusion names its line, so the check can say when the line has moved (C200)")
+  tools/arch-check.sh:1283: bad.append(f"MUTANT  {CONFIG}: `{pattern}` replaces or deletes something this check cannot place: it reads an operator or a match guard written as a literal, each character of a regular expression escaped; write it so, or teach check 16 this form (C200)")
+  tools/arch-check.sh:1287: bad.append(f"MUTANT  {CONFIG}: `{pattern}` names {name}, which {len(files)} of the files `examine_globs` examines are called: the check places an exclusion in one file (C200)")
+  tools/arch-check.sh:1300: bad.append(f"MUTANT  {files[0]}:{line}:{col} no longer holds `{x}`, which `{pattern}` of {CONFIG} excludes there: the line moved or its code changed. Read the exclusion's reason against the code as it stands, then set its line and column (`cargo mutants --list --no-config --file {files[0]}` prints e
+
+  --- block at tools/arch-check.sh:1219
+    # C200 (an excluded mutant's line; retired, its reason is this comment).
+    # `.cargo/mutants.toml` lists the mutants the daemon's tests cannot
+    # tell apart, each by its line, because the same operator elsewhere in its
+    # function is caught and must stay tested. An edit above a listed line
+    # moves it, and the weekly run then reports the mutant as missed, days
+    # later. So the commit that moves the line meets it here: each pattern is
+    # read as `<file>.rs:<line>:<col>: <what>$`, its file found
+    # once among the config's `examine_globs`, and the source at that line and
+    # column must hold what the pattern replaces or deletes: a binary operator
+    # whole (`>` is not found in `>=`), a unary one, or a match guard's
+    # expression whole, to its arm's `=>`, compared with white space left out.
+    # The check holds nothing it has not read whole. That is the name cargo-mutants gives the mutant (27.1.0, the
+    # weekly's pin), read from the source and not from the tool, so every
+    # clone checks it. The function's name is not read: the weekly run still
+    # holds a pattern that names the right text in the wrong place. A pattern
+    # in another form (a function replaced, a match arm deleted), or whose
+    # operator or guard is written as a regular expression and not a literal
+    # (a bare metacharacter, or an escape that is a class), is one the check
+    # cannot place, and is refused until the check reads its form.
+
+====================================================================================================
+C86  (decisions/daemon.md; retired 2026-11-27)
+LAST LIVE TEXT:
+- **C86 — The handshake has a deadline: a peer that accepts and does not answer `hello` within 5 s is unresponsive, its own verdict on every door, never absence.** Nothing spawns or replaces over it, and the report names the world lock's recorded holder for the hand that stops it. *Why:* a healthy daemon answers `hello` in milliseconds whatever the limiter holds, so a late `hello` is a wedged daemon, and an unbounded read hung every door on it. *Pinned:* the `c86_` tests in `acquisition-client/tests/contract.rs`.
+
+RETIRED LINE:
+- **C86 — The handshake has a deadline: a peer that accepts and does not answer `hello` within 5 s is unresponsive, its own verdict on every door, never absence.** *Held by:* `crates/acquisition-client/tests/contract.rs`.
+
+COMMENTS NAMING C86 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  .claude/skills/live-run/SKILL.md:222: the prompts past the client's 5 s handshake deadline (C86) and the
+  RUN-LEDGER.md:76: | 2026-09-12 | signed `acqd` — the keychain prompts under a stable code identity (B6's owed evidence): `acq profile --account GERWARIC` by hand under the first-contact rails, ceiling 2, four daemon lifetimes over two artifacts | `10ab324f3314` | **pass** — prompts 2 / 0 / 0 / 0: once per keychain it
+  RUN-LEDGER.md:78: | 2026-10-15 | platforms step 5 — the Developer ID–signed `acqd`'s first start against the owner's store (three persisted accounts): `acq submit sleep --detach` by hand from the release archive under the rails, ceiling 1, four lifetimes over two artifacts | `68a93d666e48` | **pass** — prompts 3 / 0 
+  crates/acquisition-cli/src/daemon_cmd.rs:38: /// observed states (C10, C45, C84, C86), as `acq daemon status` prints it
+  crates/acquisition-cli/src/daemon_cmd.rs:68: // Something accepted and never answered (C86): a
+  crates/acquisition-cli/src/run.rs:678: // replaced. The document is the layer's (C45, C84, C86).
+  crates/acquisition-client/src/client.rs:65: //! The handshake over the world's socket has a deadline (C86,
+  crates/acquisition-client/src/client.rs:309: /// within [`hello_within`] (C86): a wedged daemon, or one on its way
+  crates/acquisition-client/src/client.rs:317: /// How long a peer on the world's socket has to answer `hello` (C86),
+  crates/acquisition-client/src/client.rs:372: /// answer `hello` within [`hello_within`] (C86). `holder` is the pid the
+  crates/acquisition-client/src/client.rs:426: /// within [`hello_within`] (C86's deadline, C137's contract): the peer
+  crates/acquisition-client/src/client.rs:1052: /// (C86): reported, never spawned or replaced over.
+  crates/acquisition-client/src/client.rs:1257: /// C86 and C137, the hello's race normalised: what completed (`None`
+  crates/acquisition-client/src/client.rs:1664: // Unresponsive is never absence (C86): no spawn, no
+  crates/acquisition-client/src/client.rs:1735: // A peer that never answers `hello` cannot be asked (C86):
+  crates/acquisition-client/src/client.rs:1841: /// armed from [`hello_within`] (C86; C157, the one race): a peer that
+  crates/acquisition-client/src/client.rs:1953: /// here as the handshake reads it (C86, C137): a reply is in time
+  crates/acquisition-client/src/client.rs:2049: /// world's socket until `within` (the handshake's deadline, C86, through
+  crates/acquisition-client/src/client.rs:2308: /// `hello` cannot be asked (C86): the error names `holder`, the
+  crates/acquisition-client/src/client.rs:2325: /// C86 and C137, the hello's normalisation over values: a reply in
+  crates/acquisition-client/src/door.rs:20: //! against the reply, and the loser is the verdict: C86, the handshake
+  crates/acquisition-client/src/door.rs:53: /// The handshake's deadline (C86), raced against the reply.
+  crates/acquisition-client/src/door.rs:78: /// The hello's deadline passed before a reply in time (C86).
+  crates/acquisition-client/src/door.rs:160: /// Every door: the peer did not answer hello in time (C86).
+  crates/acquisition-client/src/door.rs:685: // The expiry rows (C86): unresponsive on each door, no spawn,
+  crates/acquisition-client/tests/contract.rs:340: /// C86 (the handshake deadline; retired, its reason is this comment): a
+  crates/acquisition-client/tests/contract.rs:350: /// Here, C86's words, as values: the default deadline, the holder the world
+  crates/acquisition-client/tests/contract.rs:386: /// C86, the handshake deadline: the verdict is its own on every door —
+  crates/acquisition-client/tests/contract.rs:473: /// C137 (the deadline's contract is its expiry behaviour; C86's
+  crates/acquisition-store/src/world.rs:1031: /// daemon on a world accepts a connection and never answers (C86).
+  crates/acquisition-verbs/src/daemon.rs:3: //! C86, an unresponsive peer): four arms, one document both surfaces
+  crates/acquisition-verbs/src/daemon.rs:58: /// (C86).
+  crates/acquisition-verbs/src/daemon.rs:131: /// C10, C45, C84, C86: the daemon of this world in one look — absent
+  crates/acquisition-verbs/src/fault.rs:166: /// An observation found a peer that never answered `hello` (C86).
+
+  --- block at crates/acquisition-client/src/client.rs:1257
+    /// C86 and C137, the hello's race normalised: what completed (`None`
+    /// when the deadline won) is in time only if `now` is still before the
+    /// deadline, so a reply the timer had not yet fired over is late all the
+    /// same, and a deadline of zero admits nothing.
+
+  --- block at crates/acquisition-client/src/client.rs:2325
+        /// C86 and C137, the hello's normalisation over values: a reply in
+        /// time only before the deadline, at it late, and none when the
+        /// deadline won. Nothing sleeps; an instant is a value here.
+        #[test]
+
+  --- block at crates/acquisition-client/tests/contract.rs:340
+    /// C86 (the handshake deadline; retired, its reason is this comment): a
+    /// peer that accepts and does not answer `hello` within 5 s is
+    /// unresponsive, its own verdict on every door, never absence; nothing
+    /// spawns or replaces over it, and the report names the world lock's
+    /// recorded holder for the hand that stops it. A healthy daemon answers
+    /// `hello` in milliseconds whatever the limiter holds, so a late `hello`
+    /// is a wedged daemon, and an unbounded read hung every door on it. The
+    /// verdict on every door, and the peer left in place, are the
+    /// `c137_the_handshake_deadline_at_zero_` test's below.
+    ///
+    /// Here, C86's words, as values: the default deadline, the holder the world
+    /// lock records, the platform's kill line, and on macOS the Keychain
+    /// clause before it (a healthy daemon misses the deadline at Keychain's
+    /// prompts too, so the sentence says to answer them before it says to
+    /// kill).
+    #[test]
+
+  --- block at crates/acquisition-client/tests/contract.rs:386
+    /// C86, the handshake deadline: the verdict is its own on every door —
+    /// observation, the use door (which neither spawns nor replaces over it)
+    /// and stop — at the session's socket, naming the pid the world lock's
+    /// file records. The same peer under a deadline is identified, so the
+    /// verdict was the deadline's and not the peer's, and the peer still
+    /// listens: nothing replaced it. The default deadline is five seconds,
+    /// asserted as the arming's value (C137: the contract is the arming and
+    /// the expiry, not the wait). No wall-clock bound is asserted.
+    #[tokio::test]
+
+  --- block at crates/acquisition-verbs/src/daemon.rs:3
+    //! C86, an unresponsive peer): four arms, one document both surfaces
+    //! print.
+
+====================================================================================================
+C37  (decisions/plans.md; retired 2026-11-27)
+LAST LIVE TEXT:
+- **C37 — A tab id in the sync policy covers that tab and its children.** A map or unique tab's substashes are planned once their stubs are on record, the cycle after the parent's first fetch; a folder's children at once; a stub counting 0 is skipped with a named reason. *Why:* the intent behind naming a map tab is its contents, and an exact id match left its substashes uncovered. *Pinned:* `acquisition-plan/unit/tests/lib.rs`, `a_named_map_tab_covers_its_substashes_the_cycle_after_its_first_fetch`.
+
+RETIRED LINE:
+- **C37 — A tab id in the sync policy covers that tab and its children.** *Held by:* `crates/acquisition-plan/unit/tests/lib.rs`.
+
+COMMENTS NAMING C37 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  crates/acquisition-plan/src/lib.rs:104: //! - **C37** (a tab id covers its children; retired, its rule and reason
+  crates/acquisition-plan/src/lib.rs:571: /// C37 — a tab is covered when its own id is named or its parent's
+  crates/acquisition-plan/src/listing.rs:41: //! row on it covers the tabs it groups the way a policy id does, C37); a
+  crates/acquisition-plan/src/shop.rs:88: //! (C37, [`Selection::covers_tab`]); a character by its id. *Staleness:*
+  crates/acquisition-plan/unit/tests/lib.rs:667: /// C37 (a tab id covers its children; retired, its rule and reason are
+  crates/acquisition-plan/unit/tests/lib.rs:833: /// C37 — a folder's children are covered at once, since the listing carries them.
+  crates/acquisition-plan/unit/tests/listing.rs:768: /// a policy id does (C37, a tab covers its children). A substash row
+  crates/acquisition-plan/unit/tests/shop.rs:664: /// C37), facts older than the window are named with the refresh's
+  crates/acquisition-verbs/src/refresh.rs:60: /// cover (C37: a tab is covered when its id or its parent's is named;
+  crates/acquisition-verbs/tests/documents.rs:2449: /// cover beside all of them (C37: a folder's id covers its child), from
+
+  --- block at crates/acquisition-plan/src/lib.rs:571
+        /// C37 — a tab is covered when its own id is named or its parent's
+        /// is; the one rule for a folder child and a substash alike. Public
+        /// so a consumer that reports coverage rather than compiling it
+        /// (`shop render`, C72) asks the same question the planner does.
+
+  --- block at crates/acquisition-plan/unit/tests/lib.rs:667
+    /// C37 (a tab id covers its children; retired, its rule and reason are
+    /// this comment): a tab id in the sync policy covers that tab and its
+    /// children. A map or unique tab's substashes are planned once their
+    /// stubs are on record, the cycle after the parent's first fetch; a
+    /// folder's children at once; a stub counting 0 over no item the store
+    /// holds is skipped with a named reason. The intent behind naming a map tab is its contents, and an
+    /// exact id match would leave its substashes uncovered. This test holds
+    /// a map tab and a unique tab, the next one a folder.
+    #[test]
+
+  --- block at crates/acquisition-plan/unit/tests/lib.rs:833
+    /// C37 — a folder's children are covered at once, since the listing carries them.
+    #[test]
+
+  --- block at crates/acquisition-plan/unit/tests/shop.rs:664
+    /// C37), facts older than the window are named with the refresh's
+    /// request count, a stash item whose fetch predates the listing is
+    /// named; an absent, unreadable or non-covering policy says which.
+    /// C53 (an age the text prints stands in words beside its epoch,
+    /// made at the answer's own time): the oldest stale item's age, the
+    /// span the render measured at its own time, stands in the words the
+    /// text's "oldest" says, beside the seconds.
+    #[test]
+
+====================================================================================================
+C141  (decisions/trade.md; retired 2026-11-27)
+LAST LIVE TEXT:
+- **C141 — A trade query JSON may carry the league beside its query object, `{league, query, sort}`, read as a URL's league is: a term (C113, the third spelling).** The realm stands in the scope as before, never in the envelope, and any other envelope key is still reported unsupported by name. *Why:* a form that emits the site's JSON must scope to one league, and the site's own JSON has no place for a league. *Pinned:* `acquisition-search/tests/trade_decode.rs`.
+
+RETIRED LINE:
+- **C141 — A trade query JSON may carry the league beside its query object, `{league, query, sort}`, read as a URL's league is: a term (C113, the third spelling).** *Held by:* `crates/acquisition-search/tests/trade_decode.rs`.
+
+COMMENTS NAMING C141 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  crates/acquisition-cli/src/web/fill.rs:8: //!   fold writes it and a site search decodes to (C141, the league beside
+  crates/acquisition-cli/src/web/fill.rs:56: /// the defences' reading beside the query (C141, C142), the defences
+  crates/acquisition-cli/src/web/form.rs:43: //!   `defences` beside the query (C141, the league beside the trade JSON;
+  crates/acquisition-search/reference/trade-catalogue-v1.toml:147: note = "the league the URL names, a term like any other (C96); a JSON envelope's `league` beside its query is read the same way (C141); a bare id names none"
+  crates/acquisition-search/src/trade.rs:35: //! - **C141, a league beside the query** (retired, its rule and reason at
+  crates/acquisition-search/src/trade.rs:102: /// carries beside its query (C141); none for an id.
+  crates/acquisition-search/src/trade.rs:215: /// An envelope's `league` (C141): a URL's league spelled beside the query,
+  crates/acquisition-search/tests/trade_decode.rs:237: /// C141 (the league beside the JSON; retired, its reason is this comment):
+  crates/acquisition-search/tests/trade_translate.rs:1089: /// `league` (C141, the league beside the JSON) and nothing else of the
+
+  --- block at crates/acquisition-search/tests/trade_decode.rs:237
+    /// C141 (the league beside the JSON; retired, its reason is this comment):
+    /// a trade query JSON may carry the league beside its query object,
+    /// `{league, query, sort}`, read as a URL's league is: a term (C113, the
+    /// third spelling). The realm stands in the scope as before, never in the
+    /// envelope, and any other envelope key is still reported unsupported by
+    /// name. A form that emits the site's JSON must scope to one league, and
+    /// the site's own JSON has no place for a league. This file holds it
+    /// whole.
+    ///
+    /// Here, an envelope's `league` is a URL's league spelled in the JSON, a term the translation lands as that one;
+    /// the realm stays the scope's, so an envelope's `realm` is a key beside
+    /// it like any other, reported unsupported by name; a league that is no
+    /// text or is empty is refused, and one sent null is absent.
+    #[test]
+
+====================================================================================================
+C92  (decisions/search.md; retired 2026-11-27)
+LAST LIVE TEXT:
+- **C92 — A comparison on a line binds one occurrence; the item's total is asked for by name.** `sum` of the line, or a named total (C94, named totals), is the item's sum. Conditions on one line are one term and hold on one occurrence. Only a ranged line (`# to #`) names its numbers `low` and `high` and admits `avg`; a comparison, sort or sum naming no slot on a line with several is an error that lists them. A row shows the line whole; an item with no qualifying line sorts last; the answer counts the items whose lines reach a lower bound only together. *Why:* a sum is built from occurrences by a word, and an occurrence cannot be recovered from a sum. *Pinned:* `acquisition-search/tests/rows.rs`, `acquisition-search/tests/ranged.rs`.
+
+RETIRED LINE:
+- **C92 — A comparison on a line binds one occurrence; the item's total is asked for by name.** *Held by:* `crates/acquisition-search/tests/answer.rs`, `crates/acquisition-search/tests/language.rs`, `crates/acquisition-search/tests/seat_faults.rs`.
+
+COMMENTS NAMING C92 AT THE FREEZE (outside decisions/, roadmap/, audits/):
+  crates/acquisition-search/src/answer.rs:2036: /// C92: items no occurrence of which meets the lower bound, and whose
+  crates/acquisition-search/src/answer.rs:2288: /// none (C92), and what it is: the field with its
+  crates/acquisition-search/src/bind.rs:1: //! The binder (C91, C92, C93): a tree in, a query the evaluator can run
+  crates/acquisition-search/src/bind.rs:759: /// What `--sort` orders by (C92, the sort scalar).
+  crates/acquisition-search/src/derive.rs:79: //!   `avg` on a template with exactly one `# to #` (C92), and `avg` on one
+  crates/acquisition-search/src/derive.rs:398: /// One displayed occurrence of a line (C90, C92).
+  crates/acquisition-search/src/error.rs:26: /// numbers, or with none (C92): the slots are listed.
+  crates/acquisition-search/src/eval.rs:1: //! Evaluation (C92, C93): one bound term asked of one held item, and the
+  crates/acquisition-search/src/eval.rs:4: //! The rules that decide an answer are this doc's (C92 — slots, the sort
+  crates/acquisition-search/src/eval.rs:24: //! - **C92** (the together count): a diagnostic beside C93's counts,
+  crates/acquisition-search/src/eval.rs:708: /// C92's together count, asked of an item the group failed on: no
+  crates/acquisition-search/src/exact.rs:1: //! A displayed number, and the arithmetic done on it (C92, C94, C95):
+  crates/acquisition-search/src/group.rs:1: //! A line's group, bound (C92, C93): what `line( … )` means, computed once
+  crates/acquisition-search/src/group.rs:8: //! `eval.rs`'s (C92, C93).
+  crates/acquisition-search/src/group.rs:33: //!   count sums (C92). Whether it asks a flag decides the failed route's
+  crates/acquisition-search/src/group.rs:45: //!   of it** (C90, C92): `"T"` holds on a mod whose template is `T` and on
+  crates/acquisition-search/src/group.rs:683: /// is defined for (C92). Anything else is not applicable.
+  crates/acquisition-search/src/group.rs:997: /// comparisons could be on (C92) — for a comparison inside one
+  crates/acquisition-search/src/lib.rs:105: //!   template's own numbers before it lowers (C92), and every ambiguity the
+  crates/acquisition-search/src/lib.rs:113: //!   (C92): the words that name a number.
+  crates/acquisition-search/src/lib.rs:149: //!   (C92, C93).
+  crates/acquisition-search/src/parse.rs:16: //! decided by the template's own `#`s **before** it lowers (C92): one is
+  crates/acquisition-search/src/pseudo.rs:32: //!   condition binds to one occurrence and a total has none (C92) — so
+  crates/acquisition-search/src/template.rs:1: //! What a quoted template says about its own numbers (C90, C92): the
+  crates/acquisition-search/src/template.rs:185: /// The slot a comparison, a sort or a sum means when it names none (C92):
+  crates/acquisition-search/src/tree.rs:176: /// Conditions that hold together on one member (C92).
+  crates/acquisition-search/src/values.rs:17: //!     comparisons could be on (C92), as a sort takes it, the largest.
+  crates/acquisition-search/tests/answer.rs:4: //! C93's composition; C92's sort scalar; C96's scope; C98's basis at the
+  crates/acquisition-search/tests/answer.rs:368: /// C92 (one occurrence bound; retired, its reason is this comment): a
+  crates/acquisition-search/tests/answer.rs:415: /// C92 — the sort scalar is the largest satisfying occurrence; an item
+  crates/acquisition-search/tests/derive.rs:107: /// the kind. C92: two occurrences of one template stay two.
+  crates/acquisition-search/tests/generated_cross_checks.rs:6: //! - **A value's probe is its sort status** (C92, C93): `undecided(V)`
+  crates/acquisition-search/tests/generated_cross_checks.rs:18: //! - **Every occurrence in another order** (C92): no term moves, and no
+  crates/acquisition-search/tests/generated_cross_checks.rs:22: //! - **Every occurrence twice** (C92): a term on a line binds one
+  crates/acquisition-search/tests/generated_cross_checks.rs:802: // generated sum doubles (C92); a total is a sum over lines and
+  crates/acquisition-search/tests/generated_routes.rs:1: //! C92, C93, C100; surface invariant 4 and rule 5 of the crate.
+  crates/acquisition-search/tests/generated_rows.rs:1: //! A mod displayed over several rows, generated (C90, C92, C94, C97),
+  crates/acquisition-search/tests/language.rs:30: //! at `answer.rs`: C92's slot words (one occurrence bound; retired), the
+  crates/acquisition-search/tests/language.toml:571: # With no slot named, the template's own #s decide before it lowers (C92).
+  crates/acquisition-search/tests/pseudo.rs:576: /// C92, C95: a computed value sorts the rows and sums beside a count, with
+  crates/acquisition-search/tests/rows.rs:1: //! A row of a mod displayed over several rows (C90, C92, C93, C97),
+  crates/acquisition-search/tests/rows.rs:306: /// C92, `template.rs`: named by a row, a slot word names that
+  crates/acquisition-search/tests/rows.rs:396: /// C91, C92: a comparison reads the numbers of the part the quoted
+  crates/acquisition-search/tests/rows.rs:520: /// C91, C92 (owner: "refuse"): a number word beside two rows of a mod
+  crates/acquisition-search/tests/rows.rs:667: /// C92, `template.rs`: what is not refused is still read — two rows named
+  crates/acquisition-search/tests/rows.rs:882: /// C92, C95: a number of a mod is added once, however many alternatives
+  crates/acquisition-search/tests/seat_faults.rs:665: /// one pair per slot the template has, each a query that binds. C92 (one
+  crates/acquisition-search/tests/surface_faults.rs:2: //! held here: C92 (a sum is exact in any order), C93 (a number beyond reach
+  crates/acquisition-search/tests/unread.rs:448: /// C92: a largest occurrence is the largest only when nothing unread could
+  crates/acquisition-search/tests/unread.rs:574: /// C92's together count is the group's, however its and is parenthesised:
+  search/LEDGER.md:122: | 11c | the seat's questions are the session's to decide (the owner: "the MCP is meant as an agentic interface, not mine, so I would rather let you decide on how to handle the questions"; "as long as we have a well-engineered starting point that you are happy with as an agent, I think that's enough 
+  search/search-forms/11-owner-amendments.md:10: *Why a namespace and not a kind of line* — his other idea, pseudo as a source or flag inside `line(…)`. The trade site can fold pseudos in beside explicit stats because it has no occurrences: every filter is one number per item. Here C92 separates one occurrence from the item's total, and the two be
+  search/search-forms/11-owner-amendments.md:12: 3. **`~`, a pattern match, as the third text strength** beside `:` contains and `=` whole value, on every text thing, the template inside `line(…)` included; `text` becomes the explicit name of what a bare word searches (`text~"…"`). Rust regex syntax, unanchored, any case by default; a bad pattern 
+
+  --- block at crates/acquisition-search/src/answer.rs:2036
+        /// C92: items no occurrence of which meets the lower bound, and whose
+        /// occurrences do together. Absent where it does not apply.
+        #[serde(skip_serializing_if = "Option::is_none")]
+
+  --- block at crates/acquisition-search/src/eval.rs:708
+    /// C92's together count, asked of an item the group failed on: no
+    /// occurrence meets the lower bound and the sum of the selected ones does.
+    /// An occurrence that may or may not be selected establishes nothing.
+
+  --- block at crates/acquisition-search/tests/answer.rs:368
+    /// C92 (one occurrence bound; retired, its reason is this comment): a
+    /// comparison on a line binds one occurrence, and the item's total is
+    /// asked for by name: `sum` of the line, or a named total (C94, named
+    /// totals), is the item's sum. Conditions on one line are one term and
+    /// hold on one occurrence. Only a ranged line (`# to #`) names its
+    /// numbers `low` and `high` and admits `avg`; a comparison, sort or sum
+    /// naming no slot on a line with several is an error that lists them. A
+    /// row shows the line whole; an item with no qualifying line sorts last;
+    /// the answer counts the items whose lines reach a lower bound only
+    /// together. A sum is built from occurrences by a word, and an occurrence
+    /// cannot be recovered from a sum. This file holds the binding and the
+    /// sum (this test), the row's whole line and the sort (the next), and the
+    /// together count (the worked example's); the slot words are
+    /// `language.rs`'s corpus, and the slots a refusal lists
+    /// `seat_faults.rs`'s.
+    ///
+    /// Here, r2's implicit 20 meets `source=implicit` and its explicit 75 meets
+    /// `arg1>=75`; no occurrence meets both, so the group fails, while the
+    /// two asked as two terms each hold. A sum's group selects the same way:
+    /// r2's implicit life sums to 20, never its explicit 75 beside it, and
+    /// the sum of the line is both, 95.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/answer.rs:415
+    /// C92 — the sort scalar is the largest satisfying occurrence; an item
+    /// with none sorts last in either direction, its status shown.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/generated_routes.rs:1
+    //! C92, C93, C100; surface invariant 4 and rule 5 of the crate.
+    //! Generated count/route checks.
+    //! Only Request -> answer -> JSON is inspected; fixture bodies enter by
+    //! FactsWriter::record. No binder, evaluator, selector or route builder is an oracle.
+    //!
+    //! This checks consistency, not semantic equivalence or completion: an
+    //! evaluator and its routes can agree on a wrong classification. The
+    //! other generated properties and the hand-counted regressions remain
+    //! necessary.
+
+  --- block at crates/acquisition-search/tests/pseudo.rs:576
+    /// C92, C95: a computed value sorts the rows and sums beside a count, with
+    /// the statuses a sum has — an item lacking it last and counted as
+    /// lacking, an incomplete one last with what was readable, a subtotal
+    /// marked incomplete.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/rows.rs:306
+    /// C92, `template.rs`: named by a row, a slot word names that
+    /// row's numbers — `arg1` is the row's first number, whatever the rows
+    /// before it display — and named by its whole text, the mod's in order.
+    /// A comparison, a sum, a largest and the together count read the same
+    /// number.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/rows.rs:667
+    /// C92, `template.rs`: what is not refused is still read — two rows named
+    /// with no number beside them, alternatives each naming its own row, a
+    /// row asked of the mod's text, a not of a name, a mod named by its whole
+    /// text beside a row of it — and a slot is checked against the one quoted
+    /// template among the group's conjuncts where that template alone says
+    /// what the slot reads: beside the mod's whole text the numbers are the
+    /// mod's, and the check that took `arg3` for the row's refused a term the
+    /// evaluator reads.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/rows.rs:882
+    /// C92, C95: a number of a mod is added once, however many alternatives
+    /// read it — the mod's first number and its first row's first are one
+    /// number — and two numbers of two rows are two, equal or not.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/unread.rs:448
+    /// C92: a largest occurrence is the largest only when nothing unread could
+    /// hold a larger one — an occurrence the group may select, or a source it
+    /// admits. What was readable is shown, its status beside it, and the item
+    /// has no place in the order.
+    #[test]
+
+  --- block at crates/acquisition-search/tests/unread.rs:574
+    /// C92's together count is the group's, however its and is parenthesised:
+    /// the diagnostic and its route, for both spellings — the four counts alone
+    /// do not show it.
+    #[test]

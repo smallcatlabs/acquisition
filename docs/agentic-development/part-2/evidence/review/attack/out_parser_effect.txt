@@ -1,0 +1,55 @@
+build/fix answers with no P tag but untagged findings: 31
+   roadmap/reviews/108-client-env-d94fbe04.md 2026-11-04 1 1 {'low': 1}
+   roadmap/reviews/155-coverage-fold-fb6c5c02.md 2026-11-03 1 1 {}
+   roadmap/reviews/155-subject-block-21a8a28c.md 2026-11-03 1 3 {}
+   roadmap/reviews/155-subject-block-fixes-2977ea2c.md 2026-11-03 2 3 {}
+   roadmap/reviews/204-tls-stack-d9d882a7.md 2026-11-09 1 59 {'high': 1}
+   roadmap/reviews/2g-r7-e871a496.md 2026-10-28 1 2 {}
+   roadmap/reviews/4-0-door-a2f67417.md 2026-10-31 1 1 {}
+   roadmap/reviews/4-full-1-answer-build-7c1ce05a.md 2026-11-08 1 54 {}
+   roadmap/reviews/4-full-1-cards-build-f562ca83.md 2026-11-08 1 42 {}
+   roadmap/reviews/4-full-1-form-landing-fixes-c4550601.md 2026-11-23 2 1 {}
+   roadmap/reviews/56-frame-internals-51f79b81.md 2026-11-04 1 1 {}
+   roadmap/reviews/90-cce02318.md 2026-10-28 1 1 {}
+   roadmap/reviews/answer-facts-map-a064b508.md 2026-11-03 1 13 {}
+   roadmap/reviews/answer-facts-map-fixes-d3cbb0c2.md 2026-11-03 2 9 {}
+   roadmap/reviews/daemon-safety-3b22e8d7.md 2026-10-29 1 6 {}
+   roadmap/reviews/daemon-safety-fixes-ddf055ab.md 2026-10-29 3 3 {}
+   roadmap/reviews/daemon-safety-fixes-f9bf220b.md 2026-10-29 2 4 {}
+   roadmap/reviews/describe-slices-fixes-4e53584d.md 2026-11-01 2 5 {}
+   roadmap/reviews/desktop-window-w4b-33f0c2e9.md 2026-11-30 1 1 {}
+   roadmap/reviews/frontends-211-fixes-1aa813be.md 2026-11-11 2 1 {}
+   roadmap/reviews/frontends-419-449e1264.md 2026-11-30 1 1 {}
+   roadmap/reviews/p82-bfd3a410.md 2026-10-27 1 1 {'low': 1}
+   roadmap/reviews/p84-fixes-c62c0a7b.md 2026-10-27 2 1 {}
+   roadmap/reviews/plans-191-dbced652.md 2026-11-11 1 1 {}
+   roadmap/reviews/process-214-39145f1d.md 2026-11-11 1 1 {}
+   roadmap/reviews/process-460-bb1baf12.md 2026-12-06 4 33 {}
+   roadmap/reviews/r1-de6ad867.md 2026-10-26 1 1 {}
+   roadmap/reviews/t5-r2-fixes-4b5118f8.md 2026-10-31 2 2 {}
+   roadmap/reviews/t5-r3-771eb616.md 2026-10-31 1 4 {}
+   roadmap/reviews/t5-r3-fixes-1dc6145a.md 2026-10-31 2 3 {}
+   roadmap/reviews/tools-hygiene-fixes-8b0371be.md 2026-10-29 2 1 {}
+
+period round n  anyP1P2(parsed)  anyP1P2(with Low/Med/High mapped)  any finding
+  a<11-09        1  105    68 (65%)     68 (65%)   90%
+  a<11-09        2   67    25 (37%)     25 (37%)   70%
+  a<11-09        3   17     8 (47%)      8 (47%)   82%
+  all            1  258   152 (59%)    153 (59%)   86%
+  all            2  130    56 (43%)     56 (43%)   72%
+  all            3   48    21 (44%)     21 (44%)   71%
+  b11-09..11-24  1   88    47 (53%)     48 (55%)   84%
+  b11-09..11-24  2   33    16 (48%)     16 (48%)   82%
+  b11-09..11-24  3   15     4 (27%)      4 (27%)   47%
+  c>=11-25       1   65    37 (57%)     37 (57%)   82%
+  c>=11-25       2   30    15 (50%)     15 (50%)   63%
+  c>=11-25       3   16     9 (56%)      9 (56%)   81%
+
+P1 per build/fix answer
+  a<11-09                  answers  189  P1   8  per answer 0.04  P1 share of P1+P2 4%  answers with any P tag 133  P1 per P-tagged answer 0.06
+  a<11-09_no1207           answers  189  P1   8  per answer 0.04  P1 share of P1+P2 4%  answers with any P tag 133  P1 per P-tagged answer 0.06
+  b11-09..11-24            answers  136  P1  19  per answer 0.14  P1 share of P1+P2 16%  answers with any P tag 103  P1 per P-tagged answer 0.18
+  b11-09..11-24_no1207     answers  136  P1  19  per answer 0.14  P1 share of P1+P2 16%  answers with any P tag 103  P1 per P-tagged answer 0.18
+  c>=11-25                 answers  111  P1  26  per answer 0.23  P1 share of P1+P2 20%  answers with any P tag 82  P1 per P-tagged answer 0.32
+  c>=11-25_1207only        answers   19  P1  15  per answer 0.79  P1 share of P1+P2 32%  answers with any P tag 19  P1 per P-tagged answer 0.79
+  c>=11-25_no1207          answers   92  P1  11  per answer 0.12  P1 share of P1+P2 13%  answers with any P tag 63  P1 per P-tagged answer 0.17

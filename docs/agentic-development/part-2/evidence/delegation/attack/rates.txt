@@ -1,0 +1,55 @@
+week	n	ep	hA	owner_h	CS_n	CS/hA	SESS_n	SESS/hA	GO/hA	NONGO_n	NONGO/hA	CS/owner_h
+2026-W43	35	131	48.2	68.0	1	0.08	1	0.08	2.10	8	0.62	0.06
+2026-W44	35	249	71.0	92.0	4	0.40	5	0.50	1.50	20	2.00	0.31
+2026-W45	35	131	37.5	64.0	4	0.40	5	0.50	1.60	19	1.90	0.23
+2026-W46	35	82	23.2	37.0	6	0.61	9	0.91	0.61	29	2.93	0.38
+2026-W47	35	82	20.8	40.0	7	0.79	13	1.46	0.90	27	3.04	0.41
+2026-W48	35	151	41.3	74.0	9	0.94	14	1.46	0.94	26	2.72	0.52
+2026-W49	35	83	32.0	51.0	8	0.59	20	1.48	1.04	21	1.56	0.37
+2026-W50	15	15	10.2	11.0	5	0.49	7	0.69	0.20	13	1.27	0.45
+
+period	episodes	hA(prorated)	ep/hA
+P1	526	160.9	3.27
+P2	228	61.4	3.72
+P3	170	61.9	2.75
+
+By period, from the sample: share and estimated count per agent hour (share x period ep/hA)
+-- investigator, all 260
+  P1 n=111 CHOICE:session    9    8%  ~0.26/agent-hour
+  P1 n=111 any:session      11   10%  ~0.32/agent-hour
+  P1 n=111 GO-*             59   53%  ~1.74/agent-hour
+  P1 n=111 non-GO           52   47%  ~1.53/agent-hour
+  P2 n=82 CHOICE:session   17   21%  ~0.77/agent-hour
+  P2 n=82 any:session      28   34%  ~1.27/agent-hour
+  P2 n=82 GO-*             16   20%  ~0.72/agent-hour
+  P2 n=82 non-GO           66   80%  ~2.99/agent-hour
+  P3 n=67 CHOICE:session   18   27%  ~0.74/agent-hour
+  P3 n=67 any:session      35   52%  ~1.43/agent-hour
+  P3 n=67 GO-*             22   33%  ~0.90/agent-hour
+  P3 n=67 non-GO           45   67%  ~1.84/agent-hour
+-- investigator, my half
+  P1 n=54 CHOICE:session    4    7%  ~0.24/agent-hour
+  P1 n=54 any:session       5    9%  ~0.30/agent-hour
+  P1 n=54 GO-*             31   57%  ~1.88/agent-hour
+  P1 n=54 non-GO           23   43%  ~1.39/agent-hour
+  P2 n=41 CHOICE:session    9   22%  ~0.82/agent-hour
+  P2 n=41 any:session      14   34%  ~1.27/agent-hour
+  P2 n=41 GO-*             10   24%  ~0.91/agent-hour
+  P2 n=41 non-GO           31   76%  ~2.81/agent-hour
+  P3 n=35 CHOICE:session    6   17%  ~0.47/agent-hour
+  P3 n=35 any:session      15   43%  ~1.18/agent-hour
+  P3 n=35 GO-*             12   34%  ~0.94/agent-hour
+  P3 n=35 non-GO           23   66%  ~1.80/agent-hour
+-- mine, my half
+  P1 n=54 CHOICE:session    2    4%  ~0.12/agent-hour
+  P1 n=54 any:session       3    6%  ~0.18/agent-hour
+  P1 n=54 GO-*             30   56%  ~1.82/agent-hour
+  P1 n=54 non-GO           24   44%  ~1.45/agent-hour
+  P2 n=41 CHOICE:session    5   12%  ~0.45/agent-hour
+  P2 n=41 any:session      16   39%  ~1.45/agent-hour
+  P2 n=41 GO-*             12   29%  ~1.09/agent-hour
+  P2 n=41 non-GO           29   71%  ~2.63/agent-hour
+  P3 n=35 CHOICE:session    4   11%  ~0.31/agent-hour
+  P3 n=35 any:session      13   37%  ~1.02/agent-hour
+  P3 n=35 GO-*             12   34%  ~0.94/agent-hour
+  P3 n=35 non-GO           23   66%  ~1.80/agent-hour

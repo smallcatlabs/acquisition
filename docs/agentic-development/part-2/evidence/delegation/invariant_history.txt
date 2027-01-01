@@ -1,0 +1,355 @@
+AT 10c40dc2:
+
+As few as possible, each a property, never a mechanism.
+
+1. **Every daemon-originated request to GGG goes through one rate-limit
+   choke point and one send-lifetime global gate**: API GET, HEAD
+   probe, OAuth code exchange and OAuth refresh (the token endpoint has
+   its own policy, ground truth N33). The browser-owned authorize
+   navigation is outside this boundary. A daemon HTTP path that
+   bypasses the choke point or the gate is a critical bug however
+   reasonable it looks locally.
+2. **Rate-limit headers from GGG (`X-Rate-Limit-*`) are the source of
+   truth.** Local rate-limit state is a prediction; headers correct it.
+3. **Never retry through a Cloudflare block.** Recognition signatures
+   and the one known incident: ground truth N1–N4, N28.
+4. **The user-agent string stays continuous with the existing
+   registration** ("Acquisition 1.0, same registration, new
+   capabilities").
+5. **Refresh tokens are never stored in plaintext on disk.** The OS
+   keyring is their default home.
+
+
+==========================================================================================
+8bd924bb 2026-11-09 21:53:15 -0600 GERWARIC
+governance: process rulings as a registry area, the road cut to state, briefs that carry commands
+
+The audit of 2026-11-09 found the cost of the governance had moved into
+the roadmap: 793 of the 1,603 commits since 2026-10-19 touched only
+governance documents, and roadmap/README.md, read first for every step,
+had grown from 6,018 to 59,270 bytes, one sentence of which said what
+to do next. The owner's rulings, the same day:
+
+- on a standing grant to commit and push: "yes, the push grant and
+  commit to main on green are ok."
+- on the roadmap's history: "yes, drop the history."
+- on process as an area of the registry: "yes, add a process ruling
+  area."
+- on reviews: "There are too many times where a piece of work is
+  important enough to warrant more than 2 review, I think we should
+  allow at least three".
+- on the entry limit, the commit hook and the rest as proposed: "yes,
+  let's build this integrated with everything from your previous
+  suggestion", then "Go ahead with all of what you've got in mind."
+
+What lands:
+
+decisions/process.md, new: fifteen rulings, C170 to C184. Who decides
+(C170), commit and push (C171), the roles (C172), a step (C173), what
+a brief carries (C174), what is reviewed, how many times and by whom
+(C175 to C177), the close as the ledger (C178), one queue for his word
+(C179), the state file (C180), dates are advisory (C181), a fault
+becomes structure before a rule (C182), where a rule lives (C183), the
+commit trailer (C184). Each meets the shape the tools step will hold:
+a headline of at most 160 bytes, at most six clauses.
+
+roadmap/README.md: 59,270 to 3,671 bytes. It says what is happening
+now, what is next and what only the owner can do. What it held before
+is whole at 73e7e77c: its standing rules
+--- diff
+--- 
++++ 
+@@ -2 +2,2 @@
+-As few as possible, each a property, never a mechanism.
++As few as possible, each a property, never a mechanism. Each names
++what fails if it breaks, and says where nothing does yet.
+@@ -10 +11,5 @@
+-   reasonable it looks locally.
++   reasonable it looks locally. *Pinned:* `tools/arch-check.sh` (check
++   5: only the transport crate links `reqwest`, and only the daemon
++   links it); `acquisition-daemon/src/ratelimit/tests/spec.rs`,
++   `c161_each_send_is_cut_at_its_deadline_and_releases_its_permit`. A
++   second HTTP path has no holder yet (#216).
+@@ -12,0 +18,6 @@
++   *Pinned:* `acquisition-daemon/src/ratelimit/tests/spec.rs`,
++   `pacing_table` and
++   `eta_counts_reported_hits_the_local_history_never_saw`;
++   `acquisition-daemon/src/daemon/tests/harness.rs`,
++   `assert_never_over_the_limit`. Whether a lower reported count
++   corrects the local one is #219.
+@@ -14 +25,5 @@
+-   and the one known incident: ground truth N1–N4, N28.
++   and the one known incident: ground truth N1–N4, N28. *Pinned:*
++   `acquisition-daemon/src/daemon/tests/dispatch.rs`,
++   `a_cloudflare_block_admits_nothing_and_survives_a_restart` and
++   `dispatcher_never_retries_403_or_503`. Its code has no mutants yet
++   (#218).
+@@ -17 +32,5 @@
+-   capabilities").
++   capabilities"). *Pinned:* `acquisition-daemon/src/mockggg.rs`,
++   `REGISTERED_USER_AGENT`, which every request to the mock must carry;
++   `acquisition-transport/src/lib.rs`,
++   `the_production_transport_sends_the_prepared_user_agent_not_its_default`.
++   Nothing outside the daemon crate pins the string yet (#218).
+@@ -19 +38,8 @@
+-   keyring is their default home.
++   keyring is their default home. *Pinned:*
++   `acquisition-daemon/src/auth.rs`,
++   `a_secret_and_a_keyring_entry_have_no_serialize`;
++   `acquisition-daemon/src/daemon/tests/log.rs`,
++   `a_token_refusal_whose_body_echoes_a_token_logs_none_of_its_text`;
++   `acquisition-daemon/src/rails.rs`,
++   `journal_writes_one_flushed_line_without_secrets`. No test reads the
++   disk after a login yet (#217).
+==========================================================================================
+4c93aa5f 2026-11-10 15:45:56 -0600 GERWARIC
+network: a second HTTP path fails a check or a test (#216)
+
+Invariant 1 had four gaps the governance audit named (#216): an HTTP
+client other than reqwest, a second production transport, a fifth send
+method outside the seam's table, and the gate's permit through the body
+tested for the plain GET alone. Each now fails something.
+
+- Check 5 (tools/arch-check.sh): no workspace member reaches an HTTP
+  client but through the transport crate. A third reader of the
+  resolved graph walks each member's closure (direct edges of every
+  kind, then normal and build edges at any depth) without entering the
+  transport crate's node, the daemon's one dev edge to reqwest left to
+  `entered_by`, and refuses any package named in a list of client
+  crates and connectors (reqwest, ureq, isahc, curl, surf, attohttpc,
+  minreq, awc, hyper-rustls, hyper-tls, ...), and any member that names
+  hyper, hyper-util, h2 or h3 directly: axum brings the CLI hyper to
+  serve its pages, and a member can call hyper's client only by naming
+  it. The reader is fail-closed: it must walk every member but the
+  transport. What it does not see: a third-party crate that wraps
+  hyper's client under a name not on the list.
+- Check 15 (new): outside the transport crate, `Production` is named
+  once in the workspace, inside `ChokePoint::with_clock_and_rails`; and
+  the daemon's production source (outside `tests/` and tail test
+  modules, check 12's reader) calls that constructor once, in
+  `Builder::build`. A spelling check, as #160's ruling foresaw: it
+  guards a slip, not an adversary. The builder now calls the
+  constructor once and swaps a test's transport in after
+  (`carried_by`); `with_transport` builds no production client.
+- The choke point's `carry` and `body
+--- diff
+--- 
++++ 
+@@ -12,4 +12,5 @@
+-   5: only the transport crate links `reqwest`, and only the daemon
+-   links it); `acquisition-daemon/src/ratelimit/tests/spec.rs`,
+-   `c161_each_send_is_cut_at_its_deadline_and_releases_its_permit`. A
+-   second HTTP path has no holder yet (#216).
++   5: no member reaches an HTTP client but through the transport crate,
++   which only the daemon links; check 15: one production transport,
++   built by one choke point); `acquisition-daemon/src/ratelimit/tests/spec.rs`,
++   `c161_each_send_is_cut_at_its_deadline_and_releases_its_permit` and
++   `common_gate_caps_each_send_until_its_body_completes`.
+==========================================================================================
+bbd646d0 2026-11-10 16:01:34 -0600 GERWARIC
+daemon: a token on disk after a login fails a test (#217)
+
+Invariant 5 had no test that read the disk after a login (#217).
+
+- `a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world`
+  (daemon/tests/login.rs), through the door: a login and a forced
+  refresh (`AuthCheck`) with four planted tokens, in a world whose
+  queue is `daemon.db` under its store directory. The credential store
+  saved both refresh tokens, so the tokens reached the daemon's write
+  paths; then every file under the store directory, at any depth, read
+  as bytes (the queue and its WAL and shm, the account's facts
+  database and its WAL, the account index), the daemon log and the
+  journal hold none of the four. Broken by hand to see it fail: a file
+  written into the store directory with a token, and a token in the
+  login's log line, each fail it, naming the file and the token.
+- `a_token_responses_debug_names_no_token` (auth.rs) becomes
+  `a_secret_and_a_token_responses_debug_name_no_token`: the bare
+  `Secret` under `Debug`, `{:#?}` and `Display` is `<redacted>` and
+  names none of its text. Broken by hand: `Display` writing the text
+  fails it.
+
+AGENTS.md's invariant 5 names the two new tests and no longer names
+#217. The registry caps a Pinned line at three files, so
+`rails.rs`'s `journal_writes_one_flushed_line_without_secrets` leaves
+the line (the test stays; the door scenario reads the journal's bytes
+for the success path, the rails test its own write).
+
+Assisted-by: Claude Opus 5.5 <<email>>
+--- diff
+--- 
++++ 
+@@ -41 +41,4 @@
+-   `a_secret_and_a_keyring_entry_have_no_serialize`;
++   `a_secret_and_a_keyring_entry_have_no_serialize` and
++   `a_secret_and_a_token_responses_debug_name_no_token`;
++   `acquisition-daemon/src/daemon/tests/login.rs`,
++   `a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world`;
+@@ -43,4 +46 @@
+-   `a_token_refusal_whose_body_echoes_a_token_logs_none_of_its_text`;
+-   `acquisition-daemon/src/rails.rs`,
+-   `journal_writes_one_flushed_line_without_secrets`. No test reads the
+-   disk after a login yet (#217).
++   `a_token_refusal_whose_body_echoes_a_token_logs_none_of_its_text`.
+==========================================================================================
+60ccd309 2026-11-10 17:54:55 -0600 GERWARIC
+mutants: the weekly run reaches invariants 3 to 5 (#218)
+
+The weekly mutation run examined the code of invariants 1 and 2 alone
+(#218). It now also examines `rails.rs` (a block's verdict and its
+persisted mark), `daemon/kinds.rs` (the no-retry rule), `provider.rs`
+(the registered user-agent) and `auth.rs` (the secret and its keyring
+entry): 325 more mutants, 752 in all before this round's listings.
+
+A local run over the four files (cargo-mutants 27.1.0, -j 4, the
+daemon's and the transport's tests, 76 minutes) left 40 alive. A
+re-run of those 40 against this commit's tests (62 mutants, the
+names' lines loosened) left the 8 listed below; 32 are pinned:
+
+- `auth.rs`: the login's state is random and prefixed, and the PKCE
+  challenge is RFC 7636's S256 by its appendix B vector; a saved
+  access token restores up to the year's lifetime bound and not a
+  second past it; a grant is installed at that bound and refused past
+  it (`a_grants_lifetime_is_taken_up_to_its_bound_and_refused_past_it`);
+  the keyring entry's `Debug` names its redacted fields; a clear that
+  did not happen says why.
+- `rails.rs`: a state that is there but cannot be read refuses the
+  start (it would have dropped a persisted Cloudflare mark: the read
+  error's guard turned to "not found" passed every test); the
+  journal's missing run directory is made; the calendar's century
+  terms (2000-02-29, 2100-02-28, 2100-03-01). `Rails::config` had no
+  caller and is gone.
+- `daemon/tests/responses.rs`: C165's token-failure table.
+- `tests/environment.rs`, a binary of its own since it writes the
+  process environment (C122): with `ACQ_NO_KEYRING` set, a keyring
+  save, load and clear each refuse without reaching the OS keyring
+  (invariant 5's home, and every mock sess
+--- diff
+--- 
++++ 
+@@ -29,2 +29,3 @@
+-   `dispatcher_never_retries_403_or_503`. Its code has no mutants yet
+-   (#218).
++   `dispatcher_never_retries_403_or_503`; `.cargo/mutants.toml`, the
++   weekly mutation run over the block's verdict and mark and the
++   no-retry rule.
+@@ -36,2 +37,3 @@
+-   `the_production_transport_sends_the_prepared_user_agent_not_its_default`.
+-   Nothing outside the daemon crate pins the string yet (#218).
++   `the_production_transport_sends_the_prepared_user_agent_not_its_default`;
++   `acquisition-client/tests/contract.rs`,
++   `the_built_daemon_carries_the_registrations_user_agent`.
+==========================================================================================
+84d71d21 2026-11-20 22:35:08 -0600 GERWARIC
+limiter: a lower reported count pinned, at admission and in the forecast (#219, invariant 2)
+
+The owner ruled #219 on 2026-11-20: "GGG's count, as today
+(Recommended)". The limiter does not change and invariant 2's sentence
+stands. Nothing had the server report fewer hits than the local history
+holds, so the behaviour he ruled was unpinned; these two tests pin it.
+
+- spec.rs, `pacing_table`, a new row, "server says 1/2, our in-window
+  history has 2": two of our hits sit in the 10 s window and the server
+  counts one, so admission is open (wait 0). By the local count it would
+  wait 10 + 5 + 1 - 3.
+- spec.rs, `eta_keeps_local_hits_a_lower_reported_count_leaves_out`,
+  beside its mirror `eta_counts_reported_hits_the_local_history_never_saw`:
+  under 3 per 10 s with three local hits and 1 of 3 reported, admission
+  and the forecast's head go now, and one ahead waits 15 s, because the
+  forward simulation still counts every local hit.
+
+Each was made to fail by a mutation of limiter.rs, restored from a copy
+after:
+
+- `next_safe_send` gating on the larger of the reported and the local
+  in-window count (the option he declined): the row read 13 s for 0.
+- `simulate` starting from an empty history, so only the reported count
+  is seeded: "one ahead" read 0 s for 15, and the row still passed.
+
+Also:
+
+- limiter.rs, the doc of `next_safe_send` says which count it reads and
+  that the forward estimate alone takes the larger of the two. A
+  comment; no code moves.
+- AGENTS.md, invariant 2's *Pinned:* names the row and the new test in
+  place of "Whether a lower reported count corrects the local one is
+  #219". The invariant's own words are unchanged.
+
+No test or check is retired. Tests and a comment only, so no cold review
+(C175). Gated w
+--- diff
+--- 
++++ 
+@@ -20,2 +20,3 @@
+-   `pacing_table` and
+-   `eta_counts_reported_hits_the_local_history_never_saw`;
++   `pacing_table` (a lower reported count opens admission),
++   `eta_counts_reported_hits_the_local_history_never_saw` and
++   `eta_keeps_local_hits_a_lower_reported_count_leaves_out`;
+@@ -23,2 +24 @@
+-   `assert_never_over_the_limit`. Whether a lower reported count
+-   corrects the local one is #219.
++   `assert_never_over_the_limit`.
+==========================================================================================
+600e4a80 2026-12-01 23:45:22 -0600 GERWARIC
+arch-check: the dependencies one crate alone links are one table, and rusqlite and keyring join reqwest (part of #250, part of #386)
+
+Check 5 held "reqwest enters the graph through the transport crate
+alone" with a reader and a rule written for reqwest. Two more boundaries
+are the same property and had no check: rusqlite, linked by the store
+alone (C48: the schema is internal, so a second crate linking rusqlite is
+how a second reader of it would start), and keyring, linked by the
+daemon alone (invariant 5: the one keeper of the refresh tokens, whose
+pins were tests alone). They are now rows of one table, `sole_links`:
+the dependency, the one member whose normal or build edge may link it,
+whose dev edge may name it (a member, `any`, `none`), and why. The
+reverse-edge reader reads every row's dependency in one pass, and
+`linked_by_one` (formerly `entered_by`, reqwest's alone) holds each row
+against every package's edges, member or not, and refuses an empty
+answer. A crate's tests may link rusqlite to build a store; no test but
+the daemon's links keyring.
+
+Rulings amended with their check: C48's *Pinned:* names check 5 (the
+cache half stays a stance); invariant 5's names it first, and drops
+`a_token_refusal_whose_body_echoes_a_token_logs_none_of_its_text` from
+its list to keep three files (bothy's rule); the test stands and runs.
+
+Pinned: `tools/arch-check-breakers.sh`, "a second member declares
+rusqlite", "a second member declares keyring" and "a member's tests
+declare keyring", each refusing by name; the reqwest cases unchanged
+and green. The suite: 180 ok, 0 failed.
+
+Assisted-by: Claude Opus 5.5 <<email>>
+--- diff
+--- 
++++ 
+@@ -41 +41,2 @@
+-   keyring is their default home. *Pinned:*
++   keyring is their default home. *Pinned:* `tools/arch-check.sh`
++   (check 5: keyring linked by the daemon alone);
+@@ -46,3 +47 @@
+-   `a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world`;
+-   `acquisition-daemon/src/daemon/tests/log.rs`,
+-   `a_token_refusal_whose_body_echoes_a_token_logs_none_of_its_text`.
++   `a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world`.
+==========================================================================================
+cffa858a 2026-12-02 19:57:21 -0600 GERWARIC
+agents: invariant 1's pin names what check 15 holds since the seam rule
+
+Check 15 of `tools/arch-check.sh` has held, since c6e2a0fb and
+ab835f22, that the daemon's production source names the transport
+crate in the choke point's file alone. The invariant's *Pinned:* line
+named only the check's older half. The file is the owner's; his word
+for this line, 2026-12-02: "Yes, all three", to the edit proposed with
+the session's two other closing tasks.
+
+A change no test and no build reads: no source under `crates/` opens
+`AGENTS.md`. `tools/gate.sh --docs` exited 0.
+
+Assisted-by: Claude Fable 5.2 <<email>>
+--- diff
+--- 
++++ 
+@@ -14 +14,2 @@
+-   built by one choke point); `acquisition-daemon/src/ratelimit/tests/spec.rs`,
++   built by one choke point, whose file alone names the transport crate
++   outside the daemon's tests); `acquisition-daemon/src/ratelimit/tests/spec.rs`,

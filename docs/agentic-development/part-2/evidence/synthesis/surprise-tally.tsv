@@ -1,0 +1,52 @@
+# Hand tally by the cross-reader: each item on a case's "what surprised me" list, and what its attack did to it.
+# what: count (a plain count or time) | comparison (a ratio, trend or before-and-after) | intent (a reading of what a person or the project meant or chose) | other
+# fate: held | narrowed | fell | not_tested
+case	item	what	fate	note
+forgetting	sessions alone removed little (5 of 24)	count	held	under 1% of net lines outside the list
+forgetting	stages and checks went down and came back	count	narrowed	six time bounds went with no replacement
+forgetting	reasons survived, 10 of 10	count	held	20 of 20 on a second sample; findability narrowed
+forgetting	archive reads 0.7%	count	held	reproduced
+forgetting	CI time tripled	count	held	343 s to 1,163 s
+forgetting	regrowth mostly new ground	comparison	held	55% new rules for new areas
+rebuilds	22,000 not in the first answer, added eleven hours later	count	narrowed	15 h 45 min
+rebuilds	lead with full authority handed the choice back	other	held	
+rebuilds	draft to stop in 28 minutes	count	not_tested	
+rebuilds	one idea died three times	count	held	
+rebuilds	90 messages typed mid-turn missing from the corpus	count	held	
+rebuilds	cost 23 owner hours	count	narrowed	about 8 hours by a 15-minute rule
+rebuilds	the work that waited was small	count	held	83 active minutes
+delegation	asks per agent hour did not fall until the last full week	count	held	
+delegation	grant absences carried four to six times the work	comparison	narrowed	2.4 times holding running work equal
+delegation	half the delegated decisions taken while he was at the keyboard elsewhere	count	held	7 of 13
+delegation	four changes to the invariants' checks without his word; no sentence changed	count	held	
+delegation	share of asks about what the session owns rose	comparison	fell	the rule it was graded against widened
+delegation	lead idle 40 hours under a grant that covered the choice	intent	fell	he had asked for the wait
+delegation	extension of one ruling rests on pasted agent text	count	held	
+delegation	his stated reason for delegating is in no hypothesis	other	held	
+review	review faster than predicted	count	held	
+review	first reviews with a serious or medium finding 59%	count	held	
+review	old faults in later rounds 2 of 30	count	held	
+review	record-only plus nobody 12 of 100	count	held	the verdict above it fell
+review	the brief test's "none serious" contradicted	other	not_tested	
+review	serious marks that hold 6 of 46	count	held	6 to 10
+delivery	the decision not to release was explicit	intent	fell	one sentence answering a conditional question
+delivery	words in place of behaviour 1 of 20	count	held	
+delivery	in-code rate per hour same order as the C++ app	comparison	narrowed	cannot say
+delivery	player paragraphs consistent 6 of 6	count	held	
+delivery	the release sinks, 19th of 21	intent	fell	an agent's list of that day; four named blockers
+delivery	the owner never sat at the finished window	intent	fell	he sat about a minute on 29 November
+trade	rules reading 1 to 4% of the clock	count	narrowed	
+trade	C++ per owner hour same order	comparison	narrowed	stand-ins disagree
+trade	prose did not fall either	comparison	fell	fell a third
+trade	his step-back messages doubled	comparison	narrowed	not significant without one word
+trade	new logs add nothing for the earlier period	other	not_tested	
+trade	brief sizes separate rule from model	comparison	held	
+self-study	first drafts 8 of 13 with the lean	count	narrowed	hand classes moved
+self-study	outside attacks changed 2 of 6	count	narrowed	one, and one in part
+self-study	counts against a written guess went against, 3 of 3	count	narrowed	two were against an agent's number
+self-study	follow-through 61% done	count	narrowed	about half fully done
+self-study	diagnoses repeat	count	held	
+self-study	no step-level effect	comparison	fell	interval -0.93 to +0.28
+self-study	owner hours 83 of 369	count	held	
+self-study	every against-lean answer was smaller than he hoped	intent	narrowed	the hopes were agents' numbers
+self-study	an outside reader's correction lost within eleven days	count	held	

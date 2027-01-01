@@ -1,0 +1,5 @@
+path classes: Counter({'product source': 53, 'tool or script': 18, 'test': 15, 'document': 11, 'other': 3})
+  path rule vs inv   : 86/100 (86%)
+  path rule vs sonnet: 87/100 (87%)
+  path rule vs codex : 85/100 (85%)
+  path rule vs brk   : 33/40 (82%)

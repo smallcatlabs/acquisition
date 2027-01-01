@@ -1,0 +1,3 @@
+after: 3.29 M chars of tool results; code, output, other 80.9%; reviews 0.9%; rules+brief 18.2%
+before: 3.38 M chars of tool results; code, output, other 82.8%; reviews 2.5%; rules+brief 14.8%
+cpp: 0.98 M chars of tool results; code, output, other 98.0%; reviews 0.5%; rules+brief 1.5%

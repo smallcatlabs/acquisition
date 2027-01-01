@@ -1,0 +1,21 @@
+id	finding (short)	class	reason (one line)	what happened to the daemon's share
+A1.1	a block verdict lost when the sender dies before recording it	shared in kind, more exposure	attack 2 #8 and the lead (32f44337 paper) say the daemon has the same gap at a crash; the trial measured "a daemon that crashes there sends the same one"; without a daemon, process deaths are ordinary events (Ctrl-C, agent timeouts) rather than crashes	no issue; stated as shared in the paper
+A1.2	an old daemon and a new sender share the lock but not the block record	design only (migration), shared residue	coexistence of two backends exists only in the design; its root (a block recorded per world, the lock per OS user) is the daemon's own	residue filed as #457 (open at freeze)
+A1.3	a stepped wall clock spends a short window twice	design only	the limiter's clock is Instant (choke.rs now() -> Instant); I checked the type only, not every use of wall()	none needed
+A1.4	a rotated refresh token reused; a late save undoes a logout	design only	the attack cites refresh.rs::persist_credentials, which orders saves with logout today; not re-read by me	none needed
+A1.5	the write idiom does not sync the directory; the job ledger runs WAL synchronous=NORMAL	shared	verified at freeze: world.rs write() syncs the file and renames, no directory sync; jobs.rs:255 synchronous NORMAL; the existing daemon uses both	"Not taken, of the daemon as it is ... nothing is filed for it" (commit 32f44337 / 14a4b2e4)
+A1.6	a probe killed by its answer is sent again by each process	design only	the daemon closes the route through its fault marker (C134), per the attack	none needed
+A1.7	two applies race and both fetch; a parent's own failure lost	partly shared	racing applies: the daemon has it and accepts it (C111 "two applies racing both send"; decisions/plans.md Not doing line 21); parent outcome: the daemon keeps it (maybe_finish_parent, per the attack)	racing half: an existing Not doing line, no change
+A1.8	GGG still serving a dead sender's request when the next sends	shared in kind, more exposure	the lead: "[words withheld]"; a restarted daemon after a crash sends while GGG may still serve the old request	none
+A1.9	unattended work (an overnight refresh) needs a running sender	design only	a lost capability, not a fault	none needed
+A1.s	strict priority with no aging can starve an older job	shared (by comment)	dispatch.rs:266 comment "order is priority, then id"; no aging found by grep; I did not read the whole dispatcher	none
+A2.1	a dead sender's hit ages from its reservation, no probe owed	design only	a restarted daemon probes the route first (C159)	none needed
+A2.2	the fence is per world; an earlier build on a new world sends	design only (migration), shared residue	same root as A1.2	#457
+A2.3	after a Cloudflare 5xx another live process still sends	design only, shared residue	the daemon halts for its lifetime (C129); the residue the paper lists as shared is that the halt ends when the daemon's lifetime ends	none
+A2.4	recovering a dead refresh needs the credential lock in the wrong order	design only	the lock pair exists only in the design	none needed
+A2.5	the decisive commit unnamed; a full disk at ingest sends a GET twice	partly shared	within one life the daemon stops dispatching after a failed queue write (queue.rs:255, checked by the store-door session); across a restart a running row is requeued, as the third examination notes	none
+A2.6	the boot rule orders HEADs on routes the daemon never probes	design only	a design error; the daemon exempts both routes (C32, C159)	none needed
+A2.7	a deep stash's parent outcome lost to a reader of children	design only	the daemon keeps the parent's own outcome	none needed
+A2.8	"[words withheld]" is not established	shared	attack 2: "promise more than either architecture establishes"	none
+A2.s1	starvation (repeat of A1.s)	shared (by comment)	as A1.s	none
+A2.s2	a private bearer-token file on Windows: ACL unverified	design only	the daemon writes no token file	none needed

@@ -1,0 +1,21 @@
+unit	date	text_for_reader
+83-mcp-trim	2026-10-27	#83 the MCP surface trimmed
+87-gate-refuses	2026-10-28	#87 the gate refuses: a set fixture switch, a tree its stages changed, a test spawn past the isolation list
+125-windows-red	2026-10-29	#125 the Windows gate red on `main`, and Dependabot's first six PRs: the red's two causes in the tests, not the product (four diagnosis tests asserting a Unix path spelling, two test-only items whose one caller is Unix's), red since `f305248a`; #120's cargo group on `main` with what it broke (rmcp's `ServerInfo` renamed, `chacha20` off its yanked release, getrandom 0.4's features compiled into `ac
+map-before-seam	2026-10-30	map-before-seam, #65 and #134, group A of the owner's 2026-10-30 open-issues review: the 39 "Decisions as recorded" blocks cut to each file's mechanism under `# Rulings held here`, a ruling cited by id; the five `CONTEXT invariant` cites read as `AGENTS.md` invariants; #65's single lines fixed, and eight more docs found stale corrected to the code; the eight research scripts under `search/` (three
+t5-r5a	2026-10-31	t5 round 5a, the refresh and the bearer as scenarios (#141 round 5a; round 5 split into 5a, 5b and 5c at the brief's commit, the design's §4): what the token endpoint answers is one table through the door (`c158_the_token_table_through_the_door`, eight rows: a script of token answers, the checks a frontend sends and what each is answered, the rails' marks through `DaemonStatus`, the journal with i
+56-frame-internals	2026-11-04	56-frame-internals, the night run's sixth (`briefs/56-frame-internals.md`; C47, C85; built at the owner's word of 2026-11-04, `trigger:gui` waived; an Opus session worker): #56's internal items. `FrameReader` holds the buffered reader, the bound, the partial line and the discard flag, so a read dropped by a `select!` resumes its line whole; `read_frame` gone, the daemon's connection loop and the c
+process-241	2026-11-10	close: process-241, CI reports a Claude committer on main (C186)
+daemon-178	2026-11-11	close: daemon-178, the daemon's refusals speak the request's words and each frontend adds its way on
+4-full-1-step6-spike	2026-11-12	close: 4-full-1-step6-spike, the window script holds the table in the owner's Brave (#264)
+4-full-1-step6-grouped	2026-11-19	roadmap: step 6.5b closed — the grouped table
+cut-293-3	2026-11-20	roadmap: #293 cut 3 closed — no order comes from the query
+4-full-1-form-index	2026-11-23	4-full-1-form-index: closed — the language's words are read on a page, its index linked from the query box (closes #183)
+daemon-320	2026-11-24	daemon-320: closed — the weekly's seven missed mutants are caught or out of scope, and the build's cold review is saved whole (closes #320)
+process-347	2026-11-27	process-347: closed — ten daemon rulings shed the sentences that said how the code keeps them (closes #347)
+desktop-window-w2b	2026-11-29	roadmap: W2b closed; the window meets the spike's bar over the owner's stash
+desktop-window-w5	2026-12-01	close: W5 of the read-only window, the item card in the game's order
+window-412	2026-12-02	window-412: closed — the desktop window has been launched on Windows, in Edge (closes #412)
+daemon-449	2026-12-02	daemon-449: closed — a session's id is a plain value, and the by-name index writes are gone (closes #449)
+hindsight-2	2026-12-03	close: stage 2 of hindsight, ordered plans that a budget cuts
+frontends-480	2026-12-07	frontends-480: closed — a login makes both of its account's files, and a window with no league says what the store holds and the first step (closes #480)

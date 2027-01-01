@@ -1,0 +1,12 @@
+before: 12 sessions, 14.14 M chars, 50553 product+test lines committed
+  shares: autoload 3.5%; skills 0.1%; standing_rules 5.0%; step_docs 11.3%; records 5.1%; commit_msgs 1.8%; git_other 1.9%; code_output 71.4%
+  standing rules (autoload+skills+rules reads) 1209 kB = 8.6%; per session median 78 kB; per committed line 23.9 chars
+  step docs 1598 kB = 11.3%; per committed line 31.6
+  commit messages read 256 kB = 1.81%; sessions reading >1 kB of messages: 10 of 12
+  per-session median share of standing rules: 0.102
+after: 12 sessions, 11.41 M chars, 27616 product+test lines committed
+  shares: autoload 3.7%; skills 0.2%; standing_rules 8.4%; step_docs 7.6%; records 15.9%; commit_msgs 1.3%; git_other 1.6%; code_output 61.3%
+  standing rules (autoload+skills+rules reads) 1394 kB = 12.2%; per session median 98 kB; per committed line 50.5 chars
+  step docs 868 kB = 7.6%; per committed line 31.4
+  commit messages read 151 kB = 1.32%; sessions reading >1 kB of messages: 8 of 12
+  per-session median share of standing rules: 0.142
