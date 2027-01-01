@@ -154,7 +154,9 @@ deterministic tests against the mock (`daemon/tests/rails.rs`).
    hand, a clean tree, the build, then the run, and the ledger row
    names HEAD. After the build (the session-close skill, "Why build
    order matters"), `tools/sign-acqd.sh` (the daemon's code
-   identity, from `ACQ_CODESIGN_IDENTITY` in your shell profile;
+   identity, from `ACQ_CODESIGN_IDENTITY` in this clone's untracked
+   `.envrc`, which direnv loads; unset, the script skips signing and
+   exits 0;
    without it macOS Keychain asks twice per login after every rebuild;
    sign after the build, since one that re-links `acqd` writes a fresh
    unsigned one). The drivers do all of this themselves and start
